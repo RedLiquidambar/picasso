@@ -154,7 +154,6 @@ test('addActivity places an Activity on an existing Day’s Track', () => {
   assert.equal(a.start, '09:00')
   assert.equal(a.end, '10:30')
   assert.equal(a.label, 'Constructions')
-  assert.equal(a.endDayId, undefined)
 })
 
 test('addActivity refuses a missing Day, and a Track from another Day', () => {
@@ -180,20 +179,23 @@ test('two overlapping Activities on the same Track are accepted', () => {
   assert.deepEqual(after.activities.map((a) => a.label), ['Grand jeu', 'Atelier calme'])
 })
 
-test('an Activity can span past midnight into another Day via endDayId', () => {
+test('an Activity never leaves its Day — a raid is entered as two', () => {
   const { doc, monday, tuesday } = twoDayCamp()
-  const after = addActivity(doc, {
-    dayId: monday.id, trackId: monday.track, start: '20:00', end: '11:00',
-    endDayId: tuesday.id, label: 'Raid',
+  // the evening half on Monday, the morning half on Tuesday: two ordinary
+  // activities, each inside its own Day, each on that Day's own Track
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '20:00', end: '24:00', label: 'Raid — départ',
   })
-  assert.equal(after.activities[0].endDayId, tuesday.id)
-  // an endDayId must be a real Day
-  assert.throws(
-    () => addActivity(doc, {
-      dayId: monday.id, trackId: monday.track, start: '20:00', end: '11:00',
-      endDayId: 'nope', label: 'Raid',
-    }),
-    /no Day/)
+  planning = addActivity(planning, {
+    dayId: tuesday.id, trackId: tuesday.track1, start: '00:00', end: '11:00', label: 'Raid — retour',
+  })
+  assert.deepEqual(planning.activities.map((a) => [a.dayId, a.start, a.end]), [
+    [monday.id, '20:00', '24:00'],
+    [tuesday.id, '00:00', '11:00'],
+  ])
+  // nothing on an Activity points at a second Day
+  assert.deepEqual(Object.keys(planning.activities[0]).filter((k) => k.toLowerCase().includes('day')), ['dayId'])
+  assert.ok(!JSON.stringify(planning).includes('endDayId'))
 })
 
 test('moveActivity can retime, change Track, and change Day — id survives', () => {
@@ -243,7 +245,7 @@ test('activity mutations never touch their input document', () => {
   const id = planning.activities[0].id
   const snapshot = structuredClone(planning)
   addActivity(planning, { dayId: monday.id, trackId: monday.track, start: '11:00', end: '12:00', label: 'X' })
-  moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track1, endDayId: tuesday.id })
+  moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track1 })
   resizeActivity(planning, id, { start: '08:00' })
   assert.deepEqual(planning, snapshot)
 })
@@ -519,8 +521,8 @@ function fullCamp() {
     label: 'Déjeuner', categoryId: 'repas', responsibleId: jg,
   })
   planning = addActivity(planning, {
-    dayId: monday.id, trackId: monday.track, start: '20:00', end: '11:00',
-    endDayId: tuesday.id, label: 'Raid', categoryId: 'AC',
+    dayId: tuesday.id, trackId: tuesday.track1, start: '00:00', end: '11:00',
+    label: 'Raid — retour', categoryId: 'AC',
   })
   return { doc: planning, monday, tuesday }
 }
@@ -620,7 +622,7 @@ test('validatePlanning reports duplicate ids within a collection', () => {
   const [monday, tuesday] = doc.grid.days
   const sharedTrackId = {
     ...doc,
-    grid: { ...doc.grid, days: [monday, { ...tuesday, tracks: [{ ...monday.tracks[0] }, tuesday.tracks[1]] }] },
+    grid: { ...doc.grid, days: [monday, { ...tuesday, tracks: [...tuesday.tracks, { ...monday.tracks[0] }] }] },
   }
   assert.deepEqual(validatePlanning(sharedTrackId), { ok: true, problems: [] })
   const twiceOnOneDay = {
@@ -636,7 +638,7 @@ test('validatePlanning reports every dangling reference', () => {
     ...doc,
     activities: [
       { ...doc.activities[0], categoryId: 'disparue', responsibleId: 'parti' },
-      { ...doc.activities[1], dayId: 'aucun-jour', endDayId: 'non-plus' },
+      { ...doc.activities[1], dayId: 'aucun-jour' },
     ],
     library: [{ ...doc.library[0], categoryId: 'disparue' }],
   }
@@ -645,12 +647,12 @@ test('validatePlanning reports every dangling reference', () => {
   assert.equal(validatePlanning(dangling).ok, false)
   for (const path of [
     'activities[0].categoryId', 'activities[0].responsibleId',
-    'activities[1].dayId', 'activities[1].endDayId', 'library[0].categoryId',
+    'activities[1].dayId', 'library[0].categoryId',
   ]) {
     assert.ok(paths.includes(path), `missing ${path} — got ${paths.join(', ')}`)
   }
   assert.match(problems.find((p) => p.path === 'activities[0].categoryId')!.message, /no Category/)
-  assert.match(problems.find((p) => p.path === 'activities[1].endDayId')!.message, /no Day/)
+  assert.match(problems.find((p) => p.path === 'activities[1].dayId')!.message, /no Day/)
 })
 
 test('validatePlanning reports a trackId that belongs to another Day', () => {
@@ -696,7 +698,7 @@ test('validatePlanning reads an explicit null on an optional field as absent', (
   // them) must not produce a file this build refuses to open
   const withNulls = {
     ...doc,
-    activities: doc.activities.map((a) => ({ ...a, endDayId: null, categoryId: null, responsibleId: null })),
+    activities: doc.activities.map((a) => ({ ...a, categoryId: null, responsibleId: null })),
   }
   assert.deepEqual(validatePlanning(withNulls), { ok: true, problems: [] })
   // a REQUIRED field is still required
@@ -715,10 +717,10 @@ test('a duplicate Day id doesn’t make its activities look misplaced', () => {
   // …but no activity is told its Track is missing: both Days now answer to
   // that id, so the second must not shadow the first one's tracks
   assert.deepEqual(paths.filter((p) => p.endsWith('trackId')), [])
-  // the raid's endDayId, on the other hand, really is orphaned now — the
-  // Day it pointed at no longer carries that id
-  assert.deepEqual(paths.filter((p) => p.startsWith('activities')), ['activities[1].endDayId'])
-  assert.equal(tuesday.id, doc.activities[1].endDayId)
+  // the Tuesday activity, on the other hand, really is orphaned now — the
+  // Day it sat on no longer carries that id
+  assert.deepEqual(paths.filter((p) => p.startsWith('activities')), ['activities[1].dayId'])
+  assert.equal(tuesday.id, doc.activities[1].dayId)
 })
 
 test('removeResponsible drops the person and unassigns their activities', () => {

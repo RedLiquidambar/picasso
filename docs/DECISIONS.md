@@ -223,3 +223,36 @@ besoin d'un mode « forcer ».
 les Catégories : `removeCategory` n'existe pas encore, et rien ne dit que
 la même réponse s'y appliquera (une activité sans catégorie perd sa
 couleur, ce qui est plus visible qu'un responsable qui disparaît).
+
+### 2026-09-09 — Une activité ne quitte jamais son Jour (`endDayId` supprimé)
+
+**Décision :** le champ `endDayId` disparaît du format. Une Activité est
+toujours entièrement contenue dans un seul Jour ; ce qui franchit minuit
+(le « raid ») se saisit comme **deux Activités**, une par Jour — « Raid —
+départ » 20:00→24:00 le lundi, « Raid — retour » 00:00→11:00 le mardi.
+
+**Pourquoi :** décision de Julien, et elle dissout le seul détail de rendu
+resté ouvert (`format.md`, « Track d'une activité qui franchit minuit ») :
+un `trackId` ne désignant qu'un Track de son propre Jour, personne ne
+savait sur quel Track visuel une activité se raccordait le Jour d'arrivée,
+puisqu'un Track n'a par construction aucune identité qui traverse les
+Jours. Deux activités, deux Tracks explicitement choisis : la question ne
+se pose plus, et le modèle perd une référence à valider. Le coût — ressaisir
+un libellé pour la seconde moitié — est celui d'un cas rare (une seule
+occurrence dans les cinq picassos Excel dépouillés).
+
+**Portée :** `Activity.endDayId` retiré du type, de `addActivity`, de
+`moveActivity` (qui perd son `endDayId: string | null`), de la vérification
+de forme et des références de `validatePlanning` ; `docs/format.md` et
+`CONTEXT.md` mis à jour. Suppression **franche**, sans champ déprécié :
+aucun fichier Picasso n'a encore été sauvegardé nulle part (même
+raisonnement que le renommage `bento-*` → `picasso-*` du jour), donc rien
+à faire migrer. Et si un document en portait un malgré tout, la tolérance
+additive de `validatePlanning` le traite désormais comme un champ inconnu :
+préservé, ignoré, jamais un motif de rejet.
+
+**Reste ouvert :** rien n'interdit encore `end` antérieur à `start` — sans
+`endDayId`, « 20:00 → 11:00 » n'est plus un raid mais une saisie fautive.
+Ajouter cette vérification à `validatePlanning` est un geste séparé, à
+décider (elle refuserait un fichier qu'aucune version antérieure n'a jamais
+pu produire, donc sans risque de compatibilité).

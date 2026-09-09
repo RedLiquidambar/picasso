@@ -34,10 +34,12 @@ export interface Grid {
   days: Day[]
 }
 
-/** A time-boxed item on a Track. Overlaps within a Track are legal
- *  (parallel/optional activities). `label` is the free text only — a
- *  numbered Category's prefix is computed, never stored (DECISIONS.md
- *  2026-09-06). */
+/** A time-boxed item on a Track, always within ONE Day: an activity that
+ *  runs past midnight is entered as two activities, one per Day, which is
+ *  what keeps a Track a purely per-Day thing (DECISIONS.md 2026-09-09).
+ *  Overlaps within a Track are legal (parallel/optional activities).
+ *  `label` is the free text only — a numbered Category's prefix is
+ *  computed, never stored (DECISIONS.md 2026-09-06). */
 export interface Activity {
   id: string
   dayId: string
@@ -45,9 +47,6 @@ export interface Activity {
   trackId: string
   start: TimeOfDay
   end: TimeOfDay
-  /** Set when the activity runs past midnight; absent = ends on `dayId`.
-   *  Which visual Track it lands on for that Day is a rendering concern. */
-  endDayId?: string
   label: string
   categoryId?: string
   responsibleId?: string
@@ -176,16 +175,11 @@ export function addActivity(
   doc: PlanningDoc,
   activity: {
     dayId: string; trackId: string; start: TimeOfDay; end: TimeOfDay; label: string
-    /** For a past-midnight span (raid): the Day the activity ends on. */
-    endDayId?: string
     categoryId?: string
     responsibleId?: string
   },
 ): PlanningDoc {
   checkPlacement(doc, activity.dayId, activity.trackId)
-  if (activity.endDayId !== undefined && !doc.grid.days.some((d) => d.id === activity.endDayId)) {
-    throw new Error(`picasso model: no Day with id ${activity.endDayId}`)
-  }
   if (activity.categoryId !== undefined) checkCategory(doc, activity.categoryId)
   if (activity.responsibleId !== undefined) checkResponsible(doc, activity.responsibleId)
   return {
@@ -238,12 +232,11 @@ function withActivity(doc: PlanningDoc, activityId: string, change: (a: Activity
  * undo, references and future merges coherent. The RESULTING placement is
  * validated as a whole, so moving to another Day demands a trackId that
  * exists there (the old Track's id can't — tracks are per-Day).
- * `endDayId: null` clears a midnight span; undefined leaves it alone.
  */
 export function moveActivity(
   doc: PlanningDoc,
   activityId: string,
-  to: { dayId?: string; trackId?: string; start?: TimeOfDay; end?: TimeOfDay; endDayId?: string | null },
+  to: { dayId?: string; trackId?: string; start?: TimeOfDay; end?: TimeOfDay },
 ): PlanningDoc {
   return withActivity(doc, activityId, (a) => {
     const next: Activity = {
@@ -253,12 +246,7 @@ export function moveActivity(
       start: to.start ?? a.start,
       end: to.end ?? a.end,
     }
-    if (to.endDayId === null) delete next.endDayId
-    else if (to.endDayId !== undefined) next.endDayId = to.endDayId
     checkPlacement(doc, next.dayId, next.trackId)
-    if (next.endDayId !== undefined && !doc.grid.days.some((d) => d.id === next.endDayId)) {
-      throw new Error(`picasso model: no Day with id ${next.endDayId}`)
-    }
     return next
   })
 }
@@ -286,8 +274,7 @@ export function resizeActivity(
  *
  * dayOrdinal = the Day's 1-based position in grid.days; the sequence = the
  * Activity's 1-based rank among same-Category activities on that same
- * `dayId` (a midnight span counts on its STARTING day), sorted by `start`
- * — "HH:MM" strings compare correctly as text.
+ * `dayId`, sorted by `start` — "HH:MM" strings compare correctly as text.
  */
 export function computeActivityPrefix(doc: PlanningDoc, activityId: string): string | null {
   const activity = doc.activities.find((a) => a.id === activityId)
@@ -313,10 +300,10 @@ export function addLibraryEntry(
   return { ...doc, library: [...doc.library, { id: crypto.randomUUID(), ...entry }] }
 }
 
-/** `start` plus a duration, still inside the same day. Refuses a result
- *  past 24:00 — a TimeOfDay cannot say "25:00", and inventing a silent
- *  midnight span from a preset drop would surprise everyone. The caller
- *  (a drop near the end of the grid) shortens or repositions instead. */
+/** `start` plus a duration. Refuses a result past 24:00 — a TimeOfDay
+ *  cannot say "25:00", and an Activity never leaves its Day anyway: what
+ *  continues tomorrow is a second Activity, entered on tomorrow. The
+ *  caller (a drop near the end of the grid) shortens or repositions. */
 function addMinutes(start: TimeOfDay, minutes: number): TimeOfDay {
   const [h, m] = start.split(':').map(Number)
   const total = h * 60 + m + minutes
@@ -461,7 +448,7 @@ const FIELDS = {
   track: { id: 'string', label: 'string' },
   activity: {
     id: 'string', dayId: 'string', trackId: 'string', start: 'time', end: 'time', label: 'string',
-    endDayId: 'string?', categoryId: 'string?', responsibleId: 'string?',
+    categoryId: 'string?', responsibleId: 'string?',
   },
   category: { id: 'string', label: 'string', color: 'string', numbered: 'boolean' },
   libraryEntry: { id: 'string', label: 'string', categoryId: 'string', defaultDurationMinutes: 'number' },
@@ -626,7 +613,6 @@ export function validatePlanning(doc: unknown): ValidationResult {
     if (!isObject(activity)) return
     const path = `activities[${i}]`
     checkRef(activity, path, 'dayId', dayIds, 'Day')
-    checkRef(activity, path, 'endDayId', dayIds, 'Day')
     checkRef(activity, path, 'categoryId', categoryIds, 'Category')
     checkRef(activity, path, 'responsibleId', responsibleIds, 'Responsible')
     const tracks = typeof activity.dayId === 'string' ? tracksByDay.get(activity.dayId) : undefined
