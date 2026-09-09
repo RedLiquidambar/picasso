@@ -133,7 +133,7 @@ export default {
     // different keys and nothing correlates.
     const b = url.pathname.match(/^\/b\/([A-Za-z0-9._-]{1,80})\/([A-Za-z0-9_-]{16,64})$/)
     if (b) {
-      // A .bento.html runs from file:// or from ANY origin someone serves it
+      // A .picasso.html runs from file:// or from ANY origin someone serves it
       // on, so blob fetches are always cross-origin and need CORS — without it
       // the browser rejects them before the request is even sent, and the
       // offload silently never happens. (WebSockets aren't subject to CORS,

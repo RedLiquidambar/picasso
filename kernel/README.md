@@ -2,13 +2,13 @@
 
 *Adapted, largely unmodified, from [Bento](https://github.com/nyblnet/bento)
 (MIT, © 2026 The Bento authors — see `../THIRD_PARTY_NOTICES.md`). Internal
-naming (`#bento-doc`, `bento-*` localStorage keys, `bento/enc`) still says
-"bento" — renaming is deferred to the session that builds `picasso/` on top
-of this, see `../CLAUDE.md`.*
+naming was switched to Picasso's own on 2026-09-09 (`#picasso-doc`,
+`picasso-*` localStorage keys, `picasso/enc`, …) — the full list is in
+`../docs/DECISIONS.md`.*
 
 The app-agnostic machinery any app built on this kernel shares: document
-lifecycle (save/splice, `bento/enc` encryption, autosave/version history),
-signed self-update, the i18n engine, and the bento-sync CRDT engine
+lifecycle (save/splice, `picasso/enc` encryption, autosave/version history),
+signed self-update, the i18n engine, and the picasso-sync CRDT engine
 (`src/sync/crdt.ts`). The kernel/app boundary is defined in
 `../docs/PLATFORM.md` §9 — the kernel never sees an app's content shape
 (slides, planning grids, whatever an app built on it stores); it reads only
@@ -46,8 +46,8 @@ shared dependency ever appears, convert then, in one mechanical sweep.
   app → kernel, only.
 - New envelope fields on `KernelDoc` are platform decisions, not
   conveniences.
-- Frozen contracts that live here: the `#bento-doc` splice (save.ts), the
-  `bento/enc` envelope (save.ts), the update-manifest verification
+- Frozen contracts that live here: the `#picasso-doc` splice (save.ts), the
+  `picasso/enc` envelope (save.ts), the update-manifest verification
   (update.ts), and **every byte the sync engine mints** (sync/crdt.ts) — ops,
   `SyncStateJSON`, fractional position keys, lamport ordering. Treat every byte
   as shipped-file compatibility surface.

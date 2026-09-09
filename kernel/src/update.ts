@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The Bento authors
-// Self-update: a shipped Bento file asks the release origin whether a newer
+// Self-update: a shipped Picasso file asks the release origin whether a newer
 // app shell exists — automatically at launch (per-browser opt-out in the
 // About dialog) or on demand — and rebuilds itself as "same document, newer
 // app": the data block re-spliced into the fetched shell via the exact
@@ -43,20 +43,22 @@ export const APP_VERSION: string = typeof __APP_VERSION__ !== 'undefined' ? __AP
  */
 export { offlineEnabled, setOffline, OfflineError, startNetGuard } from './net.ts'
 
-export const autoCheckEnabled = (): boolean => lsGet('bento-auto-check') !== 'off'
+export const autoCheckEnabled = (): boolean => lsGet('picasso-auto-check') !== 'off'
 export const setAutoCheck = (on: boolean): void => {
-  if (on) lsDel('bento-auto-check')
-  else lsSet('bento-auto-check', 'off')
+  if (on) lsDel('picasso-auto-check')
+  else lsSet('picasso-auto-check', 'off')
 }
 
 /** Where shipped files look for releases (per-app, from configureApp).
- *  Dev override: localStorage 'bento-update-url'. */
+ *  Dev override: localStorage 'picasso-update-url'. */
 export const updateManifestUrl = (): string => appConfig().manifestUrl
 
-// Release signing PUBLIC key. The private half lives offline with the
-// maintainer (scripts/keygen.mjs → ~/.bento/release-key.json) and signs
-// manifests via scripts/sign-release.mjs. Rotating this key orphans every
-// previously shipped file — guard the private key instead.
+// Release signing PUBLIC key — still BENTO'S key, inherited with the kernel.
+// A Picasso keypair must be generated and swapped in before the first release
+// (docs/RELEASING.md; docs/DECISIONS.md 2026-09-09) — until then a shipped
+// file would accept a manifest signed by Bento's maintainer. Once Picasso
+// files ship, rotating the key orphans every previously shipped file — guard
+// the private key instead.
 const PUBLIC_KEY_JWK = {
   kty: 'EC',
   crv: 'P-256',
@@ -111,8 +113,8 @@ export function compareVersions(a: string, b: string): number {
  * which is why the payload travels as a string rather than as an object.
  *
  * This is the ONLY place in the kernel that does release-channel crypto.
- * Anything else the channel serves — the release manifest, the language-pack
- * index (slides/src/packs.ts) — verifies through here against the SAME
+ * Anything else the channel serves — the release manifest, Bento's
+ * language-pack index — verifies through here against the SAME
  * embedded key, then applies its own shape checks to the payload. One trust
  * root, one code path: a second implementation is a second thing to get
  * wrong, and a signature check that is subtly wrong looks exactly like one
@@ -166,7 +168,7 @@ const sha256Hex = async (bytes: BufferSource): Promise<string> =>
  * SCOPE, deliberately: these two helpers verify BYTES. They do not decide
  * what those bytes are, or what is safe to do with them — that is the
  * caller's policy and it is not one-size-fits-all. Language packs are DATA
- * with a bounded failure mode (wrong words on screen), so packs.ts can keep a
+ * with a bounded failure mode (wrong words on screen), so a pack loader can keep a
  * stale pack when a refresh fails. Anything side-loaded that carries CODE
  * would need much stricter policy — pinned at install, never auto-refreshed —
  * and must not inherit the pack rules by accident just because it reuses this
@@ -203,7 +205,7 @@ async function verifyManifest(raw: string): Promise<ReleaseInfo> {
 
 /** Ask the release origin for the latest version. */
 export async function checkForUpdates(manifestUrl?: string): Promise<UpdateCheck> {
-  const url = manifestUrl ?? lsGet('bento-update-url') ?? updateManifestUrl()
+  const url = manifestUrl ?? lsGet('picasso-update-url') ?? updateManifestUrl()
   try {
     const res = await netFetch(url, { cache: 'no-store' })
     if (!res.ok) throw new Error(`release server answered ${res.status}`)
@@ -218,7 +220,7 @@ export async function checkForUpdates(manifestUrl?: string): Promise<UpdateCheck
 
 /**
  * Fetch the release shell, verify its hash against the signed manifest, and
- * return the full updated .bento.html: this document inside the new app.
+ * return the full updated .picasso.html: this document inside the new app.
  */
 /**
  * Run by buildUpdatedFile once the new version is known and verified, BEFORE
@@ -246,8 +248,8 @@ export async function buildUpdatedFile(release: ReleaseInfo, doc: KernelDoc): Pr
     throw new Error('the downloaded update failed its integrity check — refusing it')
 
   const shell = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'text/html')
-  if (!shell.getElementById('bento-doc'))
-    throw new Error('the downloaded update is not a Bento shell')
+  if (!shell.getElementById('picasso-doc'))
+    throw new Error('the downloaded update is not a Picasso shell')
 
   // BEST EFFORT, never fatal. If refreshing throws — offline, the new
   // version's packs not published yet, anything — the update must still
@@ -267,8 +269,8 @@ export async function buildUpdatedFile(release: ReleaseInfo, doc: KernelDoc): Pr
 
 /** Build the updated file and hand it to the user as a fresh download.
  *  Named after the file they have open, not the deck title — an update
- *  REPLACES that file, so "Q3-board.bento.html" is the answer even when the
- *  deck is titled "Q3 Board Review". */
+ *  REPLACES that file, so "WE-juin.picasso.html" is the answer even when the
+ *  planning is titled "Week-end de juin". */
 export async function applyUpdate(release: ReleaseInfo, doc: KernelDoc): Promise<void> {
   downloadFile(await buildUpdatedFile(release, doc), openedFileName() ?? suggestedFileName(doc))
 }
@@ -331,7 +333,7 @@ export async function applyUpdateInPlace(
   // own, and an unasked-for download on top of that is noise.
   const silent = hasFileHandle() || hostCan('write')
   const backup = silent
-    ? await writeBackupBeside(await serializeAuto(doc), `${base}.v${APP_VERSION}-backup.bento.html`)
+    ? await writeBackupBeside(await serializeAuto(doc), `${base}.v${APP_VERSION}-backup.picasso.html`)
     : 'none'
 
   if (hasFileHandle()) {

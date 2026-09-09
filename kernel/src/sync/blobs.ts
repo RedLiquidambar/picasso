@@ -172,7 +172,7 @@ export async function decodeBlob(rawRoomKey: Uint8Array, blob: Uint8Array): Prom
 // slide that uses it, and re-fetching on each render would be absurd. Keyed by
 // the blob key, which is already content-addressed.
 
-const DB = 'bento-blobcache'
+const DB = 'picasso-blobcache'
 const STORE = 'blobs'
 let dbP: Promise<IDBDatabase | null> | null = null
 

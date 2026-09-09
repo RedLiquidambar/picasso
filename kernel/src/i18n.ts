@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The Bento authors
-// Internationalization, Bento-sized: a ~1KB t() with English-string-as-key
+// Internationalization, kernel-sized: a ~1KB t() with English-string-as-key
 // (gettext philosophy — the source stays readable, fallback is free), catalogs
 // compiled into the bundle (self-containment: nothing is fetched), and locale
 // resolution that follows the VIEWER (navigator.language, with a per-browser
@@ -8,7 +8,7 @@
 // Tokyo opens with French chrome in Paris.
 //
 // The ENGINE lives here; the CATALOGS are per-app string data and stay in the
-// app (slides/src/i18n/*.ts), registered at boot via registerI18n(). Apps
+// app (a future picasso/src/i18n/), registered at boot via registerI18n(). Apps
 // import their own ./i18n facade, never this module directly — the facade is
 // what guarantees catalogs are registered before the first t().
 //
@@ -173,7 +173,7 @@ const pseudo = (s: string): string =>
   '⟧'
 
 function resolve(): string {
-  const saved = lsGet('bento-lang')
+  const saved = lsGet('picasso-lang')
   if (saved) return saved
   const nav = navigator.language || 'en'
   if (hasLocale(nav)) return nav
@@ -193,8 +193,8 @@ export const locale = (): string => activeLocale()
 
 /** Persist the override and switch. Callers re-render their own UI. */
 export function setLocale(code: string): void {
-  if (code === 'en') lsDel('bento-lang')
-  else lsSet('bento-lang', code)
+  if (code === 'en') lsDel('picasso-lang')
+  else lsSet('picasso-lang', code)
   current = code
 }
 
@@ -208,6 +208,6 @@ export function t(en: string, vars?: Record<string, string | number>): string {
   return out
 }
 
-// dev convenience: window.bento.i18n exposes locale switching for testing;
+// dev convenience: window.picasso.i18n exposes locale switching for testing;
 // the pseudo locale is reachable by setLocale('x-pseudo') in any build.
 export const i18nApi = { t, locale, setLocale, choices: localeChoices, addPack, removePack, loadedPacks }

@@ -64,3 +64,73 @@ option de déploiement.
 (`sync.bento.page`) et le bucket R2 (`bento-blobs`) dans
 `server/sync-worker/wrangler.toml` devront être changés au moment du
 déploiement.
+
+### 2026-09-09 — Noms propres à Picasso pour les identifiants internes de `kernel/`
+
+**Décision :** le renommage `bento-*` → `picasso-*` annoncé dans CLAUDE.md est
+fait, avec ces noms (choisis mécaniquement : `bento` → `picasso`, aucun
+renommage créatif) :
+
+- bloc document : `<script type="application/picasso+json" id="picasso-doc">` ;
+  suffixe de fichier `.picasso.html` (tous trois déjà prescrits par
+  PLATFORM.md §2) ; id du splash `picasso-splash` ; payload CSS
+  `#picasso-rt-css` ; attributs runtime `data-picasso-transient` et
+  `data-picasso-preview` ;
+- enveloppe chiffrée : `format: 'picasso/enc'` ;
+- clés `localStorage` : `picasso-lang`, `picasso-theme`, `picasso-offline`,
+  `picasso-auto-check`, `picasso-update-url`, `picasso-sync-url`,
+  `picasso-author`, `picasso-member-<docId>` ;
+- IndexedDB : `<appId>-autosave` (inchangé, dérivé de l'appId),
+  `picasso-blobcache` ;
+- canal inter-onglets : `picasso-sync-<docId>` ; préfixe des logs
+  `[picasso-sync]` ;
+- surface `window` : `__picassoRuntime`, `__picassoHost`, et la future
+  convention `window.picasso` pour la surface de script (PLATFORM.md §7) ;
+- ids de picker de sauvegarde : `picasso-doc`, `picasso-copy`,
+  `picasso-backup`, `picasso-share`.
+
+Dans la foulée : la migration `bento-autosave` (base IndexedDB partagée
+héritée des débuts de Bento) est **supprimée**, pas renommée — elle ne
+migrait que des instantanés écrits par des applis Bento déjà distribuées,
+population qui n'existe pas pour Picasso.
+
+**Pourquoi :** aucun fichier Picasso n'a encore été sauvegardé nulle part,
+donc c'est le seul moment où ces noms peuvent changer sans rien casser —
+chacun d'eux devient une surface de compatibilité figée dès le premier
+fichier distribué (PLATFORM.md §2). Renommer mécaniquement `bento` →
+`picasso` garde le diff lisible et la correspondance avec l'historique Bento
+évidente.
+
+**Portée :** tout `kernel/src/`. Deux choses restent volontairement en
+l'état : `DEFAULT_SYNC_HOST` (`wss://sync.bento.page`) et les noms de
+déploiement du relais — déjà actés comme « à changer au déploiement »
+(entrée du 2026-08-23) ; et la clé publique de signature des mises à jour
+dans `update.ts`, qui est encore celle de Bento — **une paire de clés
+Picasso devra être générée avant la première release** (voir RELEASING.md),
+sinon un fichier Picasso accepterait un manifeste signé par Bento.
+
+### 2026-09-06 — Numérotation AC/VC/SC : calculée à la volée, jamais stockée
+
+**Décision :** pour les Catégories dites « numérotées » (AC, VC, SC — celles
+dont les Activités renvoient à une fiche de description dans un autre
+document), le préfixe affiché (« AC 2.1 ») est **recalculé à chaque
+affichage** à partir du rang du Jour et de la position de l'Activité parmi
+celles de la même Catégorie ce Jour-là (triées par heure de début) — jamais
+figé ni stocké dans le document.
+
+**Pourquoi :** l'option inverse (numéro attribué une fois à la création,
+stocké, jamais recalculé) semblait a priori plus sûre puisque ce numéro sert
+de clé de renvoi vers un document externe — un numéro qui change tout seul
+casserait ce renvoi. Julien a tranché pour le calcul à la volée : dans son
+usage réel, le planning (les horaires) est posé avant que les fiches de
+description ne soient rédigées — au moment où quelqu'un écrit « AC 2.1 » sur
+une fiche externe, le planning ne bouge plus. Ça évite en prime un champ à
+maintenir et un cas de conflit en édition simultanée (deux personnes qui
+ajoutent une Activité AC le même Jour en même temps ne peuvent pas se
+retrouver avec le même numéro stocké).
+
+**Portée :** `Category` (le champ qui marque une catégorie comme
+« numérotée » et son préfixe court) et le rendu de `Activity.label` — pas de
+champ numéro dans le format de document. Voir [CONTEXT.md](../CONTEXT.md)
+(entrée *Category*). Si l'usage change (fiches écrites avant que le planning
+soit figé), cette décision serait à revoir.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The Bento authors
-// bento-sync M0 — the CRDT engine. Pure data, no DOM, no imports beyond the
+// picasso-sync M0 (Bento's bento-sync engine, carried over byte-compatible) —
+// the CRDT engine. Pure data, no DOM, no imports beyond the
 // model types: the same file runs in the browser session layer and in the
 // node convergence rig (scripts/test-sync.ts, node --experimental-strip-types).
 //
@@ -43,7 +44,7 @@
  * this and nothing more: a container of parented nodes, each with an `id`,
  * under two keys named by the DocShape below. Every app's model satisfies it.
  */
-type BentoDoc = object
+type PicassoDoc = object
 type Slide = { id: string }
 type SlideElement = { id: string }
 
@@ -141,7 +142,7 @@ export const shape = (
 /** The parent array of a document, and the child array of a parent. Indexed
  *  access through the descriptor: `d['slides']` is the same lookup `d.slides`
  *  was, so these are byte-neutral by construction. */
-const P = (S: DocShape, d: BentoDoc): Slide[] => (d as unknown as Record<string, Slide[]>)[S.parents]
+const P = (S: DocShape, d: PicassoDoc): Slide[] => (d as unknown as Record<string, Slide[]>)[S.parents]
 /**
  * A parent's children — empty, and FROZEN, when the shape is flat.
  *
@@ -168,7 +169,7 @@ const setC = (S: DocShape, p: Slide, v: SlideElement[]): void => {
 /**
  * Collaboration credentials, as they live in the file.
  *
- * PLATFORM-level, not app-level (§2): every Bento document carries `docId` and
+ * PLATFORM-level, not app-level (§2): every kernel document carries `docId` and
  * may carry `collab`, and the relay, the invite chain and the fork-merge all
  * work purely in these terms. The shape is documented at length in
  * bento/slides' model.ts, which is where it was written, and in
@@ -197,7 +198,7 @@ export interface BlobRef { key: string; mime: string; size: number }
  * crdt.ts keeps `SyncDoc` deliberately opaque (`object`) because the ENGINE
  * genuinely does not care what is in a document — it is told the shape. The
  * session is a different layer and does care about a few fields, but only the
- * ones PLATFORM §2 guarantees EVERY Bento document has, so each app's own
+ * ones PLATFORM §2 guarantees EVERY kernel document has, so each app's own
  * document type already satisfies it structurally — no conversion, and no
  * index signature, which would have forced every app to declare one.
  */
@@ -412,7 +413,7 @@ export interface SyncStateJSON {
    * bento/slides stamps it: slide text is titles and bullets. bento/spaces
    * does NOT — a space is typed prose, which is the whole app, and the state
    * would outweigh the document many times over inside the plaintext
-   * #bento-doc block, re-serialized on every save and re-parsed on every open.
+   * #picasso-doc block, re-serialized on every save and re-parsed on every open.
    *
    * ABSENT MEANS BLOCK-LEVEL MERGING, not breakage: `fromJSON` restores a
    * state with no token history, the differ falls back to a whole-value `set`
@@ -571,7 +572,7 @@ export class SyncEngine {
    * from current array order (both replicas of the same file derive the same
    * keys) with the null register [0,''] that loses to every real op.
    */
-  adopt(doc: BentoDoc) {
+  adopt(doc: PicassoDoc) {
     const ns = P(this.S, doc).length
     P(this.S, doc).forEach((sl, i) => {
       if (!this.pos[sl.id]) this.pos[sl.id] = { p: DOC_NODE, o: spreadKey(i, ns), r: [0, ''] }
@@ -589,7 +590,7 @@ export class SyncEngine {
    * Structural diff between two document snapshots → ops, updating our own
    * registers as it mints (own ops are "pre-applied"; apply() skips them).
    */
-  diff(before: BentoDoc, after: BentoDoc, opts: { text?: boolean } = {}): Op[] {
+  diff(before: PicassoDoc, after: PicassoDoc, opts: { text?: boolean } = {}): Op[] {
     const ops: Op[] = []
     this.seededInDiff.length = 0
     const push = <T extends Op>(o: T): T => {
@@ -884,14 +885,14 @@ export class SyncEngine {
 
   // --- applying remote ops -------------------------------------------------
 
-  apply(doc: BentoDoc, ops: Op[]): ApplyResult {
+  apply(doc: PicassoDoc, ops: Op[]): ApplyResult {
     const res: ApplyResult = { changed: false, structure: false }
     for (const op of ops) this.applyOne(doc, op, res)
     if (res.structure) this.rematerialize(doc)
     return res
   }
 
-  private applyOne(doc: BentoDoc, op: Op, res: ApplyResult) {
+  private applyOne(doc: PicassoDoc, op: Op, res: ApplyResult) {
     if (op.a === this.actor) return // own ops are pre-applied at diff time
     const seen = this.vv[op.a] ?? 0
     if (op.s <= seen) return // duplicate
@@ -916,7 +917,7 @@ export class SyncEngine {
     }
   }
 
-  private applyEffect(doc: BentoDoc, op: Op, res: ApplyResult) {
+  private applyEffect(doc: PicassoDoc, op: Op, res: ApplyResult) {
     // A FLAT document has no element layer, so an element-scoped op has
     // nowhere to land. It should never arrive — peers in a room share a shape
     // — but the frame came off the wire, and materializing it would either
@@ -954,12 +955,12 @@ export class SyncEngine {
     }
   }
 
-  private findSlide(doc: BentoDoc, id: string): Slide | undefined {
+  private findSlide(doc: PicassoDoc, id: string): Slide | undefined {
     return P(this.S, doc).find((s) => s.id === id)
   }
   /** composite-key lookup: an element node only ever lives on its key's
    * slide (or in limbo) — the same bare id on other slides is other nodes */
-  private findEl(doc: BentoDoc, key: string): SlideElement | undefined {
+  private findEl(doc: PicassoDoc, key: string): SlideElement | undefined {
     const s = this.findSlide(doc, keySlide(key))
     const bare = keyEl(key)
     return (s ? C(this.S, s) : undefined)?.find((e) => e.id === bare) ?? this.limbo[key]
@@ -981,13 +982,13 @@ export class SyncEngine {
   }
 
   /** either level: composite keys carry SEP, parent ids never do */
-  private findNode(doc: BentoDoc, id: string): Record<string, unknown> | undefined {
+  private findNode(doc: PicassoDoc, id: string): Record<string, unknown> | undefined {
     return (id.includes(SEP) ? this.findEl(doc, id) : this.findSlide(doc, id)) as
       | Record<string, unknown>
       | undefined
   }
 
-  private applySet(doc: BentoDoc, op: SetOp, res: ApplyResult) {
+  private applySet(doc: PicassoDoc, op: SetOp, res: ApplyResult) {
     const nodeId = op.el ?? op.sl ?? DOC_NODE
     const rk = `${nodeId} ${op.k}`
     if (!newer(op.l, op.a, this.regs[rk])) return
@@ -1055,7 +1056,7 @@ export class SyncEngine {
     if (!op.el) res.structure = true // slide props show in the sidebar
   }
 
-  private applyIns(doc: BentoDoc, op: InsOp, res: ApplyResult) {
+  private applyIns(doc: PicassoDoc, op: InsOp, res: ApplyResult) {
     const stamp: Reg = [op.l, op.a]
     if (op.kind === 'slide') {
       // a slide ins = one slide-level assignment + an independent element
@@ -1074,7 +1075,7 @@ export class SyncEngine {
     }
   }
 
-  private insertSlideLevel(doc: BentoDoc, id: string, ord: string, src: Slide, stamp: Reg, res: ApplyResult) {
+  private insertSlideLevel(doc: PicassoDoc, id: string, ord: string, src: Slide, stamp: Reg, res: ApplyResult) {
     const birth = this.births[id]
     if (birth && !newer(stamp[0], stamp[1], birth)) return // an older create
     this.births[id] = stamp
@@ -1097,7 +1098,7 @@ export class SyncEngine {
     }
   }
 
-  private insertElement(doc: BentoDoc, id: string, parent: string, ord: string, node: SlideElement, stamp: Reg, res: ApplyResult) {
+  private insertElement(doc: PicassoDoc, id: string, parent: string, ord: string, node: SlideElement, stamp: Reg, res: ApplyResult) {
     const birth = this.births[id]
     dbg(id, `insertElement stamp=${JSON.stringify(stamp)} birth=${JSON.stringify(birth)} accepted=${!birth || newer(stamp[0], stamp[1], birth)}`)
     if (birth && !newer(stamp[0], stamp[1], birth)) return // an older create
@@ -1219,7 +1220,7 @@ export class SyncEngine {
     delete this.stash[id]
   }
 
-  private drainPending(doc: BentoDoc, id: string) {
+  private drainPending(doc: PicassoDoc, id: string) {
     const ps = this.pending[id]
     if (!ps) return
     delete this.pending[id]
@@ -1227,7 +1228,7 @@ export class SyncEngine {
     for (const p of ps) this.applyEffect(doc, p, r)
   }
 
-  private applyDel(doc: BentoDoc, op: DelOp, res: ApplyResult) {
+  private applyDel(doc: PicassoDoc, op: DelOp, res: ApplyResult) {
     const bump = (id: string) => {
       if (!this.tombs[id] || newer(op.l, op.a, this.tombs[id])) this.tombs[id] = [op.l, op.a]
     }
@@ -1279,7 +1280,7 @@ export class SyncEngine {
     res.structure = true
   }
 
-  private applyOrd(doc: BentoDoc, op: OrdOp, res: ApplyResult) {
+  private applyOrd(doc: PicassoDoc, op: OrdOp, res: ApplyResult) {
     const cur = this.pos[op.id]
     if (cur && !newer(op.l, op.a, cur.r)) return
     const p = op.kind === 'slide' ? DOC_NODE : (op.sl ?? cur?.p)
@@ -1297,7 +1298,7 @@ export class SyncEngine {
     res.structure = true
   }
 
-  private applyTxt(doc: BentoDoc, op: TxtOp, res: ApplyResult) {
+  private applyTxt(doc: PicassoDoc, op: TxtOp, res: ApplyResult) {
     // Text generations: the html REGISTER holds plain-set stamps only; a
     // generation (seed) duels sets AS A UNIT. Void whenever the generation
     // predates a rebirth or a winning set-reset — even for deltas with
@@ -1366,7 +1367,7 @@ export class SyncEngine {
   }
 
   /** rebuild array orders (and limbo restores) from pos registers */
-  private rematerialize(doc: BentoDoc) {
+  private rematerialize(doc: PicassoDoc) {
     const ord = (id: string) => (this.pos[id] ? this.pos[id].o : '')
     const cmp = (x: string, y: string) => {
       const a = ord(x)
@@ -1406,7 +1407,7 @@ export class SyncEngine {
    * value adoption from the winning side; liveness max; RGA token union.
    * merge(A←B) then merge(B←A) leaves both sides identical.
    */
-  mergeSnapshot(doc: BentoDoc, rdoc: BentoDoc, rstate: SyncStateJSON): ApplyResult {
+  mergeSnapshot(doc: PicassoDoc, rdoc: PicassoDoc, rstate: SyncStateJSON): ApplyResult {
     const res: ApplyResult = { changed: false, structure: false }
     if (rstate.v !== SYNC_V) return res // pre-v2 snapshot: bare-id keys, unusable
     this.lamport = Math.max(this.lamport, rstate.lamport)

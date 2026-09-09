@@ -57,7 +57,7 @@ let sessionOffline: boolean | null = null
  * leaves this computer.
  */
 export const offlineEnabled = (): boolean =>
-  sessionOffline ?? lsGet('bento-offline') === 'on'
+  sessionOffline ?? lsGet('picasso-offline') === 'on'
 
 /**
  * Set the switch. Returns whether it actually PERSISTED — false where site
@@ -71,7 +71,7 @@ export const offlineEnabled = (): boolean =>
  */
 export const setOffline = (on: boolean): boolean => {
   sessionOffline = on
-  const stuck = lsSet('bento-offline', on ? 'on' : 'off')
+  const stuck = lsSet('picasso-offline', on ? 'on' : 'off')
   if (on) enforceOffline()
   return stuck
 }
@@ -84,7 +84,7 @@ const sockets = new Set<WebSocket>()
 /**
  * Cut everything already running. Called when the switch goes on — in THIS
  * tab by setOffline, and in every OTHER tab by the `storage` listener below,
- * which is the half that was missing: `bento-offline` is shared across tabs,
+ * which is the half that was missing: `picasso-offline` is shared across tabs,
  * so a second tab already believed it was offline while its socket kept
  * carrying edits both ways.
  */
@@ -108,7 +108,7 @@ export function startNetGuard(): void {
   if (guarding || typeof addEventListener !== 'function') return
   guarding = true
   addEventListener('storage', (e) => {
-    if (e.key !== 'bento-offline') return
+    if (e.key !== 'picasso-offline') return
     // Mirror the other tab's decision into this one, or a session flag set
     // here would outrank it and keep letting requests out.
     sessionOffline = e.newValue === 'on'

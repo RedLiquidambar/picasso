@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The Bento authors
 //
-// Theme selection, shared by every Bento app.
+// Theme selection, shared by every app built on this kernel.
 //
 // A THEME IS A VIEWER PREFERENCE, NEVER DOCUMENT DATA. It lives in
 // localStorage, exactly as the interface locale and reduced motion already do,
@@ -20,7 +20,7 @@
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
-const KEY = 'bento-theme';
+const KEY = 'picasso-theme';
 
 /**
  * localStorage access that cannot take the app down.

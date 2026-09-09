@@ -52,8 +52,7 @@ doit garder :
   bloc document, réécrire. File System Access API en priorité, repli en
   téléchargement.
 - Le DOM injecté à l'exécution qui ne doit jamais être sauvegardé doit
-  porter `data-bento-transient` (nom hérité du mécanisme de `kernel/`,
-  à renommer avec le reste des identifiants internes — voir CLAUDE.md).
+  porter `data-picasso-transient`.
 - L'autosave (IndexedDB) garde le dernier instantané + un historique
   plafonné, indexé par `docId`.
 - Un planning protégé par mot de passe peut utiliser la même enveloppe
