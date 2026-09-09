@@ -158,3 +158,48 @@ libs DOM pour que la règle « zéro dépendance au DOM » soit vérifiée par l
 typecheck, pas seulement affirmée). Si `KernelDoc` gagne un champ un jour,
 c'est une décision de plateforme (PLATFORM.md §9) qui devra se refléter ici
 à la main.
+
+### 2026-09-09 — `validatePlanning` : tolérante par principe, précise dans le rapport
+
+**Décision :** la validation d'un document chargé (`validatePlanning(doc:
+unknown)`) suit quatre règles qui pourraient surprendre une reprise :
+
+1. Elle **retourne** `{ ok, problems[] }` — et *tous* les problèmes, pas le
+   premier — au lieu de lever ou de rendre un booléen. Chaque problème est
+   `{ path, message }`, le chemin désignant la valeur fautive comme on
+   l'atteindrait en JS (`activities[2].trackId`).
+2. **Tolérance additive** (PLATFORM.md §3) : seuls les champs que le modèle
+   connaît sont vérifiés, les champs inconnus passent intacts à tous les
+   niveaux, et **toute `version` entière ≥ 1 est acceptée** — un fichier
+   écrit par une version *plus récente* doit continuer à s'ouvrir. Seul
+   `format` est comparé à l'identique. Un champ optionnel vaut pour absent
+   qu'il manque **ou qu'il soit explicitement `null`** : le modèle efface
+   les optionnels avec `delete`, mais un autre producteur peut écrire
+   `null`, et refuser une des deux orthographes viderait la promesse
+   additive de son sens.
+3. La vérification de forme va jusqu'aux **formats `"HH:MM"` et
+   `"YYYY-MM-DD"`** : une heure aberrante est exactement le genre de
+   retouche à la main qui casse le rendu, ce que cette fonction existe pour
+   empêcher. `24:00` est accepté **en fin** d'activité — le modèle lui-même
+   peut en produire (`addActivityFromLibrary`). Contrepartie assumée : cette
+   grammaire est *figée*. Si `TimeOfDay` s'élargit un jour (des secondes,
+   par exemple), il faudra élargir la regex **dans le même geste**, sinon
+   les fichiers de la version suivante seront rejetés par celle-ci.
+4. **Signalé une fois :** une entrée sans id exploitable (absent ou non
+   textuel) n'entre pas dans les ensembles de références, donc elle est
+   signalée pour sa propre forme et non une seconde fois comme référence
+   pendante de tous les autres. Une entrée qui a un id mais un autre champ
+   cassé continue, elle, de résoudre normalement les références. De même, un `dayId` qui ne résout pas n'entraîne pas de
+   reproche sur le `trackId` : il n'y a plus de Jour où le chercher.
+
+**Pourquoi :** le fichier est le seul support — pas de serveur pour
+réparer. Une erreur au chargement doit donc être *lisible et complète*
+(on corrige un fichier à la main une fois, pas une erreur par sauvegarde),
+sans jamais refuser un fichier simplement plus récent que le code qui le
+lit, ce qui transformerait l'invariant additif en promesse creuse.
+
+**Portée :** `picasso/src/model.ts`. Corollaire pour la suite : aucune
+fonction `removeResponsible` n'a été écrite (ticket 07 ne la demande pas),
+justement parce qu'elle exigerait d'abord une politique pour les activités
+qui référencent la personne supprimée — décision à prendre quand l'UI de
+gestion de la liste sera spécifiée.

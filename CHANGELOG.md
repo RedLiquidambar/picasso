@@ -18,7 +18,15 @@ the commit.
   2.1" prefix computed live from day ordinal + start-time order — never
   stored, so it can never go stale. An embedded Library of presets
   ("SC Raid", "Déjeuner") prefills a dropped activity's label, duration
-  and Category. All test-first; slices of
+  and Category. A curated list of Responsibles can be maintained and
+  assigned to activities — a new person can be added on the fly
+  mid-assignment, and an activity only ever holds their id, so renaming
+  someone once shows through everywhere. And a loaded file can be
+  checked before it is trusted: `validatePlanning` reports every
+  structural problem and every dangling reference at once, each with the
+  path to the offending value, while leaving fields it has never heard
+  of — including those of a file saved by a newer version — untouched.
+  All test-first; slices of
   `.scratch/picasso-document-model/spec.md`.
 - The kernel now speaks Picasso: every internal `bento-*` identifier
   (document block, encrypted envelope, storage keys, `.picasso.html`

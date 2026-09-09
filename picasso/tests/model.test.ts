@@ -10,6 +10,8 @@ import {
   renameTrack, resizeActivity, setActivityCategory,
 } from '../src/model.ts'
 import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
+import { addResponsible, renameResponsible, setActivityResponsible } from '../src/model.ts'
+import { validatePlanning } from '../src/model.ts'
 
 /** twoDayCamp + the AC (numbered) and repas (plain) categories. */
 function campWithCategories() {
@@ -409,4 +411,312 @@ test('day and track mutations never touch their input document', () => {
   renameTrack(doc, dayId, trackId, 'Renommé')
   removeTrack(doc, dayId, trackId)
   assert.deepEqual(doc, snapshot)
+})
+
+test('addResponsible stores a curated person in the document', () => {
+  const planning = addResponsible(createEmptyPlanning('Camp'), { initial: 'JG', name: 'Julien Gasser' })
+  assert.equal(planning.responsibles.length, 1)
+  const person = planning.responsibles[0]
+  assert.match(person.id, /^[0-9a-f-]{36}$/i)
+  assert.equal(person.initial, 'JG')
+  assert.equal(person.name, 'Julien Gasser')
+})
+
+test('an Activity can be assigned a Responsible, and unassigned', () => {
+  const { doc, monday } = twoDayCamp()
+  let planning = addResponsible(doc, { initial: 'JG', name: 'Julien Gasser' })
+  const jg = planning.responsibles[0].id
+
+  // at creation…
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
+    label: 'Constructions', responsibleId: jg,
+  })
+  const activityId = planning.activities[0].id
+  assert.equal(planning.activities[0].responsibleId, jg)
+
+  // …and after the fact, including clearing
+  planning = setActivityResponsible(planning, activityId, null)
+  assert.equal(planning.activities[0].responsibleId, undefined)
+  planning = setActivityResponsible(planning, activityId, jg)
+  assert.equal(planning.activities[0].responsibleId, jg)
+
+  // dangling references are refused, as everywhere in the model
+  assert.throws(() => setActivityResponsible(planning, activityId, 'nope'), /no Responsible/)
+  assert.throws(() => setActivityResponsible(planning, 'nope', jg), /no Activity/)
+  assert.throws(
+    () => addActivity(planning, {
+      dayId: monday.id, trackId: monday.track, start: '11:00', end: '12:00', label: 'X', responsibleId: 'nope',
+    }),
+    /no Responsible/)
+})
+
+test('a Responsible can be added on the fly and assigned in one flow', () => {
+  const { doc, monday } = twoDayCamp()
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30', label: 'Constructions',
+  })
+  const activityId = planning.activities[0].id
+
+  // mid-assignment, the person isn't in the list yet: add, then reference
+  // the id of the entry that was just appended — no detour elsewhere
+  planning = addResponsible(planning, { initial: 'ML', name: 'Marie Lefèvre' })
+  const fresh = planning.responsibles[planning.responsibles.length - 1]
+  planning = setActivityResponsible(planning, activityId, fresh.id)
+  assert.equal(planning.activities[0].responsibleId, fresh.id)
+  assert.deepEqual(planning.responsibles.map((r) => r.name), ['Marie Lefèvre'])
+})
+
+test('renaming a Responsible shows through every referencing Activity', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  let planning = addResponsible(doc, { initial: 'JG', name: 'Julien Gasser' })
+  const jg = planning.responsibles[0].id
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
+    label: 'Constructions', responsibleId: jg,
+  })
+  planning = addActivity(planning, {
+    dayId: tuesday.id, trackId: tuesday.track1, start: '14:00', end: '16:00',
+    label: 'Grand jeu', responsibleId: jg,
+  })
+
+  const renamed = renameResponsible(planning, jg, { initial: 'JuG', name: 'Julien Gasser-Martin' })
+  // identity survives; nothing about the person is duplicated onto activities
+  assert.deepEqual(renamed.responsibles, [{ id: jg, initial: 'JuG', name: 'Julien Gasser-Martin' }])
+  for (const a of renamed.activities) {
+    assert.equal(a.responsibleId, jg)
+    assert.deepEqual(Object.keys(a).filter((k) => k.includes('name') || k.includes('initial')), [])
+    // resolving through the reference yields the NEW name, for both
+    assert.equal(renamed.responsibles.find((r) => r.id === a.responsibleId)?.name, 'Julien Gasser-Martin')
+  }
+  assert.throws(() => renameResponsible(planning, 'nope', { name: 'X' }), /no Responsible/)
+})
+
+test('responsible functions never touch their input document', () => {
+  const { doc, monday } = twoDayCamp()
+  let planning = addResponsible(doc, { initial: 'JG', name: 'Julien Gasser' })
+  const jg = planning.responsibles[0].id
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
+    label: 'Constructions', responsibleId: jg,
+  })
+  const snapshot = structuredClone(planning)
+  addResponsible(planning, { initial: 'ML', name: 'Marie Lefèvre' })
+  renameResponsible(planning, jg, { name: 'Autre' })
+  setActivityResponsible(planning, planning.activities[0].id, null)
+  assert.deepEqual(planning, snapshot)
+})
+
+/** A fully populated, well-formed planning: every collection non-empty and
+ *  every kind of reference exercised (category, responsible, midnight span). */
+function fullCamp() {
+  const { doc, monday, tuesday } = campWithCategories()
+  let planning = addResponsible(doc, { initial: 'JG', name: 'Julien Gasser' })
+  const jg = planning.responsibles[0].id
+  planning = addLibraryEntry(planning, { label: 'Déjeuner', categoryId: 'repas', defaultDurationMinutes: 45 })
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '12:00', end: '12:45',
+    label: 'Déjeuner', categoryId: 'repas', responsibleId: jg,
+  })
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '20:00', end: '11:00',
+    endDayId: tuesday.id, label: 'Raid', categoryId: 'AC',
+  })
+  return { doc: planning, monday, tuesday }
+}
+
+test('a document produced by the model’s own functions validates clean', () => {
+  assert.deepEqual(validatePlanning(createEmptyPlanning('Camp')), { ok: true, problems: [] })
+  assert.deepEqual(validatePlanning(fullCamp().doc), { ok: true, problems: [] })
+})
+
+test('validatePlanning reports a broken top-level shape, precisely', () => {
+  assert.deepEqual(validatePlanning(null), { ok: false, problems: [{ path: '', message: 'not an object' }] })
+  assert.equal(validatePlanning([]).ok, false)
+
+  const { grid, ...noGrid } = createEmptyPlanning('Camp')
+  const result = validatePlanning({ ...noGrid, format: 'bento/slides', activities: 'nope' })
+  assert.equal(result.ok, false)
+  // the report names what failed — not a bare boolean
+  assert.deepEqual(result.problems.map((p) => p.path).sort(), ['activities', 'format', 'grid'])
+  assert.match(result.problems.find((p) => p.path === 'format')!.message, /picasso\/planning/)
+})
+
+test('validatePlanning tolerates unknown and newer fields — the format is additive', () => {
+  const doc = fullCamp().doc
+  const fromANewerApp = {
+    ...doc,
+    // a future version of the app saved fields this one has never heard of
+    version: 7,
+    printSettings: { paper: 'A3' },
+    grid: { ...doc.grid, zoom: 2, days: doc.grid.days.map((d) => ({ ...d, weather: 'sunny' })) },
+    activities: doc.activities.map((a) => ({ ...a, notes: 'ajouté par une version plus récente' })),
+    categories: doc.categories.map((c) => ({ ...c, icon: '🔥' })),
+  }
+  assert.deepEqual(validatePlanning(fromANewerApp), { ok: true, problems: [] })
+
+  // a version that isn't a whole number ≥ 1 is still nonsense
+  assert.equal(validatePlanning({ ...doc, version: 0 }).ok, false)
+  assert.equal(validatePlanning({ ...doc, version: '2' }).ok, false)
+})
+
+test('validatePlanning reports a malformed entry inside a collection', () => {
+  const doc = fullCamp().doc
+  const broken = {
+    ...doc,
+    grid: {
+      ...doc.grid,
+      days: [{ ...doc.grid.days[0], date: 20260701, tracks: [{ id: doc.grid.days[0].tracks[0].id }] },
+             doc.grid.days[1]],
+    },
+    categories: [{ ...doc.categories[0], numbered: 'yes' }, doc.categories[1]],
+    responsibles: [{ id: doc.responsibles[0].id, initial: 'JG' }],
+    library: [{ ...doc.library[0], defaultDurationMinutes: '45' }],
+  }
+  const paths = validatePlanning(broken).problems.map((p) => p.path)
+  assert.ok(paths.includes('grid.days[0].date'), paths.join(', '))
+  assert.ok(paths.includes('grid.days[0].tracks[0].label'), paths.join(', '))
+  assert.ok(paths.includes('categories[0].numbered'), paths.join(', '))
+  assert.ok(paths.includes('responsibles[0].name'), paths.join(', '))
+  assert.ok(paths.includes('library[0].defaultDurationMinutes'), paths.join(', '))
+})
+
+test('validatePlanning reports times and dates that no renderer could place', () => {
+  const { doc, monday } = fullCamp()
+  const bad = {
+    ...doc,
+    activities: [{ ...doc.activities[0], start: '25:00' }, { ...doc.activities[1], end: 'midi' }],
+    grid: { ...doc.grid, startTime: '7h', days: doc.grid.days.map((d) => ({ ...d, date: '01/07/2026' })) },
+  }
+  const paths = validatePlanning(bad).problems.map((p) => p.path)
+  assert.ok(paths.includes('activities[0].start'), paths.join(', '))
+  assert.ok(paths.includes('activities[1].end'), paths.join(', '))
+  assert.ok(paths.includes('grid.startTime'), paths.join(', '))
+  assert.ok(paths.includes('grid.days[0].date'), paths.join(', '))
+  assert.equal(monday.id, doc.grid.days[0].id)
+})
+
+test('validatePlanning reports duplicate ids within a collection', () => {
+  const doc = fullCamp().doc
+  const clash = {
+    ...doc,
+    grid: {
+      ...doc.grid,
+      days: [doc.grid.days[0], { ...doc.grid.days[1], id: doc.grid.days[0].id }],
+    },
+    activities: [doc.activities[0], { ...doc.activities[1], id: doc.activities[0].id }],
+    responsibles: [doc.responsibles[0], { ...doc.responsibles[0] }],
+  }
+  const problems = validatePlanning(clash).problems
+  assert.equal(validatePlanning(clash).ok, false)
+  const paths = problems.map((p) => p.path)
+  assert.ok(paths.includes('grid.days[1].id'), paths.join(', '))
+  assert.ok(paths.includes('activities[1].id'), paths.join(', '))
+  assert.ok(paths.includes('responsibles[1].id'), paths.join(', '))
+  assert.match(problems.find((p) => p.path === 'activities[1].id')!.message, /duplicate/i)
+
+  // tracks are per-Day, so the SAME track id on two different Days is fine —
+  // it's a duplicate only within one Day's own list
+  const [monday, tuesday] = doc.grid.days
+  const sharedTrackId = {
+    ...doc,
+    grid: { ...doc.grid, days: [monday, { ...tuesday, tracks: [{ ...monday.tracks[0] }, tuesday.tracks[1]] }] },
+  }
+  assert.deepEqual(validatePlanning(sharedTrackId), { ok: true, problems: [] })
+  const twiceOnOneDay = {
+    ...doc,
+    grid: { ...doc.grid, days: [monday, { ...tuesday, tracks: [tuesday.tracks[0], { ...tuesday.tracks[0] }] }] },
+  }
+  assert.ok(validatePlanning(twiceOnOneDay).problems.some((p) => p.path === 'grid.days[1].tracks[1].id'))
+})
+
+test('validatePlanning reports every dangling reference', () => {
+  const doc = fullCamp().doc
+  const dangling = {
+    ...doc,
+    activities: [
+      { ...doc.activities[0], categoryId: 'disparue', responsibleId: 'parti' },
+      { ...doc.activities[1], dayId: 'aucun-jour', endDayId: 'non-plus' },
+    ],
+    library: [{ ...doc.library[0], categoryId: 'disparue' }],
+  }
+  const problems = validatePlanning(dangling).problems
+  const paths = problems.map((p) => p.path)
+  assert.equal(validatePlanning(dangling).ok, false)
+  for (const path of [
+    'activities[0].categoryId', 'activities[0].responsibleId',
+    'activities[1].dayId', 'activities[1].endDayId', 'library[0].categoryId',
+  ]) {
+    assert.ok(paths.includes(path), `missing ${path} — got ${paths.join(', ')}`)
+  }
+  assert.match(problems.find((p) => p.path === 'activities[0].categoryId')!.message, /no Category/)
+  assert.match(problems.find((p) => p.path === 'activities[1].endDayId')!.message, /no Day/)
+})
+
+test('validatePlanning reports a trackId that belongs to another Day', () => {
+  const { doc, monday, tuesday } = fullCamp()
+  // the track exists in the document — but on Tuesday, and this activity
+  // sits on Monday: tracks are per-Day, so the reference is dangling
+  const strayTrack = {
+    ...doc,
+    activities: [{ ...doc.activities[0], dayId: monday.id, trackId: tuesday.track2 }, doc.activities[1]],
+  }
+  const problem = validatePlanning(strayTrack).problems.find((p) => p.path === 'activities[0].trackId')
+  assert.ok(problem, 'expected activities[0].trackId to be reported')
+  assert.match(problem.message, /no Track/)
+
+  // an unknown trackId is reported the same way
+  assert.ok(validatePlanning({
+    ...doc, activities: [{ ...doc.activities[0], trackId: 'inconnu' }],
+  }).problems.some((p) => p.path === 'activities[0].trackId'))
+})
+
+test('validatePlanning never modifies the document it checks', () => {
+  const doc = fullCamp().doc
+  const snapshot = structuredClone(doc)
+  validatePlanning(doc)
+  validatePlanning({ ...doc, activities: [{ ...doc.activities[0], categoryId: 'disparue' }] })
+  assert.deepEqual(doc, snapshot)
+})
+
+test('validatePlanning checks the theme when there is one', () => {
+  const doc = fullCamp().doc
+  assert.deepEqual(validatePlanning({ ...doc, theme: { background: '#111', accent: '#e07a00' } }),
+    { ok: true, problems: [] })
+  assert.equal(validatePlanning({ ...doc, theme: 'sombre' }).ok, false)
+  assert.ok(validatePlanning({ ...doc, theme: { color: 7 } }).problems.some((p) => p.path === 'theme.color'))
+  // …and `collab` stays opaque: its shape belongs to the sync layer
+  assert.deepEqual(validatePlanning({ ...doc, collab: { room: 'x', anything: [1, 2] } }),
+    { ok: true, problems: [] })
+})
+
+test('validatePlanning reads an explicit null on an optional field as absent', () => {
+  const doc = fullCamp().doc
+  // a serializer that writes cleared optionals as null (this model deletes
+  // them) must not produce a file this build refuses to open
+  const withNulls = {
+    ...doc,
+    activities: doc.activities.map((a) => ({ ...a, endDayId: null, categoryId: null, responsibleId: null })),
+  }
+  assert.deepEqual(validatePlanning(withNulls), { ok: true, problems: [] })
+  // a REQUIRED field is still required
+  assert.equal(validatePlanning({ ...doc, activities: [{ ...doc.activities[0], label: null }] }).ok, false)
+})
+
+test('a duplicate Day id doesn’t make its activities look misplaced', () => {
+  const { doc, monday, tuesday } = fullCamp()
+  const clash = {
+    ...doc,
+    grid: { ...doc.grid, days: [doc.grid.days[0], { ...doc.grid.days[1], id: monday.id }] },
+  }
+  const paths = validatePlanning(clash).problems.map((p) => p.path)
+  // the duplicate itself is reported…
+  assert.ok(paths.includes('grid.days[1].id'), paths.join(', '))
+  // …but no activity is told its Track is missing: both Days now answer to
+  // that id, so the second must not shadow the first one's tracks
+  assert.deepEqual(paths.filter((p) => p.endsWith('trackId')), [])
+  // the raid's endDayId, on the other hand, really is orphaned now — the
+  // Day it pointed at no longer carries that id
+  assert.deepEqual(paths.filter((p) => p.startsWith('activities')), ['activities[1].endDayId'])
+  assert.equal(tuesday.id, doc.activities[1].endDayId)
 })
