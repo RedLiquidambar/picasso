@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: MIT
+   The runtime's styles, inlined into the built file. System fonts only:
+   a web font would mean a network request, and the file must work from a
+   USB stick in a tent with no signal. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf7;
+  --fg: #1d1c1a;
+  --muted: #6a6660;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1917;
+    --fg: #ece9e3;
+    --muted: #9a948b;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+#app {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+}
+
+.picasso-loading {
+  color: var(--muted);
+}
+

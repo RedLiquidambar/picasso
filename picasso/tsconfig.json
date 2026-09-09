@@ -16,5 +16,16 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "tests"]
+  // The DOM-FREE project: everything EXCEPT the shell. `lib` above omits the
+  // DOM on purpose, so "the model touches no DOM, no storage, no rendering"
+  // is checked by the compiler rather than merely asserted (docs/DECISIONS.md,
+  // 2026-09-09). The shell — DOM code by nature — is excluded here and
+  // checked by tsconfig.shell.json instead.
+  //
+  // Excluding rather than listing what to include, deliberately: forget to
+  // exclude a new shell file and the build fails loudly (DOM types missing);
+  // forget to include a new model file and the guarantee quietly stops
+  // covering it. Only one of those two mistakes tells you about itself.
+  "include": ["src", "tests"],
+  "exclude": ["src/main.ts"]
 }

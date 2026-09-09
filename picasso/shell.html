@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>picasso</title>
+
+<!-- ═══ LE DOCUMENT ═══ vide dans un shell neuf : ouvrir ce fichier crée
+     alors un planning vide. Le kernel réécrit le contenu de ce bloc à
+     chaque sauvegarde, en échappant « < » — voir kernel/src/save.ts et
+     docs/PLATFORM.md §2. Ni l'id ni le type ne peuvent changer : des
+     fichiers déjà enregistrés en dépendent. -->
+<script type="application/picasso+json" id="picasso-doc"></script>
+
+<!-- ═══ LE RUNTIME ═══ styles puis code, inlinés par build.mjs : le
+     fichier ne demande jamais rien au réseau. -->
+<script type="module">__PICASSO_JS__</script>
+<style>__PICASSO_CSS__</style>
+</head>
+<body>
+<div id="app"></div>
+</body>
+</html>

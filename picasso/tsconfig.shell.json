@@ -1,0 +1,15 @@
+{
+  // The shell project: the runtime that boots, renders and saves. It runs in
+  // a browser, so it gets the DOM — which is exactly why it is a SEPARATE
+  // project from tsconfig.json, where the model is compiled without the DOM
+  // so that its independence from it stays machine-checked.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // Browser code: no node globals. `process` and `Buffer` don't exist in
+    // the built file, so they shouldn't typecheck here either.
+    "types": []
+  },
+  "include": ["src"],
+  "exclude": []
+}

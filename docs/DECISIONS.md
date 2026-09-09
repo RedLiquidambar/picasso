@@ -262,3 +262,52 @@ signale sur `activities[i].end`, mais seulement quand les deux heures sont
 bien formées — une heure aberrante est déjà signalée pour sa forme, et il
 ne reste alors rien à comparer. Aucun risque de compatibilité : aucune
 version antérieure n'a jamais pu produire un tel fichier.
+
+### 2026-09-09 — `picasso/` a deux projets TypeScript : le modèle sans DOM, le shell avec
+
+**Décision :** `tsconfig.json` ne compile plus que `src/model.ts` et
+`tests/` — sans les libs DOM, comme décidé plus haut — et un second projet,
+`tsconfig.shell.json`, compile `src/` avec `DOM` pour le runtime (entrée,
+rendu, sauvegarde). `npm run typecheck` fait tourner les deux, plus le
+kernel.
+
+**Pourquoi :** l'entrée du shell manipule `document` ; sans séparation, il
+aurait fallu ajouter `DOM` au projet unique, et la garantie « le modèle ne
+dépend ni du DOM ni du stockage » serait retombée du statut de règle
+vérifiée par le compilateur à celui de promesse dans un commentaire.
+C'était l'intérêt même de la config sans DOM (entrée du 2026-09-09 sur
+`KernelDoc`). Deux projets coûtent une ligne de script ; la garantie vaut
+plus que ça.
+
+### 2026-09-09 — Le build refuse un fichier qui se tronquerait lui-même
+
+**Décision :** `build.mjs` échoue — plutôt que d'écrire le fichier — si un
+payload inliné contient le jeton de fermeture **de l'élément qui
+l'accueille** (`</script` pour le bundle JS, `</style` pour la feuille de
+style), ou si le gabarit/la CSS portent une référence externe (`<link>`,
+`src=`, `href=`, `@import`, `url()` distante).
+
+**Pourquoi, et ce que la revue a corrigé :** `<script>` et `<style>` sont
+des éléments à **texte brut** — ce qu'on y inline est écrit verbatim, et le
+parseur termine l'élément à son propre jeton de fermeture (sans `>` final :
+`</style foo>` ferme aussi sûrement que la forme propre — même règle que
+`kernel/src/save.ts`). La première version gardait la CSS contre
+`</script`, qui y est **inerte** : elle refusait donc des feuilles de style
+valides tout en laissant `</style`, le seul jeton qui puisse réellement
+tronquer le fichier, sans garde.
+
+Mesuré en corrigeant : chaque minificateur d'esbuild échappe le jeton de
+son propre élément — `"<\/script>"` en JS, `"<\/style>"` en CSS — et pas
+celui de l'autre. Aucune version de ce build n'a donc jamais produit de
+fichier tronqué, et **les deux gardes sont aujourd'hui inatteignables
+depuis le code source** : esbuild échappe avant qu'elles ne voient quoi que
+ce soit. Elles restent parce que la garantie appartient au build, pas au
+comportement actuel d'un minificateur ; le contrôle réellement atteignable
+est le gate du ticket 02, qui inspecte le fichier produit.
+
+**Ne sont PAS scannées :** les références externes ne sont cherchées que
+dans le gabarit et la CSS, jamais dans le bundle JS — du JS minifié
+contient légitimement `src=` (l'iframe d'impression, architecture.md §6) et
+le mot `fetch` ; grepper le bundle produirait de fausses alertes qui
+bloqueraient les tickets suivants sans rien prouver. L'accès réseau du
+runtime a déjà son point de passage unique, `kernel/src/net.ts`.

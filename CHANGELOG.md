@@ -8,6 +8,13 @@ the commit.
 
 ## [Unreleased]
 
+- There is a file: `npm run build` produces one self-contained
+  `picasso.html` that opens from a USB stick with no network — its
+  runtime and styles inlined, an empty planning block inside, and not a
+  single request off the file. It shows a loading line for now; reading
+  the planning it carries and mounting it comes next. The build refuses
+  to write a shell that could truncate itself or that reaches for
+  anything external.
 - The document model exists: `picasso/src/model.ts` defines the
   `picasso/planning` types, creates an empty planning (fresh `docId`,
   default 07:00–23:00 grid), adds Days, manages each Day's own Tracks

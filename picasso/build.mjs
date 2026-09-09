@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: MIT
+// Builds THE file: one self-contained picasso.html carrying its own runtime
+// and its own planning. Anatomy: docs/architecture.md §1, contract:
+// docs/PLATFORM.md §2.
+//
+// Nothing here may emit a file that reaches off itself — no <link>, no src,
+// no font URL. That is not a nicety: a picasso has to open from a USB stick
+// in a tent, and it has to keep opening in ten years when whatever CDN it
+// might have leaned on is gone.
+
+import esbuild from 'esbuild'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const OUT_DIR = path.join(here, 'dist-single')
+const OUT_FILE = path.join(OUT_DIR, 'picasso.html')
+
+// Built by concatenation so these literals never appear in a file that might
+// one day be inlined — the same discipline kernel/src/save.ts keeps. Note the
+// close forms carry no ">": an HTML parser ends a raw-text element at
+// `</script` or `</style` followed by whitespace, `/` or `>`, so the untidy
+// form closes it just as surely (kernel/src/save.ts says the same).
+const CLOSE_START = { script: '</scr' + 'ipt', style: '</sty' + 'le' }
+
+/**
+ * Refuse to write a file that would truncate itself.
+ *
+ * `<script>` and `<style>` are RAW TEXT elements: what we inline is written
+ * verbatim, and the parser ends the element at that element's OWN close
+ * token — everything after it becomes page text. Which token matters depends
+ * on where the payload lands: a `</script>` sitting inside `<style>` is
+ * inert, and guarding the CSS against it (as this did at first) both refuses
+ * valid stylesheets and leaves the one token that could truncate the file
+ * unguarded.
+ *
+ * esbuild currently escapes both cases on its own — `"<\/script>"` in JS,
+ * `"<\/style>"` in CSS — so this is a belt over its braces. It stays because
+ * the guarantee belongs to the build, not to a minifier's current behaviour.
+ */
+function refuseSelfClose(what, text, element) {
+  const token = CLOSE_START[element]
+  const at = text.toLowerCase().indexOf(token)
+  if (at !== -1) {
+    throw new Error(
+      `build: the inlined ${what} contains a literal ${token}> at offset ${at}, ` +
+      `which would end its own <${element}> block. Build that string by concatenation instead.`)
+  }
+}
+
+/**
+ * Refuse a file that reaches off itself.
+ *
+ * Checked against the MARKUP and the stylesheet, never against the bundled
+ * runtime: minified JS legitimately contains `src=` (an iframe's src is how
+ * printing works — docs/architecture.md §6) and the word `fetch`, so
+ * grepping it produces false alarms that would block later tickets while
+ * proving nothing. Runtime network access has a real choke point already,
+ * `kernel/src/net.ts`, and ticket 02's gate re-checks the finished file by
+ * parsing its markup rather than grepping it.
+ */
+function refuseExternalRefs(template, styles) {
+  const offenders = [
+    [template, /<link\b/i, '<link> element'],
+    [template, /\bsrc\s*=/i, 'src attribute'],
+    [template, /\bhref\s*=/i, 'href attribute'],
+    [styles, /@import\b/i, 'CSS @import'],
+    [styles, /url\(\s*["']?(?:https?:)?\/\//i, 'remote url() in CSS'],
+  ]
+  for (const [text, pattern, what] of offenders) {
+    const m = text.match(pattern)
+    if (m) throw new Error(`build: the shell carries a ${what} (${JSON.stringify(m[0])}) — it must be self-contained`)
+  }
+}
+
+const [template, styleSource] = await Promise.all([
+  readFile(path.join(here, 'shell.html'), 'utf8'),
+  readFile(path.join(here, 'src', 'style.css'), 'utf8'),
+])
+
+const bundled = await esbuild.build({
+  entryPoints: [path.join(here, 'src', 'main.ts')],
+  bundle: true,
+  format: 'esm',
+  target: 'es2022',
+  minify: true,
+  charset: 'utf8',
+  legalComments: 'none',
+  write: false,
+})
+const runtime = bundled.outputFiles[0].text.trim()
+
+const styles = (await esbuild.transform(styleSource, { loader: 'css', minify: true, charset: 'utf8' })).code.trim()
+
+refuseSelfClose('runtime', runtime, 'script')
+refuseSelfClose('stylesheet', styles, 'style')
+refuseExternalRefs(template, styles)
+
+// split/join, never String.replace: a `$&` or `$1` anywhere in minified JS
+// would be read as a replacement pattern and silently corrupt the bundle.
+const html = template
+  .split('__PICASSO_CSS__').join(styles)
+  .split('__PICASSO_JS__').join(runtime)
+
+if (!/<script\s+type="application\/picasso\+json"\s+id="picasso-doc">/.test(html)) {
+  throw new Error('build: the shell has no #picasso-doc block — a file with nowhere to put the planning')
+}
+
+await mkdir(OUT_DIR, { recursive: true })
+await writeFile(OUT_FILE, html)
+
+const kb = (Buffer.byteLength(html) / 1024).toFixed(1)
+console.log(`picasso.html — ${kb} kB  →  ${path.relative(process.cwd(), OUT_FILE)}`)
