@@ -251,8 +251,14 @@ raisonnement que le renommage `bento-*` → `picasso-*` du jour), donc rien
 additive de `validatePlanning` le traite désormais comme un champ inconnu :
 préservé, ignoré, jamais un motif de rejet.
 
-**Reste ouvert :** rien n'interdit encore `end` antérieur à `start` — sans
-`endDayId`, « 20:00 → 11:00 » n'est plus un raid mais une saisie fautive.
-Ajouter cette vérification à `validatePlanning` est un geste séparé, à
-décider (elle refuserait un fichier qu'aucune version antérieure n'a jamais
-pu produire, donc sans risque de compatibilité).
+**Corollaire, tranché dans la foulée :** `end` doit être **strictement
+après** `start`. Sans `endDayId`, « 20:00 → 11:00 » n'est plus un raid mais
+une saisie fautive, et une activité de durée nulle n'est rien du tout ;
+un rendu à qui on donne l'une ou l'autre dessine un rectangle de hauteur
+négative. Vérifié aux deux endroits : les mutations (`addActivity`,
+`moveActivity`, `resizeActivity` — cette dernière juge le RÉSULTAT, comme
+elle le fait déjà pour le placement) lèvent, et `validatePlanning` le
+signale sur `activities[i].end`, mais seulement quand les deux heures sont
+bien formées — une heure aberrante est déjà signalée pour sa forme, et il
+ne reste alors rien à comparer. Aucun risque de compatibilité : aucune
+version antérieure n'a jamais pu produire un tel fichier.

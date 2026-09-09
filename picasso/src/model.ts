@@ -168,6 +168,17 @@ function checkPlacement(doc: PlanningDoc, dayId: string, trackId: string): void 
   }
 }
 
+/** The span an Activity occupies on its Day. Zero-length and backwards are
+ *  both refused: since an Activity never leaves its Day (DECISIONS.md
+ *  2026-09-09), "20:00 → 11:00" is no longer an overnight raid, just a
+ *  mis-entry — and a renderer given one would draw a rectangle of negative
+ *  height. "HH:MM" strings compare correctly as text. */
+function checkSpan(start: TimeOfDay, end: TimeOfDay): void {
+  if (end <= start) {
+    throw new Error(`picasso model: end ${end} is not after start ${start}`)
+  }
+}
+
 /** Place a new Activity on a Track. Overlaps with existing activities on
  *  the same Track are legal (parallel/optional activities) — nothing here
  *  checks for them, by design. */
@@ -180,6 +191,7 @@ export function addActivity(
   },
 ): PlanningDoc {
   checkPlacement(doc, activity.dayId, activity.trackId)
+  checkSpan(activity.start, activity.end)
   if (activity.categoryId !== undefined) checkCategory(doc, activity.categoryId)
   if (activity.responsibleId !== undefined) checkResponsible(doc, activity.responsibleId)
   return {
@@ -247,6 +259,7 @@ export function moveActivity(
       end: to.end ?? a.end,
     }
     checkPlacement(doc, next.dayId, next.trackId)
+    checkSpan(next.start, next.end)
     return next
   })
 }
@@ -258,11 +271,11 @@ export function resizeActivity(
   activityId: string,
   to: { start?: TimeOfDay; end?: TimeOfDay },
 ): PlanningDoc {
-  return withActivity(doc, activityId, (a) => ({
-    ...a,
-    start: to.start ?? a.start,
-    end: to.end ?? a.end,
-  }))
+  return withActivity(doc, activityId, (a) => {
+    const next = { ...a, start: to.start ?? a.start, end: to.end ?? a.end }
+    checkSpan(next.start, next.end)
+    return next
+  })
 }
 
 /**
@@ -612,6 +625,12 @@ export function validatePlanning(doc: unknown): ValidationResult {
   activities.forEach((activity, i) => {
     if (!isObject(activity)) return
     const path = `activities[${i}]`
+    // Only when both times are well-formed: a garbage time is already
+    // reported for its shape, and there's nothing left to compare it to.
+    const { start, end } = activity
+    if (KINDS.time.holds(start) && KINDS.time.holds(end) && (end as string) <= (start as string)) {
+      fail(`${path}.end`, `expected a time after start ${JSON.stringify(start)}, got ${JSON.stringify(end)}`)
+    }
     checkRef(activity, path, 'dayId', dayIds, 'Day')
     checkRef(activity, path, 'categoryId', categoryIds, 'Category')
     checkRef(activity, path, 'responsibleId', responsibleIds, 'Responsible')

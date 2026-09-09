@@ -770,3 +770,52 @@ test('removeResponsible never touches its input document', () => {
   removeResponsible(planning, jg)
   assert.deepEqual(planning, snapshot)
 })
+
+test('an Activity must end after it starts — at creation, on move, on resize', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  const place = { dayId: monday.id, trackId: monday.track, label: 'Constructions' }
+
+  // inverted, and zero-length: neither is a thing that can be on a grid
+  assert.throws(() => addActivity(doc, { ...place, start: '20:00', end: '11:00' }), /after/)
+  assert.throws(() => addActivity(doc, { ...place, start: '10:00', end: '10:00' }), /after/)
+
+  const planning = addActivity(doc, { ...place, start: '09:00', end: '10:30' })
+  const id = planning.activities[0].id
+  // dragging an edge past the other one
+  assert.throws(() => resizeActivity(planning, id, { end: '08:00' }), /after/)
+  assert.throws(() => resizeActivity(planning, id, { start: '11:00' }), /after/)
+  // …and a move that retimes, judged on the RESULT, like its other checks
+  assert.throws(() => moveActivity(planning, id, { start: '23:00' }), /after/)
+  assert.throws(
+    () => moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track1, start: '12:00', end: '11:00' }),
+    /after/)
+
+  // the refused edits changed nothing
+  assert.deepEqual(planning.activities[0], { ...planning.activities[0], start: '09:00', end: '10:30' })
+  // an activity running to midnight is still fine
+  assert.equal(resizeActivity(planning, id, { end: '24:00' }).activities[0].end, '24:00')
+})
+
+test('validatePlanning reports an Activity that ends before it starts', () => {
+  const doc = fullCamp().doc
+  const backwards = {
+    ...doc,
+    activities: [{ ...doc.activities[0], start: '20:00', end: '11:00' }, doc.activities[1]],
+  }
+  const problem = validatePlanning(backwards).problems.find((p) => p.path === 'activities[0].end')
+  assert.ok(problem, 'expected activities[0].end to be reported')
+  assert.match(problem.message, /after/)
+  assert.match(problem.message, /20:00/)
+
+  // a zero-length activity is reported too
+  assert.ok(validatePlanning({
+    ...doc, activities: [{ ...doc.activities[0], start: '12:00', end: '12:00' }],
+  }).problems.some((p) => p.path === 'activities[0].end'))
+
+  // a garbage time is reported for its shape ONCE, not also as an ordering
+  // problem — there's nothing left to compare
+  assert.deepEqual(
+    validatePlanning({ ...doc, activities: [{ ...doc.activities[0], end: 'midi' }] })
+      .problems.filter((p) => p.path.startsWith('activities[0]')).length,
+    1)
+})

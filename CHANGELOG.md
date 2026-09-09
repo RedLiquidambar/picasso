@@ -14,7 +14,10 @@ the commit.
   (add/rename/remove, independent per Day), and places, moves and
   resizes Activities — overlaps on a Track are legal, and an activity
   always lies within one day, so a raid is entered as two: the evening
-  half and the morning half, each on its own day's track. Categories
+  half and the morning half, each on its own day's track. An activity
+  must end after it starts — placing, moving or resizing one backwards
+  is refused, and a file containing one says so when it opens.
+  Categories
   color-code activities, and numbered ones (AC/VC/SC) get their "AC
   2.1" prefix computed live from day ordinal + start-time order — never
   stored, so it can never go stale. An embedded Library of presets

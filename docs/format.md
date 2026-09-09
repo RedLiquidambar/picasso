@@ -71,7 +71,7 @@ compressée sur un téléphone.
       "dayId": "d2",
       "trackId": "d2-t1",
       "start": "09:00",
-      "end": "10:30",
+      "end": "10:30",                // strictement après `start` — vérifié
       "label": "Constructions",     // texte libre SEULEMENT — voir Catégorie numérotée ci-dessous
       "categoryId": "AC",
       "responsibleId": "r1"
