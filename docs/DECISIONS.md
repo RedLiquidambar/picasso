@@ -65,6 +65,32 @@ option de déploiement.
 `server/sync-worker/wrangler.toml` devront être changés au moment du
 déploiement.
 
+### 2026-09-06 — Numérotation AC/VC/SC : calculée à la volée, jamais stockée
+
+**Décision :** pour les Catégories dites « numérotées » (AC, VC, SC — celles
+dont les Activités renvoient à une fiche de description dans un autre
+document), le préfixe affiché (« AC 2.1 ») est **recalculé à chaque
+affichage** à partir du rang du Jour et de la position de l'Activité parmi
+celles de la même Catégorie ce Jour-là (triées par heure de début) — jamais
+figé ni stocké dans le document.
+
+**Pourquoi :** l'option inverse (numéro attribué une fois à la création,
+stocké, jamais recalculé) semblait a priori plus sûre puisque ce numéro sert
+de clé de renvoi vers un document externe — un numéro qui change tout seul
+casserait ce renvoi. Julien a tranché pour le calcul à la volée : dans son
+usage réel, le planning (les horaires) est posé avant que les fiches de
+description ne soient rédigées — au moment où quelqu'un écrit « AC 2.1 » sur
+une fiche externe, le planning ne bouge plus. Ça évite en prime un champ à
+maintenir et un cas de conflit en édition simultanée (deux personnes qui
+ajoutent une Activité AC le même Jour en même temps ne peuvent pas se
+retrouver avec le même numéro stocké).
+
+**Portée :** `Category` (le champ qui marque une catégorie comme
+« numérotée » et son préfixe court) et le rendu de `Activity.label` — pas de
+champ numéro dans le format de document. Voir [CONTEXT.md](../CONTEXT.md)
+(entrée *Category*). Si l'usage change (fiches écrites avant que le planning
+soit figé), cette décision serait à revoir.
+
 ### 2026-09-09 — Noms propres à Picasso pour les identifiants internes de `kernel/`
 
 **Décision :** le renommage `bento-*` → `picasso-*` annoncé dans CLAUDE.md est
@@ -92,7 +118,9 @@ renommage créatif) :
 Dans la foulée : la migration `bento-autosave` (base IndexedDB partagée
 héritée des débuts de Bento) est **supprimée**, pas renommée — elle ne
 migrait que des instantanés écrits par des applis Bento déjà distribuées,
-population qui n'existe pas pour Picasso.
+population qui n'existe pas pour Picasso. La neutralité binaire du
+changement dans `sync/crdt.ts` (alias de type + commentaires uniquement) a
+été vérifiée mécaniquement : JS émis identique avant/après.
 
 **Pourquoi :** aucun fichier Picasso n'a encore été sauvegardé nulle part,
 donc c'est le seul moment où ces noms peuvent changer sans rien casser —
@@ -109,28 +137,24 @@ dans `update.ts`, qui est encore celle de Bento — **une paire de clés
 Picasso devra être générée avant la première release** (voir RELEASING.md),
 sinon un fichier Picasso accepterait un manifeste signé par Bento.
 
-### 2026-09-06 — Numérotation AC/VC/SC : calculée à la volée, jamais stockée
+### 2026-09-09 — Le modèle Picasso satisfait `KernelDoc` sans l'importer
 
-**Décision :** pour les Catégories dites « numérotées » (AC, VC, SC — celles
-dont les Activités renvoient à une fiche de description dans un autre
-document), le préfixe affiché (« AC 2.1 ») est **recalculé à chaque
-affichage** à partir du rang du Jour et de la position de l'Activité parmi
-celles de la même Catégorie ce Jour-là (triées par heure de début) — jamais
-figé ni stocké dans le document.
+**Décision :** `picasso/src/model.ts` redéclare les deux champs de
+l'enveloppe kernel (`docId`, `title`) dans son propre type `PlanningDoc` au
+lieu d'importer `KernelDoc` depuis `kernel/src/doc.ts`. La compatibilité est
+structurelle, pas nominale.
 
-**Pourquoi :** l'option inverse (numéro attribué une fois à la création,
-stocké, jamais recalculé) semblait a priori plus sûre puisque ce numéro sert
-de clé de renvoi vers un document externe — un numéro qui change tout seul
-casserait ce renvoi. Julien a tranché pour le calcul à la volée : dans son
-usage réel, le planning (les horaires) est posé avant que les fiches de
-description ne soient rédigées — au moment où quelqu'un écrit « AC 2.1 » sur
-une fiche externe, le planning ne bouge plus. Ça évite en prime un champ à
-maintenir et un cas de conflit en édition simultanée (deux personnes qui
-ajoutent une Activité AC le même Jour en même temps ne peuvent pas se
-retrouver avec le même numéro stocké).
+**Pourquoi :** le modèle est le module que tout consommateur (rendu,
+éditeur, export PDF, tests node) doit pouvoir charger sans tirer les types
+DOM du kernel ni sa convention d'import `.ts` (qui suppose vite/bundler ou
+le type stripping de node ≥ 22 — la machine de dev est en node 20). C'est
+le même mécanisme que le kernel utilise déjà dans l'autre sens : il déclare
+structurellement ce qu'il attend d'un store d'app (`HostStore` dans
+`sync/session.ts`) plutôt que d'importer l'app. Deux champs stables (§3 de
+PLATFORM.md les fige) rendent le risque de divergence négligeable.
 
-**Portée :** `Category` (le champ qui marque une catégorie comme
-« numérotée » et son préfixe court) et le rendu de `Activity.label` — pas de
-champ numéro dans le format de document. Voir [CONTEXT.md](../CONTEXT.md)
-(entrée *Category*). Si l'usage change (fiches écrites avant que le planning
-soit figé), cette décision serait à revoir.
+**Portée :** `picasso/src/model.ts` (et son `tsconfig.json`, qui exclut les
+libs DOM pour que la règle « zéro dépendance au DOM » soit vérifiée par le
+typecheck, pas seulement affirmée). Si `KernelDoc` gagne un champ un jour,
+c'est une décision de plateforme (PLATFORM.md §9) qui devra se refléter ici
+à la main.

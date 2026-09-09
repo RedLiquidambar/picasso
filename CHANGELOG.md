@@ -8,6 +8,15 @@ the commit.
 
 ## [Unreleased]
 
+- The document model exists: `picasso/src/model.ts` defines the
+  `picasso/planning` types and creates an empty planning (fresh `docId`,
+  default 07:00–23:00 grid), test-first. First slice of
+  `.scratch/picasso-document-model/spec.md`.
+- The kernel now speaks Picasso: every internal `bento-*` identifier
+  (document block, encrypted envelope, storage keys, `.picasso.html`
+  suffix, …) was renamed before any saved file could freeze the old
+  names — full list in [docs/DECISIONS.md](docs/DECISIONS.md)
+  (2026-09-09). The Bento-only autosave-database migration was removed.
 - Repository bootstrapped from [Bento](https://github.com/nyblnet/bento)'s
   architecture — single-file document app, self-save, self-update, optional
   E2EE live collaboration. No Picasso-specific code yet; see

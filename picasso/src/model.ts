@@ -94,6 +94,12 @@ export interface PlanningDoc {
   categories: Category[]
   library: LibraryEntry[]
   responsibles: Responsible[]
+  /** Display theme of the planning itself (docs/format.md). Optional and
+   *  additive — absent on a fresh document. */
+  theme?: { background?: string; color?: string; accent?: string }
+  /** Collaboration wiring (docs/collab-design.md) — an opaque passthrough
+   *  here: the model preserves it, the sync layer owns its shape. */
+  collab?: unknown
 }
 
 /** A new, empty planning: fresh identity, current format version, and the
