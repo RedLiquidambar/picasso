@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { addDay, createEmptyPlanning } from '../src/model.ts'
+import { addDay, addTrack, createEmptyPlanning, removeTrack, renameTrack } from '../src/model.ts'
 
 test('createEmptyPlanning returns a picasso/planning envelope', () => {
   const doc = createEmptyPlanning('Camp d’été 2026')
@@ -61,9 +61,64 @@ test('days keep their insertion order — the order IS the day ordinal', () => {
   assert.equal(new Set(doc.grid.days.map((d) => d.id)).size, 3)
 })
 
-test('addDay never mutates its input document', () => {
-  const before = createEmptyPlanning('Camp')
-  const snapshot = structuredClone(before)
-  addDay(before, { date: '2026-07-01', label: 'Lundi' })
-  assert.deepEqual(before, snapshot)
+test('addTrack adds a Track with a fresh id to the named Day only', () => {
+  let doc = createEmptyPlanning('Camp')
+  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi — rando' })
+  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi — camp de base' })
+  const [monday, tuesday] = doc.grid.days
+  doc = addTrack(doc, tuesday.id, { label: '1B' })
+  const after = doc.grid.days
+  assert.deepEqual(after[1].tracks.map((t) => t.label), ['1B'])
+  assert.match(after[1].tracks[0].id, /^[0-9a-f-]{36}$/i)
+  // the other Day's tracks are untouched
+  assert.deepEqual(after[0], monday)
+})
+
+test('renameTrack changes that label and nothing else', () => {
+  let doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-02', label: 'Mardi' })
+  const dayId = doc.grid.days[0].id
+  doc = addTrack(doc, dayId, { label: '1B' })
+  doc = addTrack(doc, dayId, { label: '2B' })
+  const trackId = doc.grid.days[0].tracks[0].id
+  const renamed = renameTrack(doc, dayId, trackId, 'Louveteaux')
+  assert.deepEqual(renamed.grid.days[0].tracks.map((t) => t.label), ['Louveteaux', '2B'])
+  // identity survives the rename; the sibling track is untouched
+  assert.equal(renamed.grid.days[0].tracks[0].id, trackId)
+  assert.deepEqual(renamed.grid.days[0].tracks[1], doc.grid.days[0].tracks[1])
+})
+
+test('removeTrack removes from its Day only', () => {
+  let doc = createEmptyPlanning('Camp')
+  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi' })
+  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi' })
+  const [monday, tuesday] = doc.grid.days
+  doc = addTrack(doc, monday.id, { label: 'Tout le camp' })
+  doc = addTrack(doc, tuesday.id, { label: '1B' })
+  const mondayTrackId = doc.grid.days[0].tracks[0].id
+  const after = removeTrack(doc, monday.id, mondayTrackId)
+  assert.deepEqual(after.grid.days[0].tracks, [])
+  assert.deepEqual(after.grid.days[1], doc.grid.days[1])
+})
+
+test('track operations on a missing Day or Track throw instead of no-oping', () => {
+  let doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-01', label: 'Lundi' })
+  const dayId = doc.grid.days[0].id
+  doc = addTrack(doc, dayId, { label: '1B' })
+  assert.throws(() => addTrack(doc, 'nope', { label: 'X' }), /no Day/)
+  assert.throws(() => renameTrack(doc, 'nope', doc.grid.days[0].tracks[0].id, 'X'), /no Day/)
+  assert.throws(() => renameTrack(doc, dayId, 'nope', 'X'), /no Track/)
+  assert.throws(() => removeTrack(doc, dayId, 'nope'), /no Track/)
+})
+
+test('day and track mutations never touch their input document', () => {
+  let doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-01', label: 'Lundi' })
+  doc = addTrack(doc, doc.grid.days[0].id, { label: '1B' })
+  const dayId = doc.grid.days[0].id
+  const trackId = doc.grid.days[0].tracks[0].id
+  const snapshot = structuredClone(doc)
+  addDay(doc, { date: '2026-07-02', label: 'Mardi' })
+  addTrack(doc, dayId, { label: '2B' })
+  renameTrack(doc, dayId, trackId, 'Renommé')
+  removeTrack(doc, dayId, trackId)
+  assert.deepEqual(doc, snapshot)
 })

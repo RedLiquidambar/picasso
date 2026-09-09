@@ -117,6 +117,47 @@ export function addDay(doc: PlanningDoc, day: { date: string; label: string }): 
   }
 }
 
+/** New document with ONE Day replaced. Throws on an unknown dayId — a
+ *  silent no-op would hand back a document the caller believes changed. */
+function withDay(doc: PlanningDoc, dayId: string, change: (day: Day) => Day): PlanningDoc {
+  if (!doc.grid.days.some((d) => d.id === dayId)) {
+    throw new Error(`picasso model: no Day with id ${dayId}`)
+  }
+  return {
+    ...doc,
+    grid: { ...doc.grid, days: doc.grid.days.map((d) => (d.id === dayId ? change(d) : d)) },
+  }
+}
+
+/** Add a Track to one Day. Tracks are per-Day: no other Day is affected. */
+export function addTrack(doc: PlanningDoc, dayId: string, track: { label: string }): PlanningDoc {
+  return withDay(doc, dayId, (day) => ({
+    ...day,
+    tracks: [...day.tracks, { id: crypto.randomUUID(), label: track.label }],
+  }))
+}
+
+/** Rename a Track within its Day. The id — the Track's identity — never
+ *  changes with the label. Throws on an unknown dayId or trackId. */
+export function renameTrack(doc: PlanningDoc, dayId: string, trackId: string, label: string): PlanningDoc {
+  return withDay(doc, dayId, (day) => {
+    if (!day.tracks.some((t) => t.id === trackId)) {
+      throw new Error(`picasso model: no Track with id ${trackId} on Day ${dayId}`)
+    }
+    return { ...day, tracks: day.tracks.map((t) => (t.id === trackId ? { ...t, label } : t)) }
+  })
+}
+
+/** Remove a Track from its Day. Throws on an unknown dayId or trackId. */
+export function removeTrack(doc: PlanningDoc, dayId: string, trackId: string): PlanningDoc {
+  return withDay(doc, dayId, (day) => {
+    if (!day.tracks.some((t) => t.id === trackId)) {
+      throw new Error(`picasso model: no Track with id ${trackId} on Day ${dayId}`)
+    }
+    return { ...day, tracks: day.tracks.filter((t) => t.id !== trackId) }
+  })
+}
+
 /** A new, empty planning: fresh identity, current format version, and the
  *  default grid bounds from docs/format.md (07:00–23:00, 15-minute snap). */
 export function createEmptyPlanning(title: string): PlanningDoc {
