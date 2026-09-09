@@ -158,6 +158,94 @@ export function removeTrack(doc: PlanningDoc, dayId: string, trackId: string): P
   })
 }
 
+/** The Day, after checking the placement refs: the Day exists and the
+ *  Track is one of ITS tracks (a Track id from another Day is refused —
+ *  tracks are per-Day). Shared by every activity placement. */
+function checkPlacement(doc: PlanningDoc, dayId: string, trackId: string): void {
+  const day = doc.grid.days.find((d) => d.id === dayId)
+  if (!day) throw new Error(`picasso model: no Day with id ${dayId}`)
+  if (!day.tracks.some((t) => t.id === trackId)) {
+    throw new Error(`picasso model: no Track with id ${trackId} on Day ${dayId}`)
+  }
+}
+
+/** Place a new Activity on a Track. Overlaps with existing activities on
+ *  the same Track are legal (parallel/optional activities) — nothing here
+ *  checks for them, by design. */
+export function addActivity(
+  doc: PlanningDoc,
+  activity: {
+    dayId: string; trackId: string; start: TimeOfDay; end: TimeOfDay; label: string
+    /** For a past-midnight span (raid): the Day the activity ends on. */
+    endDayId?: string
+  },
+): PlanningDoc {
+  checkPlacement(doc, activity.dayId, activity.trackId)
+  if (activity.endDayId !== undefined && !doc.grid.days.some((d) => d.id === activity.endDayId)) {
+    throw new Error(`picasso model: no Day with id ${activity.endDayId}`)
+  }
+  return {
+    ...doc,
+    activities: [...doc.activities, { id: crypto.randomUUID(), ...activity }],
+  }
+}
+
+/** New document with ONE Activity replaced. Throws on an unknown id. */
+function withActivity(doc: PlanningDoc, activityId: string, change: (a: Activity) => Activity): PlanningDoc {
+  if (!doc.activities.some((a) => a.id === activityId)) {
+    throw new Error(`picasso model: no Activity with id ${activityId}`)
+  }
+  return {
+    ...doc,
+    activities: doc.activities.map((a) => (a.id === activityId ? change(a) : a)),
+  }
+}
+
+/**
+ * Move an Activity: any subset of time, Track and Day. The id never
+ * changes — a moved activity is the same activity, which is what keeps
+ * undo, references and future merges coherent. The RESULTING placement is
+ * validated as a whole, so moving to another Day demands a trackId that
+ * exists there (the old Track's id can't — tracks are per-Day).
+ * `endDayId: null` clears a midnight span; undefined leaves it alone.
+ */
+export function moveActivity(
+  doc: PlanningDoc,
+  activityId: string,
+  to: { dayId?: string; trackId?: string; start?: TimeOfDay; end?: TimeOfDay; endDayId?: string | null },
+): PlanningDoc {
+  return withActivity(doc, activityId, (a) => {
+    const next: Activity = {
+      ...a,
+      dayId: to.dayId ?? a.dayId,
+      trackId: to.trackId ?? a.trackId,
+      start: to.start ?? a.start,
+      end: to.end ?? a.end,
+    }
+    if (to.endDayId === null) delete next.endDayId
+    else if (to.endDayId !== undefined) next.endDayId = to.endDayId
+    checkPlacement(doc, next.dayId, next.trackId)
+    if (next.endDayId !== undefined && !doc.grid.days.some((d) => d.id === next.endDayId)) {
+      throw new Error(`picasso model: no Day with id ${next.endDayId}`)
+    }
+    return next
+  })
+}
+
+/** Resize an Activity: new start and/or end, everything else untouched.
+ *  The edge-drag counterpart to moveActivity. */
+export function resizeActivity(
+  doc: PlanningDoc,
+  activityId: string,
+  to: { start?: TimeOfDay; end?: TimeOfDay },
+): PlanningDoc {
+  return withActivity(doc, activityId, (a) => ({
+    ...a,
+    start: to.start ?? a.start,
+    end: to.end ?? a.end,
+  }))
+}
+
 /** A new, empty planning: fresh identity, current format version, and the
  *  default grid bounds from docs/format.md (07:00–23:00, 15-minute snap). */
 export function createEmptyPlanning(title: string): PlanningDoc {

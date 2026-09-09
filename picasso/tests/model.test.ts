@@ -5,7 +5,27 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { addDay, addTrack, createEmptyPlanning, removeTrack, renameTrack } from '../src/model.ts'
+import {
+  addActivity, addDay, addTrack, createEmptyPlanning, moveActivity, removeTrack, renameTrack,
+  resizeActivity,
+} from '../src/model.ts'
+
+/** Two days ("Lundi" 1 track, "Mardi" 2 tracks) — the shape most activity
+ *  tests need. Returns the doc plus the ids the assertions address. */
+function twoDayCamp() {
+  let doc = createEmptyPlanning('Camp')
+  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi' })
+  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi' })
+  doc = addTrack(doc, doc.grid.days[0].id, { label: 'Tout le camp' })
+  doc = addTrack(doc, doc.grid.days[1].id, { label: '1B' })
+  doc = addTrack(doc, doc.grid.days[1].id, { label: '2B' })
+  const [monday, tuesday] = doc.grid.days
+  return {
+    doc,
+    monday: { id: monday.id, track: monday.tracks[0].id },
+    tuesday: { id: tuesday.id, track1: tuesday.tracks[0].id, track2: tuesday.tracks[1].id },
+  }
+}
 
 test('createEmptyPlanning returns a picasso/planning envelope', () => {
   const doc = createEmptyPlanning('Camp d’été 2026')
@@ -108,6 +128,113 @@ test('track operations on a missing Day or Track throw instead of no-oping', () 
   assert.throws(() => renameTrack(doc, 'nope', doc.grid.days[0].tracks[0].id, 'X'), /no Day/)
   assert.throws(() => renameTrack(doc, dayId, 'nope', 'X'), /no Track/)
   assert.throws(() => removeTrack(doc, dayId, 'nope'), /no Track/)
+})
+
+test('addActivity places an Activity on an existing Day’s Track', () => {
+  const { doc, tuesday } = twoDayCamp()
+  const after = addActivity(doc, {
+    dayId: tuesday.id, trackId: tuesday.track1, start: '09:00', end: '10:30', label: 'Constructions',
+  })
+  assert.equal(after.activities.length, 1)
+  const a = after.activities[0]
+  assert.match(a.id, /^[0-9a-f-]{36}$/i)
+  assert.equal(a.dayId, tuesday.id)
+  assert.equal(a.trackId, tuesday.track1)
+  assert.equal(a.start, '09:00')
+  assert.equal(a.end, '10:30')
+  assert.equal(a.label, 'Constructions')
+  assert.equal(a.endDayId, undefined)
+})
+
+test('addActivity refuses a missing Day, and a Track from another Day', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  assert.throws(
+    () => addActivity(doc, { dayId: 'nope', trackId: monday.track, start: '09:00', end: '10:00', label: 'X' }),
+    /no Day/)
+  // the track exists — but on Monday, not Tuesday: tracks are per-Day
+  assert.throws(
+    () => addActivity(doc, { dayId: tuesday.id, trackId: monday.track, start: '09:00', end: '10:00', label: 'X' }),
+    /no Track/)
+})
+
+test('two overlapping Activities on the same Track are accepted', () => {
+  const { doc, monday } = twoDayCamp()
+  let after = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '14:00', end: '16:00', label: 'Grand jeu',
+  })
+  // same track, fully inside the first activity's slot: a parallel option
+  after = addActivity(after, {
+    dayId: monday.id, trackId: monday.track, start: '14:30', end: '15:30', label: 'Atelier calme',
+  })
+  assert.deepEqual(after.activities.map((a) => a.label), ['Grand jeu', 'Atelier calme'])
+})
+
+test('an Activity can span past midnight into another Day via endDayId', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  const after = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '20:00', end: '11:00',
+    endDayId: tuesday.id, label: 'Raid',
+  })
+  assert.equal(after.activities[0].endDayId, tuesday.id)
+  // an endDayId must be a real Day
+  assert.throws(
+    () => addActivity(doc, {
+      dayId: monday.id, trackId: monday.track, start: '20:00', end: '11:00',
+      endDayId: 'nope', label: 'Raid',
+    }),
+    /no Day/)
+})
+
+test('moveActivity can retime, change Track, and change Day — id survives', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30', label: 'Constructions',
+  })
+  const id = planning.activities[0].id
+
+  // retime within the same track
+  planning = moveActivity(planning, id, { start: '10:00', end: '11:30' })
+  assert.deepEqual(
+    [planning.activities[0].start, planning.activities[0].end], ['10:00', '11:30'])
+
+  // move to another Day's track (both refs updated together)
+  planning = moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track2 })
+  const moved = planning.activities[0]
+  assert.equal(moved.id, id)
+  assert.equal(moved.dayId, tuesday.id)
+  assert.equal(moved.trackId, tuesday.track2)
+  assert.equal(moved.label, 'Constructions')
+
+  // changing Day without a valid Track for it is refused — the old track
+  // belongs to Monday, and tracks are per-Day
+  assert.throws(() => moveActivity(planning, id, { dayId: monday.id }), /no Track/)
+  assert.throws(() => moveActivity(planning, 'nope', { start: '10:00' }), /no Activity/)
+})
+
+test('resizeActivity changes start and/or end, nothing else', () => {
+  const { doc, monday } = twoDayCamp()
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30', label: 'Constructions',
+  })
+  const before = planning.activities[0]
+  planning = resizeActivity(planning, before.id, { end: '11:00' })
+  assert.deepEqual(planning.activities[0], { ...before, end: '11:00' })
+  planning = resizeActivity(planning, before.id, { start: '08:30', end: '09:30' })
+  assert.deepEqual(planning.activities[0], { ...before, start: '08:30', end: '09:30' })
+  assert.throws(() => resizeActivity(planning, 'nope', { end: '12:00' }), /no Activity/)
+})
+
+test('activity mutations never touch their input document', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  const planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30', label: 'Constructions',
+  })
+  const id = planning.activities[0].id
+  const snapshot = structuredClone(planning)
+  addActivity(planning, { dayId: monday.id, trackId: monday.track, start: '11:00', end: '12:00', label: 'X' })
+  moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track1, endDayId: tuesday.id })
+  resizeActivity(planning, id, { start: '08:00' })
+  assert.deepEqual(planning, snapshot)
 })
 
 test('day and track mutations never touch their input document', () => {

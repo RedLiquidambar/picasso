@@ -10,9 +10,11 @@ the commit.
 
 - The document model exists: `picasso/src/model.ts` defines the
   `picasso/planning` types, creates an empty planning (fresh `docId`,
-  default 07:00–23:00 grid), adds Days, and manages each Day's own
-  Tracks (add/rename/remove, independent per Day), test-first. Slices
-  of `.scratch/picasso-document-model/spec.md`.
+  default 07:00–23:00 grid), adds Days, manages each Day's own Tracks
+  (add/rename/remove, independent per Day), and places, moves and
+  resizes Activities — overlaps on a Track are legal, and a raid can
+  span past midnight into another Day (`endDayId`). All test-first;
+  slices of `.scratch/picasso-document-model/spec.md`.
 - The kernel now speaks Picasso: every internal `bento-*` identifier
   (document block, encrypted envelope, storage keys, `.picasso.html`
   suffix, …) was renamed before any saved file could freeze the old
