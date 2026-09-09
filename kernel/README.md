@@ -62,12 +62,9 @@ shared dependency ever appears, convert then, in one mechanical sweep.
 
 ## Typecheck
 
-No `node_modules` exists in this repo yet (no app has been scaffolded). Once
-`picasso/` exists with its own `package.json` + TypeScript install:
+Through `picasso/`'s TypeScript install (pinned 5.6.3 — 5.7+ trips on the
+generic-`Uint8Array` lib.dom change in sync/blobs.ts):
 
 ```sh
-picasso/node_modules/.bin/tsc -p kernel
+cd picasso && npm run typecheck   # tsc -p tsconfig.json && tsc -p ../kernel
 ```
-
-(each app's own `tsc -b` also typechecks kernel files transitively through
-its imports.)
