@@ -302,6 +302,49 @@ export function computeActivityPrefix(doc: PlanningDoc, activityId: string): str
   return `${category.id} ${dayOrdinal}.${seq}`
 }
 
+/** Add a reusable preset to the document's embedded Library. */
+export function addLibraryEntry(
+  doc: PlanningDoc,
+  entry: { label: string; categoryId: string; defaultDurationMinutes: number },
+): PlanningDoc {
+  checkCategory(doc, entry.categoryId)
+  return { ...doc, library: [...doc.library, { id: crypto.randomUUID(), ...entry }] }
+}
+
+/** `start` plus a duration, still inside the same day. Refuses a result
+ *  past 24:00 — a TimeOfDay cannot say "25:00", and inventing a silent
+ *  midnight span from a preset drop would surprise everyone. The caller
+ *  (a drop near the end of the grid) shortens or repositions instead. */
+function addMinutes(start: TimeOfDay, minutes: number): TimeOfDay {
+  const [h, m] = start.split(':').map(Number)
+  const total = h * 60 + m + minutes
+  if (total > 24 * 60) {
+    throw new Error(`picasso model: ${start} + ${minutes}min runs past 24:00`)
+  }
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+/**
+ * Drop a Library preset onto the grid: a new, ordinary Activity carrying
+ * the entry's label and Category, ending defaultDurationMinutes after
+ * `start`. Ordinary is the point — once created it keeps NO tie to the
+ * entry, so editing one never touches the other.
+ */
+export function addActivityFromLibrary(
+  doc: PlanningDoc,
+  entryId: string,
+  placement: { dayId: string; trackId: string; start: TimeOfDay },
+): PlanningDoc {
+  const entry = doc.library.find((e) => e.id === entryId)
+  if (!entry) throw new Error(`picasso model: no LibraryEntry with id ${entryId}`)
+  return addActivity(doc, {
+    ...placement,
+    end: addMinutes(placement.start, entry.defaultDurationMinutes),
+    label: entry.label,
+    categoryId: entry.categoryId,
+  })
+}
+
 /** A new, empty planning: fresh identity, current format version, and the
  *  default grid bounds from docs/format.md (07:00–23:00, 15-minute snap). */
 export function createEmptyPlanning(title: string): PlanningDoc {

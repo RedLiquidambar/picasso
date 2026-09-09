@@ -9,7 +9,7 @@ import {
   addActivity, addCategory, addDay, addTrack, createEmptyPlanning, moveActivity, removeTrack,
   renameTrack, resizeActivity, setActivityCategory,
 } from '../src/model.ts'
-import { computeActivityPrefix } from '../src/model.ts'
+import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
 
 /** twoDayCamp + the AC (numbered) and repas (plain) categories. */
 function campWithCategories() {
@@ -246,6 +246,56 @@ test('activity mutations never touch their input document', () => {
   assert.deepEqual(planning, snapshot)
 })
 
+test('addLibraryEntry stores a preset inside the document', () => {
+  const { doc } = campWithCategories()
+  const planning = addLibraryEntry(doc, {
+    label: 'Constructions', categoryId: 'AC', defaultDurationMinutes: 90,
+  })
+  assert.equal(planning.library.length, 1)
+  const entry = planning.library[0]
+  assert.match(entry.id, /^[0-9a-f-]{36}$/i)
+  assert.equal(entry.label, 'Constructions')
+  assert.equal(entry.categoryId, 'AC')
+  assert.equal(entry.defaultDurationMinutes, 90)
+  // a preset's default Category must exist
+  assert.throws(
+    () => addLibraryEntry(doc, { label: 'X', categoryId: 'nope', defaultDurationMinutes: 30 }),
+    /no Category/)
+})
+
+test('addActivityFromLibrary prefills label, duration and Category', () => {
+  const { doc, tuesday } = campWithCategories()
+  let planning = addLibraryEntry(doc, {
+    label: 'Constructions', categoryId: 'AC', defaultDurationMinutes: 90,
+  })
+  const entryId = planning.library[0].id
+  planning = addActivityFromLibrary(planning, entryId, {
+    dayId: tuesday.id, trackId: tuesday.track1, start: '09:00',
+  })
+  const a = planning.activities[0]
+  assert.equal(a.label, 'Constructions')
+  assert.equal(a.categoryId, 'AC')
+  assert.equal(a.start, '09:00')
+  assert.equal(a.end, '10:30') // 90 minutes after start
+  assert.match(a.id, /^[0-9a-f-]{36}$/i)
+
+  // it is a NORMAL activity — no remaining tie to the entry: it can be
+  // moved, resized and recategorized like any hand-made one
+  let edited = resizeActivity(planning, a.id, { end: '11:00' })
+  edited = setActivityCategory(edited, a.id, 'repas')
+  assert.equal(edited.activities[0].end, '11:00')
+  assert.equal(edited.activities[0].categoryId, 'repas')
+  assert.deepEqual(edited.library, planning.library) // the preset is untouched
+
+  assert.throws(
+    () => addActivityFromLibrary(planning, 'nope', { dayId: tuesday.id, trackId: tuesday.track1, start: '09:00' }),
+    /no LibraryEntry/)
+  // a prefill that would run past 24:00 is refused, not wrapped
+  assert.throws(
+    () => addActivityFromLibrary(planning, entryId, { dayId: tuesday.id, trackId: tuesday.track1, start: '23:00' }),
+    /24:00/)
+})
+
 test('category functions never touch their input document', () => {
   const { doc, monday } = campWithCategories()
   const planning = addActivity(doc, {
@@ -256,6 +306,17 @@ test('category functions never touch their input document', () => {
   addCategory(planning, { id: 'VC', label: 'Veillée', color: '#334', numbered: true })
   setActivityCategory(planning, planning.activities[0].id, 'repas')
   computeActivityPrefix(planning, planning.activities[0].id)
+  assert.deepEqual(planning, snapshot)
+})
+
+test('library functions never touch their input document', () => {
+  const { doc, monday } = campWithCategories()
+  const planning = addLibraryEntry(doc, { label: 'Déjeuner', categoryId: 'repas', defaultDurationMinutes: 45 })
+  const snapshot = structuredClone(planning)
+  addLibraryEntry(planning, { label: 'Veillée', categoryId: 'AC', defaultDurationMinutes: 120 })
+  addActivityFromLibrary(planning, planning.library[0].id, {
+    dayId: monday.id, trackId: monday.track, start: '12:00',
+  })
   assert.deepEqual(planning, snapshot)
 })
 

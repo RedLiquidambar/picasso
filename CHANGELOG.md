@@ -16,7 +16,9 @@ the commit.
   span past midnight into another Day (`endDayId`). Categories
   color-code activities, and numbered ones (AC/VC/SC) get their "AC
   2.1" prefix computed live from day ordinal + start-time order — never
-  stored, so it can never go stale. All test-first; slices of
+  stored, so it can never go stale. An embedded Library of presets
+  ("SC Raid", "Déjeuner") prefills a dropped activity's label, duration
+  and Category. All test-first; slices of
   `.scratch/picasso-document-model/spec.md`.
 - The kernel now speaks Picasso: every internal `bento-*` identifier
   (document block, encrypted envelope, storage keys, `.picasso.html`
