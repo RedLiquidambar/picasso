@@ -14,7 +14,10 @@ the commit.
   single request off the file. It shows a loading line for now; reading
   the planning it carries and mounting it comes next. The build refuses
   to write a shell that could truncate itself or that reaches for
-  anything external.
+  anything external, and a gate checks the finished file against the
+  rules a saved planning depends on — including that the file can carry a
+  planning whose labels contain markup, quotes or an emoji without
+  breaking.
 - The document model exists: `picasso/src/model.ts` defines the
   `picasso/planning` types, creates an empty planning (fresh `docId`,
   default 07:00–23:00 grid), adds Days, manages each Day's own Tracks

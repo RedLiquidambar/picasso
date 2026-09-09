@@ -57,8 +57,12 @@ function refuseSelfClose(what, text, element) {
  * printing works — docs/architecture.md §6) and the word `fetch`, so
  * grepping it produces false alarms that would block later tickets while
  * proving nothing. Runtime network access has a real choke point already,
- * `kernel/src/net.ts`, and ticket 02's gate re-checks the finished file by
- * parsing its markup rather than grepping it.
+ * `kernel/src/net.ts`.
+ *
+ * The gate (tests/shell.test.ts) runs its own copy of these patterns over
+ * the finished artifact — deliberately a copy, not a shared helper: if this
+ * guard is ever loosened, a gate sharing its code would go quiet at the
+ * same moment.
  */
 function refuseExternalRefs(template, styles) {
   const offenders = [
