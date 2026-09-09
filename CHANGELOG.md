@@ -21,7 +21,9 @@ the commit.
   and Category. A curated list of Responsibles can be maintained and
   assigned to activities — a new person can be added on the fly
   mid-assignment, and an activity only ever holds their id, so renaming
-  someone once shows through everywhere. And a loaded file can be
+  someone once shows through everywhere. Removing someone takes their
+  name off the activities they were leading, rather than refusing until
+  you have unassigned each one by hand. And a loaded file can be
   checked before it is trusted: `validatePlanning` reports every
   structural problem and every dangling reference at once, each with the
   path to the offending value, while leaving fields it has never heard

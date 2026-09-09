@@ -198,8 +198,28 @@ réparer. Une erreur au chargement doit donc être *lisible et complète*
 sans jamais refuser un fichier simplement plus récent que le code qui le
 lit, ce qui transformerait l'invariant additif en promesse creuse.
 
-**Portée :** `picasso/src/model.ts`. Corollaire pour la suite : aucune
-fonction `removeResponsible` n'a été écrite (ticket 07 ne la demande pas),
-justement parce qu'elle exigerait d'abord une politique pour les activités
-qui référencent la personne supprimée — décision à prendre quand l'UI de
-gestion de la liste sera spécifiée.
+**Portée :** `picasso/src/model.ts`.
+
+### 2026-09-09 — `removeResponsible` désaffecte en cascade plutôt que de refuser
+
+**Décision :** supprimer une personne de la liste des Responsables retire
+aussi `responsibleId` de **toutes** les activités qui la référençaient (le
+champ disparaît, il ne reste pas un id auquel plus personne ne répond).
+L'alternative — refuser la suppression tant qu'une activité référence la
+personne — a été écartée.
+
+**Pourquoi :** un document produit par le modèle doit toujours passer
+`validatePlanning`, et une référence pendante est exactement ce que cette
+fonction existe pour attraper : laisser les ids en place fabriquerait des
+fichiers que notre propre validation rejette. Refuser, à l'inverse,
+transforme « enlever quelqu'un qui a quitté la maîtrise » en corvée
+(désaffecter une à une chaque activité d'abord) et met l'UI dans une
+impasse. La cascade garde la fonction totale et le document valide par
+construction ; une UI qui veut avertir (« 3 activités vont être
+désaffectées ») compte les références avant d'appeler — le modèle n'a pas
+besoin d'un mode « forcer ».
+
+**Portée :** `picasso/src/model.ts`. Rien d'équivalent n'est décidé pour
+les Catégories : `removeCategory` n'existe pas encore, et rien ne dit que
+la même réponse s'y appliquera (une activité sans catégorie perd sa
+couleur, ce qui est plus visible qu'un responsable qui disparaît).

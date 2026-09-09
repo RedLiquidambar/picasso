@@ -363,6 +363,29 @@ function checkResponsible(doc: PlanningDoc, responsibleId: string): void {
   }
 }
 
+/**
+ * Remove a person from the curated list, and unassign them from every
+ * Activity that referenced them — the field goes away, it isn't left
+ * holding an id nothing answers to. Cascading rather than refusing is what
+ * keeps the document valid by construction (a dangling `responsibleId` is
+ * precisely what validatePlanning exists to catch); a UI that wants to warn
+ * first can count the referencing activities before calling.
+ * Throws on an unknown responsibleId.
+ */
+export function removeResponsible(doc: PlanningDoc, responsibleId: string): PlanningDoc {
+  checkResponsible(doc, responsibleId)
+  return {
+    ...doc,
+    responsibles: doc.responsibles.filter((r) => r.id !== responsibleId),
+    activities: doc.activities.map((a) => {
+      if (a.responsibleId !== responsibleId) return a
+      const next = { ...a }
+      delete next.responsibleId
+      return next
+    }),
+  }
+}
+
 /** Correct a person's initial and/or name in place. The id — what every
  *  Activity holds — never changes, which is the whole point: one edit here
  *  is the rename, everywhere. Throws on an unknown responsibleId. */

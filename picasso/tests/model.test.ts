@@ -10,7 +10,7 @@ import {
   renameTrack, resizeActivity, setActivityCategory,
 } from '../src/model.ts'
 import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
-import { addResponsible, renameResponsible, setActivityResponsible } from '../src/model.ts'
+import { addResponsible, removeResponsible, renameResponsible, setActivityResponsible } from '../src/model.ts'
 import { validatePlanning } from '../src/model.ts'
 
 /** twoDayCamp + the AC (numbered) and repas (plain) categories. */
@@ -719,4 +719,52 @@ test('a duplicate Day id doesn’t make its activities look misplaced', () => {
   // Day it pointed at no longer carries that id
   assert.deepEqual(paths.filter((p) => p.startsWith('activities')), ['activities[1].endDayId'])
   assert.equal(tuesday.id, doc.activities[1].endDayId)
+})
+
+test('removeResponsible drops the person and unassigns their activities', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  let planning = addResponsible(doc, { initial: 'JG', name: 'Julien Gasser' })
+  planning = addResponsible(planning, { initial: 'ML', name: 'Marie Lefèvre' })
+  const [jg, ml] = planning.responsibles.map((r) => r.id)
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
+    label: 'Constructions', responsibleId: jg,
+  })
+  planning = addActivity(planning, {
+    dayId: tuesday.id, trackId: tuesday.track1, start: '14:00', end: '16:00',
+    label: 'Grand jeu', responsibleId: ml,
+  })
+  planning = addActivity(planning, {
+    dayId: tuesday.id, trackId: tuesday.track2, start: '14:00', end: '16:00',
+    label: 'Atelier', responsibleId: jg,
+  })
+
+  const after = removeResponsible(planning, jg)
+  assert.deepEqual(after.responsibles.map((r) => r.initial), ['ML'])
+  // every activity that pointed at JG is now simply unassigned — the field
+  // is gone, not left holding an id nothing answers to
+  assert.deepEqual(after.activities.map((a) => a.responsibleId), [undefined, ml, undefined])
+  assert.ok(!('responsibleId' in after.activities[0]))
+  // the rest of each activity is untouched
+  assert.deepEqual(after.activities[1], planning.activities[1])
+  const { responsibleId, ...restOfConstructions } = planning.activities[0]
+  assert.deepEqual(after.activities[0], restOfConstructions)
+
+  // the result is a document the model itself considers valid — which is
+  // exactly what leaving the dangling ids behind would have cost us
+  assert.deepEqual(validatePlanning(after), { ok: true, problems: [] })
+  assert.throws(() => removeResponsible(planning, 'nope'), /no Responsible/)
+})
+
+test('removeResponsible never touches its input document', () => {
+  const { doc, monday } = twoDayCamp()
+  let planning = addResponsible(doc, { initial: 'JG', name: 'Julien Gasser' })
+  const jg = planning.responsibles[0].id
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
+    label: 'Constructions', responsibleId: jg,
+  })
+  const snapshot = structuredClone(planning)
+  removeResponsible(planning, jg)
+  assert.deepEqual(planning, snapshot)
 })
