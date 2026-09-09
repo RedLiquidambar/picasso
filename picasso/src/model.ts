@@ -178,16 +178,45 @@ export function addActivity(
     dayId: string; trackId: string; start: TimeOfDay; end: TimeOfDay; label: string
     /** For a past-midnight span (raid): the Day the activity ends on. */
     endDayId?: string
+    categoryId?: string
   },
 ): PlanningDoc {
   checkPlacement(doc, activity.dayId, activity.trackId)
   if (activity.endDayId !== undefined && !doc.grid.days.some((d) => d.id === activity.endDayId)) {
     throw new Error(`picasso model: no Day with id ${activity.endDayId}`)
   }
+  if (activity.categoryId !== undefined) checkCategory(doc, activity.categoryId)
   return {
     ...doc,
     activities: [...doc.activities, { id: crypto.randomUUID(), ...activity }],
   }
+}
+
+function checkCategory(doc: PlanningDoc, categoryId: string): void {
+  if (!doc.categories.some((c) => c.id === categoryId)) {
+    throw new Error(`picasso model: no Category with id ${categoryId}`)
+  }
+}
+
+/** Add a Category. Its id is caller-chosen, not minted: for a numbered
+ *  Category the id IS the displayed prefix ("AC"), and even non-numbered
+ *  ones use a readable slug ("repas") — docs/format.md. */
+export function addCategory(doc: PlanningDoc, category: Category): PlanningDoc {
+  if (doc.categories.some((c) => c.id === category.id)) {
+    throw new Error(`picasso model: a Category with id ${category.id} already exists`)
+  }
+  return { ...doc, categories: [...doc.categories, { ...category }] }
+}
+
+/** Assign a Category to an Activity, or clear it with null. */
+export function setActivityCategory(doc: PlanningDoc, activityId: string, categoryId: string | null): PlanningDoc {
+  if (categoryId !== null) checkCategory(doc, categoryId)
+  return withActivity(doc, activityId, (a) => {
+    const next = { ...a }
+    if (categoryId === null) delete next.categoryId
+    else next.categoryId = categoryId
+    return next
+  })
 }
 
 /** New document with ONE Activity replaced. Throws on an unknown id. */
@@ -244,6 +273,33 @@ export function resizeActivity(
     start: to.start ?? a.start,
     end: to.end ?? a.end,
   }))
+}
+
+/**
+ * The display prefix of a numbered-Category Activity ("AC 2.1"), or null
+ * for a plain Category or none. Computed LIVE from the current document —
+ * never stored (docs/DECISIONS.md 2026-09-06) — so the grid renderer, the
+ * phone view and the PDF export share one source of truth and no number
+ * can go stale.
+ *
+ * dayOrdinal = the Day's 1-based position in grid.days; the sequence = the
+ * Activity's 1-based rank among same-Category activities on that same
+ * `dayId` (a midnight span counts on its STARTING day), sorted by `start`
+ * — "HH:MM" strings compare correctly as text.
+ */
+export function computeActivityPrefix(doc: PlanningDoc, activityId: string): string | null {
+  const activity = doc.activities.find((a) => a.id === activityId)
+  if (!activity) throw new Error(`picasso model: no Activity with id ${activityId}`)
+  if (activity.categoryId === undefined) return null
+  const category = doc.categories.find((c) => c.id === activity.categoryId)
+  if (!category?.numbered) return null
+
+  const dayOrdinal = doc.grid.days.findIndex((d) => d.id === activity.dayId) + 1
+  const peers = doc.activities
+    .filter((a) => a.dayId === activity.dayId && a.categoryId === category.id)
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
+  const seq = peers.findIndex((a) => a.id === activityId) + 1
+  return `${category.id} ${dayOrdinal}.${seq}`
 }
 
 /** A new, empty planning: fresh identity, current format version, and the

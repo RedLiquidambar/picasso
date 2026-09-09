@@ -6,9 +6,18 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  addActivity, addDay, addTrack, createEmptyPlanning, moveActivity, removeTrack, renameTrack,
-  resizeActivity,
+  addActivity, addCategory, addDay, addTrack, createEmptyPlanning, moveActivity, removeTrack,
+  renameTrack, resizeActivity, setActivityCategory,
 } from '../src/model.ts'
+import { computeActivityPrefix } from '../src/model.ts'
+
+/** twoDayCamp + the AC (numbered) and repas (plain) categories. */
+function campWithCategories() {
+  const camp = twoDayCamp()
+  let doc = addCategory(camp.doc, { id: 'AC', label: 'Activité créative', color: '#e07a00', numbered: true })
+  doc = addCategory(doc, { id: 'repas', label: 'Repas', color: '#5b8c2a', numbered: false })
+  return { ...camp, doc }
+}
 
 /** Two days ("Lundi" 1 track, "Mardi" 2 tracks) — the shape most activity
  *  tests need. Returns the doc plus the ids the assertions address. */
@@ -235,6 +244,97 @@ test('activity mutations never touch their input document', () => {
   moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track1, endDayId: tuesday.id })
   resizeActivity(planning, id, { start: '08:00' })
   assert.deepEqual(planning, snapshot)
+})
+
+test('category functions never touch their input document', () => {
+  const { doc, monday } = campWithCategories()
+  const planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:00',
+    label: 'Fanions', categoryId: 'AC',
+  })
+  const snapshot = structuredClone(planning)
+  addCategory(planning, { id: 'VC', label: 'Veillée', color: '#334', numbered: true })
+  setActivityCategory(planning, planning.activities[0].id, 'repas')
+  computeActivityPrefix(planning, planning.activities[0].id)
+  assert.deepEqual(planning, snapshot)
+})
+
+test('a Category can be added and assigned to an Activity', () => {
+  const { doc, monday } = twoDayCamp()
+  let planning = addCategory(doc, { id: 'AC', label: 'Activité créative', color: '#e07a00', numbered: true })
+  assert.deepEqual(planning.categories, [
+    { id: 'AC', label: 'Activité créative', color: '#e07a00', numbered: true },
+  ])
+
+  // at creation…
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
+    label: 'Constructions', categoryId: 'AC',
+  })
+  assert.equal(planning.activities[0].categoryId, 'AC')
+
+  // …and after the fact, including clearing
+  planning = setActivityCategory(planning, planning.activities[0].id, null)
+  assert.equal(planning.activities[0].categoryId, undefined)
+  planning = setActivityCategory(planning, planning.activities[0].id, 'AC')
+  assert.equal(planning.activities[0].categoryId, 'AC')
+
+  // dangling or duplicate ids are refused, as everywhere in the model
+  assert.throws(() => setActivityCategory(planning, planning.activities[0].id, 'nope'), /no Category/)
+  assert.throws(
+    () => addActivity(planning, {
+      dayId: monday.id, trackId: monday.track, start: '11:00', end: '12:00', label: 'X', categoryId: 'nope',
+    }),
+    /no Category/)
+  assert.throws(
+    () => addCategory(planning, { id: 'AC', label: 'Doublon', color: '#000', numbered: true }),
+    /already/)
+})
+
+test('computeActivityPrefix numbers by day ordinal and start order, live', () => {
+  const { doc, monday, tuesday } = campWithCategories()
+  // Tuesday's ACs added OUT of chronological order — the number must come
+  // from start times, not insertion
+  let planning = addActivity(doc, {
+    dayId: tuesday.id, trackId: tuesday.track1, start: '14:00', end: '16:00',
+    label: 'Grand bricolage', categoryId: 'AC',
+  })
+  planning = addActivity(planning, {
+    dayId: tuesday.id, trackId: tuesday.track2, start: '09:00', end: '10:30',
+    label: 'Constructions', categoryId: 'AC',
+  })
+  // an AC on Monday too: its own day, its own sequence
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '10:00', end: '11:00',
+    label: 'Fanions', categoryId: 'AC',
+  })
+  const [afternoon, morning, mondayAc] = planning.activities
+  assert.equal(computeActivityPrefix(planning, mondayAc.id), 'AC 1.1')
+  assert.equal(computeActivityPrefix(planning, morning.id), 'AC 2.1')
+  assert.equal(computeActivityPrefix(planning, afternoon.id), 'AC 2.2')
+
+  // moving the morning one after the afternoon one renumbers both — nothing
+  // is stored, so nothing can go stale
+  const moved = moveActivity(planning, morning.id, { start: '17:00', end: '18:30' })
+  assert.equal(computeActivityPrefix(moved, afternoon.id), 'AC 2.1')
+  assert.equal(computeActivityPrefix(moved, morning.id), 'AC 2.2')
+
+  // the prefix text exists nowhere in the serialized document
+  assert.ok(!JSON.stringify(moved).includes('AC 2.'))
+})
+
+test('computeActivityPrefix is null for plain categories and uncategorized activities', () => {
+  const { doc, monday } = campWithCategories()
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '12:00', end: '13:00',
+    label: 'Déjeuner', categoryId: 'repas',
+  })
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '13:00', end: '14:00', label: 'Temps libre',
+  })
+  assert.equal(computeActivityPrefix(planning, planning.activities[0].id), null)
+  assert.equal(computeActivityPrefix(planning, planning.activities[1].id), null)
+  assert.throws(() => computeActivityPrefix(planning, 'nope'), /no Activity/)
 })
 
 test('day and track mutations never touch their input document', () => {

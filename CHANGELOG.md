@@ -13,8 +13,11 @@ the commit.
   default 07:00–23:00 grid), adds Days, manages each Day's own Tracks
   (add/rename/remove, independent per Day), and places, moves and
   resizes Activities — overlaps on a Track are legal, and a raid can
-  span past midnight into another Day (`endDayId`). All test-first;
-  slices of `.scratch/picasso-document-model/spec.md`.
+  span past midnight into another Day (`endDayId`). Categories
+  color-code activities, and numbered ones (AC/VC/SC) get their "AC
+  2.1" prefix computed live from day ordinal + start-time order — never
+  stored, so it can never go stale. All test-first; slices of
+  `.scratch/picasso-document-model/spec.md`.
 - The kernel now speaks Picasso: every internal `bento-*` identifier
   (document block, encrypted envelope, storage keys, `.picasso.html`
   suffix, …) was renamed before any saved file could freeze the old
