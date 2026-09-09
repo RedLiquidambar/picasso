@@ -102,6 +102,21 @@ export interface PlanningDoc {
   collab?: unknown
 }
 
+/**
+ * Add a Day at the end of the grid. Pure, like every mutation here: the
+ * input document is never touched — callers get a new value, which is what
+ * lets undo/redo and the CRDT differ treat documents as snapshots.
+ */
+export function addDay(doc: PlanningDoc, day: { date: string; label: string }): PlanningDoc {
+  return {
+    ...doc,
+    grid: {
+      ...doc.grid,
+      days: [...doc.grid.days, { id: crypto.randomUUID(), date: day.date, label: day.label, tracks: [] }],
+    },
+  }
+}
+
 /** A new, empty planning: fresh identity, current format version, and the
  *  default grid bounds from docs/format.md (07:00–23:00, 15-minute snap). */
 export function createEmptyPlanning(title: string): PlanningDoc {

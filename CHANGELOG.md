@@ -9,8 +9,8 @@ the commit.
 ## [Unreleased]
 
 - The document model exists: `picasso/src/model.ts` defines the
-  `picasso/planning` types and creates an empty planning (fresh `docId`,
-  default 07:00–23:00 grid), test-first. First slice of
+  `picasso/planning` types, creates an empty planning (fresh `docId`,
+  default 07:00–23:00 grid) and adds Days to it, test-first. Slices of
   `.scratch/picasso-document-model/spec.md`.
 - The kernel now speaks Picasso: every internal `bento-*` identifier
   (document block, encrypted envelope, storage keys, `.picasso.html`

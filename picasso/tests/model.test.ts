@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { createEmptyPlanning } from '../src/model.ts'
+import { addDay, createEmptyPlanning } from '../src/model.ts'
 
 test('createEmptyPlanning returns a picasso/planning envelope', () => {
   const doc = createEmptyPlanning('Camp d’été 2026')
@@ -39,4 +39,31 @@ test('every created planning gets a fresh docId', () => {
 test('a planning round-trips through JSON unchanged', () => {
   const doc = createEmptyPlanning('Camp')
   assert.deepEqual(JSON.parse(JSON.stringify(doc)), doc)
+})
+
+test('addDay adds a Day with a date, a label, a fresh id and no tracks', () => {
+  const doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-01', label: 'Lundi — rando' })
+  assert.equal(doc.grid.days.length, 1)
+  const day = doc.grid.days[0]
+  assert.equal(day.date, '2026-07-01')
+  assert.equal(day.label, 'Lundi — rando')
+  assert.match(day.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+  assert.deepEqual(day.tracks, [])
+})
+
+test('days keep their insertion order — the order IS the day ordinal', () => {
+  let doc = createEmptyPlanning('Camp')
+  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi' })
+  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi' })
+  doc = addDay(doc, { date: '2026-06-30', label: 'Veille (ajoutée après)' })
+  assert.deepEqual(doc.grid.days.map((d) => d.label), ['Lundi', 'Mardi', 'Veille (ajoutée après)'])
+  // ids are distinct across days
+  assert.equal(new Set(doc.grid.days.map((d) => d.id)).size, 3)
+})
+
+test('addDay never mutates its input document', () => {
+  const before = createEmptyPlanning('Camp')
+  const snapshot = structuredClone(before)
+  addDay(before, { date: '2026-07-01', label: 'Lundi' })
+  assert.deepEqual(before, snapshot)
 })
