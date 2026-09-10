@@ -177,12 +177,30 @@ test('the runtime and the styles are really inlined, once each', () => {
 })
 
 test('every raw-text element is closed exactly where the build meant it to be', () => {
-  // A payload carrying its host's close token shows up here as one more
-  // close than there are opens — which is the only way to catch it from
-  // outside, since by definition the parser (and any slice) stops at the
-  // smuggled token and sees nothing wrong with what it read.
-  assert.equal(count(html, '<script'), 2, 'expected two <script> elements: the document block and the runtime')
-  assert.equal(count(html, SCRIPT_CLOSE), 2, 'more </script> than <script>: an inlined payload ends its own block')
-  assert.equal(count(html, '<style'), 1, 'expected one <style> element: the inlined stylesheet')
-  assert.equal(count(html, STYLE_CLOSE), 1, 'more </style> than <style>: the stylesheet ends its own block')
+  // Counting tokens across the whole file does NOT work, and getting this
+  // wrong once is instructive: the bundled kernel contains the literal
+  // "<script" and "</style" inside JS strings, both inert there — only
+  // `</script` ends a <script>, only `</style` ends a <style>. So the check
+  // is positional instead: cut each raw-text element's content at the FIRST
+  // close token, and the markup left over must be exactly the template's.
+  //
+  // That is what a smuggled close token breaks. The element would end early,
+  // its tail would fall into the skeleton, and the skeleton would stop
+  // matching — while every parser and every slice, stopping at the same
+  // token, would have seen nothing wrong.
+  const template = readFileSync(path.join(root, 'shell.html'), 'utf8')
+  assert.equal(skeleton(html), skeleton(template), 'the built file’s markup is not the shell template’s')
 })
+
+/** The file with each raw-text element's content replaced by a marker, so
+ *  what remains is pure markup: the template's own shape. */
+function skeleton(file: string): string {
+  let out = file
+  for (const [open, close] of [
+    [BLOCK_OPEN, SCRIPT_CLOSE], [MODULE_OPEN, SCRIPT_CLOSE], [STYLE_OPEN, STYLE_CLOSE],
+  ] as const) {
+    const { from, to } = bounds(out, open, close)
+    out = out.slice(0, from) + `«${open}»` + out.slice(to)
+  }
+  return out
+}

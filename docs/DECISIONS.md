@@ -340,3 +340,70 @@ la bonne interface plutôt que contre elle.
 PLATFORM.md §3 (« la langue de l'interface n'entre jamais dans le format »)
 n'est pas contredite : le document ne mémorise aucune langue, il porte un
 titre que l'utilisateur peut renommer.
+
+### 2026-09-10 — esbuild replie l'astuce anti-`</script>` du kernel
+
+**Constat, pas une décision :** `kernel/src/save.ts` construit ses jetons par
+concaténation (`'<scr' + 'ipt'`) précisément pour qu'ils n'apparaissent jamais
+littéralement dans un bundle inliné. **esbuild replie ces constantes** : le
+fichier produit contient bien `"<script"` en clair dans le JS. Ce qui protège
+réellement le fichier, c'est qu'esbuild **échappe** `</script` en `<\/script`
+dans les chaînes JS (et `</style` dans le CSS) — pas l'astuce.
+
+**Pourquoi c'est noté :** l'astuce est commentée dans le kernel comme la
+garantie ; elle ne l'est plus une fois bundlée. Si un jour le build change de
+bundler, ou désactive la minification, il faut **vérifier que le nouvel outil
+échappe encore ces jetons** — le gate du ticket 02 le dira, mais autant savoir
+d'avance où regarder. Les gardes de `build.mjs` restent la ceinture.
+
+**Corollaire sur le gate :** compter les jetons sur tout le fichier est faux —
+un `"<script"` inerte dans une chaîne JS n'est pas une balise. Le gate compare
+désormais la **charpente** : on coupe le contenu de chaque élément à texte brut
+à son premier jeton de fermeture, et le balisage restant doit être exactement
+celui du gabarit. Un jeton clandestin fait finir l'élément trop tôt, sa queue
+tombe dans la charpente, et la comparaison échoue — alors que tout parseur,
+s'arrêtant au même endroit, n'aurait rien vu d'anormal.
+
+### 2026-09-10 — Le bouton d'enregistrement dit ce que le navigateur sait faire
+
+**Décision :** le libellé dépend de `canWriteInPlace()` — « Enregistrer » là où
+l'API File System Access existe (Chrome/Edge), « Télécharger une copie »
+ailleurs (Firefox, Safari, tout iOS). Pas de libellé unique suivi d'une
+explication après coup.
+
+**Pourquoi :** « ⌘S réécrit ce fichier » est la promesse centrale du produit et
+elle est simplement **fausse** sur la moitié des navigateurs. Promettre puis
+déposer une copie dans Téléchargements, c'est exactement comme ça qu'on perd
+un après-midi de travail en croyant l'avoir enregistré. Le kernel tient déjà ce
+raisonnement dans `canWriteInPlace` ; l'app s'y conforme au lieu de le
+contourner.
+
+**Portée :** `picasso/src/save.ts` (façade) et `main.ts`. Un picker annulé
+renvoie le document **d'origine** : rien n'a été écrit, donc lui attribuer une
+date de modification serait un mensonge que la sauvegarde suivante
+propagerait.
+
+### 2026-09-10 — Trois constats sur `kernel/src/save.ts`, signalés et non corrigés
+
+Le ticket 04 câble la sauvegarde et n'a **rien changé dans `kernel/`** — règle
+de CLAUDE.md : le kernel est une zone partagée, un problème qu'on y trouve se
+**signale**, il ne se rustine pas au passage. Les trois voici, par ordre de
+gêne :
+
+1. **Le nom de fichier proposé est ASCII-only.** `suggestedFileName` nettoie le
+   titre avec `/[^\w\d-]+/g`, et `\w` est ASCII : « Camp d'été 2026 » devient
+   `Camp_d_t_2026.picasso.html` — vérifié en enregistrant depuis Firefox. Pour
+   un outil dont **tous** les titres seront français, c'est la majorité des cas
+   qui perd ses accents. Correctif probable : `/[^\p{L}\p{N}-]+/gu`. À décider
+   avec le kernel en tête (Bento a le même comportement, ses fichiers aussi).
+2. **`SaveResult` n'est pas exporté.** L'app doit donc soit recopier l'union et
+   caster — ce qui compile encore le jour où le kernel ajoute une issue, en
+   transformant une sauvegarde **réussie** en « Impossible d'enregistrer » —
+   soit la dériver. Picasso la dérive (`Awaited<ReturnType<typeof saveFile>>`),
+   ce qui ne peut pas diverger, mais l'export manquant reste à corriger côté
+   kernel.
+3. **`'downloaded'` est retourné inconditionnellement.** `downloadFile` clique
+   une ancre ; aucun navigateur ne dit si le téléchargement a abouti. Le kernel
+   ne peut donc pas savoir, et l'app ne doit pas prétendre le contraire : le
+   message dit « Copie **envoyée** dans vos téléchargements », pas « copie
+   téléchargée ». C'est le seul chemin dont disposent Firefox et Safari.

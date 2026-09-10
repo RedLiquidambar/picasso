@@ -17,7 +17,15 @@ export const FR: Record<string, string> = {
   '{n} activities': '{n} activités',
 
   'Save': 'Enregistrer',
-  'Saving arrives in the next step': 'L’enregistrement arrive à l’étape suivante',
+  'Download a copy': 'Télécharger une copie',
+  'Rewrites this file on disk': 'Réécrit ce fichier sur le disque',
+  'This browser cannot rewrite the file, so saving downloads a copy':
+    'Ce navigateur ne peut pas réécrire le fichier : l’enregistrement télécharge une copie',
+  'Saving…': 'Enregistrement…',
+  'Saved': 'Enregistré',
+  'Copy sent to your downloads': 'Copie envoyée dans vos téléchargements',
+  'Save cancelled — nothing was written': 'Enregistrement annulé — rien n’a été écrit',
+  'Could not save: {error}': 'Impossible d’enregistrer : {error}',
 
   'This picasso cannot be opened': 'Ce picasso ne peut pas être ouvert',
   'The file was edited by hand, or written by another program. Nothing on disk has been changed.':

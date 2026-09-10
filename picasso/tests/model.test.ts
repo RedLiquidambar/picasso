@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 
 import {
   addActivity, addCategory, addDay, addTrack, createEmptyPlanning, moveActivity, removeTrack,
-  renameTrack, resizeActivity, setActivityCategory,
+  renameTrack, resizeActivity, setActivityCategory, touchModified,
 } from '../src/model.ts'
 import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
 import { addResponsible, removeResponsible, renameResponsible, setActivityResponsible } from '../src/model.ts'
@@ -818,4 +818,20 @@ test('validatePlanning reports an Activity that ends before it starts', () => {
     validatePlanning({ ...doc, activities: [{ ...doc.activities[0], end: 'midi' }] })
       .problems.filter((p) => p.path.startsWith('activities[0]')).length,
     1)
+})
+
+test('touchModified stamps the save time and changes nothing else', () => {
+  const { doc, monday } = twoDayCamp()
+  const planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30', label: 'Constructions',
+  })
+  const stamped = touchModified(planning, '2026-07-01T14:30:00.000Z')
+  assert.equal(stamped.modified, '2026-07-01T14:30:00.000Z')
+  // everything else is the same document, to the byte
+  assert.deepEqual({ ...stamped, modified: planning.modified }, planning)
+
+  // pure, like every other mutation here
+  const snapshot = structuredClone(planning)
+  touchModified(planning, '2027-01-01T00:00:00.000Z')
+  assert.deepEqual(planning, snapshot)
 })

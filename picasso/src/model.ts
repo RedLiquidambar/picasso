@@ -646,6 +646,17 @@ export function validatePlanning(doc: unknown): ValidationResult {
   return { ok: problems.length === 0, problems }
 }
 
+/**
+ * Stamp the document as modified. Taken as an argument rather than read from
+ * the clock, so this stays pure like everything else here and a test can say
+ * WHEN. Called on save — the timestamp records when the file was written,
+ * which is not the same as when an edit was made, and only the save knows
+ * that it happened.
+ */
+export function touchModified(doc: PlanningDoc, at: string): PlanningDoc {
+  return { ...doc, modified: at }
+}
+
 /** A new, empty planning: fresh identity, current format version, and the
  *  default grid bounds from docs/format.md (07:00–23:00, 15-minute snap). */
 export function createEmptyPlanning(title: string): PlanningDoc {

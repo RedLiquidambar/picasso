@@ -11,6 +11,8 @@ import { capturePristine, readEmbeddedDoc } from '../../kernel/src/save.ts'
 import { startTheme } from '../../kernel/src/theme.ts'
 
 import { UNTITLED, planningFrom } from './boot.ts'
+import { canWriteInPlace, savePlanning } from './save.ts'
+import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
 import { t } from './i18n.ts'
@@ -64,16 +66,84 @@ function planningPanel(doc: PlanningDoc): HTMLElement {
   const panel = el('div', 'picasso-panel')
   panel.append(el('h1', 'picasso-title', doc.title), el('p', 'picasso-summary', summarize(doc)))
 
-  // Rendered but inert: ticket 04 wires saving. A control that looked ready
-  // and did nothing would be worse than one that says so.
-  const save = document.createElement('button')
-  save.className = 'picasso-save'
-  save.textContent = t('Save')
-  save.disabled = true
-  save.title = t('Saving arrives in the next step')
-  panel.append(save)
+  // The label tells the truth about what this browser can do. Rewriting the
+  // open file needs the File System Access API, which Firefox and every
+  // browser on iOS lack — promising "Save" there and quietly producing a copy
+  // in Downloads is how someone loses an afternoon's work believing it was
+  // written back (kernel/src/save.ts says the same, at length).
+  const inPlace = canWriteInPlace()
+  const button = document.createElement('button')
+  button.className = 'picasso-save'
+  button.textContent = inPlace ? t('Save') : t('Download a copy')
+  button.title = inPlace
+    ? t('Rewrites this file on disk')
+    : t('This browser cannot rewrite the file, so saving downloads a copy')
+
+  const status = el('p', 'picasso-status')
+  // Announced politely: the reader's attention is on the planning, and a save
+  // outcome should reach a screen reader without stealing focus from it.
+  status.setAttribute('role', 'status')
+
+  panel.append(button, status)
+  button.addEventListener('click', () => { void run() })
+  const state: Mounted = { doc, save: run }
+  mounted = state
+
+  /** One save, whatever triggered it. The in-flight flag is its own variable
+   *  rather than the button's `disabled`: a widget property would silently
+   *  gate the keyboard path too, the day the button is disabled for some
+   *  other reason. Re-entry matters — two writes in flight would race two
+   *  serializations of the same shell to the same file. */
+  async function run(): Promise<void> {
+    if (saving) return
+    saving = true
+    button.disabled = true
+    status.textContent = t('Saving…')
+    try {
+      const result = await savePlanning(state.doc)
+      // keep what is now on disk, so a second save stamps from it
+      state.doc = result.doc
+      status.textContent = OUTCOME[result.outcome]()
+    } catch (err) {
+      status.textContent = t('Could not save: {error}', { error: String(err) })
+    } finally {
+      saving = false
+      button.disabled = false
+    }
+  }
   return panel
 }
+
+/** What to tell the reader, per outcome. `saved-as` covers the first save of
+ *  a document that had no file yet — it went to the picker, but it IS the
+ *  document's own file from now on, so it reads the same as any other save. */
+const OUTCOME: Record<SaveOutcome, () => string> = {
+  saved: () => t('Saved'),
+  'saved-as': () => t('Saved'),
+  // "sent", not "downloaded": the kernel hands the copy to the browser and
+  // reports success as soon as it has — whether the download actually lands
+  // is something no page is told. Claiming more than we know is precisely
+  // the failure this product is supposed to not have.
+  downloaded: () => t('Copy sent to your downloads'),
+  cancelled: () => t('Save cancelled — nothing was written'),
+}
+
+/** The planning currently on screen and the way to write it back. ONE
+ *  binding, not two: "there is a planning" and "saving is possible" are the
+ *  same fact, and splitting them across two variables would leave an
+ *  invariant only a human could check. Null when the file failed to open —
+ *  which is exactly when saving must not be possible.
+ *
+ *  Not a store: nothing edits the planning yet, and the store's shape is a
+ *  question the renderer and the sync layer settle together (spec, Out of
+ *  Scope). */
+interface Mounted {
+  doc: PlanningDoc
+  save: () => Promise<void>
+}
+let mounted: Mounted | null = null
+/** True while a save is in flight. */
+let saving = false
 
 /**
  * What the reader sees instead of a mounted planning when the file can't be
@@ -123,4 +193,18 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
   document.title = result.ok
     ? `${result.doc.title} — ${appConfig().appName}`
     : `${t('This picasso cannot be opened')} — ${appConfig().appName}`
+
+  // ⌘S / Ctrl+S saves the PLANNING, not the browser's copy of the page —
+  // the reflex has to do the right thing, or it does the wrong one. When the
+  // file failed to open there is nothing safe to write, so the browser keeps
+  // the key and the reader can still save the page to inspect it.
+  window.addEventListener('keydown', (event) => {
+    if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey)) return
+    // Only the bare chord. ⌘⇧S and ⌥⌘S mean other things in several browsers
+    // (Save As, Firefox's screenshot tool) and are not ours to take.
+    if (event.shiftKey || event.altKey || event.repeat) return
+    if (!mounted) return
+    event.preventDefault()
+    void mounted.save()
+  })
 }

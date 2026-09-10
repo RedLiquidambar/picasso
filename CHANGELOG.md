@@ -23,7 +23,14 @@ the commit.
   setting. A freshly downloaded file starts an empty planning rather than
   complaining, and one that was edited by hand says exactly what is wrong
   with it — naming each place — instead of opening onto broken data.
-  Saving is the next step.
+- A picasso saves itself. Where the browser allows it (Chrome, Edge) the
+  button says « Enregistrer » and rewrites the very file you opened; on
+  Firefox and Safari it says « Télécharger une copie », because those
+  browsers cannot write back and pretending otherwise is how an
+  afternoon's work disappears. ⌘S does the same thing. What comes back is your planning
+  exactly as it was — accents, quotes and all — in a file whose editor is
+  untouched: nothing about the screen you were looking at, your theme or
+  your language ends up inside the document.
 - The document model exists: `picasso/src/model.ts` defines the
   `picasso/planning` types, creates an empty planning (fresh `docId`,
   default 07:00–23:00 grid), adds Days, manages each Day's own Tracks
