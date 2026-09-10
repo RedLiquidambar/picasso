@@ -8,14 +8,31 @@
   --bg: #fbfaf7;
   --fg: #1d1c1a;
   --muted: #6a6660;
+  --line: #e2ded6;
+  --alarm: #a3341f;
 }
 
+/* Three states, not two. The kernel's theme module puts `data-theme` on the
+   root and that is what stylesheets key off (kernel/src/theme.ts) — so an
+   explicit choice must win in BOTH directions, while the default "auto"
+   (no attribute) follows the system. Keying only off prefers-color-scheme
+   would leave startTheme() decorative. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #1a1917;
     --fg: #ece9e3;
     --muted: #9a948b;
+    --line: #34322e;
+    --alarm: #f08a6d;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #1a1917;
+  --fg: #ece9e3;
+  --muted: #9a948b;
+  --line: #34322e;
+  --alarm: #f08a6d;
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +50,54 @@ body {
   padding: 2rem 1.25rem;
 }
 
-.picasso-loading {
+.picasso-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+  /* a planning's title is the leader's own text: never let a long one push
+     the layout sideways on a phone */
+  overflow-wrap: anywhere;
+}
+
+.picasso-summary {
+  margin: 0 0 1.5rem;
   color: var(--muted);
+}
+
+.picasso-save {
+  font: inherit;
+  padding: 0.4rem 1rem;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.picasso-save:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.picasso-error .picasso-title {
+  color: var(--alarm);
+}
+
+.picasso-problems {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.picasso-problem {
+  margin-bottom: 0.35rem;
+  /* a validation message quotes values from the file — same reasoning */
+  overflow-wrap: anywhere;
+}
+
+.picasso-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  color: var(--fg);
 }
 

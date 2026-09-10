@@ -18,6 +18,12 @@ the commit.
   rules a saved planning depends on — including that the file can carry a
   planning whose labels contain markup, quotes or an emoji without
   breaking.
+- Opening a picasso now reads it: the file shows its planning's title and
+  what it holds, in French, following your system's light or dark
+  setting. A freshly downloaded file starts an empty planning rather than
+  complaining, and one that was edited by hand says exactly what is wrong
+  with it — naming each place — instead of opening onto broken data.
+  Saving is the next step.
 - The document model exists: `picasso/src/model.ts` defines the
   `picasso/planning` types, creates an empty planning (fresh `docId`,
   default 07:00–23:00 grid), adds Days, manages each Day's own Tracks

@@ -311,3 +311,32 @@ contient légitimement `src=` (l'iframe d'impression, architecture.md §6) et
 le mot `fetch` ; grepper le bundle produirait de fausses alertes qui
 bloqueraient les tickets suivants sans rien prouver. L'accès réseau du
 runtime a déjà son point de passage unique, `kernel/src/net.ts`.
+
+### 2026-09-10 — L'interface parle français par catalogue ; un titre est une donnée
+
+**Décision :** les chaînes du code restent en **anglais** — ce sont les clés
+que `t()` attend (`kernel/src/i18n.ts`) — et un catalogue français
+(`src/locale-fr.ts`) les traduit. La langue affichée suit le navigateur,
+comme le kernel le prévoit ; aucune langue n'est forcée.
+
+En revanche, le **titre d'un planning est une donnée du document**, pas de
+l'interface : il s'affiche tel qu'écrit et ne passe JAMAIS par `t()` —
+traduire le titre écrit par un chef réécrirait ses mots. Conséquence
+directe : un planning neuf doit **naître** avec un titre déjà traduit, donc
+`planningFrom(text, untitled)` reçoit ce titre de son appelant, résolu là
+où la locale est connue.
+
+**Pourquoi :** repéré en ouvrant vraiment le fichier — un shell neuf
+affichait « Untitled planning » au milieu de « 0 jours · 0 tracks ·
+0 activités ». Aucun test ne pouvait l'attraper : le modèle stocke
+fidèlement le titre qu'on lui donne, et la fonction de boot était pure et
+correcte. Seul le regard sur l'écran montrait l'incohérence.
+
+Cela garde aussi `boot.ts` pur : `t()` lit `navigator`, que le projet
+TypeScript sans DOM interdit — la contrainte de compilation a poussé vers
+la bonne interface plutôt que contre elle.
+
+**Portée :** `picasso/src/boot.ts`, `main.ts`, `locale-fr.ts`. La règle de
+PLATFORM.md §3 (« la langue de l'interface n'entre jamais dans le format »)
+n'est pas contredite : le document ne mémorise aucune langue, il porte un
+titre que l'utilisateur peut renommer.

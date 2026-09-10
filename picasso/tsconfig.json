@@ -27,5 +27,8 @@
   // forget to include a new model file and the guarantee quietly stops
   // covering it. Only one of those two mistakes tells you about itself.
   "include": ["src", "tests"],
-  "exclude": ["src/main.ts"]
+  // The shell files, in the order they arrived. `locale-fr.ts` is NOT here:
+  // a catalog is plain data with no DOM in sight, so it stays under the
+  // stricter project.
+  "exclude": ["src/main.ts", "src/i18n.ts"]
 }
