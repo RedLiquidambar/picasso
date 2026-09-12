@@ -23,8 +23,8 @@ the commit.
   setting. A freshly downloaded file starts an empty planning rather than
   complaining, and one that was edited by hand says exactly what is wrong
   with it — naming each place — instead of opening onto broken data.
-- A picasso saves itself. Where the browser allows it (Chrome, Edge) the
-  button says « Enregistrer » and rewrites the very file you opened; on
+- A picasso saves itself. On Chrome, Edge and Vivaldi the button says
+  « Enregistrer » and rewrites the very file you opened; on
   Firefox and Safari it says « Télécharger une copie », because those
   browsers cannot write back and pretending otherwise is how an
   afternoon's work disappears. ⌘S does the same thing. What comes back is your planning
