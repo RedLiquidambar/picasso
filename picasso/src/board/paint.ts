@@ -174,7 +174,8 @@ function paintBox(box: BoardBox): HTMLElement {
     // a column's share of the box — what the text is pushed right by
     node.style.setProperty('--label-shift', String(box.labelColumn / box.span * box.lanes))
   }
-  if (box.color !== null) node.style.background = box.color
+  if (box.color === 'transparent') node.classList.add('board-box-text')
+  else if (box.color !== null) node.style.background = box.color
 
   const title = el('div', 'board-box-title')
   if (box.number !== null) title.append(el('span', 'board-box-number', box.number), ' ')

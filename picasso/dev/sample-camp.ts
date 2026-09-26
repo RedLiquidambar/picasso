@@ -40,6 +40,7 @@ export function sampleCamp(): PlanningDoc {
   for (const day of doc.days.slice(0, 3)) doc = hideTrack(doc, day.id, b1)
 
   doc = addCategory(doc, { id: 'vie', name: 'Vie de camp', color: '#d9d4c7' })
+  doc = addCategory(doc, { id: 'texte', name: 'Texte', color: 'transparent' })
   doc = addCategory(doc, { id: 'repas', name: 'Repas', color: '#f3c77b' })
   doc = addCategory(doc, { id: 'sc', name: 'Technique scoute', color: '#8fc1a9', prefix: 'SC', numbering: { strategy: 'day-number', scope: 'track' } })
   doc = addCategory(doc, { id: 'ac', name: 'Activité', color: '#86a8e7', prefix: 'AC', numbering: { strategy: 'day-number', scope: 'track' } })
@@ -95,7 +96,7 @@ export function sampleCamp(): PlanningDoc {
     }
     const tracks = d < 3 ? [b2, b3] : [b1, b2, b3]
 
-    common('07:30', '07:45', 'Réveil chefs + prière', 'vie')
+    common('07:30', '07:45', 'Réveil chefs + prière', 'texte')
     common('08:30', '09:00', 'Déjeuner', 'repas')
     common('12:00', '13:00', 'Dîner', 'repas')
     common('13:00', '13:30', 'Tâches', 'vie', { teamId: teams[d % teams.length] })
@@ -114,7 +115,7 @@ export function sampleCamp(): PlanningDoc {
         on(trackId, '15:30', '16:00', 'Goûter', 'repas')
         on(trackId, '16:00', '18:00', SC_THEMES[(d + t + 3) % SC_THEMES.length], 'sc', who(4))
       }
-      on(trackId, '21:45', '22:15', 'Coucher', 'vie')
+      on(trackId, '21:45', '22:15', 'Coucher', 'texte')
     })
     common('19:45', '21:30', VEILLEES[d % VEILLEES.length], 'veillee')
   })
