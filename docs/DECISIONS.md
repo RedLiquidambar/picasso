@@ -703,3 +703,19 @@ comme une erreur ; une activité masquée existe encore ; le bloc a la
 place que la bande n'a pas ; l'écran, le téléphone et le PDF doivent
 faire le même choix d'encre sur une couleur libre.
 **Portée :** `picasso/src/board/blocks.ts`, `picasso/src/board/ink.ts`.
+
+### 2026-09-26 — Des couloirs par groupe de chevauchement, pas par colonne
+
+**Décision :** quand des activités se chevauchent sur une Track, seules
+celles qui s'enchaînent par chevauchement partagent la colonne ; le nombre
+de couloirs est celui de ce **groupe** (sa concurrence maximale), pas de
+la colonne entière. Attribution gloutonne par heure de début, la plus
+longue d'abord à égalité, puis l'ordre du document. Deux activités qui se
+touchent (l'une finit quand l'autre commence) ne se chevauchent pas.
+**Pourquoi :** le spec du Board dit « le nombre de couloirs par colonne »
+; pris à la lettre, un seul atelier optionnel à 16h diviserait par deux
+toute la journée de la patrouille. Le ticket 03 demande qu'une colonne se
+divise « seulement autant qu'il le faut » — ce qui n'est vrai qu'avec des
+groupes.
+**Portée :** `picasso/src/board/lanes.ts`. Le téléphone et l'impression
+lisent les mêmes `lane` / `lanes`.

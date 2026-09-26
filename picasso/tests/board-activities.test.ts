@@ -6,21 +6,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { layoutBoard } from '../src/board/layout.ts'
-import { addActivity, addCategory, addResponsible, addTeam, hideTrack, setResponsibleMembers } from '../src/model.ts'
-import type { PlanningDoc } from '../src/model.ts'
-import { SHOW, camp, last } from './board-fixtures.ts'
-
-/** The planning with one more Activity, and that Activity's id. */
-function place(doc: PlanningDoc, activity: Parameters<typeof addActivity>[1]): [PlanningDoc, string] {
-  const next = addActivity(doc, activity)
-  return [next, last(next.activities).id]
-}
-
-const boxOf = (doc: PlanningDoc, id: string) => {
-  const box = layoutBoard(doc, SHOW).boxes.find((b) => b.activityId === id)
-  assert.ok(box, `no box for activity ${id}`)
-  return box
-}
+import { addCategory, addResponsible, addTeam, hideTrack, setResponsibleMembers } from '../src/model.ts'
+import { SHOW, boxOf, camp, last, place } from './board-fixtures.ts'
 
 test('an activity is a box in its Day’s and Track’s column', () => {
   let doc = camp(2, ['1B', '2B'])

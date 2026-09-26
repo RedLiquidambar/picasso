@@ -109,12 +109,17 @@ export function paintBoard(layout: BoardLayout): HTMLElement {
   return frame
 }
 
-/** One activity: a grid item in its column, pushed down by its offset. */
+/** One activity: a grid item in its column, pushed down by its offset and
+ *  across by its lane. */
 function paintBox(box: BoardBox): HTMLElement {
   const node = el('div', box.ink === null ? 'board-box board-box-plain' : `board-box board-ink-${box.ink}`)
   node.style.gridColumn = `${box.column + 1}`
   node.style.marginTop = px(box.offset)
   node.style.height = px(box.height)
+  // its lane, as a fraction of its column: percentages of a grid item's
+  // margin and width resolve against its grid area, i.e. the column
+  node.style.setProperty('--lane', String(box.lane))
+  node.style.setProperty('--lanes', String(box.lanes))
   if (box.color !== null) node.style.background = box.color
 
   const title = el('div', 'board-box-title')

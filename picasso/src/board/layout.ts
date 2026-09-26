@@ -21,6 +21,7 @@ import { ENGLISH_NAMES, headerRows } from './header.ts'
 import type { DateNames, HeaderRow } from './header.ts'
 import { inkOn } from './ink.ts'
 import type { Ink } from './ink.ts'
+import { assignLanes } from './lanes.ts'
 import { lookup } from './lookup.ts'
 
 export type { BoardBlock, LegendEntry, MetadataEntry, ResponsibleEntry } from './blocks.ts'
@@ -73,6 +74,11 @@ export interface Gridline {
 export interface BoardBox {
   activityId: string
   column: number
+  /** Its lane within the column, from 0 at the left… */
+  lane: number
+  /** …out of this many, which its group of overlapping activities needs:
+   *  it is 1/lanes of the column wide. */
+  lanes: number
   /** Minutes from the top of the grid to the activity's start. */
   offset: number
   /** Its duration, in minutes. */
@@ -171,6 +177,8 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     boxes.push({
       activityId: activity.id,
       column,
+      lane: 0,
+      lanes: 1,
       offset: from - start,
       height: minutesOf(activity.end) - from,
       number: computeActivityPrefix(doc, activity.id),
@@ -185,6 +193,18 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
   // nothing orders the bounds: an inverted axis is an empty one, not a
   // negative height
   const end = Math.max(start, minutesOf(doc.grid.endTime))
+  // then each column's overlaps, settled among its own boxes only
+  const byColumn = new Map<number, BoardBox[]>()
+  for (const box of boxes) {
+    const column = byColumn.get(box.column)
+    if (column) column.push(box)
+    else byColumn.set(box.column, [box])
+  }
+  for (const column of byColumn.values()) {
+    const lanes = assignLanes(column.map((box) => ({ start: box.offset, end: box.offset + box.height })))
+    column.forEach((box, i) => Object.assign(box, lanes[i]))
+  }
+
   return {
     startTime: doc.grid.startTime,
     endTime: doc.grid.endTime,

@@ -311,8 +311,12 @@ body {
   align-self: start;
   position: relative;
   z-index: 1;
-  margin-left: 2px;
-  margin-right: 2px;
+  /* one lane of the column, less a 2px gutter each side so side-by-side
+     boxes read as two */
+  --lane: 0;
+  --lanes: 1;
+  margin-left: calc(100% * var(--lane) / var(--lanes) + 2px);
+  width: calc(100% / var(--lanes) - 4px);
   min-width: 0;
   padding: 1px 4px;
   overflow: hidden;
@@ -320,7 +324,10 @@ body {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
   font-size: 0.75rem;
   line-height: 1.15;
-  /* a long name wraps inside its box instead of widening the column */
+  /* a long name wraps inside its box instead of widening the column —
+     hyphenated in the file's language first, broken anywhere as a last
+     resort in a narrow lane */
+  hyphens: auto;
   overflow-wrap: anywhere;
 }
 
