@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Creating and editing a picasso/planning document: every edit takes a
-// document and returns a new one, never touching its input. Also here, for
-// now, the one value computed from a document (computeActivityPrefix) —
-// numbering grows its own module when its strategies arrive.
+// document and returns a new one, never touching its input.
 
 import { addDays, isCalendarDate } from './dates.ts'
+import type { Numbering } from './numbering.ts'
 import type { Activity, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
 /** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
@@ -56,14 +55,21 @@ export function insertDay(doc: PlanningDoc, position: number): PlanningDoc {
 
 /** Remove a Day, and every activity on it — common or on a Track — since
  *  nothing could display them again. The Days after it move up a date, as
- *  a date is a position. Cascading rather than refusing, like removeTrack;
- *  a UI that wants to warn counts the activities first. */
+ *  a date is a position. A Category that counted from it counts from the
+ *  first Day again. Cascading rather than refusing, like removeTrack; a UI
+ *  that wants to warn counts the activities first. */
 export function removeDay(doc: PlanningDoc, dayId: string): PlanningDoc {
   findDay(doc, dayId)
   return {
     ...doc,
     days: doc.days.filter((d) => d.id !== dayId),
     activities: doc.activities.filter((a) => a.dayId !== dayId),
+    categories: doc.categories.map((c) => {
+      if (c.numbering?.anchorDayId !== dayId) return c
+      const numbering = { ...c.numbering }
+      delete numbering.anchorDayId
+      return { ...c, numbering }
+    }),
   }
 }
 
@@ -211,14 +217,45 @@ function checkCategory(doc: PlanningDoc, categoryId: string): void {
   }
 }
 
-/** Add a Category. Its id is caller-chosen, not minted: for a numbered
- *  Category the id IS the displayed prefix ("AC"), and even non-numbered
- *  ones use a readable slug ("repas") — docs/format.md. */
+/** Throws unless a numbering's starting Day, when it names one, is a Day
+ *  of the planning. */
+function checkNumbering(doc: PlanningDoc, numbering: Numbering): void {
+  if (numbering.anchorDayId !== undefined) findDay(doc, numbering.anchorDayId)
+}
+
+/** Add a Category. Its id is caller-chosen, not minted — a readable slug
+ *  ("repas") — but it is only identity: what an activity displays before
+ *  its number is the separate, editable `prefix`. */
 export function addCategory(doc: PlanningDoc, category: Category): PlanningDoc {
   if (doc.categories.some((c) => c.id === category.id)) {
     throw new Error(`picasso model: a Category with id ${category.id} already exists`)
   }
+  if (category.numbering) checkNumbering(doc, category.numbering)
   return { ...doc, categories: [...doc.categories, { ...category }] }
+}
+
+/** Change a Category's name, colour, prefix and/or numbering; null clears
+ *  the prefix or the numbering. The id never changes, so every activity
+ *  stays in it — renaming the prefix is a display change, nothing more. */
+export function updateCategory(
+  doc: PlanningDoc,
+  categoryId: string,
+  to: { name?: string; color?: string; prefix?: string | null; numbering?: Numbering | null },
+): PlanningDoc {
+  checkCategory(doc, categoryId)
+  if (to.numbering) checkNumbering(doc, to.numbering)
+  return {
+    ...doc,
+    categories: doc.categories.map((c) => {
+      if (c.id !== categoryId) return c
+      const next = { ...c, name: to.name ?? c.name, color: to.color ?? c.color }
+      if (to.prefix === null) delete next.prefix
+      else if (to.prefix !== undefined) next.prefix = to.prefix
+      if (to.numbering === null) delete next.numbering
+      else if (to.numbering !== undefined) next.numbering = { ...to.numbering }
+      return next
+    }),
+  }
 }
 
 /** Assign a Category to an Activity, or clear it with null. */
@@ -284,32 +321,6 @@ export function resizeActivity(
     checkSpan(next.start, next.end)
     return next
   })
-}
-
-/**
- * The display prefix of a numbered-Category Activity ("AC 2.1"), or null
- * for a plain Category or none. Computed LIVE from the current document —
- * never stored (docs/DECISIONS.md 2026-09-06) — so the grid renderer, the
- * phone view and the PDF export share one source of truth and no number
- * can go stale.
- *
- * dayOrdinal = the Day's 1-based position in days; the sequence = the
- * Activity's 1-based rank among same-Category activities on that same
- * `dayId`, sorted by `start` — "HH:MM" strings compare correctly as text.
- */
-export function computeActivityPrefix(doc: PlanningDoc, activityId: string): string | null {
-  const activity = doc.activities.find((a) => a.id === activityId)
-  if (!activity) throw new Error(`picasso model: no Activity with id ${activityId}`)
-  if (activity.categoryId === undefined) return null
-  const category = doc.categories.find((c) => c.id === activity.categoryId)
-  if (!category?.numbered) return null
-
-  const dayOrdinal = doc.days.findIndex((d) => d.id === activity.dayId) + 1
-  const peers = doc.activities
-    .filter((a) => a.dayId === activity.dayId && a.categoryId === category.id)
-    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
-  const seq = peers.findIndex((a) => a.id === activityId) + 1
-  return `${category.id} ${dayOrdinal}.${seq}`
 }
 
 /** Add a reusable preset to the document's embedded Library. */

@@ -596,3 +596,31 @@ un fichier sans `view` et un fichier neuf sont la même chose.
 **Contrepartie acceptée :** changer une valeur par défaut dans une version
 future change l'apparence des fichiers qui ne l'avaient pas choisie
 explicitement. Un choix fait par un chef, lui, est écrit et ne bouge plus.
+
+### 2026-09-26 — Numérotation : ce que la spec laissait ouvert
+
+**Décision :** quatre précisions prises en implémentant les stratégies de
+numérotation (`picasso/src/model/numbering.ts`) :
+
+- **Avant le Jour de départ, le compte recule sans passer par zéro.** Le Jour
+  juste avant l'ancre est `-1`, pas `0` : `AC -1.1`, `CDF -1`. La « lettre
+  inversée » de la spec est une lettre signée : `AC -A` pour la dernière
+  activité avant l'ancre, `-B` pour celle d'avant.
+- **Au-delà de Z, les lettres continuent comme les colonnes d'un tableur** :
+  `Z`, `AA`, `AB`…
+- **L'`id` d'une Catégorie reste un slug choisi par l'appelant** (`repas`,
+  `ac`), et n'est plus que l'identité : le texte affiché est `prefix`. Une
+  Catégorie numérotée sans `prefix` affiche le numéro seul (`2.1`) ; un
+  `prefix` sans `numbering` n'affiche rien.
+- **Une activité sur une Track masquée ce Jour-là compte quand même** : la
+  donnée existe, et la masquer ne doit pas renuméroter les autres. Retirer
+  le Jour de départ fait retomber la Catégorie sur le premier Jour.
+
+**Pourquoi :** un numéro faux doit *se voir* (spec, point 30 de
+`notes.md`) ; `0` passerait pour une erreur de saisie légitime, `-1` non.
+Garder l'id comme slug évite de rendre opaques les références dans un
+fichier lu à la main, tout en découplant renommage et appartenance.
+
+**Contrepartie acceptée :** démasquer une Track peut faire apparaître un
+« trou » dans la numérotation visible d'un Jour (`AC 6.1`, `AC 6.3`) — c'est
+le prix d'un numéro qui ne bouge pas quand on masque.

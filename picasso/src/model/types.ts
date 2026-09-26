@@ -2,6 +2,7 @@
 // The picasso/planning document's shape — types only, no code. Schema:
 // docs/format.md.
 
+import type { Numbering } from './numbering.ts'
 import type { View } from './view.ts'
 
 /** "HH:MM", 24-hour. Times are hours, never pixels or slot indexes, so the
@@ -56,13 +57,19 @@ export interface Activity {
   teamId?: string
 }
 
-/** Color-coding taxonomy — NOT a preset (that's LibraryEntry). For a
- *  numbered Category the `id` is the literal displayed prefix ("AC"). */
+/** Color-coding taxonomy — NOT a preset (that's LibraryEntry) — which also
+ *  decides how its activities are numbered. `id` is an opaque slug that
+ *  activities hold; `prefix` is the editable text shown before a number, so
+ *  renaming it moves no activity out of the Category. */
 export interface Category {
   id: string
-  label: string
+  name: string
   color: string
-  numbered: boolean
+  prefix?: string
+  /** How its activities are numbered. Absent = no number at all: they show
+   *  their name exactly as typed, and a number Picasso can't compute is
+   *  typed into that name (DECISIONS.md 2026-09-26). */
+  numbering?: Numbering
 }
 
 /** A reusable preset that prefills a new Activity's label/duration/Category.

@@ -8,19 +8,23 @@ import assert from 'node:assert/strict'
 
 import {
   addActivity, addCategory, addTrack, createPlanning, moveActivity, removeTrack,
-  renameTrack, resizeActivity, setActivityCategory, touchModified,
+  renameTrack, resizeActivity, setActivityCategory, touchModified, updateCategory,
 } from '../src/model.ts'
 import { dateOfDay, hideTrack, insertDay, removeDay, setStartDate, showTrack, visibleTracks } from '../src/model.ts'
 import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
 import { addResponsible, removeResponsible, renameResponsible, setActivityResponsible, setResponsibleMembers } from '../src/model.ts'
 import { addTeam, removeTeam, renameTeam, setActivityTeam } from '../src/model.ts'
 import { validatePlanning } from '../src/model.ts'
+import type { Numbering, NumberingScope, NumberingStrategy } from '../src/model.ts'
 
-/** twoDayCamp + the AC (numbered) and repas (plain) categories. */
+/** twoDayCamp + the `ac` (numbered per Day, shown "AC") and `repas` (no
+ *  number) categories. */
 function campWithCategories() {
   const camp = twoDayCamp()
-  let doc = addCategory(camp.doc, { id: 'AC', label: 'Activité créative', color: '#e07a00', numbered: true })
-  doc = addCategory(doc, { id: 'repas', label: 'Repas', color: '#5b8c2a', numbered: false })
+  let doc = addCategory(camp.doc, {
+    id: 'ac', name: 'Activité créative', color: '#e07a00', prefix: 'AC', numbering: { strategy: 'day-number', scope: 'day' },
+  })
+  doc = addCategory(doc, { id: 'repas', name: 'Repas', color: '#5b8c2a' })
   return { ...camp, doc }
 }
 
@@ -452,8 +456,8 @@ test('addActivityFromLibrary can drop a preset on the common band', () => {
 
 test('computeActivityPrefix counts a common activity with the rest of its Day', () => {
   const { doc, monday } = campWithCategories()
-  let planning = addActivity(doc, { dayId: monday.id, start: '09:00', end: '10:00', label: 'Rassemblement', categoryId: 'AC' })
-  planning = addActivity(planning, { dayId: monday.id, trackId: monday.track, start: '10:00', end: '11:00', label: 'Fanions', categoryId: 'AC' })
+  let planning = addActivity(doc, { dayId: monday.id, start: '09:00', end: '10:00', label: 'Rassemblement', categoryId: 'ac' })
+  planning = addActivity(planning, { dayId: monday.id, trackId: monday.track, start: '10:00', end: '11:00', label: 'Fanions', categoryId: 'ac' })
   assert.deepEqual(planning.activities.map((a) => computeActivityPrefix(planning, a.id)), ['AC 1.1', 'AC 1.2'])
 })
 
@@ -470,13 +474,13 @@ test('placement and day mutations never touch their input document', () => {
 test('addLibraryEntry stores a preset inside the document', () => {
   const { doc } = campWithCategories()
   const planning = addLibraryEntry(doc, {
-    label: 'Constructions', categoryId: 'AC', defaultDurationMinutes: 90,
+    label: 'Constructions', categoryId: 'ac', defaultDurationMinutes: 90,
   })
   assert.equal(planning.library.length, 1)
   const entry = planning.library[0]
   assert.match(entry.id, /^[0-9a-f-]{36}$/i)
   assert.equal(entry.label, 'Constructions')
-  assert.equal(entry.categoryId, 'AC')
+  assert.equal(entry.categoryId, 'ac')
   assert.equal(entry.defaultDurationMinutes, 90)
   // a preset's default Category must exist
   assert.throws(
@@ -487,7 +491,7 @@ test('addLibraryEntry stores a preset inside the document', () => {
 test('addActivityFromLibrary prefills label, duration and Category', () => {
   const { doc, tuesday } = campWithCategories()
   let planning = addLibraryEntry(doc, {
-    label: 'Constructions', categoryId: 'AC', defaultDurationMinutes: 90,
+    label: 'Constructions', categoryId: 'ac', defaultDurationMinutes: 90,
   })
   const entryId = planning.library[0].id
   planning = addActivityFromLibrary(planning, entryId, {
@@ -495,7 +499,7 @@ test('addActivityFromLibrary prefills label, duration and Category', () => {
   })
   const a = planning.activities[0]
   assert.equal(a.label, 'Constructions')
-  assert.equal(a.categoryId, 'AC')
+  assert.equal(a.categoryId, 'ac')
   assert.equal(a.start, '09:00')
   assert.equal(a.end, '10:30') // 90 minutes after start
   assert.match(a.id, /^[0-9a-f-]{36}$/i)
@@ -521,10 +525,11 @@ test('category functions never touch their input document', () => {
   const { doc, monday } = campWithCategories()
   const planning = addActivity(doc, {
     dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:00',
-    label: 'Fanions', categoryId: 'AC',
+    label: 'Fanions', categoryId: 'ac',
   })
   const snapshot = structuredClone(planning)
-  addCategory(planning, { id: 'VC', label: 'Veillée', color: '#334', numbered: true })
+  addCategory(planning, { id: 'vc', name: 'Veillée', color: '#334', prefix: 'VC' })
+  updateCategory(planning, 'ac', { prefix: 'ACT' })
   setActivityCategory(planning, planning.activities[0].id, 'repas')
   computeActivityPrefix(planning, planning.activities[0].id)
   assert.deepEqual(planning, snapshot)
@@ -534,7 +539,7 @@ test('library functions never touch their input document', () => {
   const { doc, monday } = campWithCategories()
   const planning = addLibraryEntry(doc, { label: 'Déjeuner', categoryId: 'repas', defaultDurationMinutes: 45 })
   const snapshot = structuredClone(planning)
-  addLibraryEntry(planning, { label: 'Veillée', categoryId: 'AC', defaultDurationMinutes: 120 })
+  addLibraryEntry(planning, { label: 'Veillée', categoryId: 'ac', defaultDurationMinutes: 120 })
   addActivityFromLibrary(planning, planning.library[0].id, {
     dayId: monday.id, trackId: monday.track, start: '12:00',
   })
@@ -543,23 +548,23 @@ test('library functions never touch their input document', () => {
 
 test('a Category can be added and assigned to an Activity', () => {
   const { doc, monday } = twoDayCamp()
-  let planning = addCategory(doc, { id: 'AC', label: 'Activité créative', color: '#e07a00', numbered: true })
+  let planning = addCategory(doc, { id: 'ac', name: 'Activité créative', color: '#e07a00', prefix: 'AC' })
   assert.deepEqual(planning.categories, [
-    { id: 'AC', label: 'Activité créative', color: '#e07a00', numbered: true },
+    { id: 'ac', name: 'Activité créative', color: '#e07a00', prefix: 'AC' },
   ])
 
   // at creation…
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
-    label: 'Constructions', categoryId: 'AC',
+    label: 'Constructions', categoryId: 'ac',
   })
-  assert.equal(planning.activities[0].categoryId, 'AC')
+  assert.equal(planning.activities[0].categoryId, 'ac')
 
   // …and after the fact, including clearing
   planning = setActivityCategory(planning, planning.activities[0].id, null)
   assert.equal(planning.activities[0].categoryId, undefined)
-  planning = setActivityCategory(planning, planning.activities[0].id, 'AC')
-  assert.equal(planning.activities[0].categoryId, 'AC')
+  planning = setActivityCategory(planning, planning.activities[0].id, 'ac')
+  assert.equal(planning.activities[0].categoryId, 'ac')
 
   // dangling or duplicate ids are refused, as everywhere in the model
   assert.throws(() => setActivityCategory(planning, planning.activities[0].id, 'nope'), /no Category/)
@@ -569,8 +574,29 @@ test('a Category can be added and assigned to an Activity', () => {
     }),
     /no Category/)
   assert.throws(
-    () => addCategory(planning, { id: 'AC', label: 'Doublon', color: '#000', numbered: true }),
+    () => addCategory(planning, { id: 'ac', name: 'Doublon', color: '#000' }),
     /already/)
+})
+
+test('a Category’s prefix is display text: renaming it changes no activity’s membership', () => {
+  const { doc, monday } = campWithCategories()
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:00', label: 'Fanions', categoryId: 'ac',
+  })
+  assert.equal(computeActivityPrefix(planning, planning.activities[0].id), 'AC 1.1')
+
+  planning = updateCategory(planning, 'ac', { prefix: 'Créa', name: 'Création', color: '#c00' })
+  assert.equal(planning.activities[0].categoryId, 'ac')
+  assert.equal(computeActivityPrefix(planning, planning.activities[0].id), 'Créa 1.1')
+  assert.deepEqual(planning.categories[0], {
+    id: 'ac', name: 'Création', color: '#c00', prefix: 'Créa', numbering: { strategy: 'day-number', scope: 'day' },
+  })
+
+  // a numbered Category with no prefix shows the number alone
+  const bare = updateCategory(planning, 'ac', { prefix: null })
+  assert.ok(!('prefix' in bare.categories[0]))
+  assert.equal(computeActivityPrefix(bare, bare.activities[0].id), '1.1')
+  assert.throws(() => updateCategory(planning, 'nope', { prefix: 'X' }), /no Category/)
 })
 
 test('computeActivityPrefix numbers by day ordinal and start order, live', () => {
@@ -580,16 +606,16 @@ test('computeActivityPrefix numbers by day ordinal and start order, live', () =>
   // from start times, not insertion
   let planning = addActivity(doc, {
     dayId: tuesday.id, trackId: tuesday.track1, start: '14:00', end: '16:00',
-    label: 'Grand bricolage', categoryId: 'AC',
+    label: 'Grand bricolage', categoryId: 'ac',
   })
   planning = addActivity(planning, {
     dayId: tuesday.id, trackId: tuesday.track2, start: '09:00', end: '10:30',
-    label: 'Constructions', categoryId: 'AC',
+    label: 'Constructions', categoryId: 'ac',
   })
   // an AC on Monday too: its own day, its own sequence
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '10:00', end: '11:00',
-    label: 'Fanions', categoryId: 'AC',
+    label: 'Fanions', categoryId: 'ac',
   })
   const [afternoon, morning, mondayAc] = planning.activities
   assert.equal(computeActivityPrefix(planning, mondayAc.id), 'AC 1.1')
@@ -604,6 +630,163 @@ test('computeActivityPrefix numbers by day ordinal and start order, live', () =>
 
   // the prefix text exists nowhere in the serialized document
   assert.ok(!JSON.stringify(moved).includes('AC 2.'))
+})
+
+/** A three-day camp, two Tracks, and one Category `c` numbered as asked;
+ *  `place` adds `c` activities and returns the doc, `numbers` reads back
+ *  every activity's computed text in document order. */
+function numberedCamp(numbering: Numbering, prefix = 'AC') {
+  let doc = createPlanning('Camp', { dayCount: 3, startDate: '2026-07-01' })
+  doc = addTrack(doc, { label: '2B' })
+  doc = addCategory(doc, { id: 'c', name: 'Catégorie', color: '#000', prefix, numbering })
+  const days = doc.days.map((d) => d.id)
+  const tracks = doc.tracks.map((t) => t.id)
+  const place = (d: typeof doc, day: number, start: string, track?: number) => addActivity(d, {
+    dayId: days[day], ...(track === undefined ? {} : { trackId: tracks[track] }),
+    start, end: `${String(Number(start.slice(0, 2)) + 1).padStart(2, '0')}:00`, label: 'x', categoryId: 'c',
+  })
+  const numbers = (d: typeof doc) => d.activities.map((a) => computeActivityPrefix(d, a.id))
+  return { doc, days, tracks, place, numbers }
+}
+
+test('each numbering strategy computes its own text', () => {
+  const build = (strategy: NumberingStrategy, prefix: string) => {
+    const camp = numberedCamp({ strategy, scope: 'day' }, prefix)
+    // added out of order on purpose: the count follows Days, then start times
+    let doc = camp.place(camp.doc, 1, '14:00', 0)
+    doc = camp.place(doc, 0, '09:00', 0)
+    doc = camp.place(doc, 1, '09:00', 1)
+    doc = camp.place(doc, 2, '10:00', 0)
+    return camp.numbers(doc)
+  }
+  assert.deepEqual(build('day-number', 'AC'), ['AC 2.2', 'AC 1.1', 'AC 2.1', 'AC 3.1'])
+  assert.deepEqual(build('day-letter', 'AC'), ['AC 2.B', 'AC 1.A', 'AC 2.A', 'AC 3.A'])
+  assert.deepEqual(build('camp-letter', 'AC'), ['AC C', 'AC A', 'AC B', 'AC D'])
+  assert.deepEqual(build('camp-number', 'CDF'), ['CDF 3', 'CDF 1', 'CDF 2', 'CDF 4'])
+})
+
+test('a Category counts from its own starting Day, so a pre-camp Day shifts nothing', () => {
+  // Day 0 is pre-camp; the camp — and the count — starts on Day 1
+  const count = (strategy: NumberingStrategy) => {
+    const camp = numberedCamp({ strategy, scope: 'day' })
+    let doc = updateCategory(camp.doc, 'c', { numbering: { strategy, scope: 'day', anchorDayId: camp.days[1] } })
+    doc = camp.place(doc, 1, '09:00')
+    doc = camp.place(doc, 2, '09:00')
+    doc = camp.place(doc, 2, '11:00')
+    return camp.numbers(doc)
+  }
+  assert.deepEqual(count('day-number'), ['AC 1.1', 'AC 2.1', 'AC 2.2'])
+  assert.deepEqual(count('camp-number'), ['AC 1', 'AC 2', 'AC 3'])
+})
+
+test('with no starting Day declared, the count starts on the planning’s first Day', () => {
+  const camp = numberedCamp({ strategy: 'day-number', scope: 'day' })
+  const doc = camp.place(camp.place(camp.doc, 0, '09:00'), 1, '09:00')
+  assert.deepEqual(camp.numbers(doc), ['AC 1.1', 'AC 2.1'])
+})
+
+test('two Categories with different starting Days both count correctly', () => {
+  const camp = numberedCamp({ strategy: 'day-number', scope: 'day' })
+  let doc = addCategory(camp.doc, {
+    id: 'cdf', name: 'Conseil de feu', color: '#300', prefix: 'CDF',
+    numbering: { strategy: 'camp-number', scope: 'day', anchorDayId: camp.days[2] },
+  })
+  doc = camp.place(doc, 1, '09:00')
+  doc = camp.place(doc, 2, '09:00')
+  doc = addActivity(doc, { dayId: camp.days[2], start: '21:00', end: '22:00', label: 'CDF', categoryId: 'cdf' })
+  assert.deepEqual(camp.numbers(doc), ['AC 2.1', 'AC 3.1', 'CDF 1'])
+})
+
+test('an activity before its Category’s starting Day shows a visibly wrong number, never a blank', () => {
+  const count = (strategy: NumberingStrategy) => {
+    const camp = numberedCamp({ strategy, scope: 'day' })
+    let doc = updateCategory(camp.doc, 'c', { numbering: { strategy, scope: 'day', anchorDayId: camp.days[2] } })
+    doc = camp.place(doc, 0, '09:00')
+    doc = camp.place(doc, 1, '09:00')
+    doc = camp.place(doc, 1, '11:00')
+    doc = camp.place(doc, 2, '09:00')
+    return camp.numbers(doc)
+  }
+  // counted backwards from the starting Day, and never through zero
+  assert.deepEqual(count('day-number'), ['AC -2.1', 'AC -1.1', 'AC -1.2', 'AC 1.1'])
+  assert.deepEqual(count('day-letter'), ['AC -2.A', 'AC -1.A', 'AC -1.B', 'AC 1.A'])
+  assert.deepEqual(count('camp-number'), ['AC -3', 'AC -2', 'AC -1', 'AC 1'])
+  assert.deepEqual(count('camp-letter'), ['AC -C', 'AC -B', 'AC -A', 'AC A'])
+})
+
+test('a per-Track Category restarts its count on each Track; a per-Day one does not', () => {
+  const count = (scope: NumberingScope) => {
+    const camp = numberedCamp({ strategy: 'day-number', scope })
+    let doc = camp.place(camp.doc, 0, '09:00', 0)
+    doc = camp.place(doc, 0, '10:00', 1)
+    doc = camp.place(doc, 0, '11:00', 0)
+    doc = camp.place(doc, 0, '12:00', 1)
+    return camp.numbers(doc)
+  }
+  assert.deepEqual(count('track'), ['AC 1.1', 'AC 1.1', 'AC 1.2', 'AC 1.2'])
+  assert.deepEqual(count('day'), ['AC 1.1', 'AC 1.2', 'AC 1.3', 'AC 1.4'])
+
+  // camp-wide too: each patrol keeps its own sequence across the Days
+  const camp = numberedCamp({ strategy: 'camp-number', scope: 'track' })
+  let doc = camp.place(camp.doc, 0, '09:00', 0)
+  doc = camp.place(doc, 0, '09:00', 1)
+  doc = camp.place(doc, 1, '09:00', 1)
+  assert.deepEqual(camp.numbers(doc), ['AC 1', 'AC 1', 'AC 2'])
+})
+
+test('a common activity is counted against the first Track its Day shows', () => {
+  const camp = numberedCamp({ strategy: 'day-number', scope: 'track' })
+  let doc = camp.place(camp.doc, 0, '09:00', 0) // 1B
+  doc = camp.place(doc, 0, '09:00', 1) // 2B
+  doc = camp.place(doc, 0, '12:00') // common: counts with 1B
+  assert.deepEqual(camp.numbers(doc), ['AC 1.1', 'AC 1.1', 'AC 1.2'])
+
+  // with 1B hidden that Day, the common band sits over 2B and counts there
+  const hidden = hideTrack(doc, camp.days[0], camp.tracks[0])
+  assert.deepEqual(camp.numbers(hidden).slice(1), ['AC 1.1', 'AC 1.2'])
+})
+
+test('changing an activity’s Category loses no text, and a prefix alone is no number', () => {
+  const { doc, monday } = campWithCategories()
+  let planning = addCategory(doc, { id: 'sc', name: 'Sport de camp', color: '#036', prefix: 'SC' })
+  planning = addActivity(planning, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:00', label: 'AdA 11.101 Constructions', categoryId: 'ac',
+  })
+  const id = planning.activities[0].id
+  assert.equal(computeActivityPrefix(planning, id), 'AC 1.1')
+  // the hand-typed number lives in the name, so no reclassification touches it
+  for (const categoryId of ['repas', 'sc', null, 'ac']) {
+    planning = setActivityCategory(planning, id, categoryId)
+    assert.equal(planning.activities[0].label, 'AdA 11.101 Constructions')
+  }
+  // a prefix with no numbering shows nothing: the name is the whole text
+  assert.equal(computeActivityPrefix(setActivityCategory(planning, id, 'sc'), id), null)
+})
+
+test('removing a Category’s starting Day falls back to the first Day, and stays valid', () => {
+  const camp = numberedCamp({ strategy: 'day-number', scope: 'day' })
+  let doc = updateCategory(camp.doc, 'c', { numbering: { strategy: 'day-number', scope: 'day', anchorDayId: camp.days[1] } })
+  doc = camp.place(doc, 2, '09:00')
+  assert.deepEqual(camp.numbers(doc), ['AC 2.1'])
+
+  const after = removeDay(doc, camp.days[1])
+  assert.deepEqual(after.categories[0].numbering, { strategy: 'day-number', scope: 'day' })
+  assert.deepEqual(camp.numbers(after), ['AC 2.1'])
+  assert.deepEqual(validatePlanning(after), { ok: true, problems: [] })
+  // a starting Day must be a Day of the planning
+  assert.throws(
+    () => updateCategory(doc, 'c', { numbering: { strategy: 'day-number', scope: 'day', anchorDayId: 'nope' } }),
+    /no Day/)
+  assert.throws(
+    () => addCategory(doc, { id: 'x', name: 'X', color: '#000', numbering: { strategy: 'camp-number', scope: 'day', anchorDayId: 'nope' } }),
+    /no Day/)
+})
+
+test('letters run past Z the way spreadsheet columns do', () => {
+  const camp = numberedCamp({ strategy: 'camp-letter', scope: 'day' })
+  let doc = camp.doc
+  for (let i = 0; i < 28; i++) doc = camp.place(doc, i < 14 ? 0 : 1, `${String(7 + (i % 14)).padStart(2, '0')}:00`)
+  assert.deepEqual(camp.numbers(doc).slice(24), ['AC Y', 'AC Z', 'AC AA', 'AC AB'])
 })
 
 test('computeActivityPrefix is null for plain categories and uncategorized activities', () => {
@@ -858,7 +1041,7 @@ function fullCamp() {
   })
   planning = addActivity(planning, {
     dayId: tuesday.id, trackId: tuesday.track1, start: '00:00', end: '11:00',
-    label: 'Raid — retour', categoryId: 'AC',
+    label: 'Raid — retour', categoryId: 'ac',
   })
   return { doc: planning, monday, tuesday, track1: camp.track1 }
 }
@@ -906,13 +1089,13 @@ test('validatePlanning reports a malformed entry inside a collection', () => {
     ...doc,
     days: [{ ...doc.days[0], hiddenTrackIds: 'toutes' }, { id: 7 }],
     tracks: [{ id: doc.tracks[0].id }, doc.tracks[1]],
-    categories: [{ ...doc.categories[0], numbered: 'yes' }, doc.categories[1]],
+    categories: [{ ...doc.categories[0], name: 7 }, doc.categories[1]],
     responsibles: [{ id: doc.responsibles[0].id, abbrev: 'JG' }],
     library: [{ ...doc.library[0], defaultDurationMinutes: '45' }],
   }
   const paths = validatePlanning(broken).problems.map((p) => p.path)
   for (const path of [
-    'days[0].hiddenTrackIds', 'days[1].id', 'tracks[0].label', 'categories[0].numbered',
+    'days[0].hiddenTrackIds', 'days[1].id', 'tracks[0].label', 'categories[0].name',
     'responsibles[0].name', 'library[0].defaultDurationMinutes',
   ]) {
     assert.ok(paths.includes(path), `missing ${path} — got ${paths.join(', ')}`)
@@ -1018,6 +1201,33 @@ test('validatePlanning reports a dangling Team, a dangling member and a team lis
   // …and a file with no teams list at all is missing one
   const { teams: _, ...noTeams } = doc
   assert.deepEqual(validatePlanning(noTeams).problems.map((p) => p.path), ['teams'])
+})
+
+test('validatePlanning reports a dangling starting Day and a numbering outside its closed sets', () => {
+  const { doc } = fullCamp()
+  const [ac, repas] = doc.categories
+  const anchored = { ...ac, numbering: { strategy: 'camp-number', scope: 'track', anchorDayId: doc.days[1].id } }
+  assert.deepEqual(validatePlanning({ ...doc, categories: [anchored, repas] }), { ok: true, problems: [] })
+
+  const broken = {
+    ...doc,
+    categories: [
+      { ...ac, numbering: { strategy: 'roman', scope: 'patrol', anchorDayId: 'veille' } },
+      { ...repas, numbering: 'par jour', prefix: 3 },
+    ],
+  }
+  const problems = validatePlanning(broken).problems
+  assert.deepEqual(problems.map((p) => p.path).sort(), [
+    'categories[0].numbering.anchorDayId', 'categories[0].numbering.scope', 'categories[0].numbering.strategy',
+    'categories[1].numbering', 'categories[1].prefix',
+  ])
+  assert.match(problems.find((p) => p.path === 'categories[0].numbering.strategy')!.message, /day-number/)
+  assert.match(problems.find((p) => p.path === 'categories[0].numbering.anchorDayId')!.message, /no Day/)
+
+  // a numbering must say how it counts; only the starting Day is optional
+  const vague = { ...doc, categories: [{ ...ac, numbering: { anchorDayId: null, cadence: 'weekly' } }, repas] }
+  assert.deepEqual(validatePlanning(vague).problems.map((p) => p.path).sort(),
+    ['categories[0].numbering.scope', 'categories[0].numbering.strategy'])
 })
 
 test('validatePlanning accepts a common activity, and blames only the Day when the Day is missing', () => {

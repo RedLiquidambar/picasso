@@ -3,6 +3,7 @@
 // invariants (docs/PLATFORM.md §3) before anything else trusts it.
 
 import { isCalendarDate } from './dates.ts'
+import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
 import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, VIEW_BLOCKS } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
@@ -48,7 +49,7 @@ const FIELDS = {
     id: 'string', dayId: 'string', trackId: 'string?', start: 'time', end: 'time', label: 'string',
     categoryId: 'string?', responsibleId: 'string?', teamId: 'string?',
   },
-  category: { id: 'string', label: 'string', color: 'string', numbered: 'boolean' },
+  category: { id: 'string', name: 'string', color: 'string', prefix: 'string?' },
   libraryEntry: { id: 'string', label: 'string', categoryId: 'string', defaultDurationMinutes: 'number' },
   responsible: { id: 'string', abbrev: 'string', name: 'string', role: 'string?' },
   team: { id: 'string', name: 'string' },
@@ -105,16 +106,17 @@ function checkShape(
   return true
 }
 
-/** Report an optional field holding something outside its closed set —
- *  naming the value and what would have been accepted. Missing or null is
- *  fine, as for every optional field. */
+/** Report a field holding something outside its closed set — naming the
+ *  value and what would have been accepted. Missing or null is fine unless
+ *  `required`, as for every optional field. */
 function checkOneOf(
   value: unknown,
   path: string,
   set: readonly unknown[],
   fail: (path: string, message: string) => void,
+  required = false,
 ): void {
-  if (value === undefined || value === null || set.includes(value)) return
+  if (set.includes(value) || (!required && (value === undefined || value === null))) return
   fail(path, `expected one of ${set.map((v) => JSON.stringify(v)).join(', ')}, got ${JSON.stringify(value)}`)
 }
 
@@ -278,6 +280,22 @@ export function validatePlanning(doc: unknown): ValidationResult {
       else if (id === responsible.id) fail(`${path}[${j}]`, 'a Responsible cannot be a member of itself')
       else if (!responsibleIds.has(id)) fail(`${path}[${j}]`, `no Responsible with id ${JSON.stringify(id)}`)
     })
+  })
+  categories.forEach((category, i) => {
+    if (!isObject(category)) return
+    const numbering = category.numbering
+    const path = `categories[${i}].numbering`
+    if (numbering === undefined || numbering === null) return
+    if (!isObject(numbering)) {
+      fail(path, 'expected an object')
+      return
+    }
+    // how it counts is required once there is a numbering at all; unknown
+    // fields inside it pass, as everywhere
+    checkOneOf(numbering.strategy, `${path}.strategy`, NUMBERING_STRATEGIES, fail, true)
+    checkOneOf(numbering.scope, `${path}.scope`, NUMBERING_SCOPES, fail, true)
+    checkField(numbering.anchorDayId, `${path}.anchorDayId`, 'string?', fail)
+    checkRef(numbering, path, 'anchorDayId', dayIds, 'Day')
   })
   library.forEach((entry, i) => {
     if (isObject(entry)) checkRef(entry, `library[${i}]`, 'categoryId', categoryIds, 'Category')
