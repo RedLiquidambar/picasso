@@ -86,14 +86,27 @@ save.ts     — façade app sur kernel/src/save.ts (réutilisé tel quel)
 model.ts    — le modèle JSON `picasso/planning` — LE format
 model/      — ses morceaux (types, mutations, validation), importés via model.ts
 store.ts    — doc + sélection + undo/redo
-render.ts   — un seul rendu modèle→DOM, partagé éditeur/téléphone/impression
+board/layout.ts — la géométrie du Board, en données : partagée par toutes les surfaces
+board/paint.ts  — le Board à l'écran (une surface parmi d'autres)
 editor/     — grille, glisser-déposer, redimensionnement, bibliothèque
 ```
 
-Reprendre ici le principe de Bento : **un seul rendu, plusieurs
-surfaces** — le même `render.ts` alimente la grille d'édition, le mode
-téléphone (lecture, édition limitée) et l'export impression/PDF. C'est ce
-qui garde le WYSIWYG honnête : ce qu'on imprime est ce qu'on voit.
+Ce qui est partagé entre surfaces, c'est **la mise en page, pas le
+rendu**. `layoutBoard(doc, viewOptions)` (`board/layout.ts`, sans DOM,
+testé sous node) calcule toute la géométrie — colonnes, lignes de temps,
+et plus tard boîtes, couloirs de chevauchement, numéros — en **minutes et
+indices de colonne**, jamais en pixels. Chaque surface la peint avec son
+propre balisage et sa propre échelle : l'écran multiplie par des
+pixels/minute (`board/paint.ts`), le mode téléphone par un facteur plus
+petit en empilant les colonnes par jour, l'impression par une échelle en
+millimètres découpée en pages. Mêmes nombres, trois multiplications.
+
+Ce n'est **pas** un seul `render.ts` modèle→DOM, comme ce document le
+promettait d'abord : l'éditeur veut des éléments qu'il peut saisir et
+glisser, l'impression un document écrit dans une iframe avec des règles
+`@page`, le téléphone une variante compressée — un DOM partagé forcerait
+les deux derniers à défaire ce que le premier aurait figé. Le WYSIWYG
+reste honnête parce que la géométrie, elle, n'existe qu'une fois.
 
 ## 5. Éditeur : glisser-déposer et redimensionnement par les bords
 

@@ -42,7 +42,7 @@ avant tout commit dans un checkout partagé, vérifier `git diff --cached
 
 - **`CHANGELOG.md`** — chaque changement ajoute à `[Unreleased]` ; garder
   chaque entrée comme un bloc autonome.
-- **Les modules partagés** (`kernel/`, et plus tard `picasso/src/render.ts`
+- **Les modules partagés** (`kernel/`, et `picasso/src/board/layout.ts`, la géométrie du Board,
   si plusieurs fonctionnalités le touchent) — les ajouts doivent COMPOSER
   entre eux plutôt que s'écraser.
 

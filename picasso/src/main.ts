@@ -2,9 +2,8 @@
 // The runtime entry point: everything the built file runs starts here.
 //
 // Boot order matters and is not arbitrary — see the numbered comments below.
-// What gets MOUNTED is deliberately a placeholder: the planning's title and
-// what it contains, enough to prove the file read itself, and no more. The
-// grid renderer is its own spec, and this panel exists to be replaced by it.
+// What gets MOUNTED is the Board, read-only, under a bar holding the
+// planning's title and the save button.
 
 import { appConfig, configureApp } from '../../kernel/src/app.ts'
 import { capturePristine, readEmbeddedDoc } from '../../kernel/src/save.ts'
@@ -12,6 +11,8 @@ import { startTheme } from '../../kernel/src/theme.ts'
 
 import { UNTITLED, planningFrom } from './boot.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
+import { layoutBoard } from './board/layout.ts'
+import { paintBoard } from './board/paint.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
@@ -39,21 +40,6 @@ capturePristine()
 //    the root, which the stylesheet keys off.
 startTheme()
 
-/** English source strings, one per grammatical number: the kernel's t() does
- *  interpolation, not pluralization, and inventing a plural engine for three
- *  counts would be the wrong trade. */
-const plural = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n })
-
-/** The planning's shape in one line — days, tracks, activities — read
- *  straight from the document, holding no state of its own. */
-function summarize(doc: PlanningDoc): string {
-  return [
-    plural(doc.days.length, '{n} day', '{n} days'),
-    plural(doc.tracks.length, '{n} track', '{n} tracks'),
-    plural(doc.activities.length, '{n} activity', '{n} activities'),
-  ].join(' · ')
-}
-
 function el(tag: string, className: string, text?: string): HTMLElement {
   const node = document.createElement(tag)
   node.className = className
@@ -61,9 +47,12 @@ function el(tag: string, className: string, text?: string): HTMLElement {
   return node
 }
 
-function planningPanel(doc: PlanningDoc): HTMLElement {
-  const panel = el('div', 'picasso-panel')
-  panel.append(el('h1', 'picasso-title', doc.title), el('p', 'picasso-summary', summarize(doc)))
+/** The planning on screen: a bar with its title and the save button, and
+ *  the Board below it. */
+function planningView(doc: PlanningDoc): HTMLElement {
+  const view = el('div', 'picasso-planning')
+  const bar = el('div', 'picasso-bar')
+  bar.append(el('h1', 'picasso-title', doc.title))
 
   // The label tells the truth about what this browser can do. Rewriting the
   // open file needs the File System Access API, which Firefox and every
@@ -83,7 +72,8 @@ function planningPanel(doc: PlanningDoc): HTMLElement {
   // outcome should reach a screen reader without stealing focus from it.
   status.setAttribute('role', 'status')
 
-  panel.append(button, status)
+  bar.append(button, status)
+  view.append(bar, paintBoard(layoutBoard(doc, { mode: 'show' })))
   button.addEventListener('click', () => { void run() })
   const state: Mounted = { doc, save: run }
   mounted = state
@@ -110,7 +100,7 @@ function planningPanel(doc: PlanningDoc): HTMLElement {
       button.disabled = false
     }
   }
-  return panel
+  return view
 }
 
 /** What to tell the reader, per outcome. `saved-as` covers the first save of
@@ -180,7 +170,7 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
   // the default title is resolved HERE, where the locale is known — a
   // title is document data, shown as written and never translated later
   const result = planningFrom(readEmbeddedDoc(), t(UNTITLED))
-  const panel = result.ok ? planningPanel(result.doc) : problemPanel(result.problems)
+  const panel = result.ok ? planningView(result.doc) : problemPanel(result.problems)
   // Marked transient as a belt: the pristine capture above already keeps
   // everything here out of a saved file, and this keeps that true if the
   // capture ever moves (docs/PLATFORM.md §4).

@@ -8,6 +8,15 @@ the commit.
 
 ## [Unreleased]
 
+- Opening a picasso shows the timetable's frame instead of a summary:
+  time runs down the left in the planning's own step, hours labelled and
+  quarter-hours lighter, and every day of camp sits side by side, its
+  timelines grouped as one block. A day that hides a timeline is simply
+  narrower. The hours stay in view as you scroll across the camp, and the
+  day and timeline names stay in view as you scroll down. Activities are
+  not drawn yet — that is next. For development, `npm run build:sample`
+  makes a separate file carrying a twelve-day, three-patrol camp to judge
+  the board against; the released file never contains it.
 - There is a file: `npm run build` produces one self-contained
   `picasso.html` that opens from a USB stick with no network — its
   runtime and styles inlined, an empty planning block inside, and not a

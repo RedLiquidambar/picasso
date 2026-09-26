@@ -9,12 +9,7 @@
 export const FR: Record<string, string> = {
   'Untitled planning': 'Planning sans titre',
 
-  '{n} day': '{n} jour',
-  '{n} days': '{n} jours',
-  '{n} track': '{n} track',
-  '{n} tracks': '{n} tracks',
-  '{n} activity': '{n} activité',
-  '{n} activities': '{n} activités',
+  'Day {n}': 'Jour {n}',
 
   'Save': 'Enregistrer',
   'Download a copy': 'Télécharger une copie',

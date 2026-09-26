@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// A planning the size of a real camp, for DEVELOPMENT only — never shipped.
+//
+// Column density, band height and legibility can't be judged against three
+// test activities (spec: .scratch/picasso-board-render/). This is shaped on
+// the 2026 summer camp's Excel picasso: twelve days, three patrol timelines
+// of which the first days show two, meals and wake-ups common to the whole
+// camp, numbered SC/AC activities, a test that overlaps lunch on one
+// timeline, and one activity before the board's first hour.
+//
+// Built through the model's own mutations, so it is valid by construction
+// and follows the model when the model changes. Deterministic: no Math.random,
+// so two builds show the same camp and a screenshot can be compared.
+
+import {
+  addActivity, addCategory, addHeaderField, addResponsible, addTeam, addTrack, createPlanning,
+  hideTrack, renameTrack, setDayFieldValue, setPlanningFieldValue, setResponsibleMembers,
+} from '../src/model.ts'
+import type { PlanningDoc } from '../src/model.ts'
+
+const last = <T>(list: T[]): T => list[list.length - 1]
+
+const SC_THEMES = ['Cartographie', 'Nœuds', 'Premiers secours', 'Feu', 'Boussole', 'Signaux', 'Topographie', 'Froissartage']
+const AC_THEMES = ['Constructions', 'Grand jeu de l’Ouest', 'Concours de sculpture', 'Rodéo', 'Chasse à l’or', 'Olympiades']
+const VEILLEES = ['Veillée d’ouverture', 'Loup-garou géant', 'Veillée contes', 'Casino du Far West', 'Veillée chants', 'Feu de camp']
+
+/** The development camp. */
+export function sampleCamp(): PlanningDoc {
+  let doc = createPlanning('Camp d’été 2026 — Western', { dayCount: 12, startDate: '2026-07-08' })
+  doc = { ...doc, grid: { startTime: '07:00', endTime: '24:00', slotMinutes: 15 } }
+
+  doc = renameTrack(doc, doc.tracks[0].id, '1B')
+  doc = addTrack(doc, { label: '2B' })
+  doc = addTrack(doc, { label: '3B' })
+  const [b1, b2, b3] = doc.tracks.map((t) => t.id)
+  // the 1B join on day 4: until then the camp shows two timelines
+  for (const day of doc.days.slice(0, 3)) doc = hideTrack(doc, day.id, b1)
+
+  doc = addCategory(doc, { id: 'vie', name: 'Vie de camp', color: '#d9d4c7' })
+  doc = addCategory(doc, { id: 'repas', name: 'Repas', color: '#f3c77b' })
+  doc = addCategory(doc, { id: 'sc', name: 'Technique scoute', color: '#8fc1a9', prefix: 'SC', numbering: { strategy: 'day-number', scope: 'track' } })
+  doc = addCategory(doc, { id: 'ac', name: 'Activité', color: '#86a8e7', prefix: 'AC', numbering: { strategy: 'day-number', scope: 'track' } })
+  doc = addCategory(doc, { id: 'ada', name: 'Aventure', color: '#e79a86', prefix: 'AdA', numbering: { strategy: 'camp-number', scope: 'day' } })
+  doc = addCategory(doc, { id: 'veillee', name: 'Veillée', color: '#b39ddb' })
+
+  const people: Array<[string, string, string]> = [
+    ['JoS', 'Jonathan Schindler', 'Chef de camp'],
+    ['AnM', 'Anna Mosimann', 'Cheffe de camp'],
+    ['JuS', 'Julien Schneider', 'Chef de camp adjoint'],
+    ['EvC', 'Eva Chappuis', 'Intendance'],
+    ['LéS', 'Léa Sauser', 'Matériel'],
+    ['ZD', 'Zoé Dubois', 'Santé'],
+    ['TiG', 'Tim Girard', 'Programme'],
+    ['CoH', 'Cora Haldimann', 'Programme'],
+  ]
+  for (const [abbrev, name, role] of people) doc = addResponsible(doc, { abbrev, name, role })
+  const leaders = doc.responsibles.map((r) => r.id)
+  doc = addResponsible(doc, { abbrev: 'EThème', name: 'Équipe Thème' })
+  doc = setResponsibleMembers(doc, last(doc.responsibles).id, [leaders[6], leaders[7]])
+
+  for (const name of ['Lynx', 'Grizzly', 'Coyotes']) doc = addTeam(doc, { name })
+  const teams = doc.teams.map((t) => t.id)
+
+  doc = addHeaderField(doc, 'day', { name: 'Chef de jour', type: 'responsible' })
+  const chefDeJour = last(doc.dayFields).id
+  doc = addHeaderField(doc, 'day', { name: 'Shabbat', type: 'text' })
+  const shabbat = last(doc.dayFields).id
+  doc = addHeaderField(doc, 'planning', { name: 'Thème', type: 'text' })
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Western')
+  doc = addHeaderField(doc, 'planning', { name: 'Lieu', type: 'text' })
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'La Givrine')
+
+  doc.days.forEach((day, d) => {
+    doc = setDayFieldValue(doc, chefDeJour, day.id, leaders[d % leaders.length])
+    if (d % 3 === 1) doc = setDayFieldValue(doc, shabbat, day.id, `Matin : ${people[d % 8][0]} / Aprem : ${people[(d + 3) % 8][0]}`)
+  })
+
+  const hike = 8 // day 9: bivouac, which is why its wake-up is early
+  doc.days.forEach((day, d) => {
+    const common = (start: string, end: string, label: string, categoryId: string, extra: { teamId?: string } = {}) => {
+      doc = addActivity(doc, { dayId: day.id, start, end, label, categoryId, ...extra })
+    }
+    const on = (trackId: string, start: string, end: string, label: string, categoryId: string, responsibleId?: string) => {
+      doc = addActivity(doc, { dayId: day.id, trackId, start, end, label, categoryId, ...(responsibleId ? { responsibleId } : {}) })
+    }
+    const tracks = d < 3 ? [b2, b3] : [b1, b2, b3]
+
+    common('07:30', '07:45', 'Réveil chefs + prière', 'vie')
+    common('08:30', '09:00', 'Déjeuner', 'repas')
+    common('12:00', '13:00', 'Dîner', 'repas')
+    common('13:00', '13:30', 'Tâches', 'vie', { teamId: teams[d % teams.length] })
+    common('18:30', '19:30', 'Souper', 'repas')
+
+    tracks.forEach((trackId, t) => {
+      const who = (k: number) => leaders[(d + t + k) % leaders.length]
+      on(trackId, '07:45', '08:00', 'Réveil jeunes', 'vie')
+      on(trackId, '08:00', '08:30', 'Footing', 'vie', who(0))
+      on(trackId, '09:00', '10:30', SC_THEMES[(d + t) % SC_THEMES.length], 'sc', who(1))
+      on(trackId, '10:30', '12:00', AC_THEMES[(d + 2 * t) % AC_THEMES.length], 'ac', who(2))
+      if (d === hike) {
+        on(trackId, '13:30', '18:30', 'Bivouac / marche', 'ada', leaders[6 + (t % 2)])
+      } else {
+        on(trackId, '13:30', '15:30', AC_THEMES[(d + 2 * t + 1) % AC_THEMES.length], 'ac', who(3))
+        on(trackId, '15:30', '16:00', 'Goûter', 'repas')
+        on(trackId, '16:00', '18:00', SC_THEMES[(d + t + 3) % SC_THEMES.length], 'sc', who(4))
+      }
+      on(trackId, '21:45', '22:15', 'Coucher', 'vie')
+    })
+    common('19:45', '21:30', VEILLEES[d % VEILLEES.length], 'veillee')
+  })
+
+  // the real file's cases worth drawing: a test on one timeline while the
+  // others are at lunch, two optional activities side by side, a night
+  // game running to midnight, and a hike wake-up before the board's first hour
+  const day5 = doc.days[4].id
+  doc = addActivity(doc, { dayId: day5, trackId: b3, start: '12:15', end: '12:45', label: 'Test nœuds', categoryId: 'sc' })
+  doc = addActivity(doc, { dayId: day5, trackId: b2, start: '16:00', end: '17:00', label: 'Atelier cuir (option)', categoryId: 'ac' })
+  doc = addActivity(doc, { dayId: doc.days[10].id, start: '22:30', end: '24:00', label: 'Jeu de nuit', categoryId: 'ada', responsibleId: last(doc.responsibles).id })
+  doc = addActivity(doc, { dayId: doc.days[hike].id, trackId: b2, start: '06:30', end: '07:15', label: 'Réveil bivouac', categoryId: 'vie' })
+  return doc
+}

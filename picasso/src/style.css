@@ -10,6 +10,13 @@
   --muted: #6a6660;
   --line: #e2ded6;
   --alarm: #a3341f;
+  /* the Board: quarter-hour rules faint, hour rules firmer, Day edges
+     firmest — the three weights the eye reads a picasso by */
+  --rule: #efece6;
+  --rule-hour: #d6d1c7;
+  --day-edge: #8a857c;
+  --day-tint: #f3f1ec;
+  --surface: #fbfaf7;
 }
 
 /* Three states, not two. The kernel's theme module puts `data-theme` on the
@@ -24,6 +31,11 @@
     --muted: #9a948b;
     --line: #34322e;
     --alarm: #f08a6d;
+    --rule: #262522;
+    --rule-hour: #3b3935;
+    --day-edge: #8a857c;
+    --day-tint: #211f1d;
+    --surface: #1a1917;
   }
 }
 
@@ -33,6 +45,11 @@
   --muted: #9a948b;
   --line: #34322e;
   --alarm: #f08a6d;
+  --rule: #262522;
+  --rule-hour: #3b3935;
+  --day-edge: #8a857c;
+  --day-tint: #211f1d;
+  --surface: #1a1917;
 }
 
 * { box-sizing: border-box; }
@@ -44,20 +61,26 @@ body {
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-#app {
+/* A panel (the problem report) reads as a page; the planning takes the
+   whole window, because the Board is wide by nature. */
+.picasso-panel {
   max-width: 42rem;
   margin: 0 auto;
   padding: 2rem 1.25rem;
 }
 
 .picasso-title {
-  margin: 0 0 0.25rem;
+  margin: 0;
   font-size: 1.5rem;
   font-weight: 600;
   line-height: 1.25;
   /* a planning's title is the leader's own text: never let a long one push
      the layout sideways on a phone */
   overflow-wrap: anywhere;
+}
+
+.picasso-panel .picasso-title {
+  margin-bottom: 0.25rem;
 }
 
 .picasso-summary {
@@ -108,3 +131,145 @@ body {
   color: var(--fg);
 }
 
+
+/* ── The planning: a bar, then the Board filling the rest of the window ── */
+
+.picasso-planning {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.picasso-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.picasso-bar .picasso-title {
+  font-size: 1.1rem;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.picasso-bar .picasso-status {
+  margin: 0;
+  min-height: 0;
+}
+
+/* ── The Board ──
+   The scroll container is the Board itself, so its header band sticks to
+   its top and its time axis to its left edge (see src/board/paint.ts for
+   why those are not cells of one grid). Sizes are variables so phone mode
+   and print can override them, never the markup. */
+
+.board {
+  --board-axis-width: 3.25rem;
+  --board-col-width: 7rem;
+  --board-day-height: 1.75rem;
+  --board-track-height: 1.5rem;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.board-head,
+.board-body {
+  display: flex;
+  width: max-content;
+}
+
+.board-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  border-bottom: 1px solid var(--day-edge);
+}
+
+.board-corner,
+.board-axis {
+  position: sticky;
+  left: 0;
+  flex: none;
+  width: var(--board-axis-width);
+  background: var(--surface);
+  border-right: 1px solid var(--day-edge);
+}
+
+.board-corner { z-index: 4; }
+.board-axis { z-index: 2; }
+
+.board-head-cols,
+.board-cols {
+  display: grid;
+  grid-template-columns: var(--board-columns);
+}
+
+.board-head-cols {
+  grid-template-rows: var(--board-day-height) var(--board-track-height);
+}
+
+.board-day,
+.board-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.3rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-left: 1px solid var(--line);
+}
+
+.board-day {
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+
+.board-track { color: var(--muted); }
+
+.board-day-start { border-left: 2px solid var(--day-edge); }
+
+.board-cols {
+  position: relative;
+  height: 100%;
+  /* the grid's end time is a line too: the last step is closed off */
+  border-bottom: 1px solid var(--rule-hour);
+}
+
+.board-col {
+  grid-row: 1;
+  border-left: 1px solid var(--rule-hour);
+}
+
+.board-col.board-day-start { border-left: 2px solid var(--day-edge); }
+.board-day-even { background: var(--day-tint); }
+
+.board-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.board-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.board-line-hour { border-top-color: var(--rule-hour); }
+
+.board-time {
+  position: absolute;
+  right: 0.35rem;
+  padding-top: 0.1rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
