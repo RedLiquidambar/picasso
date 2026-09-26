@@ -120,6 +120,9 @@ export interface BoardLayout {
 export interface OutOfBounds {
   activityId: string
   dayOrdinal: number
+  /** Its timeline's label — '' for an unnamed one — or null for a common
+   *  activity, so two same-named activities on one Day can be told apart. */
+  trackLabel: string | null
   number: string | null
   label: string
   start: TimeOfDay
@@ -200,7 +203,11 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     // Past either edge, the reader is TOLD rather than left believing the
     // camp is all there; what does fall on the grid is still drawn.
     if (from < start || to > end) {
-      outOfBounds.push({ activityId: activity.id, dayOrdinal: day.ordinal, number, label: activity.label, start: activity.start, end: activity.end })
+      outOfBounds.push({
+        activityId: activity.id, dayOrdinal: day.ordinal,
+        trackLabel: column === undefined ? null : columns[column].trackLabel,
+        number, label: activity.label, start: activity.start, end: activity.end,
+      })
     }
     // common activities span their Day: a later ticket's
     if (column === undefined) continue

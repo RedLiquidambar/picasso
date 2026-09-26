@@ -109,13 +109,19 @@ export function paintBoard(layout: BoardLayout): HTMLElement {
   // a planning with no Days would be an empty frame that looks broken:
   // it says so instead
   const main = layout.days.length > 0 ? board : el('p', 'board-empty', t('This planning has no days yet.'))
-  frame.append(...(notice ? [notice] : []), main, ...areas.values())
+  if (notice) frame.append(notice)
+  frame.append(main, ...areas.values())
   return frame
 }
 
-/** An activity as a reader finds it again: its Day, its hours, its name. */
-const described = (o: OutOfBounds) =>
-  `${t('Day {n}', { n: o.dayOrdinal })} · ${o.start}–${o.end} · ${[o.number, o.label].filter((x) => x !== null).join(' ')}`
+/** An activity as a reader finds it again: its Day and timeline, its
+ *  hours, its number and name. */
+const findAgain = (o: OutOfBounds) =>
+  [
+    t('Day {n}', { n: o.dayOrdinal }) + (o.trackLabel ? ` ${o.trackLabel}` : ''),
+    `${o.start}–${o.end}`,
+    [o.number, o.label].filter((x) => x !== null).join(' '),
+  ].join(' · ')
 
 /**
  * What the grid cannot show, said out loud: activities past its hours, and
@@ -124,9 +130,9 @@ const described = (o: OutOfBounds) =>
  * there is nothing to say.
  */
 function paintNotice(layout: BoardLayout): HTMLElement | null {
-  const blank = layout.days.filter((d) => d.columnCount === 0)
+  const daysShowingNothing = layout.days.filter((d) => d.columnCount === 0)
   const outside = layout.outOfBounds
-  if (blank.length === 0 && outside.length === 0) return null
+  if (daysShowingNothing.length === 0 && outside.length === 0) return null
 
   const notice = el('div', 'board-notice')
   notice.setAttribute('role', 'note')
@@ -135,10 +141,10 @@ function paintNotice(layout: BoardLayout): HTMLElement | null {
       ? t('One activity falls outside the board’s hours and is not fully shown:')
       : t('{n} activities fall outside the board’s hours and are not fully shown:', { n: outside.length })))
     const list = el('ul', 'board-notice-list')
-    for (const o of outside) list.append(el('li', '', described(o)))
+    for (const o of outside) list.append(el('li', '', findAgain(o)))
     notice.append(list)
   }
-  for (const day of blank) {
+  for (const day of daysShowingNothing) {
     notice.append(el('p', 'board-notice-title',
       t('{day} shows no timeline, so nothing on it is visible.', { day: t('Day {n}', { n: day.ordinal }) })))
   }

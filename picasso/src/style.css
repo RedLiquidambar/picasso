@@ -346,8 +346,8 @@ body {
   font-size: 0.75rem;
   line-height: 1.15;
   /* a long name wraps inside its box instead of widening the column —
-     hyphenated in the file's language first, broken anywhere as a last
-     resort in a narrow lane */
+     hyphenated first (French rules: the shell's <html lang="fr">), broken
+     anywhere as a last resort in a narrow lane */
   hyphens: auto;
   overflow-wrap: anywhere;
 }
