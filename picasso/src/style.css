@@ -218,6 +218,9 @@ body {
   border-right: 1px solid var(--day-edge);
 }
 
+/* the same rules, carried across the time axis */
+.board-axis .board-line { z-index: 0; }
+
 .board-corner { z-index: 4; }
 .board-axis { z-index: 2; }
 
@@ -261,7 +264,7 @@ body {
 .board-cell-date { font-weight: 600; }
 .board-cell-track { color: var(--muted); }
 
-.board-day-start { border-left: 2px solid var(--day-edge); }
+.board-day-start { border-left: 1px solid var(--day-edge); }
 
 .board-cols {
   display: grid;
@@ -283,7 +286,7 @@ body {
   border-left: 1px solid var(--rule-hour);
 }
 
-.board-col.board-day-start { border-left: 2px solid var(--day-edge); }
+.board-col.board-day-start { border-left: 1px solid var(--day-edge); }
 .board-day-even::before {
   /* the tint stays under the rules */
   content: '';
@@ -303,10 +306,11 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px solid var(--rule);
+  /* the steps between the hours are dashed */
+  border-top: 1px dashed var(--rule-hour);
 }
 
-.board-line-hour { border-top-color: var(--rule-hour); }
+.board-line-hour { border-top-style: solid; border-top-color: var(--rule-hour); }
 
 .board-time {
   position: absolute;

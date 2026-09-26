@@ -74,6 +74,7 @@ export function paintBoard(layout: BoardLayout): HTMLElement {
     const rule = el('div', line.hour ? 'board-line board-line-hour' : 'board-line')
     rule.style.top = px(line.offset)
     lines.append(rule)
+    axis.append(rule.cloneNode())
     if (line.hour) {
       const label = el('div', 'board-time', line.time)
       label.style.top = px(line.offset)
@@ -91,7 +92,7 @@ export function paintBoard(layout: BoardLayout): HTMLElement {
     if (column.dayOrdinal % 2 === 0) col.classList.add('board-day-even')
     cols.append(col)
   }
-  for (const box of layout.boxes) cols.append(paintBox(box, layout.columns[box.column]?.dayStart === true))
+  for (const box of layout.boxes) cols.append(paintBox(box))
   body.append(axis, cols)
   board.append(head, body)
 
@@ -154,7 +155,7 @@ function paintNotice(layout: BoardLayout): HTMLElement | null {
 /** One activity: a grid item over its column — or its Day's columns, for a
  *  band — pushed down by its offset and across by its lane. Boxes arrive
  *  bands first, so document order alone puts a timeline's box on top. */
-function paintBox(box: BoardBox, startsDay: boolean): HTMLElement {
+function paintBox(box: BoardBox): HTMLElement {
   const node = el('div', box.ink === null ? 'board-box board-box-plain' : `board-box board-ink-${box.ink}`)
   node.style.gridColumn = `${box.column + 1} / span ${box.span}`
   if (box.common) node.classList.add('board-box-band')
@@ -166,10 +167,9 @@ function paintBox(box: BoardBox, startsDay: boolean): HTMLElement {
   // margin and width resolve against its grid area, i.e. its columns
   node.style.setProperty('--lane', String(box.lane))
   node.style.setProperty('--lanes', String(box.lanes))
-  // the column's own left border (1px, 2px on a Day's edge) takes room in
-  // its grid area: the first lane starts after it, so the gutter is
-  // measured from the line and not eaten by it
-  node.style.setProperty('--edge', box.lane === 0 ? (startsDay ? '2px' : '1px') : '0px')
+  // the column's own 1px left border takes room in its grid area: the
+  // first lane starts after it, so the gutter is measured from the line
+  node.style.setProperty('--edge', box.lane === 0 ? '1px' : '0px')
   if (box.labelColumn > 0) {
     // a column's share of the box — what the text is pushed right by
     node.style.setProperty('--label-shift', String(box.labelColumn / box.span * box.lanes))
