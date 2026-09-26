@@ -45,7 +45,7 @@ const FIELDS = {
   day: { id: 'string' },
   track: { id: 'string', label: 'string' },
   activity: {
-    id: 'string', dayId: 'string', trackId: 'string', start: 'time', end: 'time', label: 'string',
+    id: 'string', dayId: 'string', trackId: 'string?', start: 'time', end: 'time', label: 'string',
     categoryId: 'string?', responsibleId: 'string?',
   },
   category: { id: 'string', label: 'string', color: 'string', numbered: 'boolean' },

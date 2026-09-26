@@ -34,9 +34,9 @@ export interface Grid {
   slotMinutes: number
 }
 
-/** A time-boxed item on a Track, always within ONE Day: an activity that
- *  runs past midnight is entered as two activities, one per Day
- *  (DECISIONS.md 2026-09-09).
+/** A time-boxed item on a Track (or across its whole Day, see trackId),
+ *  always within ONE Day: an activity that runs past midnight is entered as
+ *  two activities, one per Day (DECISIONS.md 2026-09-09).
  *  Overlaps within a Track are legal (parallel/optional activities).
  *  `label` is the free text only — a numbered Category's prefix is
  *  computed, never stored (DECISIONS.md 2026-09-06). */
@@ -44,8 +44,9 @@ export interface Activity {
   id: string
   dayId: string
   /** A Track of the camp — any of them, hidden on `dayId` or not: hiding
-   *  a Track keeps what sits on it, it just isn't displayed. */
-  trackId: string
+   *  a Track keeps what sits on it, it just isn't displayed. Absent = a
+   *  common activity, concerning the whole Day and drawn across it. */
+  trackId?: string
   start: TimeOfDay
   end: TimeOfDay
   label: string

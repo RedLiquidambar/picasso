@@ -54,6 +54,19 @@ export function insertDay(doc: PlanningDoc, position: number): PlanningDoc {
   return { ...doc, days }
 }
 
+/** Remove a Day, and every activity on it — common or on a Track — since
+ *  nothing could display them again. The Days after it move up a date, as
+ *  a date is a position. Cascading rather than refusing, like removeTrack;
+ *  a UI that wants to warn counts the activities first. */
+export function removeDay(doc: PlanningDoc, dayId: string): PlanningDoc {
+  findDay(doc, dayId)
+  return {
+    ...doc,
+    days: doc.days.filter((d) => d.id !== dayId),
+    activities: doc.activities.filter((a) => a.dayId !== dayId),
+  }
+}
+
 /** The Day with this id. Throws on an unknown one — a silent no-op would
  *  hand back a document the caller believes changed. */
 function findDay(doc: PlanningDoc, dayId: string): Day {
@@ -146,11 +159,14 @@ export function visibleTracks(doc: PlanningDoc, dayId: string): Track[] {
   return doc.tracks.filter((t) => !hidden.includes(t.id))
 }
 
-/** Throws unless both placement refs resolve. Any Track of the camp will
- *  do, on any Day — including one that Day hides. */
-function checkPlacement(doc: PlanningDoc, dayId: string, trackId: string): void {
+/** Throws unless the placement refs resolve. Any Track of the camp will
+ *  do, on any Day — including one that Day hides — and no Track at all
+ *  makes a common activity. */
+function checkPlacement(doc: PlanningDoc, dayId: string, trackId: string | null | undefined): void {
   findDay(doc, dayId)
-  checkTrack(doc, trackId)
+  // `!= null`: a loaded file may spell "no Track" as null, which
+  // validatePlanning accepts
+  if (trackId != null) checkTrack(doc, trackId)
 }
 
 /** The span an Activity occupies on its Day. Zero-length and backwards are
@@ -164,13 +180,15 @@ function checkSpan(start: TimeOfDay, end: TimeOfDay): void {
   }
 }
 
-/** Place a new Activity on a Track. Overlaps with existing activities on
- *  the same Track are legal (parallel/optional activities) — nothing here
- *  checks for them, by design. */
+/** Place a new Activity on a Track — or on none, which makes it a common
+ *  activity concerning the whole Day (a meal, a wake-up), entered once
+ *  instead of once per Track. Overlaps with existing activities on the same
+ *  Track are legal (parallel/optional activities) — nothing here checks for
+ *  them, by design. */
 export function addActivity(
   doc: PlanningDoc,
   activity: {
-    dayId: string; trackId: string; start: TimeOfDay; end: TimeOfDay; label: string
+    dayId: string; trackId?: string; start: TimeOfDay; end: TimeOfDay; label: string
     categoryId?: string
     responsibleId?: string
   },
@@ -179,10 +197,10 @@ export function addActivity(
   checkSpan(activity.start, activity.end)
   if (activity.categoryId !== undefined) checkCategory(doc, activity.categoryId)
   if (activity.responsibleId !== undefined) checkResponsible(doc, activity.responsibleId)
-  return {
-    ...doc,
-    activities: [...doc.activities, { id: crypto.randomUUID(), ...activity }],
-  }
+  // a common activity has NO trackId key, rather than one holding undefined
+  const { trackId, ...rest } = activity
+  const placed: Activity = { id: crypto.randomUUID(), ...rest, ...(trackId === undefined ? {} : { trackId }) }
+  return { ...doc, activities: [...doc.activities, placed] }
 }
 
 function checkCategory(doc: PlanningDoc, categoryId: string): void {
@@ -228,21 +246,24 @@ function withActivity(doc: PlanningDoc, activityId: string, change: (a: Activity
  * changes — a moved activity is the same activity, which is what keeps
  * undo, references and future merges coherent. The RESULTING placement is
  * validated as a whole. Changing Day alone keeps the Track: Tracks belong
- * to the camp, so a patrol's timeline survives rescheduling.
+ * to the camp, so a patrol's timeline survives rescheduling. `trackId: null`
+ * moves the activity onto the common band — undefined, as everywhere here,
+ * leaves the Track as it was.
  */
 export function moveActivity(
   doc: PlanningDoc,
   activityId: string,
-  to: { dayId?: string; trackId?: string; start?: TimeOfDay; end?: TimeOfDay },
+  to: { dayId?: string; trackId?: string | null; start?: TimeOfDay; end?: TimeOfDay },
 ): PlanningDoc {
   return withActivity(doc, activityId, (a) => {
     const next: Activity = {
       ...a,
       dayId: to.dayId ?? a.dayId,
-      trackId: to.trackId ?? a.trackId,
       start: to.start ?? a.start,
       end: to.end ?? a.end,
     }
+    if (to.trackId === null) delete next.trackId
+    else if (to.trackId !== undefined) next.trackId = to.trackId
     checkPlacement(doc, next.dayId, next.trackId)
     checkSpan(next.start, next.end)
     return next
@@ -320,7 +341,7 @@ function addMinutes(start: TimeOfDay, minutes: number): TimeOfDay {
 export function addActivityFromLibrary(
   doc: PlanningDoc,
   entryId: string,
-  placement: { dayId: string; trackId: string; start: TimeOfDay },
+  placement: { dayId: string; trackId?: string; start: TimeOfDay },
 ): PlanningDoc {
   const entry = doc.library.find((e) => e.id === entryId)
   if (!entry) throw new Error(`picasso model: no LibraryEntry with id ${entryId}`)

@@ -10,7 +10,7 @@ import {
   addActivity, addCategory, addTrack, createPlanning, moveActivity, removeTrack,
   renameTrack, resizeActivity, setActivityCategory, touchModified,
 } from '../src/model.ts'
-import { dateOfDay, hideTrack, insertDay, setStartDate, showTrack, visibleTracks } from '../src/model.ts'
+import { dateOfDay, hideTrack, insertDay, removeDay, setStartDate, showTrack, visibleTracks } from '../src/model.ts'
 import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
 import { addResponsible, removeResponsible, renameResponsible, setActivityResponsible } from '../src/model.ts'
 import { validatePlanning } from '../src/model.ts'
@@ -354,6 +354,114 @@ test('activity mutations never touch their input document', () => {
   addActivity(planning, { dayId: monday.id, trackId: monday.track, start: '11:00', end: '12:00', label: 'X' })
   moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track1 })
   resizeActivity(planning, id, { start: '08:00' })
+  assert.deepEqual(planning, snapshot)
+})
+
+test('an Activity with no Track is a common activity, concerning the whole Day', () => {
+  const { doc, monday } = twoDayCamp()
+  const planning = addActivity(doc, { dayId: monday.id, start: '07:30', end: '08:00', label: 'Réveil' })
+  const wakeUp = planning.activities[0]
+  // absent, not undefined-valued: nothing in the file says "no track"
+  assert.ok(!('trackId' in wakeUp))
+  assert.equal(wakeUp.dayId, monday.id)
+  assert.deepEqual(validatePlanning(planning), { ok: true, problems: [] })
+  // the one guarantee every activity keeps
+  assert.throws(() => addActivity(doc, { dayId: monday.id, start: '08:00', end: '07:30', label: 'X' }), /after/)
+  assert.throws(() => addActivity(doc, { dayId: 'nope', start: '07:30', end: '08:00', label: 'X' }), /no Day/)
+})
+
+test('an Activity moves onto the common band and back onto a Track', () => {
+  const { doc, monday, tuesday, track1, track2 } = twoDayCamp()
+  let planning = addActivity(doc, { dayId: monday.id, trackId: track1, start: '12:00', end: '13:00', label: 'Repas' })
+  const id = planning.activities[0].id
+
+  // null says "no Track" — undefined still means "leave it as it is"
+  planning = moveActivity(planning, id, { trackId: null })
+  assert.ok(!('trackId' in planning.activities[0]))
+  // a common activity moved to another Day stays common
+  planning = moveActivity(planning, id, { dayId: tuesday.id })
+  assert.ok(!('trackId' in planning.activities[0]))
+  planning = moveActivity(planning, id, { trackId: track2 })
+  assert.equal(planning.activities[0].trackId, track2)
+  assert.equal(planning.activities[0].id, id)
+  assert.throws(() => moveActivity(planning, id, { trackId: 'nope' }), /no Track/)
+})
+
+test('a common activity spelled trackId: null in a file still moves', () => {
+  // validatePlanning accepts null on an optional field, so the mutations
+  // must too — a file the validator let through must stay editable
+  const { doc, monday, tuesday } = twoDayCamp()
+  const planning = addActivity(doc, { dayId: monday.id, start: '12:00', end: '13:00', label: 'Repas' })
+  const loaded = { ...planning, activities: [{ ...planning.activities[0], trackId: null }] }
+  assert.equal(validatePlanning(loaded).ok, true)
+  const moved = moveActivity(loaded as unknown as typeof planning, planning.activities[0].id, { dayId: tuesday.id })
+  assert.equal(moved.activities[0].dayId, tuesday.id)
+})
+
+test('an Activity moved to another Day keeps its Track', () => {
+  const { doc, monday, tuesday, track2 } = twoDayCamp()
+  let planning = addActivity(doc, { dayId: monday.id, trackId: track2, start: '09:00', end: '10:00', label: 'Constructions' })
+  planning = moveActivity(planning, planning.activities[0].id, { dayId: tuesday.id })
+  assert.equal(planning.activities[0].trackId, track2)
+  assert.equal(planning.activities[0].dayId, tuesday.id)
+})
+
+test('hiding a Track keeps its activities, and showing it finds them unchanged', () => {
+  const { doc, monday, track2 } = twoDayCamp()
+  const planning = addActivity(doc, { dayId: monday.id, trackId: track2, start: '09:00', end: '10:00', label: 'Constructions' })
+  const hidden = hideTrack(planning, monday.id, track2)
+  // still there, and still a valid document: hidden is not deleted
+  assert.deepEqual(hidden.activities, planning.activities)
+  assert.deepEqual(validatePlanning(hidden), { ok: true, problems: [] })
+  // an activity can even be PLACED on a Track its Day hides
+  assert.equal(addActivity(hidden, {
+    dayId: monday.id, trackId: track2, start: '11:00', end: '12:00', label: 'X',
+  }).activities.length, 2)
+  const shown = showTrack(hidden, monday.id, track2)
+  assert.deepEqual(shown.activities, planning.activities)
+})
+
+test('removing a Day removes its activities, and the Days after it move up', () => {
+  let doc = createPlanning('Camp', { dayCount: 3, startDate: '2026-07-01' })
+  const [first, second, third] = doc.days.map((d) => d.id)
+  const track = doc.tracks[0].id
+  doc = addActivity(doc, { dayId: first, trackId: track, start: '09:00', end: '10:00', label: 'A' })
+  doc = addActivity(doc, { dayId: second, start: '12:00', end: '13:00', label: 'B (commune)' })
+  doc = addActivity(doc, { dayId: second, trackId: track, start: '14:00', end: '15:00', label: 'C' })
+  doc = addActivity(doc, { dayId: third, trackId: track, start: '09:00', end: '10:00', label: 'D' })
+
+  const after = removeDay(doc, second)
+  assert.deepEqual(after.days.map((d) => d.id), [first, third])
+  // common or not, the Day's activities go with it; the others are untouched
+  assert.deepEqual(after.activities, [doc.activities[0], doc.activities[3]])
+  // a date is a position: the third Day now falls on the second date
+  assert.equal(dateOfDay(after, third), '2026-07-02')
+  assert.deepEqual(validatePlanning(after), { ok: true, problems: [] })
+  assert.throws(() => removeDay(doc, 'nope'), /no Day/)
+})
+
+test('addActivityFromLibrary can drop a preset on the common band', () => {
+  const { doc, monday } = campWithCategories()
+  let planning = addLibraryEntry(doc, { label: 'Déjeuner', categoryId: 'repas', defaultDurationMinutes: 45 })
+  planning = addActivityFromLibrary(planning, planning.library[0].id, { dayId: monday.id, start: '12:00' })
+  assert.ok(!('trackId' in planning.activities[0]))
+  assert.equal(planning.activities[0].end, '12:45')
+})
+
+test('computeActivityPrefix counts a common activity with the rest of its Day', () => {
+  const { doc, monday } = campWithCategories()
+  let planning = addActivity(doc, { dayId: monday.id, start: '09:00', end: '10:00', label: 'Rassemblement', categoryId: 'AC' })
+  planning = addActivity(planning, { dayId: monday.id, trackId: monday.track, start: '10:00', end: '11:00', label: 'Fanions', categoryId: 'AC' })
+  assert.deepEqual(planning.activities.map((a) => computeActivityPrefix(planning, a.id)), ['AC 1.1', 'AC 1.2'])
+})
+
+test('placement and day mutations never touch their input document', () => {
+  const { doc, monday, track1 } = twoDayCamp()
+  const planning = addActivity(doc, { dayId: monday.id, trackId: track1, start: '09:00', end: '10:00', label: 'A' })
+  const snapshot = structuredClone(planning)
+  addActivity(planning, { dayId: monday.id, start: '07:30', end: '08:00', label: 'Réveil' })
+  moveActivity(planning, planning.activities[0].id, { trackId: null })
+  removeDay(planning, monday.id)
   assert.deepEqual(planning, snapshot)
 })
 
@@ -746,6 +854,17 @@ test('validatePlanning reports every dangling reference', () => {
   assert.match(problems.find((p) => p.path === 'activities[0].categoryId')!.message, /no Category/)
   assert.match(problems.find((p) => p.path === 'activities[0].trackId')!.message, /no Track/)
   assert.match(problems.find((p) => p.path === 'activities[1].dayId')!.message, /no Day/)
+})
+
+test('validatePlanning accepts a common activity, and blames only the Day when the Day is missing', () => {
+  const { doc } = fullCamp()
+  const { trackId: _, ...common } = doc.activities[0]
+  assert.deepEqual(validatePlanning({ ...doc, activities: [common, doc.activities[1]] }), { ok: true, problems: [] })
+  assert.deepEqual(validatePlanning({ ...doc, activities: [{ ...common, trackId: null }] }), { ok: true, problems: [] })
+
+  // a dangling Day with a perfectly good Track: the Day is the problem
+  const orphan = { ...doc, activities: [{ ...doc.activities[0], dayId: 'aucun-jour' }] }
+  assert.deepEqual(validatePlanning(orphan).problems.map((p) => p.path), ['activities[0].dayId'])
 })
 
 test('validatePlanning reports a planning with no Track, and a Day hiding one that doesn’t exist', () => {
