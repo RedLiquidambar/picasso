@@ -49,6 +49,10 @@ rendu, l'éditeur) reste à écrire. Voir CLAUDE.md pour le détail complet.
    d'abstraction ou de dépendance non demandée — surtout pas de nouveau
    framework runtime : Bento a délibérément évité les dépendances lourdes
    pour tenir dans un shell léger, et ce choix vaut aussi pour Picasso.
+7. **Invente tous les noms des données d'exemple** (camps de démo, tests,
+   docs) : personnes, initiales, lieux, coachs. Les picassos Excel à la
+   racine sont ceux de vrais camps avec de vrais responsables — s'en
+   inspirer pour la structure, et inventer qui les remplit.
 
 ## Disposition du dépôt
 

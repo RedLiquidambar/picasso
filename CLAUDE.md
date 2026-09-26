@@ -132,6 +132,10 @@ presentation) was removed.
   was tried in a real browser (not just read in the code), and — for
   any change in `kernel/src/sync/` — the CRDT convergence sieve still
   runs green (to be reintroduced, see `docs/RELEASING.md`).
+- **Invent every name in example data** — sample camps, tests, docs,
+  screenshots: people, initials, places, coaches. The Excel picassos at
+  the repo root belong to real camps with real leaders; shape examples on
+  their structure, and make up whoever fills them.
 - **Don't invent features that weren't asked for.** Julien has listed a
   precise scope (program editor, activity library, drag-and-drop,
   edge-resizing, phone mode, PDF export, simultaneous editing). Stay
