@@ -6,23 +6,36 @@ timetable builder for scout camp planning (see [CLAUDE.md](CLAUDE.md)).
 ## Language
 
 **Day**:
-One calendar day of the planning, holding its own independent set of Tracks —
-confirmed against real files: a hike day may have a single Track while a
-base-camp day has three, within the same planning.
+One day of the planning, identified by its **position** in the ordered list of
+Days. A Day carries no date and no title of its own: the planning declares an
+optional start date, and a Day's date is derived from it plus that position —
+so inserting a Day shifts the ones after it, and a planning with no start date
+is a generic one whose first Day is treated as a Monday. All a Day holds is
+which Tracks it hides. Days are always consecutive; a "pre-camp" day is an
+ordinary Day immediately before the camp that happens to show fewer Tracks.
 _Avoid_: Panel, page
 
 **Track**:
-A parallel timeline within a single Day (an age group, a patrol, a location —
-the meaning is chosen freely by the planning's author, per day). How many
-Tracks exist, and what each one means, can differ from one Day to the next in
-the same planning; a Track has no identity that carries across Days.
+A parallel timeline (an age group, a patrol, a location — the meaning is
+chosen freely by the planning's author), created once **at planning level**
+and available to every Day. Each Day chooses which Tracks it shows; all of
+them by default. A planning always has at least one Track, and a Track
+always has a label.
+
+A Track therefore HAS an identity that carries across Days — which is what
+lets an activity moved from Monday to Tuesday stay on the same patrol's
+timeline. This reverses an earlier reading (Tracks owned per Day, no
+cross-Day identity) without contradicting what the real files showed: a hike
+day with one Track and a base-camp day with three is a *visibility* choice,
+and those files reuse the same patrol names across all twelve days.
 _Avoid_: Column (spreadsheet leftover — real examples use 1-3 meaningful
 tracks per day, padded with extra spreadsheet columns used only to lay out an
 activity's text, which don't correspond to anything in the domain)
 
 **Activity**:
 A single time-boxed item placed on a Track, with a start time, an end time, a
-label, and an optional Category. Two activities may overlap within the same
+label, and an optional Category. An Activity with NO Track is a **common
+activity**: it concerns the whole Day and displays across its full width. Two activities may overlap within the same
 Track when they represent parallel/optional options happening at the same
 time. An Activity always lies within ONE Day: something that runs past
 midnight (a "raid") is entered as two Activities, one per Day, which is what
@@ -31,15 +44,16 @@ keeps a Track a purely per-Day thing. May reference a Responsible via
 _Avoid_: Event, task, block
 
 **Category**:
-A small, closed-ish set of activity types, each assigning a color to its
+A small, closed-ish set of activity types, each giving a color to its
 Activities (e.g. "Repas", "Sport de camp"). Distinct from a Library entry: a
-Category is a taxonomy for color-coding, not a reusable preset. Some
-Categories are *numbered*: their Activities display a computed prefix —
-short code + day ordinal + per-day sequence number, e.g. "AC 2.1" — ahead of
-the free-text label; other Categories (e.g. meals) show the label as typed,
-with no prefix. The number is always computed live (day ordinal, position
-among same-Category Activities on that Day sorted by start time) — never
-stored — see [docs/DECISIONS.md](docs/DECISIONS.md).
+Category is a taxonomy for color-coding, not a reusable preset. A Category
+also decides how its Activities are **numbered** — it carries a short display
+prefix ("AC"), a numbering strategy from a closed set, the Day its numbering
+counts from, and whether it counts per Day or per Track. Either the number is
+computed or there is none: a Category with no strategy shows its Activities'
+names exactly as typed, and someone who wants a number Picasso can't compute
+types it into the name. A computed number is never stored — see
+[docs/DECISIONS.md](docs/DECISIONS.md).
 _Avoid_: Library entry, type (when "type" is used loosely for either concept)
 
 **Library entry**:
@@ -59,6 +73,37 @@ an Activity (add a new one on the fly) and from a dedicated list-management
 screen. Referenced from Activity by id, not copied as free text, so renaming
 one updates every Activity that uses it.
 _Avoid_: Staff, leader, owner
+
+**Day leader** (« chef de jour »):
+The person answerable for a Day. In some plannings there is one for the whole
+Day; in others one per Track — confirmed against real files, where a row above
+the grid carries one name per Track. So it is *not* a fixed part of a Day: it
+is the most common example of a user-added field on a Day or a Track (the
+general mechanism is still being designed), and it holds a Responsible rather
+than free text, so the same person named here and on an Activity is the same
+entry.
+_Avoid_: Chief, duty officer, owner
+
+**Header field**:
+A column of information shown in the band above the grid — the Day leader,
+a patrol name, a note. The planning declares the *definitions* — a label, a
+type from a closed set the Board knows how to draw (one of which holds a
+Responsible), and whether it describes a Day, a Track or the whole planning.
+Each field carries its own values, keyed by the Day (and, for a Track field,
+the Track). Declaring them once at planning level is
+what gives the band one stable row per field, with one label, across every
+Day — and a field left empty still keeps its row, so the layout doesn't
+shift from one Day to the next. Planning-level fields exist too, and are
+what the metadata block shows (place, coach, theme…).
+_Avoid_: Column, property, custom field, metadata (that's one use of them)
+
+**Team**:
+A named group of participants an Activity can be handed to — the Sunday
+dishes to "Lynx", Monday's to "Grizzly". A name and nothing else: no people
+are attached to it. Distinct from a Responsible that happens to be a team of
+leaders (which does list its members), and distinct from a Track, whose
+label may also name a patrol.
+_Avoid_: Patrol, group, sector, responsible
 
 **Phone mode**:
 A touch-oriented display adaptation of the same document — not a separate

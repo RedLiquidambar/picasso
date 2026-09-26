@@ -407,3 +407,170 @@ gêne :
    ne peut donc pas savoir, et l'app ne doit pas prétendre le contraire : le
    message dit « Copie **envoyée** dans vos téléchargements », pas « copie
    téléchargée ». C'est le seul chemin dont disposent Firefox et Safari.
+
+### 2026-09-26 — Les Tracks appartiennent au planning, plus aux Jours
+
+**Décision :** les Tracks sont créés **au niveau du planning** (le « Camp »)
+et disponibles pour tous les Jours. Un Jour ne stocke que les ids des Tracks
+qu'il **masque** (liste absente ou vide = tous visibles), il y a toujours au
+moins un Track, et un Track a toujours un champ `label` — qui peut être vide.
+Pas de renommage d'un Track propre à un Jour. Une Activité sans `trackId` est
+une **activité commune** : elle concerne le Jour entier.
+
+**Ce que ça renverse :** l'entrée *Track* de [CONTEXT.md](../CONTEXT.md)
+affirmait qu'un Track « n'a aucune identité qui traverse les Jours », et
+l'entrée du 2026-09-09 sur `endDayId` s'appuyait sur cette absence
+d'identité. L'*observation* qui la justifiait reste vraie et exprimable (un
+jour de rando à un seul Track, un jour de camp de base à trois) — c'est
+désormais un choix de **visibilité**, pas une structure différente. La
+décision sur `endDayId` (une activité ne quitte jamais son Jour) n'est pas
+rouverte : elle avait été tranchée par Julien pour elle-même, et deux
+Activités explicites restent plus claires qu'un raccordement implicite entre
+deux Tracks — même maintenant qu'un tel raccordement serait calculable.
+
+**Pourquoi :** les cinq picassos Excel réutilisent les mêmes noms de
+patrouille (`1B`, `2B`, `3B`) sur douze jours consécutifs. Le modèle par Jour
+ne peut pas savoir que le `2B` de mardi et celui de mercredi sont la même
+patrouille : déplacer une activité d'un jour au suivant ne pouvait donc pas
+conserver son Track, et chaque Jour retapait les mêmes noms. C'est aussi ce
+qui rend possible un jour « pré-camp » sans concept supplémentaire : un Jour
+ordinaire qui masque presque tout.
+
+**Portée :** `Track` sort de `Day` dans `picasso/src/model.ts` ;
+`addTrack`/`renameTrack`/`removeTrack` changent de signature (plus de
+`dayId`) ; `checkPlacement` et la carte « tracks par Jour » de
+`validatePlanning` disparaissent ; `trackId` devient optionnel sur `Activity`.
+Une Activité posée sur un Track que son Jour masque est **légale** — la
+donnée est conservée, elle n'est simplement pas affichée, et ce n'est pas un
+problème de validation. Supprimer un Track au niveau du planning, en
+revanche, supprime ses activités en cascade (rien ne pourrait plus les
+montrer) — même raisonnement que `removeResponsible` le 2026-09-09.
+
+### 2026-09-26 — Pas de champ numéro sur une Activité
+
+**Décision :** une Activité n'a **aucun champ numéro**. Le numéro d'une
+Activité est soit calculé par la stratégie de sa Catégorie, soit absent. Qui
+veut un numéro que Picasso ne sait pas calculer l'écrit dans le nom de
+l'Activité.
+
+**Ce que ça renverse :** une piste explorée le jour même — un champ `number`
+de 8 caractères maximum, alimenté par une stratégie « libre » — et, avant
+elle, l'idée d'un *override* par Activité.
+
+**Pourquoi :** Julien a écarté l'override d'abord, et pour la bonne raison :
+« après, tu oublies qu'une activité est surchargée et tu ne vois pas que la
+numérotation devient fausse ». Un numéro stocké à côté d'un numéro calculé
+est une seconde source de vérité invisible. Le corollaire est que changer la
+Catégorie d'une Activité **ne peut rien perdre** : il n'y a rien à perdre.
+Les cas réels qui motivaient l'exception (`AC 7.A`, `AdA 11.101`) sont hors
+périmètre — vus une fois, dans un seul fichier sur cinq.
+
+**Portée :** `Activity` (aucun champ ajouté), `Category.numbering`
+(`strategy` parmi `day-number`, `day-letter`, `camp-letter`, `camp-number` ;
+`numbering` absent = pas de numéro), et `computeActivityPrefix`, généralisée
+à toutes les stratégies. La décision du 2026-09-06 — le numéro est calculé,
+jamais stocké — est **renforcée**, pas contredite : il n'existe désormais
+aucun endroit où le stocker.
+
+### 2026-09-26 — La date d'un Jour est dérivée de sa position
+
+**Décision :** un `Day` ne porte **plus de date**. Le planning porte une date
+de début optionnelle, et la date d'un Jour se déduit de cette date plus la
+**position** du Jour dans la liste ordonnée. Un picasso ne couvre que des
+jours **consécutifs** ; le pré-camp, ce sont toujours les jours juste avant.
+Sans date de début, le planning est générique et son premier Jour est traité
+comme un lundi.
+
+**Ce que ça renverse :** « le seul champ qui reste tout le temps, c'est la
+date du jour » (session Q4). La date reste le seul contenu garanti d'un
+en-tête de colonne, mais elle n'est plus **stockée** par Jour.
+
+**Pourquoi :** décaler un camp d'un jour était douze modifications ; c'en est
+une. Insérer un Jour au milieu décalait les suivants à la main ; c'est
+désormais automatique. Et les ids des Jours ne bougent pas quand les dates
+changent, donc toutes les références (activités, valeurs de champs, Jour
+d'ancrage d'une Catégorie) restent valides. Le prix assumé : un jour
+non consécutif (une réunion de pré-camp trois semaines avant) n'est pas
+représentable. Julien a confirmé que le cas n'existe pas ; masquer un Jour
+entier est envisagé plus tard, ce qui couvrirait un trou dans la série.
+
+**Portée :** `Day.date` retiré ; `startDate` optionnel à la racine ; la
+vérification `"YYYY-MM-DD"` de `validatePlanning` passe des douze Jours à
+l'unique `startDate`. Le format d'affichage de la date
+(`view.dateFormat`) appartient au **document** — ce qui s'imprime ne doit pas
+dépendre de qui ouvre le fichier.
+
+### 2026-09-26 — Un Jour n'a pas de libellé
+
+**Décision :** `Day.label` disparaît, et **rien n'est semé pour le
+remplacer**. Un Jour est `{ id, hiddenTrackIds? }`. Sa colonne est coiffée de
+sa date (ou « Jour N »), et tout le reste est un **champ d'en-tête** que
+l'utilisateur ajoute s'il en veut un.
+
+**Pourquoi :** une fois le mécanisme de champs d'en-tête en place, un
+`label` intégré est un second mécanisme pour la même chose — avec un nom que
+l'utilisateur ne peut pas changer. Un champ de Jour nommé « Titre du jour »
+fait exactement le même travail et se renomme, se déplace, se supprime. La
+contrepartie — un planning neuf n'a aucun endroit pour écrire « Lundi —
+rando » avant d'avoir créé le champ — a été acceptée explicitement par
+Julien : un nouveau planning se fabrique en pratique à partir d'un ancien
+(mécanisme de gabarit, tranche ultérieure), pas à partir du vide.
+
+**Portée :** `Day.label` retiré du type, de la création et de
+`validatePlanning`. Corollaire de rendu, tranché dans la foulée : **la règle
+des lignes**. Si un élément a besoin d'une ligne pour s'afficher, cette ligne
+apparaît pour **tous** les Jours, même si un seul la remplit — c'est ce qui
+garde la hauteur de la bande constante et la grille alignée d'un bout à
+l'autre du board. Seule omission : la ligne des noms de Track quand le
+planning n'a qu'un seul Track au `label` vide.
+
+### 2026-09-26 — Les préférences d'affichage sont partagées entre le document et le lecteur
+
+**Décision :** ce qui relève de l'**intention de mise en page** vit dans le
+document, dans un bloc `view` additif et optionnel : format de date,
+placement de chaque bloc (légende, responsables, métadonnées) parmi
+`top|bottom|left|right` — qui **implique** l'orientation, un bloc latéral
+étant une liste verticale — et `printOn` parmi
+`first-page|every-page|none`. Ce qui relève du **confort du lecteur** reste
+dans `localStorage` sous la convention `picasso-*` : zoom, position de
+défilement, thème, panneaux repliés.
+
+**Pourquoi :** le test est « un co-chef aurait-il tort de le voir
+autrement ? ». L'orientation de la légende ou le format des dates sont des
+propriétés du picasso qu'on a conçu, comme son titre : s'ils changeaient
+d'un lecteur à l'autre, le fichier s'imprimerait différemment pour chacun —
+ce n'est pas une préférence, c'est un défaut. Le zoom et le défilement, eux,
+sont des propriétés de l'écran du moment, et [PLATFORM.md](PLATFORM.md) §4
+interdit déjà qu'ils entrent dans le fichier. Précédent : `format.md` met
+déjà un bloc `theme` dans le document.
+
+**Portée :** `view` dans `picasso/src/model.ts` et sa validation (valeurs
+dans des ensembles fermés) ; la façade `storage` du kernel pour l'autre
+moitié. `view` n'est pas de la donnée de planning : le supprimer d'un fichier
+doit le laisser ouvrable, avec les valeurs par défaut.
+
+### 2026-09-26 — Des ensembles fermés plutôt qu'un modèle ouvert
+
+**Décision :** toute la flexibilité ajoutée le 2026-09-26 (champs d'en-tête,
+stratégies de numérotation, placement des blocs, formats de date) passe par
+des **énumérations**, jamais par des paires clé/valeur libres. Un champ
+d'en-tête a un `type` parmi `text | responsible | team` ; une Catégorie une
+`strategy` parmi quatre ; un bloc un `place` parmi quatre.
+
+**Pourquoi :** la flexibilité était la priorité explicite de Julien (« je ne
+connais pas toutes les façons de faire un picasso »), et elle tire contre la
+raison d'être de l'outil. Excel est *infiniment* flexible — c'est
+précisément pour ça que ses picassos ont des colonnes factices, des numéros
+tapés à la main qui deviennent faux, et la couleur comme catégorie sans
+légende disciplinée. Chaque champ que l'utilisateur peut inventer est un
+champ que le Board ne peut pas mettre en page intelligemment, que l'export
+PDF ne peut pas placer, et que la fusion CRDT ne peut pas interpréter.
+Élargir un de ces ensembles plus tard est un changement petit et sûr ;
+découvrir que le format autorise quelque chose que le Board ne sait pas
+dessiner ne l'est pas.
+
+**Portée :** tous les nouveaux types de `picasso/src/model.ts`, et la
+validation, qui refuse une valeur hors ensemble tout en continuant de
+préserver les champs qu'elle ne connaît pas (tolérance additive du
+2026-09-09 — les deux ne se contredisent pas : un *champ* inconnu passe, une
+*valeur* hors énumération sur un champ connu est signalée).
