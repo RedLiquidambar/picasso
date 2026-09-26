@@ -9,6 +9,7 @@
 // user cancels the picker.
 
 import { canWriteInPlace, saveFile } from '../../kernel/src/save.ts'
+import type { SaveResult } from '../../kernel/src/save.ts'
 import { touchModified } from './model.ts'
 import type { PlanningDoc } from './model.ts'
 
@@ -17,12 +18,17 @@ import type { PlanningDoc } from './model.ts'
  * different things happened: the file was rewritten, or a copy went to
  * Downloads.
  *
- * DERIVED from the kernel rather than re-typed here. Its `SaveResult` is not
- * exported (kernel/src/save.ts), and a hand-copied union plus a cast would
- * compile happily the day the kernel gains an outcome — leaving a successful
- * save reported as a failure. Inference cannot drift.
+ * The kernel's own type, under the app's vocabulary — never re-typed here. A
+ * hand-copied union plus a cast would still compile the day the kernel gains an
+ * outcome, and it would fail in the worst direction: the exhaustive mapping in
+ * main.ts would fall through, and a save that SUCCEEDED would be reported to
+ * the reader as a failure.
+ *
+ * This was inferred with `Awaited<ReturnType<typeof saveFile>>` for as long as
+ * the kernel kept the type private. It exports it now, so the name is used
+ * directly — which is also what the kernel asks callers to do.
  */
-export type SaveOutcome = Awaited<ReturnType<typeof saveFile>>
+export type SaveOutcome = SaveResult
 
 export { canWriteInPlace }
 
