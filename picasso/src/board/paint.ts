@@ -19,7 +19,7 @@
 // with a sticky piece whose containing block spans the whole board.
 
 import { t } from '../i18n.ts'
-import type { BoardLayout } from './layout.ts'
+import type { BoardBlock, BoardBox, BoardLayout } from './layout.ts'
 
 /** The on-screen scale: 18px for a fifteen-minute step, the height of a
  *  spreadsheet row the reader already knows. */
@@ -34,31 +34,35 @@ function el(tag: string, className: string, text?: string): HTMLElement {
   return node
 }
 
-/** The Board for `layout`, as one scrollable element. */
+/** The Board for `layout` — the scrollable grid, with the blocks placed
+ *  around it where the document says. */
 export function paintBoard(layout: BoardLayout): HTMLElement {
+  const frame = el('div', 'board-frame')
   const board = el('div', 'board')
   // one column template for header and body, so they can never disagree;
   // `repeat(0, …)` is invalid CSS, hence the guard
   const count = layout.columns.length
   board.style.setProperty('--board-columns', count > 0 ? `repeat(${count}, var(--board-col-width))` : 'none')
+  const opensDay = (column: number) => layout.columns[column]?.dayStart === true
 
-  // ── header band ──
+  // ── header band: row labels in the corner, cells over the columns ──
   const head = el('div', 'board-head')
+  const corner = el('div', 'board-corner')
   const headCols = el('div', 'board-head-cols')
-  for (const day of layout.days) {
-    if (day.columnCount === 0) continue
-    const cell = el('div', 'board-day', t('Day {n}', { n: day.ordinal }))
-    cell.style.gridArea = `1 / ${day.firstColumn + 1} / 2 / span ${day.columnCount}`
-    cell.classList.add('board-day-start')
-    headCols.append(cell)
-  }
-  for (const column of layout.columns) {
-    const cell = el('div', 'board-track', column.trackLabel)
-    cell.style.gridArea = `2 / ${column.index + 1}`
-    if (column.dayStart) cell.classList.add('board-day-start')
-    headCols.append(cell)
-  }
-  head.append(el('div', 'board-corner'), headCols)
+  layout.headerRows.forEach((row, r) => {
+    const label = el('div', 'board-row-label', row.label)
+    label.title = row.label
+    corner.append(label)
+    for (const cell of row.cells) {
+      const node = el('div', `board-cell board-cell-${row.kind}`, cell.text)
+      // a narrow cell ellipsizes; the whole value is one hover away
+      node.title = cell.text
+      node.style.gridArea = `${r + 1} / ${cell.firstColumn + 1} / ${r + 2} / span ${cell.span}`
+      if (opensDay(cell.firstColumn)) node.classList.add('board-day-start')
+      headCols.append(node)
+    }
+  })
+  head.append(corner, headCols)
 
   // ── body: time axis + columns ──
   const body = el('div', 'board-body')
@@ -78,6 +82,7 @@ export function paintBoard(layout: BoardLayout): HTMLElement {
   }
 
   const cols = el('div', 'board-cols')
+  cols.append(lines)
   for (const column of layout.columns) {
     const col = el('div', 'board-col')
     col.style.gridColumn = `${column.index + 1}`
@@ -86,9 +91,80 @@ export function paintBoard(layout: BoardLayout): HTMLElement {
     if (column.dayOrdinal % 2 === 0) col.classList.add('board-day-even')
     cols.append(col)
   }
-  cols.append(lines)
+  for (const box of layout.boxes) cols.append(paintBox(box))
   body.append(axis, cols)
-
   board.append(head, body)
-  return board
+
+  // ── blocks, each in the area the document placed it ──
+  const areas = new Map<string, HTMLElement>()
+  for (const block of layout.blocks) {
+    let area = areas.get(block.place)
+    if (!area) {
+      area = el('div', `board-blocks board-blocks-${block.place}`)
+      areas.set(block.place, area)
+    }
+    area.append(paintBlock(block))
+  }
+  frame.append(board, ...areas.values())
+  return frame
+}
+
+/** One activity: a grid item in its column, pushed down by its offset. */
+function paintBox(box: BoardBox): HTMLElement {
+  const node = el('div', box.ink === null ? 'board-box board-box-plain' : `board-box board-ink-${box.ink}`)
+  node.style.gridColumn = `${box.column + 1}`
+  node.style.marginTop = px(box.offset)
+  node.style.height = px(box.height)
+  if (box.color !== null) node.style.background = box.color
+
+  const title = el('div', 'board-box-title')
+  if (box.number !== null) title.append(el('span', 'board-box-number', box.number), ' ')
+  title.append(box.label)
+  node.append(title)
+  const who = [box.responsible, box.team].filter((x) => x !== null).join(' · ')
+  if (who !== '') node.append(el('div', 'board-box-who', who))
+  // a short box clips its text; the whole of it is one hover away
+  node.title = [box.number, box.label].filter((x) => x !== null).join(' ') + (who === '' ? '' : `\n${who}`)
+  return node
+}
+
+const BLOCK_TITLES: Record<BoardBlock['kind'], () => string> = {
+  legend: () => t('Legend'),
+  responsibles: () => t('Responsibles'),
+  metadata: () => t('About this camp'),
+}
+
+/** One block. Its place IS its orientation: beside the grid it is a list,
+ *  above or below it a strip — the stylesheet reads the class. */
+function paintBlock(block: BoardBlock): HTMLElement {
+  const side = block.place === 'left' || block.place === 'right'
+  const node = el('section', `board-block board-block-${block.kind} ${side ? 'board-block-list' : 'board-block-strip'}`)
+  node.append(el('h2', 'board-block-title', BLOCK_TITLES[block.kind]()))
+  const list = el('ul', 'board-block-entries')
+  const item = () => list.appendChild(el('li', 'board-block-entry'))
+  switch (block.kind) {
+    case 'legend':
+      for (const entry of block.entries) {
+        const li = item()
+        const swatch = el('span', `board-swatch board-ink-${entry.ink}`, entry.prefix ?? '')
+        swatch.style.background = entry.color
+        li.append(swatch, el('span', '', entry.name))
+      }
+      break
+    case 'responsibles':
+      for (const entry of block.entries) {
+        const li = item()
+        li.append(el('strong', 'board-abbrev', entry.abbrev), el('span', '', entry.name))
+        if (entry.members.length > 0) li.append(el('span', 'board-muted', `(${entry.members.join(', ')})`))
+        if (entry.role !== null) li.append(el('span', 'board-muted', entry.role))
+      }
+      break
+    case 'metadata':
+      for (const entry of block.entries) {
+        item().append(el('span', 'board-muted', entry.name), el('span', '', entry.text))
+      }
+      break
+  }
+  node.append(list)
+  return node
 }

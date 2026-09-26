@@ -7,7 +7,7 @@
 // The public face of the model: everything is imported from here, never
 // from src/model/ directly. The pieces live apart only so each stays small
 // enough to read — types, mutations, header fields,
-// numbering, validation, the view block.
+// numbering, validation, the view block, calendar dates.
 
 export * from './model/types.ts'
 export * from './model/mutations.ts'
@@ -19,3 +19,5 @@ export type { DayField, FieldScope, FieldType, PlanningField, TrackField } from 
 export * from './model/numbering.ts'
 export * from './model/validate.ts'
 export * from './model/view.ts'
+export { calendarParts } from './model/dates.ts'
+export type { CalendarParts } from './model/dates.ts'

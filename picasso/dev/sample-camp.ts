@@ -14,7 +14,7 @@
 
 import {
   addActivity, addCategory, addHeaderField, addResponsible, addTeam, addTrack, createPlanning,
-  hideTrack, renameTrack, setDayFieldValue, setPlanningFieldValue, setResponsibleMembers,
+  hideTrack, renameTrack, setDayFieldValue, setPlanningFieldValue, setResponsibleMembers, setTrackFieldValue,
 } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 
@@ -41,7 +41,7 @@ export function sampleCamp(): PlanningDoc {
   doc = addCategory(doc, { id: 'sc', name: 'Technique scoute', color: '#8fc1a9', prefix: 'SC', numbering: { strategy: 'day-number', scope: 'track' } })
   doc = addCategory(doc, { id: 'ac', name: 'Activité', color: '#86a8e7', prefix: 'AC', numbering: { strategy: 'day-number', scope: 'track' } })
   doc = addCategory(doc, { id: 'ada', name: 'Aventure', color: '#e79a86', prefix: 'AdA', numbering: { strategy: 'camp-number', scope: 'day' } })
-  doc = addCategory(doc, { id: 'veillee', name: 'Veillée', color: '#b39ddb' })
+  doc = addCategory(doc, { id: 'veillee', name: 'Veillée', color: '#5b3f8f' })
 
   const people: Array<[string, string, string]> = [
     ['JoS', 'Jonathan Schindler', 'Chef de camp'],
@@ -61,17 +61,24 @@ export function sampleCamp(): PlanningDoc {
   for (const name of ['Lynx', 'Grizzly', 'Coyotes']) doc = addTeam(doc, { name })
   const teams = doc.teams.map((t) => t.id)
 
-  doc = addHeaderField(doc, 'day', { name: 'Chef de jour', type: 'responsible' })
-  const chefDeJour = last(doc.dayFields).id
+  doc = addHeaderField(doc, 'track', { name: 'Chef de jour', type: 'responsible' })
+  const chefDeJour = last(doc.trackFields).id
   doc = addHeaderField(doc, 'day', { name: 'Shabbat', type: 'text' })
   const shabbat = last(doc.dayFields).id
   doc = addHeaderField(doc, 'planning', { name: 'Thème', type: 'text' })
   doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Western')
   doc = addHeaderField(doc, 'planning', { name: 'Lieu', type: 'text' })
   doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'La Givrine')
+  doc = addHeaderField(doc, 'planning', { name: 'Coach', type: 'text' })
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Nicodème Roulet')
+  doc = addHeaderField(doc, 'planning', { name: 'Chef de camp', type: 'responsible' })
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, leaders[0])
 
   doc.days.forEach((day, d) => {
-    doc = setDayFieldValue(doc, chefDeJour, day.id, leaders[d % leaders.length])
+    // the 1B's first days have no timeline to lead: those cells stay empty
+    doc.tracks.forEach((track, t) => {
+      if (d >= 3 || t > 0) doc = setTrackFieldValue(doc, chefDeJour, day.id, track.id, leaders[(d + t) % leaders.length])
+    })
     if (d % 3 === 1) doc = setDayFieldValue(doc, shabbat, day.id, `Matin : ${people[d % 8][0]} / Aprem : ${people[(d + 3) % 8][0]}`)
   })
 

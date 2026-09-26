@@ -670,3 +670,36 @@ validateur l'accepte, et ce qu'une suppression laisse derrière elle aussi.
 
 **Contrepartie acceptée :** changer le type d'un champ n'existe pas (on le
 supprime et on le recrée) ; on l'ajoutera si l'éditeur en a besoin.
+
+### 2026-09-26 — Le format de date est au document, les mots au lecteur
+
+**Décision :** `layoutBoard` reçoit, dans ses `viewOptions`, les noms de
+jours et de mois dans la langue du lecteur (`dateNames()` de
+`picasso/src/i18n.ts`) ; le **format** (`view.dateFormat`) reste celui
+du document. Un planning non daté affiche « Jour N » pour les formats qui
+ont besoin des numéros (`dd/mm/yyyy`, `day N`), et des jours de la
+semaine comptés depuis un lundi pour les autres.
+**Pourquoi :** la mise en page doit rester pure (pas de `navigator`, pas
+de `t()`), et la langue de l'interface n'entre jamais dans le document
+(PLATFORM.md §3). Tout le monde voit donc la même *forme* de date, chacun
+dans sa langue.
+**Portée :** `picasso/src/board/header.ts`. Le téléphone et l'impression
+passeront les mêmes noms.
+
+### 2026-09-26 — Ce que les blocs du Board montrent
+
+**Décision :** un bloc (légende, responsables, métadonnées) qui n'a rien à
+lister n'est pas mis en page du tout ; dans le bloc métadonnées, un champ
+sans valeur est omis. La légende compte toute activité, y compris sur une
+Track masquée ce jour-là, et n'affiche le préfixe d'une Category que si
+elle numérote — comme ses boîtes. Dans le bloc métadonnées, un
+champ `responsible` affiche le **nom complet** de la personne, là où la
+bande d'en-tête affiche son abréviation. La couleur du texte sur une
+couleur de Category (`ink`) est calculée par la mise en page (contraste
+WCAG), pas par chaque surface.
+**Pourquoi :** une légende vide sur un planning neuf n'explique rien et
+prend de la place, et un « Coach : » imprimé sans rien derrière se lit
+comme une erreur ; une activité masquée existe encore ; le bloc a la
+place que la bande n'a pas ; l'écran, le téléphone et le PDF doivent
+faire le même choix d'encre sur une couleur libre.
+**Portée :** `picasso/src/board/blocks.ts`, `picasso/src/board/ink.ts`.

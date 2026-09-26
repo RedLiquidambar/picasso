@@ -17,6 +17,7 @@
   --day-edge: #8a857c;
   --day-tint: #f3f1ec;
   --surface: #fbfaf7;
+  --box-plain: #e9e6df;
 }
 
 /* Three states, not two. The kernel's theme module puts `data-theme` on the
@@ -36,6 +37,7 @@
     --day-edge: #8a857c;
     --day-tint: #211f1d;
     --surface: #1a1917;
+    --box-plain: #33312d;
   }
 }
 
@@ -50,6 +52,7 @@
   --day-edge: #8a857c;
   --day-tint: #211f1d;
   --surface: #1a1917;
+  --box-plain: #33312d;
 }
 
 * { box-sizing: border-box; }
@@ -166,12 +169,24 @@ body {
    why those are not cells of one grid). Sizes are variables so phone mode
    and print can override them, never the markup. */
 
-.board {
-  --board-axis-width: 3.25rem;
-  --board-col-width: 7rem;
-  --board-day-height: 1.75rem;
-  --board-track-height: 1.5rem;
+/* The Board and the blocks the document places around it. An empty area
+   is simply absent from the markup, so its track collapses to nothing. */
+.board-frame {
   flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template:
+    "top    top   top"   auto
+    "left   board right" minmax(0, 1fr)
+    "bottom bottom bottom" auto
+    / auto minmax(0, 1fr) auto;
+}
+
+.board {
+  grid-area: board;
+  --board-axis-width: 6.5rem;
+  --board-col-width: 7rem;
+  --board-row-height: 1.5rem;
   min-height: 0;
   overflow: auto;
   font-size: 0.8rem;
@@ -205,42 +220,55 @@ body {
 .board-corner { z-index: 4; }
 .board-axis { z-index: 2; }
 
+/* One fixed row height, shared by the corner's labels and the band's
+   cells: they are two elements, and only a common height keeps them level. */
+.board-corner,
+.board-head-cols {
+  display: grid;
+  grid-auto-rows: var(--board-row-height);
+}
+
 .board-head-cols,
 .board-cols {
-  display: grid;
   grid-template-columns: var(--board-columns);
 }
 
-.board-head-cols {
-  grid-template-rows: var(--board-day-height) var(--board-track-height);
-}
-
-.board-day,
-.board-track {
+.board-row-label,
+.board-cell {
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 0 0.3rem;
+  padding: 0 0.35rem;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  border-left: 1px solid var(--line);
-}
-
-.board-day {
-  font-weight: 600;
   border-bottom: 1px solid var(--line);
 }
 
-.board-track { color: var(--muted); }
+.board-row-label {
+  justify-content: flex-end;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.board-cell {
+  justify-content: center;
+  border-left: 1px solid var(--line);
+}
+
+.board-cell-date { font-weight: 600; }
+.board-cell-track { color: var(--muted); }
 
 .board-day-start { border-left: 2px solid var(--day-edge); }
 
 .board-cols {
+  display: grid;
   position: relative;
   height: 100%;
   /* the grid's end time is a line too: the last step is closed off */
   border-bottom: 1px solid var(--rule-hour);
+  /* an activity outside the grid's hours is not drawn over the band or
+     past the end; reporting it is ticket 07's */
+  overflow: hidden;
 }
 
 .board-col {
@@ -272,4 +300,143 @@ body {
   padding-top: 0.1rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ── Activity boxes ──
+   Grid items in their column (row 1, like the column itself), pushed down
+   by their offset: the painter only ever sets minutes × scale. */
+
+.board-box {
+  grid-row: 1;
+  align-self: start;
+  position: relative;
+  z-index: 1;
+  margin-left: 2px;
+  margin-right: 2px;
+  min-width: 0;
+  padding: 1px 4px;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  font-size: 0.75rem;
+  line-height: 1.15;
+  /* a long name wraps inside its box instead of widening the column */
+  overflow-wrap: anywhere;
+}
+
+/* Inks are fixed, not theme tokens: a Category colour is the same in
+   both themes, so the text on it must be too. */
+.board-ink-dark { color: #1d1c1a; }
+.board-ink-light { color: #fbfaf7; }
+
+.board-box-plain {
+  background: var(--box-plain);
+  color: var(--fg);
+}
+
+.board-box-number { font-weight: 700; }
+.board-box-who { opacity: 0.75; font-size: 0.7rem; }
+
+/* ── Blocks: beside the grid a list, above or below it a strip ── */
+
+.board-blocks {
+  display: flex;
+  gap: 0.75rem 2rem;
+  padding: 0.6rem 1rem;
+  overflow: auto;
+  font-size: 0.8rem;
+  background: var(--surface);
+}
+
+.board-blocks-top { grid-area: top; border-bottom: 1px solid var(--line); }
+.board-blocks-bottom { grid-area: bottom; border-top: 1px solid var(--line); max-height: 35vh; }
+.board-blocks-left { grid-area: left; border-right: 1px solid var(--line); }
+.board-blocks-right { grid-area: right; border-left: 1px solid var(--line); }
+
+.board-blocks-top,
+.board-blocks-bottom { flex-wrap: wrap; }
+
+.board-blocks-left,
+.board-blocks-right {
+  flex-direction: column;
+  width: 15rem;
+}
+
+.board-block { min-width: 0; }
+
+.board-block-title {
+  margin: 0 0 0.3rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.board-block-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 0.25rem 1rem;
+}
+
+.board-block-strip .board-block-entries { flex-wrap: wrap; }
+.board-block-list .board-block-entries { flex-direction: column; }
+
+.board-block-entry {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.board-swatch {
+  flex: none;
+  align-self: center;
+  min-width: 1.6rem;
+  /* a height of its own: a Category with no prefix has an empty swatch,
+     and it must still show its colour */
+  height: 1.1rem;
+  line-height: 1.1rem;
+  padding: 0 0.25rem;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.board-abbrev { flex: none; }
+
+/* In a side list an entry wraps rather than squeezing its parts into
+   columns: the role goes under the name. */
+.board-block-list .board-block-entry {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.board-muted { color: var(--muted); }
+
+/* A narrow window has no room beside the grid: side blocks go below it,
+   rather than squeezing the grid or pushing the page sideways. This is
+   NOT phone mode (its own later slice, which may well replace it) — only
+   what keeps ticket 06's blocks readable in a narrow desktop window. */
+@media (max-width: 700px) {
+  .board-frame {
+    grid-template:
+      "top" auto
+      "board" minmax(0, 1fr)
+      "left" auto
+      "right" auto
+      "bottom" auto
+      / minmax(0, 1fr);
+  }
+  .board-blocks-left,
+  .board-blocks-right {
+    width: auto;
+    max-height: 25vh;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
 }

@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: MIT
+// The legend, responsibles and metadata blocks — what makes a picasso
+// explain itself — each with the placement the DOCUMENT gives it, so every
+// reader and every printout sees it where it was designed (spec:
+// .scratch/picasso-board-render/, ticket 06).
+
+import { resolveView } from '../model.ts'
+import type { BlockPlace, PlanningDoc, PrintOn } from '../model.ts'
+import { inkOn } from './ink.ts'
+import type { Ink } from './ink.ts'
+import type { Lookup } from './lookup.ts'
+
+export interface LegendEntry {
+  name: string
+  /** What its numbered activities start with ("SC") — null when it numbers
+   *  nothing, since its boxes then show no prefix either. */
+  prefix: string | null
+  color: string
+  ink: Ink
+}
+
+export interface ResponsibleEntry {
+  abbrev: string
+  name: string
+  role: string | null
+  /** A team of leaders' members, by abbreviation — one level deep, as the
+   *  model reads them. Empty for a person. */
+  members: string[]
+}
+
+export interface MetadataEntry {
+  name: string
+  text: string
+}
+
+interface Placed {
+  place: BlockPlace
+  printOn: PrintOn
+}
+
+export type BoardBlock =
+  | Placed & { kind: 'legend'; entries: LegendEntry[] }
+  | Placed & { kind: 'responsibles'; entries: ResponsibleEntry[] }
+  | Placed & { kind: 'metadata'; entries: MetadataEntry[] }
+
+/**
+ * The blocks to draw, in the order of `VIEW_BLOCKS`. A block the document
+ * hides is absent; so is one with nothing to list — an empty legend on a
+ * fresh planning explains nothing and only takes room.
+ */
+export function boardBlocks(doc: PlanningDoc, find: Lookup): BoardBlock[] {
+  const { blocks: view } = resolveView(doc)
+  const placed = (kind: keyof typeof view): Placed => ({ place: view[kind].place, printOn: view[kind].printOn })
+
+  // every activity counts, including one on a Track its Day hides: it is
+  // still in the camp, and its colour may yet be on screen again
+  const used = new Set(doc.activities.map((a) => a.categoryId))
+  const legend: LegendEntry[] = doc.categories
+    .filter((c) => used.has(c.id))
+    .map((c) => ({ name: c.name, prefix: c.numbering ? c.prefix ?? null : null, color: c.color, ink: inkOn(c.color) }))
+
+  const responsibles: ResponsibleEntry[] = doc.responsibles.map((r) => ({
+    abbrev: r.abbrev,
+    name: r.name,
+    role: r.role ?? null,
+    members: (r.members ?? []).flatMap((id) => find.responsible(id)?.abbrev ?? []),
+  }))
+
+  // a person by their full name: the block has the room the band hasn't.
+  // An unset field is left out — a printed "Coach :" with nothing after it
+  // reads as a mistake, not as a field waiting to be filled
+  const metadata: MetadataEntry[] = doc.planningFields.flatMap((field) => {
+    const text = find.fieldText(field.type, field.content, 'name')
+    return text === '' ? [] : [{ name: field.name, text }]
+  })
+
+  const all: BoardBlock[] = [
+    { kind: 'legend', ...placed('legend'), entries: legend },
+    { kind: 'responsibles', ...placed('responsibles'), entries: responsibles },
+    { kind: 'metadata', ...placed('metadata'), entries: metadata },
+  ]
+  return all.filter((b) => view[b.kind].show && b.entries.length > 0)
+}

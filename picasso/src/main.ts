@@ -16,7 +16,7 @@ import { paintBoard } from './board/paint.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
-import { t } from './i18n.ts'
+import { dateNames, t } from './i18n.ts'
 import type { PlanningDoc, ValidationProblem } from './model.ts'
 
 // 1. Identity first: appConfig() throws if a kernel module is used before
@@ -73,7 +73,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   status.setAttribute('role', 'status')
 
   bar.append(button, status)
-  view.append(bar, paintBoard(layoutBoard(doc, { mode: 'show' })))
+  view.append(bar, paintBoard(layoutBoard(doc, { mode: 'show', names: dateNames() })))
   button.addEventListener('click', () => { void run() })
   const state: Mounted = { doc, save: run }
   mounted = state

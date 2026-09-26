@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+// The header band above the grid, as rows of cells with the columns each
+// spans (spec: .scratch/picasso-board-render/, ticket 05).
+//
+// THE ROW RULE: a row needed by any Day is drawn for every Day, empty
+// where that Day has nothing — that is what keeps the band one height
+// across the board, so the grid below lines up. The one omission is the
+// timeline-name row of a planning with a single, unnamed Track.
+
+import { calendarParts, dateOfDay, resolveView } from '../model.ts'
+import type { DateFormat, PlanningDoc } from '../model.ts'
+import type { BoardColumn, BoardDay } from './layout.ts'
+import type { Lookup } from './lookup.ts'
+
+/** The words a date is spelled with — the READER's language, handed in by
+ *  the surface, since the layout knows no locale. The format itself is the
+ *  document's (`view.dateFormat`), the same for everyone. */
+export interface DateNames {
+  /** Monday first. */
+  weekdays: readonly string[]
+  /** January first. */
+  months: readonly string[]
+  /** The heading of an undated Day, from its position (1 → "Day 1"). */
+  day: (n: number) => string
+}
+
+export const ENGLISH_NAMES: DateNames = {
+  weekdays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+  months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  day: (n) => `Day ${n}`,
+}
+
+export interface HeaderCell {
+  firstColumn: number
+  span: number
+  text: string
+}
+
+export interface HeaderRow {
+  /** `date` and `track` are the band's own rows; `field` is a header
+   *  field the leader added. */
+  kind: 'date' | 'track' | 'field'
+  /** What the row is, for its label beside the band: the field's name, or
+   *  '' for the band's own rows, which need none. */
+  label: string
+  cells: HeaderCell[]
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/**
+ * A Day's heading. An undated planning has no day or month numbers to
+ * show, so a format that needs them falls back to the Day's number, and a
+ * weekday counts from a Monday on Day 1 (DECISIONS.md 2026-09-26).
+ */
+function heading(format: DateFormat, date: string | null, ordinal: number, names: DateNames): string {
+  if (format === 'day N') return names.day(ordinal)
+  if (date === null) {
+    return format === 'dd/mm/yyyy' ? names.day(ordinal) : names.weekdays[(ordinal - 1) % 7]
+  }
+  const { year, month, day, weekday } = calendarParts(date)
+  switch (format) {
+    case 'dd/mm/yyyy': return `${pad(day)}/${pad(month)}/${year}`
+    case 'Monday dd mmmm': return `${names.weekdays[weekday]} ${pad(day)} ${names.months[month - 1]}`
+    case 'Monday': return names.weekdays[weekday]
+  }
+}
+
+export function headerRows(
+  doc: PlanningDoc, days: BoardDay[], columns: BoardColumn[], find: Lookup, names: DateNames,
+): HeaderRow[] {
+  // a Day showing no Track has nowhere to put a cell
+  const shown = days.filter((d) => d.columnCount > 0)
+  const perDay = (text: (day: BoardDay) => string): HeaderCell[] =>
+    shown.map((day) => ({ firstColumn: day.firstColumn, span: day.columnCount, text: text(day) }))
+  const perColumn = (text: (column: BoardColumn) => string): HeaderCell[] =>
+    columns.map((column) => ({ firstColumn: column.index, span: 1, text: text(column) }))
+
+  const { dateFormat } = resolveView(doc)
+  const rows: HeaderRow[] = [
+    { kind: 'date', label: '', cells: perDay((day) => heading(dateFormat, dateOfDay(doc, day.dayId), day.ordinal, names)) },
+  ]
+  // (a file with no Track at all is invalid; it gets no row either)
+  if (doc.tracks.length > 1 || (doc.tracks.length === 1 && doc.tracks[0].label !== '')) {
+    rows.push({ kind: 'track', label: '', cells: perColumn((column) => column.trackLabel) })
+  }
+  for (const field of doc.dayFields) {
+    rows.push({ kind: 'field', label: field.name, cells: perDay((day) => find.fieldText(field.type, own(field.content, day.dayId))) })
+  }
+  for (const field of doc.trackFields) {
+    rows.push({
+      kind: 'field',
+      label: field.name,
+      cells: perColumn((column) => find.fieldText(field.type, own(own(field.content, column.dayId) ?? {}, column.trackId))),
+    })
+  }
+  return rows
+}
+
+/** `map[key]` only when it is the map's own entry: a Day id of
+ *  "constructor" must not read a prototype's. */
+function own<V>(map: Record<string, V>, key: string): V | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined
+}

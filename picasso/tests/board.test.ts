@@ -7,19 +7,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { layoutBoard } from '../src/board/layout.ts'
-import { addTrack, createPlanning, hideTrack, insertDay, renameTrack, validatePlanning } from '../src/model.ts'
+import { addTrack, createPlanning, hideTrack, insertDay, validatePlanning } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 import { sampleCamp } from '../dev/sample-camp.ts'
-
-const SHOW = { mode: 'show' } as const
-
-/** A planning of `dayCount` Days and Tracks labelled `labels`, in order. */
-function camp(dayCount: number, labels: string[]): PlanningDoc {
-  let doc = createPlanning('Camp', { dayCount })
-  doc = renameTrack(doc, doc.tracks[0].id, labels[0])
-  for (const label of labels.slice(1)) doc = addTrack(doc, { label })
-  return doc
-}
+import { SHOW, camp } from './board-fixtures.ts'
 
 /** A column as a short readable pair: the Day's position and the Track's label. */
 const columnsOf = (doc: PlanningDoc) =>

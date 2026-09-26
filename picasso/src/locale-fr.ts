@@ -10,6 +10,15 @@ export const FR: Record<string, string> = {
   'Untitled planning': 'Planning sans titre',
 
   'Day {n}': 'Jour {n}',
+  'Monday': 'Lundi', 'Tuesday': 'Mardi', 'Wednesday': 'Mercredi', 'Thursday': 'Jeudi',
+  'Friday': 'Vendredi', 'Saturday': 'Samedi', 'Sunday': 'Dimanche',
+  'January': 'janvier', 'February': 'février', 'March': 'mars', 'April': 'avril', 'May': 'mai',
+  'June': 'juin', 'July': 'juillet', 'August': 'août', 'September': 'septembre',
+  'October': 'octobre', 'November': 'novembre', 'December': 'décembre',
+
+  'Legend': 'Légende',
+  'Responsibles': 'Responsables',
+  'About this camp': 'Le camp',
 
   'Save': 'Enregistrer',
   'Download a copy': 'Télécharger une copie',

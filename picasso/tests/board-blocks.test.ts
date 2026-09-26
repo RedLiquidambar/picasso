@@ -1,0 +1,117 @@
+// Black-box tests for the Board's legend, responsibles and metadata blocks
+// (spec: .scratch/picasso-board-render/, ticket 06): what each lists, and
+// where the document places it.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { layoutBoard } from '../src/board/layout.ts'
+import {
+  addActivity, addCategory, addHeaderField, addResponsible, addTeam, hideTrack, setBlockView,
+  setPlanningFieldValue, setResponsibleMembers,
+} from '../src/model.ts'
+import type { PlanningDoc, ViewBlock } from '../src/model.ts'
+import { SHOW, camp, last } from './board-fixtures.ts'
+
+const blockOf = (doc: PlanningDoc, kind: ViewBlock) => layoutBoard(doc, SHOW).blocks.find((b) => b.kind === kind)
+
+/** A planning using two of its three Categories — one of them only on a
+ *  Track its Day hides — with two leaders, a team of them, and two
+ *  planning fields of which one is filled. */
+function furnished(): PlanningDoc {
+  let doc = camp(1, ['1B', '2B'])
+  doc = addCategory(doc, { id: 'repas', name: 'Repas', color: '#f3c77b' })
+  doc = addCategory(doc, { id: 'sc', name: 'Technique scoute', color: '#8fc1a9', prefix: 'SC', numbering: { strategy: 'day-number', scope: 'track' } })
+  // a prefix but no numbering: its boxes show no prefix, so neither does the legend
+  doc = addCategory(doc, { id: 'vie', name: 'Vie de camp', color: '#d9d4c7', prefix: 'VC' })
+  doc = addCategory(doc, { id: 'jamais', name: 'Jamais utilisée', color: '#000000' })
+  const [day] = doc.days.map((d) => d.id)
+  doc = hideTrack(doc, day, doc.tracks[1].id)
+  doc = addActivity(doc, { dayId: day, start: '12:00', end: '13:00', label: 'Dîner', categoryId: 'repas' })
+  doc = addActivity(doc, { dayId: day, trackId: doc.tracks[1].id, start: '09:00', end: '10:00', label: 'Nœuds', categoryId: 'sc' })
+  doc = addActivity(doc, { dayId: day, trackId: doc.tracks[0].id, start: '07:00', end: '07:15', label: 'Réveil', categoryId: 'vie' })
+
+  doc = addResponsible(doc, { abbrev: 'JoS', name: 'Jonathan Schindler', role: 'Chef de camp' })
+  const jos = last(doc.responsibles).id
+  doc = addResponsible(doc, { abbrev: 'AnM', name: 'Anna Mosimann' })
+  const anm = last(doc.responsibles).id
+  doc = addResponsible(doc, { abbrev: 'EThème', name: 'Équipe Thème', role: 'Thème' })
+  doc = setResponsibleMembers(doc, last(doc.responsibles).id, [jos, anm])
+
+  doc = addHeaderField(doc, 'planning', { name: 'Lieu', type: 'text' })
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'La Givrine')
+  doc = addHeaderField(doc, 'planning', { name: 'Coach', type: 'text' })
+  doc = addHeaderField(doc, 'planning', { name: 'Chef camp', type: 'responsible' })
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, jos)
+  doc = addTeam(doc, { name: 'Lynx' })
+  doc = addHeaderField(doc, 'planning', { name: 'Patrouille de service', type: 'team' })
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, last(doc.teams).id)
+  return doc
+}
+
+test('the legend lists the Categories activities use, in the planning’s order, with their colours', () => {
+  const legend = blockOf(furnished(), 'legend')
+  assert.deepEqual(legend?.kind === 'legend' && legend.entries, [
+    { name: 'Repas', prefix: null, color: '#f3c77b', ink: 'dark' },
+    // used only on a hidden Track: still used, since the activity still exists
+    { name: 'Technique scoute', prefix: 'SC', color: '#8fc1a9', ink: 'dark' },
+    { name: 'Vie de camp', prefix: null, color: '#d9d4c7', ink: 'dark' },
+  ])
+})
+
+test('the responsibles list gives abbreviation, name and role, a team of leaders as one entry', () => {
+  const list = blockOf(furnished(), 'responsibles')
+  assert.deepEqual(list?.kind === 'responsibles' && list.entries, [
+    { abbrev: 'JoS', name: 'Jonathan Schindler', role: 'Chef de camp', members: [] },
+    { abbrev: 'AnM', name: 'Anna Mosimann', role: null, members: [] },
+    { abbrev: 'EThème', name: 'Équipe Thème', role: 'Thème', members: ['JoS', 'AnM'] },
+  ])
+})
+
+test('the metadata block shows the planning’s filled fields by name, references resolved', () => {
+  const meta = blockOf(furnished(), 'metadata')
+  assert.deepEqual(meta?.kind === 'metadata' && meta.entries, [
+    { name: 'Lieu', text: 'La Givrine' },
+    // a person by their full name here: the block has the room the band hasn't
+    { name: 'Chef camp', text: 'Jonathan Schindler' },
+    { name: 'Patrouille de service', text: 'Lynx' },
+  ])
+})
+
+test('with no view block, all three sit below the grid at their defaults', () => {
+  assert.deepEqual(layoutBoard(furnished(), SHOW).blocks.map((b) => [b.kind, b.place, b.printOn]), [
+    ['legend', 'bottom', 'every-page'],
+    ['responsibles', 'bottom', 'first-page'],
+    ['metadata', 'bottom', 'first-page'],
+  ])
+})
+
+test('each block carries the placement and printing the document declares', () => {
+  let doc = setBlockView(furnished(), 'legend', { place: 'right' })
+  doc = setBlockView(doc, 'metadata', { place: 'top', printOn: 'every-page' })
+  assert.deepEqual(layoutBoard(doc, SHOW).blocks.map((b) => [b.kind, b.place, b.printOn]), [
+    ['legend', 'right', 'every-page'],
+    ['responsibles', 'bottom', 'first-page'],
+    ['metadata', 'top', 'every-page'],
+  ])
+})
+
+test('a hidden block is not laid out', () => {
+  const doc = setBlockView(furnished(), 'responsibles', { show: false })
+  assert.deepEqual(layoutBoard(doc, SHOW).blocks.map((b) => b.kind), ['legend', 'metadata'])
+})
+
+test('a block with nothing to list is not laid out', () => {
+  // a fresh planning: no Category used, nobody listed, no field filled
+  assert.deepEqual(layoutBoard(camp(1, ['']), SHOW).blocks, [])
+})
+
+test('dangling references in a hand-edited file drop out of the blocks rather than crash', () => {
+  let doc = furnished()
+  doc = { ...doc, responsibles: doc.responsibles.map((r) => (r.members ? { ...r, members: [...r.members, 'gone'] } : r)) }
+  doc = { ...doc, planningFields: doc.planningFields.map((f) => (f.type === 'responsible' ? { ...f, content: 'gone' } : f)) }
+  const list = blockOf(doc, 'responsibles')
+  assert.deepEqual(list?.kind === 'responsibles' && list.entries[2].members, ['JoS', 'AnM'])
+  const meta = blockOf(doc, 'metadata')
+  assert.deepEqual(meta?.kind === 'metadata' && meta.entries.map((e) => e.name), ['Lieu', 'Patrouille de service'])
+})

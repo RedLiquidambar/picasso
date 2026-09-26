@@ -8,6 +8,18 @@ the commit.
 
 ## [Unreleased]
 
+- The picasso fills in. Every activity on a timeline is drawn at its real
+  time and length, in its category's colour, with its number before its
+  name ("AC 6.2 Constructions"), who leads it and which team does it; long
+  names wrap inside their box. Above the grid, each day is dated the way
+  the document says (or "Jour 1", "Jour 2" for a planning without dates),
+  the timelines are named, and every field you added — the Day leader, the
+  Shabbat note — has its own row on every day. Around the grid, a legend
+  of the categories actually used, the list of responsibles with their
+  roles, and the camp's own details sit where the document places them:
+  beside it as a list, or above or below it as a strip. Activities common
+  to the whole day (meals, wake-ups) and overlapping activities are not
+  drawn yet.
 - Opening a picasso shows the timetable's frame instead of a summary:
   time runs down the left in the planning's own step, hours labelled and
   quarter-hours lighter, and every day of camp sits side by side, its

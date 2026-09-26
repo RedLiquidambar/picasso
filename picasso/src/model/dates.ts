@@ -28,3 +28,21 @@ export function addDays(date: string, days: number): string {
   if (at === null) throw new Error(`picasso model: ${JSON.stringify(date)} is not a "YYYY-MM-DD" date`)
   return new Date(at + days * 86_400_000).toISOString().slice(0, 10)
 }
+
+/** A calendar date's parts, the weekday counted from Monday (0) to Sunday
+ *  (6) the way a picasso's week runs. */
+export interface CalendarParts {
+  year: number
+  /** 1–12. */
+  month: number
+  day: number
+  weekday: number
+}
+
+/** `date` taken apart, for whoever displays it. */
+export function calendarParts(date: string): CalendarParts {
+  const at = parse(date)
+  if (at === null) throw new Error(`picasso model: ${JSON.stringify(date)} is not a "YYYY-MM-DD" date`)
+  const d = new Date(at)
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: (d.getUTCDay() + 6) % 7 }
+}

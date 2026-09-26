@@ -10,6 +10,8 @@
 
 import { registerI18n, t } from '../../kernel/src/i18n.ts'
 import { FR } from './locale-fr.ts'
+import { ENGLISH_NAMES } from './board/layout.ts'
+import type { DateNames } from './board/layout.ts'
 
 registerI18n({
   catalogs: { fr: FR },
@@ -17,3 +19,14 @@ registerI18n({
 })
 
 export { t }
+
+/** The words the Board spells dates with, in the reader's language. The
+ *  date FORMAT is the document's; only the words are the reader's. */
+export function dateNames(): DateNames {
+  return {
+    // the English names ARE the catalog keys
+    weekdays: ENGLISH_NAMES.weekdays.map((d) => t(d)),
+    months: ENGLISH_NAMES.months.map((m) => t(m)),
+    day: (n) => t('Day {n}', { n }),
+  }
+}

@@ -2,22 +2,38 @@
 // The Board's geometry as plain data — the one seam every surface shares.
 //
 // What the editor, phone mode and the print path have in common is the
-// ARITHMETIC (which columns there are, where the gridlines fall, later where
-// each activity sits), not the DOM: each wants different markup. So this
-// answers every geometric question in MINUTES and COLUMN INDICES, never in
-// pixels, and each surface multiplies by its own scale (spec:
-// .scratch/picasso-board-render/; docs/adr/0001).
+// ARITHMETIC — which columns there are, where the gridlines fall, where
+// each activity sits, what the header band says — not the DOM: each wants
+// different markup. So this answers every geometric question in MINUTES
+// and COLUMN INDICES, never in pixels, and each surface multiplies by its
+// own scale (spec: .scratch/picasso-board-render/; docs/adr/0001).
 //
 // Compiled under the DOM-free project, so its purity is the compiler's to
-// enforce, and tested in node (tests/board.test.ts).
+// enforce, and tested in node (tests/board*.test.ts). The header band and
+// the blocks have their own modules beside this one; this is the only
+// entry point.
 
-import { visibleTracks } from '../model.ts'
+import { computeActivityPrefix, visibleTracks } from '../model.ts'
 import type { PlanningDoc, TimeOfDay } from '../model.ts'
+import { boardBlocks } from './blocks.ts'
+import type { BoardBlock } from './blocks.ts'
+import { ENGLISH_NAMES, headerRows } from './header.ts'
+import type { DateNames, HeaderRow } from './header.ts'
+import { inkOn } from './ink.ts'
+import type { Ink } from './ink.ts'
+import { lookup } from './lookup.ts'
+
+export type { BoardBlock, LegendEntry, MetadataEntry, ResponsibleEntry } from './blocks.ts'
+export { ENGLISH_NAMES } from './header.ts'
+export type { DateNames, HeaderCell, HeaderRow } from './header.ts'
+export type { Ink } from './ink.ts'
 
 /** What the reader's surface decides, as opposed to what the document owns
  *  (which is read from the document's own `view`). Only show mode exists. */
 export interface ViewOptions {
   mode: 'show'
+  /** The reader's words for dates. Absent = English. */
+  names?: DateNames
 }
 
 /** One column of the grid: one Track, on one Day. */
@@ -53,6 +69,29 @@ export interface Gridline {
   hour: boolean
 }
 
+/** One Activity drawn in one column. */
+export interface BoardBox {
+  activityId: string
+  column: number
+  /** Minutes from the top of the grid to the activity's start. */
+  offset: number
+  /** Its duration, in minutes. */
+  height: number
+  /** Its Category's computed number ("AC 6.2"), or null. */
+  number: string | null
+  /** Its name exactly as typed. */
+  label: string
+  /** Its Category's colour, or null for the Board's neutral one. */
+  color: string | null
+  /** The text colour that reads on `color` — null with it, since the
+   *  neutral colour is each surface's own and so is its text. */
+  ink: Ink | null
+  /** Its Responsible's abbreviation, or null. */
+  responsible: string | null
+  /** Its participant Team's name, or null. */
+  team: string | null
+}
+
 export interface BoardLayout {
   startTime: TimeOfDay
   endTime: TimeOfDay
@@ -61,6 +100,10 @@ export interface BoardLayout {
   days: BoardDay[]
   columns: BoardColumn[]
   gridlines: Gridline[]
+  /** Top to bottom, in the order the band draws them. */
+  headerRows: HeaderRow[]
+  boxes: BoardBox[]
+  blocks: BoardBlock[]
 }
 
 const minutesOf = (time: TimeOfDay): number => {
@@ -94,7 +137,7 @@ function gridlines(start: number, end: number, slotMinutes: number): Gridline[] 
  * order, each showing its visible Tracks in the camp's order, over one time
  * axis shared by all of them. Pure: reads the document, never changes it.
  */
-export function layoutBoard(doc: PlanningDoc, _options: ViewOptions): BoardLayout {
+export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout {
   const days: BoardDay[] = []
   const columns: BoardColumn[] = []
   doc.days.forEach((day, i) => {
@@ -110,6 +153,35 @@ export function layoutBoard(doc: PlanningDoc, _options: ViewOptions): BoardLayou
   })
 
   const start = minutesOf(doc.grid.startTime)
+  const find = lookup(doc)
+
+  // Per-track activities only: a common one (no Track) spans its Day and is
+  // a later ticket's. One on a Track its Day hides has no column, and is
+  // kept in the document but not drawn.
+  // keyed by the id PAIR, never a joined string: a hand-edited id holding
+  // the separator could otherwise land an activity in another column
+  const columnOf = new Map(columns.map((c) => [JSON.stringify([c.dayId, c.trackId]), c.index]))
+  const boxes: BoardBox[] = []
+  for (const activity of doc.activities) {
+    if (activity.trackId == null) continue
+    const column = columnOf.get(JSON.stringify([activity.dayId, activity.trackId]))
+    if (column === undefined) continue
+    const color = find.category(activity.categoryId)?.color ?? null
+    const from = minutesOf(activity.start)
+    boxes.push({
+      activityId: activity.id,
+      column,
+      offset: from - start,
+      height: minutesOf(activity.end) - from,
+      number: computeActivityPrefix(doc, activity.id),
+      label: activity.label,
+      color,
+      ink: color === null ? null : inkOn(color),
+      responsible: find.responsible(activity.responsibleId)?.abbrev ?? null,
+      team: find.teamName(activity.teamId) ?? null,
+    })
+  }
+
   // nothing orders the bounds: an inverted axis is an empty one, not a
   // negative height
   const end = Math.max(start, minutesOf(doc.grid.endTime))
@@ -120,5 +192,8 @@ export function layoutBoard(doc: PlanningDoc, _options: ViewOptions): BoardLayou
     days,
     columns,
     gridlines: gridlines(start, end, doc.grid.slotMinutes),
+    headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
+    boxes,
+    blocks: boardBlocks(doc, find),
   }
 }
