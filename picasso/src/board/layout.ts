@@ -22,6 +22,7 @@ import type { DateNames, HeaderRow } from './header.ts'
 import { inkOn } from './ink.ts'
 import type { Ink } from './ink.ts'
 import { assignLanes } from './lanes.ts'
+import type { Span } from './lanes.ts'
 import { lookup } from './lookup.ts'
 
 export type { BoardBlock, LegendEntry, MetadataEntry, ResponsibleEntry } from './blocks.ts'
@@ -71,13 +72,25 @@ export interface Gridline {
 }
 
 /** One Activity drawn in one column. */
+/** One Activity drawn on the grid. `boxes` lists them in DRAWING order:
+ *  the bands first, so what sits on a timeline is never hidden under one. */
 export interface BoardBox {
   activityId: string
+  /** Its first column… */
   column: number
-  /** Its lane within the column, from 0 at the left… */
+  /** …and how many it spans: 1 on a timeline, every column its Day shows
+   *  for a common activity. */
+  span: number
+  /** A common activity, drawn once across its Day as a band. */
+  common: boolean
+  /** On a timeline, overlapping a band of its Day in time: drawn on top of
+   *  it, inset, so the band still shows around it. */
+  inset: boolean
+  /** Its lane within its span, from 0 at the left… */
   lane: number
   /** …out of this many, which its group of overlapping activities needs:
-   *  it is 1/lanes of the column wide. */
+   *  it is 1/lanes of its span wide. Bands share lanes among themselves,
+   *  timelines among their own boxes — never across. */
   lanes: number
   /** Minutes from the top of the grid to the activity's start. */
   offset: number
@@ -155,6 +168,11 @@ function gridlines(start: number, end: number, slotMinutes: number): Gridline[] 
   return lines
 }
 
+const spanOf = (box: BoardBox): Span => ({ start: box.offset, end: box.offset + box.height })
+
+/** Touching is not overlapping: `end` is exclusive. */
+const overlaps = (a: Span, b: Span) => a.start < b.end && b.start < a.end
+
 /**
  * The Board's geometry for `doc`: every Day side by side in the planning's
  * order, each showing its visible Tracks in the camp's order, over one time
@@ -209,8 +227,6 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
         number, label: activity.label, start: activity.start, end: activity.end,
       })
     }
-    // common activities span their Day: a later ticket's
-    if (column === undefined) continue
     const top = Math.max(from, start)
     const bottom = Math.min(to, end)
     if (bottom <= top) continue
@@ -218,7 +234,11 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     const color = find.category(activity.categoryId)?.color ?? null
     boxes.push({
       activityId: activity.id,
-      column,
+      // a band spans every column its Day shows — so never into the next Day
+      ...(column === undefined
+        ? { column: day.firstColumn, span: day.columnCount, common: true }
+        : { column, span: 1, common: false }),
+      inset: false,
       lane: 0,
       lanes: 1,
       offset: top - start,
@@ -234,17 +254,29 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
   // in the order the picasso reads: by Day, then by time
   outOfBounds.sort((a, b) => a.dayOrdinal - b.dayOrdinal || minutesOf(a.start) - minutesOf(b.start))
 
-  // then each column's overlaps, settled among its own boxes only
-  const byColumn = new Map<number, BoardBox[]>()
+  // then the overlaps, settled within each group that shares a width: a
+  // timeline's own boxes, or a Day's bands
+  const groups = new Map<string, BoardBox[]>()
   for (const box of boxes) {
-    const column = byColumn.get(box.column)
-    if (column) column.push(box)
-    else byColumn.set(box.column, [box])
+    const key = `${box.common ? 'band' : 'column'} ${box.column}`
+    const group = groups.get(key)
+    if (group) group.push(box)
+    else groups.set(key, [box])
   }
-  for (const column of byColumn.values()) {
-    const lanes = assignLanes(column.map((box) => ({ start: box.offset, end: box.offset + box.height })))
-    column.forEach((box, i) => Object.assign(box, lanes[i]))
+  for (const group of groups.values()) {
+    const lanes = assignLanes(group.map(spanOf))
+    group.forEach((box, i) => Object.assign(box, lanes[i]))
   }
+
+  // a timeline's box meeting a band of its Day is drawn over it, inset
+  const bands = boxes.filter((box) => box.common)
+  for (const box of boxes) {
+    if (box.common) continue
+    box.inset = bands.some((band) => box.column >= band.column && box.column < band.column + band.span
+      && overlaps(spanOf(box), spanOf(band)))
+  }
+  // bands first: drawing order is list order
+  boxes.sort((a, b) => Number(b.common) - Number(a.common))
 
   return {
     startTime: doc.grid.startTime,

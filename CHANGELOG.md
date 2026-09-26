@@ -8,6 +8,12 @@ the commit.
 
 ## [Unreleased]
 
+- Meals, wake-ups, tasks and veillées — the activities of the whole
+  camp — are drawn once across their day as a band, instead of being
+  copied onto every timeline. A day that hides a timeline narrows its
+  bands with it. When a patrol has something of its own at the same time
+  (a test during lunch), it sits on top of the band, inset, so nothing
+  is hidden underneath.
 - The board no longer hides things silently. An activity that starts
   before the board's first hour or ends after its last is named in a note
   above the grid — its day, its hours, its name — and whatever part of it
@@ -27,8 +33,7 @@ the commit.
   Shabbat note — has its own row on every day. Around the grid, a legend
   of the categories actually used, the list of responsibles with their
   roles, and the camp's own details sit where the document places them:
-  beside it as a list, or above or below it as a strip. Activities common
-  to the whole day (meals, wake-ups) are not drawn yet.
+  beside it as a list, or above or below it as a strip.
 - Opening a picasso shows the timetable's frame instead of a summary:
   time runs down the left in the planning's own step, hours labelled and
   quarter-hours lighter, and every day of camp sits side by side, its

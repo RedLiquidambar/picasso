@@ -332,12 +332,13 @@ body {
   align-self: start;
   position: relative;
   z-index: 1;
-  /* one lane of the column, less a 2px gutter each side so side-by-side
-     boxes read as two */
+  /* one lane of its span, less a gutter each side so side-by-side boxes
+     read as two */
   --lane: 0;
   --lanes: 1;
-  margin-left: calc(100% * var(--lane) / var(--lanes) + 2px);
-  width: calc(100% / var(--lanes) - 4px);
+  --gutter: 2px;
+  margin-left: calc(100% * var(--lane) / var(--lanes) + var(--gutter));
+  width: calc(100% / var(--lanes) - 2 * var(--gutter));
   min-width: 0;
   padding: 1px 4px;
   overflow: hidden;
@@ -363,6 +364,17 @@ body {
 }
 
 .board-box-number { font-weight: 700; }
+
+/* A band (a common activity) lies across its Day; a timeline's box that
+   meets one sits ON it, drawn later, inset so the band shows around it
+   and lifted by a shadow — nothing is ever hidden underneath. */
+.board-box-band { z-index: 1; }
+
+.board-box-inset {
+  z-index: 2;
+  --gutter: 6px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2), 0 1px 3px rgb(0 0 0 / 0.35);
+}
 .board-box-who { opacity: 0.75; font-size: 0.7rem; }
 
 /* ── Blocks: beside the grid a list, above or below it a strip ── */
