@@ -66,9 +66,12 @@ imported, or reused across files.
 _Avoid_: Category, preset, template
 
 **Responsible**:
-A person (or team) who can be assigned to lead an Activity, drawn from a
-shared, curated list embedded in the document — each entry an initial plus a
-full name (e.g. "JG — Julien Gasser"). Editable both inline while assigning
+A person (or team of leaders) who can be assigned to lead an Activity, drawn
+from a shared, curated list embedded in the document — each entry an
+abbreviation of the leader's choosing plus a full name (e.g. "JG — Julien
+Gasser", "CdJ — Chef de jour"), and optionally a camp role, which the printed
+responsibles list shows. An entry that lists **members** (other entries) is a
+team of leaders ("EThème — Équipe Thème"), assigned exactly like a person. Editable both inline while assigning
 an Activity (add a new one on the fly) and from a dedicated list-management
 screen. Referenced from Activity by id, not copied as free text, so renaming
 one updates every Activity that uses it.

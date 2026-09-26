@@ -5,7 +5,7 @@
 // numbering grows its own module when its strategies arrive.
 
 import { addDays, isCalendarDate } from './dates.ts'
-import type { Activity, Category, Day, PlanningDoc, TimeOfDay, Track } from './types.ts'
+import type { Activity, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
 /** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
 function checkStartDate(startDate: string): void {
@@ -191,12 +191,14 @@ export function addActivity(
     dayId: string; trackId?: string; start: TimeOfDay; end: TimeOfDay; label: string
     categoryId?: string
     responsibleId?: string
+    teamId?: string
   },
 ): PlanningDoc {
   checkPlacement(doc, activity.dayId, activity.trackId)
   checkSpan(activity.start, activity.end)
   if (activity.categoryId !== undefined) checkCategory(doc, activity.categoryId)
   if (activity.responsibleId !== undefined) checkResponsible(doc, activity.responsibleId)
+  if (activity.teamId !== undefined) checkTeam(doc, activity.teamId)
   // a common activity has NO trackId key, rather than one holding undefined
   const { trackId, ...rest } = activity
   const placed: Activity = { id: crypto.randomUUID(), ...rest, ...(trackId === undefined ? {} : { trackId }) }
@@ -359,8 +361,41 @@ export function addActivityFromLibrary(
  * from the tail — that's what makes the on-the-fly flow (add someone while
  * assigning them) a two-line composition rather than a special API.
  */
-export function addResponsible(doc: PlanningDoc, person: { initial: string; name: string }): PlanningDoc {
-  return { ...doc, responsibles: [...doc.responsibles, { id: crypto.randomUUID(), ...person }] }
+export function addResponsible(
+  doc: PlanningDoc,
+  person: { abbrev: string; name: string; role?: string; members?: string[] },
+): PlanningDoc {
+  for (const memberId of person.members ?? []) checkResponsible(doc, memberId)
+  const { members, ...rest } = person
+  const added = withMembers({ id: crypto.randomUUID(), ...rest }, members ?? [])
+  return { ...doc, responsibles: [...doc.responsibles, added] }
+}
+
+/** The Responsible with this member list — and with NO list once it is
+ *  empty, so a team emptied of its members is a plain entry again. */
+function withMembers(responsible: Responsible, members: string[]): Responsible {
+  const next = { ...responsible }
+  if (members.length === 0) delete next.members
+  else next.members = members
+  return next
+}
+
+/**
+ * Say who a team of leaders is made of — replacing the whole list, which is
+ * what a membership picker hands back. An empty list turns the entry back
+ * into a person. Every member must be on the list, and an entry is never its
+ * own member.
+ */
+export function setResponsibleMembers(doc: PlanningDoc, responsibleId: string, members: string[]): PlanningDoc {
+  checkResponsible(doc, responsibleId)
+  for (const memberId of members) {
+    if (memberId === responsibleId) throw new Error('picasso model: a Responsible cannot be a member of itself')
+    checkResponsible(doc, memberId)
+  }
+  return {
+    ...doc,
+    responsibles: doc.responsibles.map((r) => (r.id === responsibleId ? withMembers(r, [...members]) : r)),
+  }
 }
 
 function checkResponsible(doc: PlanningDoc, responsibleId: string): void {
@@ -371,8 +406,8 @@ function checkResponsible(doc: PlanningDoc, responsibleId: string): void {
 
 /**
  * Remove a person from the curated list, and unassign them from every
- * Activity that referenced them — the field goes away, it isn't left
- * holding an id nothing answers to. Cascading rather than refusing is what
+ * Activity that referenced them and every team of leaders that listed them
+ * — the field goes away, it isn't left holding an id nothing answers to. Cascading rather than refusing is what
  * keeps the document valid by construction (a dangling `responsibleId` is
  * precisely what validatePlanning exists to catch); a UI that wants to warn
  * first can count the referencing activities before calling.
@@ -382,7 +417,11 @@ export function removeResponsible(doc: PlanningDoc, responsibleId: string): Plan
   checkResponsible(doc, responsibleId)
   return {
     ...doc,
-    responsibles: doc.responsibles.filter((r) => r.id !== responsibleId),
+    responsibles: doc.responsibles
+      .filter((r) => r.id !== responsibleId)
+      .map((r) => (r.members?.includes(responsibleId)
+        ? withMembers(r, r.members.filter((id) => id !== responsibleId))
+        : r)),
     activities: doc.activities.map((a) => {
       if (a.responsibleId !== responsibleId) return a
       const next = { ...a }
@@ -392,19 +431,25 @@ export function removeResponsible(doc: PlanningDoc, responsibleId: string): Plan
   }
 }
 
-/** Correct a person's initial and/or name in place. The id — what every
- *  Activity holds — never changes, which is the whole point: one edit here
- *  is the rename, everywhere. Throws on an unknown responsibleId. */
+/** Correct a person's abbreviation, name and/or role in place; `role: null`
+ *  clears the role. The id — what every Activity holds — never changes,
+ *  which is the whole point: one edit here is the rename, everywhere.
+ *  Throws on an unknown responsibleId. */
 export function renameResponsible(
   doc: PlanningDoc,
   responsibleId: string,
-  to: { initial?: string; name?: string },
+  to: { abbrev?: string; name?: string; role?: string | null },
 ): PlanningDoc {
   checkResponsible(doc, responsibleId)
   return {
     ...doc,
-    responsibles: doc.responsibles.map((r) =>
-      r.id === responsibleId ? { ...r, initial: to.initial ?? r.initial, name: to.name ?? r.name } : r),
+    responsibles: doc.responsibles.map((r) => {
+      if (r.id !== responsibleId) return r
+      const next = { ...r, abbrev: to.abbrev ?? r.abbrev, name: to.name ?? r.name }
+      if (to.role === null) delete next.role
+      else if (to.role !== undefined) next.role = to.role
+      return next
+    }),
   }
 }
 
@@ -421,6 +466,51 @@ export function setActivityResponsible(
     const next = { ...a }
     if (responsibleId === null) delete next.responsibleId
     else next.responsibleId = responsibleId
+    return next
+  })
+}
+
+function checkTeam(doc: PlanningDoc, teamId: string): void {
+  if (!doc.teams.some((t) => t.id === teamId)) {
+    throw new Error(`picasso model: no Team with id ${teamId}`)
+  }
+}
+
+/** Add a participant Team. Appended, so the caller reads the new id back
+ *  from the tail, as with every `add*` here. */
+export function addTeam(doc: PlanningDoc, team: { name: string }): PlanningDoc {
+  return { ...doc, teams: [...doc.teams, { id: crypto.randomUUID(), name: team.name }] }
+}
+
+/** Rename a Team in place; activities hold its id, so they follow. */
+export function renameTeam(doc: PlanningDoc, teamId: string, name: string): PlanningDoc {
+  checkTeam(doc, teamId)
+  return { ...doc, teams: doc.teams.map((t) => (t.id === teamId ? { ...t, name } : t)) }
+}
+
+/** Remove a Team, and unassign it from every Activity it was handed —
+ *  cascading rather than refusing, as removeResponsible does. */
+export function removeTeam(doc: PlanningDoc, teamId: string): PlanningDoc {
+  checkTeam(doc, teamId)
+  return {
+    ...doc,
+    teams: doc.teams.filter((t) => t.id !== teamId),
+    activities: doc.activities.map((a) => {
+      if (a.teamId !== teamId) return a
+      const next = { ...a }
+      delete next.teamId
+      return next
+    }),
+  }
+}
+
+/** Hand an Activity to a Team, or clear it with null. */
+export function setActivityTeam(doc: PlanningDoc, activityId: string, teamId: string | null): PlanningDoc {
+  if (teamId !== null) checkTeam(doc, teamId)
+  return withActivity(doc, activityId, (a) => {
+    const next = { ...a }
+    if (teamId === null) delete next.teamId
+    else next.teamId = teamId
     return next
   })
 }
@@ -460,5 +550,6 @@ export function createPlanning(title: string, options: { dayCount: number; start
     categories: [],
     library: [],
     responsibles: [],
+    teams: [],
   }
 }

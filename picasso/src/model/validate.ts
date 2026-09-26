@@ -46,11 +46,12 @@ const FIELDS = {
   track: { id: 'string', label: 'string' },
   activity: {
     id: 'string', dayId: 'string', trackId: 'string?', start: 'time', end: 'time', label: 'string',
-    categoryId: 'string?', responsibleId: 'string?',
+    categoryId: 'string?', responsibleId: 'string?', teamId: 'string?',
   },
   category: { id: 'string', label: 'string', color: 'string', numbered: 'boolean' },
   libraryEntry: { id: 'string', label: 'string', categoryId: 'string', defaultDurationMinutes: 'number' },
-  responsible: { id: 'string', initial: 'string', name: 'string' },
+  responsible: { id: 'string', abbrev: 'string', name: 'string', role: 'string?' },
+  team: { id: 'string', name: 'string' },
 } satisfies Record<string, Record<string, FieldKind>>
 
 /** Report `value` unless it satisfies `kind`. An optional field (`kind`
@@ -188,7 +189,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
   /** The entries of one top-level collection, each checked against `spec`
    *  and against its siblings' ids. */
   const collection = (
-    key: 'days' | 'tracks' | 'activities' | 'categories' | 'library' | 'responsibles',
+    key: 'days' | 'tracks' | 'activities' | 'categories' | 'library' | 'responsibles' | 'teams',
     spec: Record<string, FieldKind>,
   ): unknown[] => {
     const value = doc[key]
@@ -211,6 +212,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
   const categories = collection('categories', FIELDS.category)
   const library = collection('library', FIELDS.libraryEntry)
   const responsibles = collection('responsibles', FIELDS.responsible)
+  const teams = collection('teams', FIELDS.team)
 
   // Referential integrity. An entry with no usable id is simply absent from
   // these sets, so it is reported once for its own shape rather than a
@@ -221,6 +223,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
   const trackIds = idsOf(tracks)
   const categoryIds = idsOf(categories)
   const responsibleIds = idsOf(responsibles)
+  const teamIds = idsOf(teams)
 
   /** Report `field` if it points at something absent. Absent optional
    *  references and non-string ones (already reported) are left alone. */
@@ -245,6 +248,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
     checkRef(activity, path, 'trackId', trackIds, 'Track')
     checkRef(activity, path, 'categoryId', categoryIds, 'Category')
     checkRef(activity, path, 'responsibleId', responsibleIds, 'Responsible')
+    checkRef(activity, path, 'teamId', teamIds, 'Team')
   })
   days.forEach((day, i) => {
     if (!isObject(day)) return
@@ -258,6 +262,21 @@ export function validatePlanning(doc: unknown): ValidationResult {
       const path = `days[${i}].hiddenTrackIds[${j}]`
       if (typeof id !== 'string') fail(path, `expected a Track id, got ${JSON.stringify(id)}`)
       else if (!trackIds.has(id)) fail(path, `no Track with id ${JSON.stringify(id)}`)
+    })
+  })
+  responsibles.forEach((responsible, i) => {
+    if (!isObject(responsible)) return
+    const members = responsible.members
+    const path = `responsibles[${i}].members`
+    if (members === undefined || members === null) return
+    if (!Array.isArray(members)) {
+      fail(path, 'expected an array of Responsible ids')
+      return
+    }
+    members.forEach((id, j) => {
+      if (typeof id !== 'string') fail(`${path}[${j}]`, `expected a Responsible id, got ${JSON.stringify(id)}`)
+      else if (id === responsible.id) fail(`${path}[${j}]`, 'a Responsible cannot be a member of itself')
+      else if (!responsibleIds.has(id)) fail(`${path}[${j}]`, `no Responsible with id ${JSON.stringify(id)}`)
     })
   })
   library.forEach((entry, i) => {

@@ -52,6 +52,8 @@ export interface Activity {
   label: string
   categoryId?: string
   responsibleId?: string
+  /** The participant Team doing it (the Sunday dishes to the Lynx). */
+  teamId?: string
 }
 
 /** Color-coding taxonomy — NOT a preset (that's LibraryEntry). For a
@@ -72,11 +74,27 @@ export interface LibraryEntry {
   defaultDurationMinutes: number
 }
 
-/** A person (or team) activities can reference by id — renaming here shows
- *  through every referencing Activity. */
+/** A person — or a team of leaders, see `members` — activities can
+ *  reference by id; renaming here shows through every referencing Activity.
+ *  `abbrev` is the leader's choice, not an initial: "EThème" and "CdJ" are
+ *  as good as "JG". */
 export interface Responsible {
   id: string
-  initial: string
+  abbrev: string
+  name: string
+  /** The camp role printed in the responsibles list ("Intendance"). */
+  role?: string
+  /** Other Responsibles' ids. Having any is what makes this entry a team of
+   *  leaders ("Équipe Thème"), assigned to an Activity exactly like a
+   *  person. Absent = a person; never empty, never listing itself. */
+  members?: string[]
+}
+
+/** A participant team an Activity can be handed to — a name and nothing
+ *  else, deliberately. Not a Responsible (who LEADS an activity) and not a
+ *  Track, even when a Track's label names the same patrol. */
+export interface Team {
+  id: string
   name: string
 }
 
@@ -103,6 +121,7 @@ export interface PlanningDoc {
   categories: Category[]
   library: LibraryEntry[]
   responsibles: Responsible[]
+  teams: Team[]
   /** Display theme of the planning itself (docs/format.md). Optional and
    *  additive — absent on a fresh document. */
   theme?: { background?: string; color?: string; accent?: string }
