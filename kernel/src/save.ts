@@ -502,9 +502,18 @@ export function suggestedFileName(doc: KernelDoc, suffix = ''): string {
   // would otherwise be the thing that survives while the letter it belongs to
   // is torn off it.
   //
+  // Default-ignorable code points are excluded even though many of them are
+  // marks: a variation selector (U+FE0F, category Mn) would otherwise be KEPT
+  // while the emoji it modifies is stripped, so « Sortie ⛺️ » became
+  // `Sortie_` plus an invisible character — a name nobody can see, retype, or
+  // match with a glob. A tent in a camp title is not an exotic case.
+  //
   // What must keep failing the filter: `/`, `\`, `:` and `..` — a title is
   // user text, and it must never be able to build a path or steer a picker.
-  const base = doc.title.normalize('NFC').replace(/[^\p{L}\p{N}\p{M}-]+/gu, '_')
+  // NFC and not NFKC, for the same reason: compatibility folding turns U+FF0F
+  // (fullwidth solidus) into a real `/`.
+  const base = doc.title.normalize('NFC')
+    .replace(/(?:[^\p{L}\p{N}\p{M}-]|\p{Default_Ignorable_Code_Point})+/gu, '_')
     .replace(/^_+|_+$/g, '') || 'Untitled'
   return `${base}${suffix ? `-${suffix}` : ''}.picasso.html`
 }
@@ -615,8 +624,11 @@ async function pickHandle(
     // The name to offer is the file the user is ALREADY looking at, when we know
     // it. suggestedFileName() derives from doc.title, and the two drift apart
     // constantly — a planning titled "Camp d'été" living in WE-juin.picasso.html
-    // would be offered to save as Camp_d_t.picasso.html, so an ordinary ⌘S
-    // would silently propose a SECOND file beside the real one.
+    // would be offered to save as Camp_d_été.picasso.html, so an ordinary ⌘S
+    // would silently propose a SECOND file beside the real one. (The example
+    // used to read Camp_d_t: the accents were being stripped, which was its own
+    // bug, fixed in suggestedFileName. The drift it illustrates is unrelated
+    // and remains.)
     // A suffixed export (share copies) still names itself, hence the suffix
     // check: those are deliberately new files.
     const openedName = suffix ? null : openedFileName()
