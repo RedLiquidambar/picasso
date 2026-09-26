@@ -574,3 +574,25 @@ validation, qui refuse une valeur hors ensemble tout en continuant de
 préserver les champs qu'elle ne connaît pas (tolérance additive du
 2026-09-09 — les deux ne se contredisent pas : un *champ* inconnu passe, une
 *valeur* hors énumération sur un champ connu est signalée).
+
+### 2026-09-26 — Les valeurs par défaut de `view` s'appliquent à la lecture
+
+**Décision :** un nouveau planning n'a **pas** de bloc `view`, et le fichier
+ne stocke que les choix réellement faits, champ par champ (un bloc peut ne
+porter que `{ "place": "right" }`). Les valeurs par défaut sont appliquées à
+la lecture par `resolveView(doc)`, que le Board et l'export liront : légende
+en bas, imprimée sur chaque page ; responsables et métadonnées en bas,
+imprimés sur la première page ; tous affichés. Le format de date par défaut
+suit le planning : `Monday dd mmmm` s'il a une date de début, `day N` s'il
+n'en a pas.
+
+**Pourquoi :** c'est la seule façon pour le format de date par défaut de
+*suivre* le planning — un défaut écrit dans le fichier à la création
+resterait `day N` après qu'on a donné une date au camp. C'est aussi ce que
+demande la décision précédente (« supprimer `view` doit laisser le fichier
+ouvrable, avec les valeurs par défaut ») : avec des défauts à la lecture,
+un fichier sans `view` et un fichier neuf sont la même chose.
+
+**Contrepartie acceptée :** changer une valeur par défaut dans une version
+future change l'apparence des fichiers qui ne l'avaient pas choisie
+explicitement. Un choix fait par un chef, lui, est écrit et ne bouge plus.

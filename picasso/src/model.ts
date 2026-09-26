@@ -6,8 +6,9 @@
 //
 // The public face of the model: everything is imported from here, never
 // from src/model/ directly. The pieces live apart only so each stays small
-// enough to read — types, mutations, validation.
+// enough to read — types, mutations, validation, the view block.
 
 export * from './model/types.ts'
 export * from './model/mutations.ts'
 export * from './model/validate.ts'
+export * from './model/view.ts'

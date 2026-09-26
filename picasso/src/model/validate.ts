@@ -3,6 +3,7 @@
 // invariants (docs/PLATFORM.md §3) before anything else trusts it.
 
 import { isCalendarDate } from './dates.ts'
+import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, VIEW_BLOCKS } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
  *  `path` addresses the offending value the way you'd reach it in JS
@@ -103,6 +104,46 @@ function checkShape(
   return true
 }
 
+/** Report an optional field holding something outside its closed set —
+ *  naming the value and what would have been accepted. Missing or null is
+ *  fine, as for every optional field. */
+function checkOneOf(
+  value: unknown,
+  path: string,
+  set: readonly unknown[],
+  fail: (path: string, message: string) => void,
+): void {
+  if (value === undefined || value === null || set.includes(value)) return
+  fail(path, `expected one of ${set.map((v) => JSON.stringify(v)).join(', ')}, got ${JSON.stringify(value)}`)
+}
+
+/** The optional `view` block: every KNOWN value within its closed set, so
+ *  the Board is never handed a placement it cannot draw — while unknown
+ *  fields, and blocks this build doesn't know, pass untouched (a field a
+ *  newer app added is not a value out of range). */
+function checkView(view: unknown, fail: (path: string, message: string) => void): void {
+  if (view === undefined || view === null) return
+  if (!isObject(view)) {
+    fail('view', 'expected an object')
+    return
+  }
+  checkOneOf(view.dateFormat, 'view.dateFormat', DATE_FORMATS, fail)
+  const blocks = view.blocks
+  if (blocks === undefined || blocks === null) return
+  if (!isObject(blocks)) {
+    fail('view.blocks', 'expected an object')
+    return
+  }
+  for (const name of VIEW_BLOCKS) {
+    const block = blocks[name]
+    const path = `view.blocks.${name}`
+    if (block === undefined || block === null) continue
+    if (!checkShape(block, path, { show: 'boolean?' }, fail)) continue
+    checkOneOf(block.place, `${path}.place`, BLOCK_PLACES, fail)
+    checkOneOf(block.printOn, `${path}.printOn`, PRINT_ON, fail)
+  }
+}
+
 /**
  * Check a loaded document against the picasso/planning invariants, so a
  * malformed or hand-edited file fails predictably at load time instead of
@@ -142,6 +183,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
   if (doc.theme !== undefined && doc.theme !== null) {
     checkShape(doc.theme, 'theme', { background: 'string?', color: 'string?', accent: 'string?' }, fail)
   }
+  checkView(doc.view, fail)
 
   /** The entries of one top-level collection, each checked against `spec`
    *  and against its siblings' ids. */

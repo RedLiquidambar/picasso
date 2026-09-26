@@ -2,6 +2,8 @@
 // The picasso/planning document's shape — types only, no code. Schema:
 // docs/format.md.
 
+import type { View } from './view.ts'
+
 /** "HH:MM", 24-hour. Times are hours, never pixels or slot indexes, so the
  *  same activity renders on a wide editor and a compressed phone grid. */
 export type TimeOfDay = string
@@ -103,6 +105,10 @@ export interface PlanningDoc {
   /** Display theme of the planning itself (docs/format.md). Optional and
    *  additive — absent on a fresh document. */
   theme?: { background?: string; color?: string; accent?: string }
+  /** Layout intent the document owns — date format, where the legend /
+   *  responsibles / metadata blocks sit and how they print. Optional and
+   *  sparse: read it through resolveView, which applies the defaults. */
+  view?: View
   /** Collaboration wiring (docs/collab-design.md) — an opaque passthrough
    *  here: the model preserves it, the sync layer owns its shape. */
   collab?: unknown
