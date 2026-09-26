@@ -31,15 +31,15 @@ function furnished(): PlanningDoc {
   doc = addActivity(doc, { dayId: day, trackId: doc.tracks[1].id, start: '09:00', end: '10:00', label: 'Nœuds', categoryId: 'sc' })
   doc = addActivity(doc, { dayId: day, trackId: doc.tracks[0].id, start: '07:00', end: '07:15', label: 'Réveil', categoryId: 'vie' })
 
-  doc = addResponsible(doc, { abbrev: 'JoS', name: 'Jonathan Schindler', role: 'Chef de camp' })
+  doc = addResponsible(doc, { abbrev: 'LuB', name: 'Lucie Borel', role: 'Chef de camp' })
   const jos = last(doc.responsibles).id
-  doc = addResponsible(doc, { abbrev: 'AnM', name: 'Anna Mosimann' })
+  doc = addResponsible(doc, { abbrev: 'ThV', name: 'Théo Vuilleumier' })
   const anm = last(doc.responsibles).id
   doc = addResponsible(doc, { abbrev: 'EThème', name: 'Équipe Thème', role: 'Thème' })
   doc = setResponsibleMembers(doc, last(doc.responsibles).id, [jos, anm])
 
   doc = addHeaderField(doc, 'planning', { name: 'Lieu', type: 'text' })
-  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'La Givrine')
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Le Pré-aux-Bouleaux')
   doc = addHeaderField(doc, 'planning', { name: 'Coach', type: 'text' })
   doc = addHeaderField(doc, 'planning', { name: 'Chef camp', type: 'responsible' })
   doc = setPlanningFieldValue(doc, last(doc.planningFields).id, jos)
@@ -62,18 +62,18 @@ test('the legend lists the Categories activities use, in the planning’s order,
 test('the responsibles list gives abbreviation, name and role, a team of leaders as one entry', () => {
   const list = blockOf(furnished(), 'responsibles')
   assert.deepEqual(list?.kind === 'responsibles' && list.entries, [
-    { abbrev: 'JoS', name: 'Jonathan Schindler', role: 'Chef de camp', members: [] },
-    { abbrev: 'AnM', name: 'Anna Mosimann', role: null, members: [] },
-    { abbrev: 'EThème', name: 'Équipe Thème', role: 'Thème', members: ['JoS', 'AnM'] },
+    { abbrev: 'LuB', name: 'Lucie Borel', role: 'Chef de camp', members: [] },
+    { abbrev: 'ThV', name: 'Théo Vuilleumier', role: null, members: [] },
+    { abbrev: 'EThème', name: 'Équipe Thème', role: 'Thème', members: ['LuB', 'ThV'] },
   ])
 })
 
 test('the metadata block shows the planning’s filled fields by name, references resolved', () => {
   const meta = blockOf(furnished(), 'metadata')
   assert.deepEqual(meta?.kind === 'metadata' && meta.entries, [
-    { name: 'Lieu', text: 'La Givrine' },
+    { name: 'Lieu', text: 'Le Pré-aux-Bouleaux' },
     // a person by their full name here: the block has the room the band hasn't
-    { name: 'Chef camp', text: 'Jonathan Schindler' },
+    { name: 'Chef camp', text: 'Lucie Borel' },
     { name: 'Patrouille de service', text: 'Lynx' },
   ])
 })
@@ -111,7 +111,7 @@ test('dangling references in a hand-edited file drop out of the blocks rather th
   doc = { ...doc, responsibles: doc.responsibles.map((r) => (r.members ? { ...r, members: [...r.members, 'gone'] } : r)) }
   doc = { ...doc, planningFields: doc.planningFields.map((f) => (f.type === 'responsible' ? { ...f, content: 'gone' } : f)) }
   const list = blockOf(doc, 'responsibles')
-  assert.deepEqual(list?.kind === 'responsibles' && list.entries[2].members, ['JoS', 'AnM'])
+  assert.deepEqual(list?.kind === 'responsibles' && list.entries[2].members, ['LuB', 'ThV'])
   const meta = blockOf(doc, 'metadata')
   assert.deepEqual(meta?.kind === 'metadata' && meta.entries.map((e) => e.name), ['Lieu', 'Patrouille de service'])
 })

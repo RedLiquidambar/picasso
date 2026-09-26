@@ -83,7 +83,7 @@ test('a numbered Category puts its computed number before the name; others show 
 
 test('a box shows its responsible’s abbreviation and its participant team', () => {
   let doc = camp(1, [''])
-  doc = addResponsible(doc, { abbrev: 'JoS', name: 'Jonathan Schindler' })
+  doc = addResponsible(doc, { abbrev: 'LuB', name: 'Lucie Borel' })
   const jos = last(doc.responsibles).id
   doc = addResponsible(doc, { abbrev: 'EThème', name: 'Équipe Thème' })
   const team = last(doc.responsibles).id
@@ -94,7 +94,7 @@ test('a box shows its responsible’s abbreviation and its participant team', ()
   ;[doc, led] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'Footing', responsibleId: jos, teamId: lynx })
   ;[doc, byTeam] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '10:00', end: '11:00', label: 'Thème', responsibleId: team })
   ;[doc, bare] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '11:00', end: '12:00', label: 'Libre' })
-  assert.deepEqual([boxOf(doc, led).responsible, boxOf(doc, led).team], ['JoS', 'Lynx'])
+  assert.deepEqual([boxOf(doc, led).responsible, boxOf(doc, led).team], ['LuB', 'Lynx'])
   // a team of leaders is shown by its own abbreviation, like a person
   assert.deepEqual([boxOf(doc, byTeam).responsible, boxOf(doc, byTeam).team], ['EThème', null])
   assert.deepEqual([boxOf(doc, bare).responsible, boxOf(doc, bare).team], [null, null])

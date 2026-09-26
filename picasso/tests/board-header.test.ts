@@ -79,14 +79,14 @@ test('each Day field is its own row, on every Day, its value spanning the Day', 
   doc = addHeaderField(doc, 'day', { name: 'Shabbat', type: 'text' })
   const shabbat = last(doc.dayFields).id
   doc = addHeaderField(doc, 'day', { name: 'Remarque', type: 'text' })
-  doc = setDayFieldValue(doc, shabbat, doc.days[1].id, 'Matin : JB')
+  doc = setDayFieldValue(doc, shabbat, doc.days[1].id, 'Matin : ElJ')
 
   const rows = rowsOf(doc).filter((r) => r.kind === 'field')
   assert.deepEqual(rows.map((r) => r.label), ['Shabbat', 'Remarque'])
   // one Day fills it; the row is there for all three, empty where unset
   assert.deepEqual(rows[0].cells, [
     { firstColumn: 0, span: 2, text: '' },
-    { firstColumn: 2, span: 2, text: 'Matin : JB' },
+    { firstColumn: 2, span: 2, text: 'Matin : ElJ' },
     { firstColumn: 4, span: 2, text: '' },
   ])
   assert.deepEqual(rows[1].cells.map((c) => c.text), ['', '', ''])
@@ -95,12 +95,12 @@ test('each Day field is its own row, on every Day, its value spanning the Day', 
 test('a Track field’s value sits in its own column only', () => {
   let doc = camp(2, ['1B', '2B'])
   doc = addHeaderField(doc, 'track', { name: 'Chef de jour', type: 'text' })
-  doc = setTrackFieldValue(doc, last(doc.trackFields).id, doc.days[1].id, doc.tracks[0].id, 'AlR')
+  doc = setTrackFieldValue(doc, last(doc.trackFields).id, doc.days[1].id, doc.tracks[0].id, 'HuR')
   const row = rowsOf(doc).find((r) => r.kind === 'field')
   assert.deepEqual(row?.cells, [
     { firstColumn: 0, span: 1, text: '' },
     { firstColumn: 1, span: 1, text: '' },
-    { firstColumn: 2, span: 1, text: 'AlR' },
+    { firstColumn: 2, span: 1, text: 'HuR' },
     { firstColumn: 3, span: 1, text: '' },
   ])
 })
@@ -115,7 +115,7 @@ test('rows come in band order: dates, timelines, Day fields, then Track fields',
 
 test('a field holding a Responsible shows the abbreviation; one holding a Team, its name', () => {
   let doc = camp(1, [''])
-  doc = addResponsible(doc, { abbrev: 'JoS', name: 'Jonathan Schindler' })
+  doc = addResponsible(doc, { abbrev: 'LuB', name: 'Lucie Borel' })
   const jos = last(doc.responsibles).id
   doc = addTeam(doc, { name: 'Lynx' })
   const lynx = last(doc.teams).id
@@ -123,7 +123,7 @@ test('a field holding a Responsible shows the abbreviation; one holding a Team, 
   doc = setDayFieldValue(doc, last(doc.dayFields).id, doc.days[0].id, jos)
   doc = addHeaderField(doc, 'day', { name: 'Vaisselle', type: 'team' })
   doc = setDayFieldValue(doc, last(doc.dayFields).id, doc.days[0].id, lynx)
-  assert.deepEqual(rowsOf(doc).filter((r) => r.kind === 'field').map((r) => r.cells[0].text), ['JoS', 'Lynx'])
+  assert.deepEqual(rowsOf(doc).filter((r) => r.kind === 'field').map((r) => r.cells[0].text), ['LuB', 'Lynx'])
 })
 
 test('a dangling reference in a field leaves the band drawn, with an empty cell', () => {

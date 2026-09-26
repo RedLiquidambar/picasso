@@ -8,6 +8,9 @@
 // camp, numbered SC/AC activities, activities overlapping lunch on one
 // timeline, and one activity before the board's first hour.
 //
+// Every name in it — people, initials, place — is INVENTED: the Excel files
+// it is shaped on hold real people, and this file is committed.
+//
 // Built through the model's own mutations, so it is valid by construction
 // and follows the model when the model changes. Deterministic: no Math.random,
 // so two builds show the same camp and a screenshot can be compared.
@@ -44,14 +47,14 @@ export function sampleCamp(): PlanningDoc {
   doc = addCategory(doc, { id: 'veillee', name: 'Veillée', color: '#5b3f8f' })
 
   const people: Array<[string, string, string]> = [
-    ['JoS', 'Jonathan Schindler', 'Chef de camp'],
-    ['AnM', 'Anna Mosimann', 'Cheffe de camp'],
-    ['JuS', 'Julien Schneider', 'Chef de camp adjoint'],
-    ['EvC', 'Eva Chappuis', 'Intendance'],
-    ['LéS', 'Léa Sauser', 'Matériel'],
-    ['ZD', 'Zoé Dubois', 'Santé'],
-    ['TiG', 'Tim Girard', 'Programme'],
-    ['CoH', 'Cora Haldimann', 'Programme'],
+    ['LuB', 'Lucie Borel', 'Cheffe de camp'],
+    ['ThV', 'Théo Vuilleumier', 'Chef de camp'],
+    ['NaP', 'Nadia Perret', 'Cheffe de camp adjointe'],
+    ['SaF', 'Samuel Favre', 'Intendance'],
+    ['InM', 'Inès Monnier', 'Matériel'],
+    ['PB', 'Paul Bachmann', 'Santé'],
+    ['ElJ', 'Elsa Jaquet', 'Programme'],
+    ['HuR', 'Hugo Rey', 'Programme'],
   ]
   for (const [abbrev, name, role] of people) doc = addResponsible(doc, { abbrev, name, role })
   const leaders = doc.responsibles.map((r) => r.id)
@@ -68,9 +71,9 @@ export function sampleCamp(): PlanningDoc {
   doc = addHeaderField(doc, 'planning', { name: 'Thème', type: 'text' })
   doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Western')
   doc = addHeaderField(doc, 'planning', { name: 'Lieu', type: 'text' })
-  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'La Givrine')
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Le Pré-aux-Bouleaux')
   doc = addHeaderField(doc, 'planning', { name: 'Coach', type: 'text' })
-  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Nicodème Roulet')
+  doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Marthe Aubry')
   doc = addHeaderField(doc, 'planning', { name: 'Chef de camp', type: 'responsible' })
   doc = setPlanningFieldValue(doc, last(doc.planningFields).id, leaders[0])
 

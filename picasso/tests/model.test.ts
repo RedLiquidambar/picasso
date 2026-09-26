@@ -1455,12 +1455,12 @@ test('a Track field holds a value per Day and Track — a Day leader per patrol'
   const { doc, monday, tuesday, track1, track2 } = twoDayCamp()
   let planning = addHeaderField(doc, 'track', { name: 'Chef de jour', type: 'text' })
   const field = planning.trackFields[0].id
-  planning = setTrackFieldValue(planning, field, monday.id, track1, 'JoS - CC')
-  planning = setTrackFieldValue(planning, field, monday.id, track2, 'AlR')
-  planning = setTrackFieldValue(planning, field, tuesday.id, track2, 'AlR')
+  planning = setTrackFieldValue(planning, field, monday.id, track1, 'LuB - CC')
+  planning = setTrackFieldValue(planning, field, monday.id, track2, 'HuR')
+  planning = setTrackFieldValue(planning, field, tuesday.id, track2, 'HuR')
   assert.deepEqual(planning.trackFields[0].content, {
-    [monday.id]: { [track1]: 'JoS - CC', [track2]: 'AlR' },
-    [tuesday.id]: { [track2]: 'AlR' },
+    [monday.id]: { [track1]: 'LuB - CC', [track2]: 'HuR' },
+    [tuesday.id]: { [track2]: 'HuR' },
   })
   assert.equal(renameHeaderField(planning, field, 'CdJ').trackFields[0].content, planning.trackFields[0].content)
 
@@ -1486,7 +1486,7 @@ test('a planning field holds one value', () => {
 
 test('a field typed Responsible or Team holds an id that must resolve', () => {
   const { doc, monday, track1 } = twoDayCamp()
-  let planning = addResponsible(doc, { abbrev: 'JoS', name: 'Jonas S.' })
+  let planning = addResponsible(doc, { abbrev: 'LuB', name: 'Lucie B.' })
   planning = addTeam(planning, { name: 'Lynx' })
   const jos = planning.responsibles[0].id
   const lynx = planning.teams[0].id
@@ -1531,8 +1531,8 @@ test('deleting a field takes its values with it', () => {
 function campWithFields() {
   const camp = twoDayCamp()
   const { monday, tuesday, track1, track2 } = camp
-  let doc = addResponsible(camp.doc, { abbrev: 'JoS', name: 'Jonas S.' })
-  doc = addResponsible(doc, { abbrev: 'AlR', name: 'Alice R.' })
+  let doc = addResponsible(camp.doc, { abbrev: 'LuB', name: 'Lucie B.' })
+  doc = addResponsible(doc, { abbrev: 'HuR', name: 'Hugo R.' })
   doc = addTeam(doc, { name: 'Lynx' })
   const [jos, alr] = doc.responsibles.map((r) => r.id)
   const lynx = doc.teams[0].id
@@ -1627,7 +1627,7 @@ test('validatePlanning reports every broken header field, with the path to it', 
       { ...note, id: 'x', name: undefined, content: 'Arrivée' },
     ],
     trackFields: [
-      { ...chef, content: { [monday.id]: { [track1]: 'parti', fantôme: chef.content[monday.id][track1] }, jadis: {}, [tuesday.id]: 'AlR' } },
+      { ...chef, content: { [monday.id]: { [track1]: 'parti', fantôme: chef.content[monday.id][track1] }, jadis: {}, [tuesday.id]: 'HuR' } },
     ],
     planningFields: [{ ...coach, content: 12 }, { ...honour, content: 'dissoute' }, { ...coach }],
   }
@@ -1692,9 +1692,9 @@ test('an id that is also an Object property name is still just a key', () => {
   doc = addHeaderField(doc, 'day', { name: 'Remarque', type: 'text' })
   doc = addHeaderField(doc, 'track', { name: 'CdJ', type: 'text' })
   doc = setDayFieldValue(doc, doc.dayFields[0].id, '__proto__', 'Arrivée')
-  doc = setTrackFieldValue(doc, doc.trackFields[0].id, '__proto__', 'constructor', 'JoS')
+  doc = setTrackFieldValue(doc, doc.trackFields[0].id, '__proto__', 'constructor', 'LuB')
   assert.deepEqual(Object.entries(doc.dayFields[0].content), [['__proto__', 'Arrivée']])
-  assert.deepEqual(JSON.parse(JSON.stringify(doc.trackFields[0].content)), JSON.parse('{"__proto__":{"constructor":"JoS"}}'))
+  assert.deepEqual(JSON.parse(JSON.stringify(doc.trackFields[0].content)), JSON.parse('{"__proto__":{"constructor":"LuB"}}'))
   assert.deepEqual(validatePlanning(doc), { ok: true, problems: [] })
   const cleared = setTrackFieldValue(doc, doc.trackFields[0].id, '__proto__', 'constructor', null)
   assert.deepEqual(Object.keys(cleared.trackFields[0].content), [])
