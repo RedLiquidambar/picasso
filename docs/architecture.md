@@ -84,6 +84,7 @@ durée exprimées en unités de temps, pas en pixels absolus.
 main.ts     — démarrage : capturePristine → parse doc → Store → Editor
 save.ts     — façade app sur kernel/src/save.ts (réutilisé tel quel)
 model.ts    — le modèle JSON `picasso/planning` — LE format
+model/      — ses morceaux (types, mutations, validation), importés via model.ts
 store.ts    — doc + sélection + undo/redo
 render.ts   — un seul rendu modèle→DOM, partagé éditeur/téléphone/impression
 editor/     — grille, glisser-déposer, redimensionnement, bibliothèque
