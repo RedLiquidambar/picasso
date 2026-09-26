@@ -719,3 +719,19 @@ divise « seulement autant qu'il le faut » — ce qui n'est vrai qu'avec des
 groupes.
 **Portée :** `picasso/src/board/lanes.ts`. Le téléphone et l'impression
 lisent les mêmes `lane` / `lanes`.
+
+### 2026-09-26 — Ce que le Board ne peut pas montrer, il le dit
+
+**Décision :** une activité qui dépasse les heures de la grille est
+signalée dans une note au-dessus du Board (jour, heures, numéro, nom), et
+la partie qui tombe dans la grille reste dessinée, rognée par la mise en
+page (`outOfBounds`, boîte bornée). Ne sont signalées que les activités
+qui seraient à l'écran : une activité sur une Track masquée n'est dessinée
+nulle part et n'est pas listée (l'avertissement « N activités masquées »
+reste celui de l'éditeur). Un Jour qui masque toutes ses Tracks est nommé
+dans la même note.
+**Pourquoi :** le spec l'exige (« silently invisible » est exclu) ; rogner
+dans la mise en page plutôt qu'en CSS fait que le téléphone et le PDF
+bornent de la même façon.
+**Portée :** `picasso/src/board/layout.ts` (`outOfBounds`),
+`picasso/src/board/paint.ts` (la note).

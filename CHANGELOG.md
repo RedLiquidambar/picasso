@@ -8,6 +8,12 @@ the commit.
 
 ## [Unreleased]
 
+- The board no longer hides things silently. An activity that starts
+  before the board's first hour or ends after its last is named in a note
+  above the grid — its day, its hours, its name — and whatever part of it
+  falls within the grid is still drawn. A day that shows none of its
+  timelines is named there too, and a planning with no days says so
+  instead of showing an empty frame.
 - Activities that overlap on one timeline sit side by side instead of on
   top of each other: two share the column, three take a third each, and
   only the activities that actually overlap narrow — the rest of the day

@@ -110,6 +110,20 @@ export interface BoardLayout {
   headerRows: HeaderRow[]
   boxes: BoardBox[]
   blocks: BoardBlock[]
+  /** Activities reaching past the grid's hours, which the reader must be
+   *  told about — in reading order. Only those that would otherwise be on
+   *  screen: an activity on a hidden Track is drawn nowhere anyway. */
+  outOfBounds: OutOfBounds[]
+}
+
+/** An activity the grid can't show whole, named so a reader can find it. */
+export interface OutOfBounds {
+  activityId: string
+  dayOrdinal: number
+  number: string | null
+  label: string
+  start: TimeOfDay
+  end: TimeOfDay
 }
 
 const minutesOf = (time: TimeOfDay): number => {
@@ -161,27 +175,48 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
   const start = minutesOf(doc.grid.startTime)
   const find = lookup(doc)
 
-  // Per-track activities only: a common one (no Track) spans its Day and is
-  // a later ticket's. One on a Track its Day hides has no column, and is
-  // kept in the document but not drawn.
+  // nothing orders the bounds: an inverted axis is an empty one, not a
+  // negative height
+  const end = Math.max(start, minutesOf(doc.grid.endTime))
+
   // keyed by the id PAIR, never a joined string: a hand-edited id holding
   // the separator could otherwise land an activity in another column
   const columnOf = new Map(columns.map((c) => [JSON.stringify([c.dayId, c.trackId]), c.index]))
+  const dayOf = new Map(days.map((d) => [d.dayId, d]))
   const boxes: BoardBox[] = []
+  const outOfBounds: OutOfBounds[] = []
   for (const activity of doc.activities) {
-    if (activity.trackId == null) continue
-    const column = columnOf.get(JSON.stringify([activity.dayId, activity.trackId]))
-    if (column === undefined) continue
-    const color = find.category(activity.categoryId)?.color ?? null
+    const day = dayOf.get(activity.dayId)
+    // One on a Track its Day hides has no column: kept in the document,
+    // drawn nowhere — and so nothing to report either. A common one (no
+    // Track) is on screen whenever its Day shows any column.
+    const column = activity.trackId == null ? undefined : columnOf.get(JSON.stringify([activity.dayId, activity.trackId]))
+    const shown = activity.trackId == null ? (day?.columnCount ?? 0) > 0 : column !== undefined
+    if (!day || !shown) continue
+
     const from = minutesOf(activity.start)
+    const to = minutesOf(activity.end)
+    const number = computeActivityPrefix(doc, activity.id)
+    // Past either edge, the reader is TOLD rather than left believing the
+    // camp is all there; what does fall on the grid is still drawn.
+    if (from < start || to > end) {
+      outOfBounds.push({ activityId: activity.id, dayOrdinal: day.ordinal, number, label: activity.label, start: activity.start, end: activity.end })
+    }
+    // common activities span their Day: a later ticket's
+    if (column === undefined) continue
+    const top = Math.max(from, start)
+    const bottom = Math.min(to, end)
+    if (bottom <= top) continue
+
+    const color = find.category(activity.categoryId)?.color ?? null
     boxes.push({
       activityId: activity.id,
       column,
       lane: 0,
       lanes: 1,
-      offset: from - start,
-      height: minutesOf(activity.end) - from,
-      number: computeActivityPrefix(doc, activity.id),
+      offset: top - start,
+      height: bottom - top,
+      number,
       label: activity.label,
       color,
       ink: color === null ? null : inkOn(color),
@@ -189,10 +224,9 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
       team: find.teamName(activity.teamId) ?? null,
     })
   }
+  // in the order the picasso reads: by Day, then by time
+  outOfBounds.sort((a, b) => a.dayOrdinal - b.dayOrdinal || minutesOf(a.start) - minutesOf(b.start))
 
-  // nothing orders the bounds: an inverted axis is an empty one, not a
-  // negative height
-  const end = Math.max(start, minutesOf(doc.grid.endTime))
   // then each column's overlaps, settled among its own boxes only
   const byColumn = new Map<number, BoardBox[]>()
   for (const box of boxes) {
@@ -215,5 +249,6 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
     boxes,
     blocks: boardBlocks(doc, find),
+    outOfBounds,
   }
 }

@@ -16,6 +16,14 @@ export const FR: Record<string, string> = {
   'June': 'juin', 'July': 'juillet', 'August': 'août', 'September': 'septembre',
   'October': 'octobre', 'November': 'novembre', 'December': 'décembre',
 
+  'This planning has no days yet.': 'Ce planning n’a encore aucun jour.',
+  'One activity falls outside the board’s hours and is not fully shown:':
+    'Une activité dépasse les heures du picasso et n’est pas affichée en entier :',
+  '{n} activities fall outside the board’s hours and are not fully shown:':
+    '{n} activités dépassent les heures du picasso et ne sont pas affichées en entier :',
+  '{day} shows no timeline, so nothing on it is visible.':
+    '{day} n’affiche aucune ligne de temps : rien n’y est visible.',
+
   'Legend': 'Légende',
   'Responsibles': 'Responsables',
   'About this camp': 'Le camp',

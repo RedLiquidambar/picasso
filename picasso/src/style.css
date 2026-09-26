@@ -176,6 +176,7 @@ body {
   min-height: 0;
   display: grid;
   grid-template:
+    "notice notice notice" auto
     "top    top   top"   auto
     "left   board right" minmax(0, 1fr)
     "bottom bottom bottom" auto
@@ -235,8 +236,10 @@ body {
 
 .board-row-label,
 .board-cell {
-  display: flex;
-  align-items: center;
+  /* a block, not a flex box: text-overflow only works on a block's own
+     text, and a single-timeline Day's date must end in "…", not be cut */
+  display: block;
+  line-height: var(--board-row-height);
   padding: 0 0.35rem;
   overflow: hidden;
   white-space: nowrap;
@@ -245,13 +248,13 @@ body {
 }
 
 .board-row-label {
-  justify-content: flex-end;
+  text-align: right;
   color: var(--muted);
   font-size: 0.75rem;
 }
 
 .board-cell {
-  justify-content: center;
+  text-align: center;
   border-left: 1px solid var(--line);
 }
 
@@ -266,9 +269,6 @@ body {
   height: 100%;
   /* the grid's end time is a line too: the last step is closed off */
   border-bottom: 1px solid var(--rule-hour);
-  /* an activity outside the grid's hours is not drawn over the band or
-     past the end; reporting it is ticket 07's */
-  overflow: hidden;
 }
 
 .board-col {
@@ -300,6 +300,27 @@ body {
   padding-top: 0.1rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* What the grid can't show, said out loud: a note above everything. */
+.board-notice {
+  grid-area: notice;
+  max-height: 20vh;
+  overflow: auto;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--alarm);
+  font-size: 0.8rem;
+}
+
+.board-notice-title { margin: 0.1rem 0; font-weight: 600; }
+.board-notice-list { margin: 0; padding-left: 1.2rem; color: var(--fg); }
+
+.board-empty {
+  grid-area: board;
+  margin: 0;
+  padding: 2rem 1rem;
+  color: var(--muted);
 }
 
 /* ── Activity boxes ──
@@ -432,6 +453,7 @@ body {
 @media (max-width: 700px) {
   .board-frame {
     grid-template:
+      "notice" auto
       "top" auto
       "board" minmax(0, 1fr)
       "left" auto
