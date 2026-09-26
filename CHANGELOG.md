@@ -8,6 +8,14 @@ the commit.
 
 ## [Unreleased]
 
+- Saving a picasso keeps the accents in its name: « Camp d'été 2026 »
+  is offered as `Camp_d_été_2026.picasso.html`, where it used to arrive
+  as `Camp_d_t_2026` — every accented letter silently deleted, which for
+  a tool whose titles are all French was most of them. Letters from any
+  script are kept now, and what must never survive still doesn't: a
+  title can't smuggle a slash, a colon or a `..` into the name, and an
+  emoji leaves nothing invisible behind it.
+
 - Meals, wake-ups, tasks and veillées — the activities of the whole
   camp — are drawn once across their day as a band, instead of being
   copied onto every timeline. A day that hides a timeline narrows its
