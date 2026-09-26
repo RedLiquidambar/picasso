@@ -182,6 +182,9 @@ function checkHeaderFields(
       return
     }
     for (const [key, value] of Object.entries(map)) {
+      // null reads as absent, as for every optional: a value cleared by
+      // another build's serializer
+      if (value === null) continue
       if (known.has(key)) each(value, keyPath(path, key))
       else fail(keyPath(path, key), `no ${what} with id ${JSON.stringify(key)}`)
     }
@@ -194,6 +197,18 @@ function checkHeaderFields(
       check(field, `${path}.content`)
     })
 
+  // one id, one field, across the three lists — rename and remove find a
+  // field by id alone; a duplicate WITHIN a list is its collection's report
+  const listOfId = new Map<string, string>()
+  for (const [name, list] of Object.entries(lists)) {
+    list.forEach((field, i) => {
+      const id = isObject(field) ? field.id : undefined
+      if (typeof id !== 'string') return
+      const first = listOfId.get(id)
+      if (first === undefined) listOfId.set(id, name)
+      else if (first !== name) fail(`${name}[${i}].id`, `duplicate id ${JSON.stringify(id)}, already a field in ${first}`)
+    })
+  }
   each(lists.dayFields, 'dayFields', (field, path) =>
     checkMap(field.content, path, 'Day', ids.dayIds, (value, at) => checkValue(value, at, field.type)))
   each(lists.trackFields, 'trackFields', (field, path) =>

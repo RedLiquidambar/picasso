@@ -99,10 +99,11 @@ export function renameTrack(doc: PlanningDoc, trackId: string, label: string): P
 /**
  * Remove a Track from the camp, with everything that pointed at it: its
  * activities (nothing could ever display them again), its values in every
- * Track field, and every Day's note that it was hidden. Cascading rather than refusing keeps the document
- * valid by construction, as removeResponsible does; a UI that wants to warn
- * counts the activities first. The last Track is refused: a planning always
- * has somewhere to place an activity.
+ * Track field, and every Day's note that it was hidden. Cascading rather
+ * than refusing keeps the document valid by construction, as
+ * removeResponsible does; a UI that wants to warn counts the activities
+ * first. The last Track is refused: a planning always has somewhere to
+ * place an activity.
  */
 export function removeTrack(doc: PlanningDoc, trackId: string): PlanningDoc {
   checkTrack(doc, trackId)
@@ -409,11 +410,12 @@ export function setResponsibleMembers(doc: PlanningDoc, responsibleId: string, m
 /**
  * Remove a person from the curated list, and unassign them from every
  * Activity that referenced them, every team of leaders that listed them
- * and every header field naming them — the field goes away, it isn't left holding an id nothing answers to.
- * Cascading rather than refusing is what keeps the document valid by
- * construction (a dangling `responsibleId` is precisely what
- * validatePlanning exists to catch); a UI that wants to warn first can
- * count the referencing activities before calling.
+ * and every header field value naming them — the reference goes away, it
+ * isn't left holding an id nothing answers to. Cascading rather than
+ * refusing is what keeps the document valid by construction (a dangling
+ * `responsibleId` is precisely what validatePlanning exists to catch); a
+ * UI that wants to warn first can count the referencing activities before
+ * calling.
  * Throws on an unknown responsibleId.
  */
 export function removeResponsible(doc: PlanningDoc, responsibleId: string): PlanningDoc {

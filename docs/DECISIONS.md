@@ -644,3 +644,29 @@ sans objet.
 **Contrepartie acceptée :** un futur affichage qui voudrait développer les
 équipes sur plusieurs niveaux devra d'abord revenir sur cette décision et
 ajouter ce contrôle.
+
+### 2026-09-26 — Champs d'en-tête : ce que la spec laissait ouvert
+
+**Décision :** précisions prises en implémentant les champs d'en-tête
+(`picasso/src/model/fields.ts`, ticket 05) :
+
+- **Une valeur est toujours une chaîne** : du texte pour un champ `text`,
+  l'id d'un Responsable ou d'une Team pour les deux autres types. Un Jour
+  sans valeur n'a pas de clé ; un champ de planning vide n'a pas de
+  `content`. Une valeur `null` écrite par une autre version se lit comme
+  absente.
+- **Supprimer un Responsable ou une Team efface aussi les valeurs de champ
+  qui le nomment**, dans les champs de ce type seulement : un champ `text`
+  qui contient la même chaîne est du texte, pas une référence. La spec ne
+  listait cette cascade que pour les activités ; sans elle, le document
+  deviendrait invalide.
+- **L'id d'un champ est unique sur les trois listes**, puisque renommer et
+  supprimer trouvent un champ par son id seul.
+- **Un id de Jour ou de Track n'est qu'une clé**, même `"__proto__"` : les
+  maps de valeurs sont construites par entrées, jamais par affectation.
+
+**Pourquoi :** « valide par construction » — ce que le modèle écrit, le
+validateur l'accepte, et ce qu'une suppression laisse derrière elle aussi.
+
+**Contrepartie acceptée :** changer le type d'un champ n'existe pas (on le
+supprime et on le recrée) ; on l'ajoutera si l'éditeur en a besoin.

@@ -59,11 +59,22 @@ export function addHeaderField(
 ): PlanningDoc {
   const id = crypto.randomUUID()
   const { name, type } = field
+  // checked here too, not only by the types: a UI hands over what a
+  // <select> held, and a field the Board cannot draw must never be written
+  if (!FIELD_TYPES.includes(type)) throw new Error(`picasso model: no field type ${JSON.stringify(type)}`)
   switch (scope) {
     case 'day': return { ...doc, dayFields: [...doc.dayFields, { id, type, name, content: {} }] }
     case 'track': return { ...doc, trackFields: [...doc.trackFields, { id, type, name, content: {} }] }
     case 'planning': return { ...doc, planningFields: [...doc.planningFields, { id, type, name }] }
+    default: throw new Error(`picasso model: no field list for ${JSON.stringify(scope)}`)
   }
+}
+
+/** The list declaring the field `fieldId`. Throws when none does. */
+function listOf(doc: PlanningDoc, fieldId: string): (typeof LISTS)[FieldScope] {
+  const key = Object.values(LISTS).find((k) => doc[k].some((f) => f.id === fieldId))
+  if (!key) throw new Error(`picasso model: no header field with id ${fieldId}`)
+  return key
 }
 
 /** The document with the field `fieldId` changed, wherever it is declared.
@@ -73,13 +84,9 @@ function withField(
   fieldId: string,
   change: <F extends DayField | TrackField | PlanningField>(field: F) => F,
 ): PlanningDoc {
-  for (const key of Object.values(LISTS)) {
-    const list: (DayField | TrackField | PlanningField)[] = doc[key]
-    if (list.some((f) => f.id === fieldId)) {
-      return { ...doc, [key]: list.map((f) => (f.id === fieldId ? change(f) : f)) }
-    }
-  }
-  throw new Error(`picasso model: no header field with id ${fieldId}`)
+  const key = listOf(doc, fieldId)
+  const list: (DayField | TrackField | PlanningField)[] = doc[key]
+  return { ...doc, [key]: list.map((f) => (f.id === fieldId ? change(f) : f)) }
 }
 
 /** Rename a field. Its id — and so every value entered under it — stays:
@@ -97,12 +104,15 @@ function checkValue(doc: PlanningDoc, type: FieldType, value: string | null): vo
   else if (type === 'team') checkTeam(doc, value)
 }
 
-/** A map with `key` set to `value`, or without `key` when `value` is null. */
+/** A map with `key` set to `value` — in place, or appended when new — or
+ *  without `key` when `value` is null. Built from entries, never by
+ *  assignment: an id is any string a file holds, and `map["__proto__"] = v`
+ *  would set a prototype rather than a key. */
 function withEntry<V>(map: Record<string, V>, key: string, value: V | null): Record<string, V> {
-  const next = { ...map }
-  if (value === null) delete next[key]
-  else next[key] = value
-  return next
+  const entries = Object.entries(map).filter(([k]) => value !== null || k !== key)
+    .map(([k, v]): [string, V] => [k, k === key ? value as V : v])
+  if (value !== null && !Object.hasOwn(map, key)) entries.push([key, value])
+  return Object.fromEntries(entries)
 }
 
 /** Set one Day's value for a Day field, or clear it with null. */
@@ -135,7 +145,7 @@ export function setTrackFieldValue(
     ...doc,
     trackFields: doc.trackFields.map((f) => {
       if (f.id !== fieldId) return f
-      const day = withEntry(f.content[dayId] ?? {}, trackId, value)
+      const day = withEntry(Object.hasOwn(f.content, dayId) ? f.content[dayId] : {}, trackId, value)
       return { ...f, content: withEntry(f.content, dayId, Object.keys(day).length === 0 ? null : day) }
     }),
   }
@@ -161,11 +171,9 @@ export function setPlanningFieldValue(doc: PlanningDoc, fieldId: string, value: 
 /** Delete a field, wherever it is declared, and every value entered under
  *  it — an idea that didn't work out leaves nothing behind. */
 export function removeHeaderField(doc: PlanningDoc, fieldId: string): PlanningDoc {
-  for (const key of Object.values(LISTS)) {
-    const list: (DayField | TrackField | PlanningField)[] = doc[key]
-    if (list.some((f) => f.id === fieldId)) return { ...doc, [key]: list.filter((f) => f.id !== fieldId) }
-  }
-  throw new Error(`picasso model: no header field with id ${fieldId}`)
+  const key = listOf(doc, fieldId)
+  const list: (DayField | TrackField | PlanningField)[] = doc[key]
+  return { ...doc, [key]: list.filter((f) => f.id !== fieldId) }
 }
 
 // Cascades — what the model's other removals do to field values, so the

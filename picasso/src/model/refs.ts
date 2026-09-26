@@ -19,12 +19,14 @@ export function checkTrack(doc: PlanningDoc, trackId: string): void {
   }
 }
 
+/** Throws unless the list has a Responsible with this id. */
 export function checkResponsible(doc: PlanningDoc, responsibleId: string): void {
   if (!doc.responsibles.some((r) => r.id === responsibleId)) {
     throw new Error(`picasso model: no Responsible with id ${responsibleId}`)
   }
 }
 
+/** Throws unless the list has a Team with this id. */
 export function checkTeam(doc: PlanningDoc, teamId: string): void {
   if (!doc.teams.some((t) => t.id === teamId)) {
     throw new Error(`picasso model: no Team with id ${teamId}`)

@@ -1659,3 +1659,43 @@ test('validatePlanning reports every broken header field, with the path to it', 
   const { dayFields: _d, trackFields: _t, planningFields: _p, ...bare } = doc
   assert.deepEqual(validatePlanning(bare).problems.map((p) => p.path), ['dayFields', 'trackFields', 'planningFields'])
 })
+
+test('a field’s type is checked when it is declared, not only when the file is read', () => {
+  const doc = createPlanning('Camp', { dayCount: 1 })
+  const fromASelect = 'emoji' as unknown as 'text'
+  assert.throws(() => addHeaderField(doc, 'day', { name: 'X', type: fromASelect }), /type/)
+  assert.throws(() => addHeaderField(doc, 'week' as unknown as 'day', { name: 'X', type: 'text' }), /list/)
+})
+
+test('validatePlanning reads a null field value as absent, as for every optional', () => {
+  const { doc, monday, track1 } = campWithFields()
+  const withNulls = {
+    ...doc,
+    dayFields: doc.dayFields.map((f) => ({ ...f, content: { ...f.content, [monday.id]: null } })),
+    trackFields: doc.trackFields.map((f) => ({ ...f, content: { ...f.content, [monday.id]: { [track1]: null } } })),
+  }
+  assert.deepEqual(validatePlanning(withNulls), { ok: true, problems: [] })
+})
+
+test('a header field id is unique across the three lists', () => {
+  const { doc } = campWithFields()
+  const shared = { ...doc, trackFields: [{ ...doc.trackFields[0], id: doc.dayFields[0].id }] }
+  const problems = validatePlanning(shared).problems
+  assert.deepEqual(problems.map((p) => p.path), ['trackFields[0].id'])
+  assert.match(problems[0].message, /duplicate/)
+})
+
+test('an id that is also an Object property name is still just a key', () => {
+  // a hand-edited file may name a Day anything; the value must land on it
+  const base = createPlanning('Camp', { dayCount: 1 })
+  let doc = { ...base, days: [{ id: '__proto__' }], tracks: [{ id: 'constructor', label: '' }] }
+  doc = addHeaderField(doc, 'day', { name: 'Remarque', type: 'text' })
+  doc = addHeaderField(doc, 'track', { name: 'CdJ', type: 'text' })
+  doc = setDayFieldValue(doc, doc.dayFields[0].id, '__proto__', 'Arrivée')
+  doc = setTrackFieldValue(doc, doc.trackFields[0].id, '__proto__', 'constructor', 'JoS')
+  assert.deepEqual(Object.entries(doc.dayFields[0].content), [['__proto__', 'Arrivée']])
+  assert.deepEqual(JSON.parse(JSON.stringify(doc.trackFields[0].content)), JSON.parse('{"__proto__":{"constructor":"JoS"}}'))
+  assert.deepEqual(validatePlanning(doc), { ok: true, problems: [] })
+  const cleared = setTrackFieldValue(doc, doc.trackFields[0].id, '__proto__', 'constructor', null)
+  assert.deepEqual(Object.keys(cleared.trackFields[0].content), [])
+})
