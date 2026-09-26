@@ -11,6 +11,9 @@ export interface Span {
   end: number
 }
 
+/** Touching is not overlapping: `end` is exclusive. */
+export const overlaps = (a: Span, b: Span): boolean => a.start < b.end && b.start < a.end
+
 export interface Lane {
   /** Which lane, from 0 at the left. */
   lane: number

@@ -5,7 +5,7 @@
 // test activities (spec: .scratch/picasso-board-render/). This is shaped on
 // the 2026 summer camp's Excel picasso: twelve days, three patrol timelines
 // of which the first days show two, meals and wake-ups common to the whole
-// camp, numbered SC/AC activities, a test that overlaps lunch on one
+// camp, numbered SC/AC activities, activities overlapping lunch on one
 // timeline, and one activity before the board's first hour.
 //
 // Built through the model's own mutations, so it is valid by construction
@@ -122,6 +122,9 @@ export function sampleCamp(): PlanningDoc {
   const day5 = doc.days[4].id
   doc = addActivity(doc, { dayId: day5, trackId: b3, start: '12:15', end: '12:45', label: 'Test nœuds', categoryId: 'sc' })
   doc = addActivity(doc, { dayId: day5, trackId: b2, start: '16:00', end: '17:00', label: 'Atelier cuir (option)', categoryId: 'ac' })
+  // and one on the FIRST timeline during a meal, where it would cover the
+  // band's own name
+  doc = addActivity(doc, { dayId: doc.days[5].id, trackId: b1, start: '12:00', end: '12:30', label: 'Infirmerie', categoryId: 'vie', responsibleId: leaders[5] })
   doc = addActivity(doc, { dayId: doc.days[10].id, start: '22:30', end: '24:00', label: 'Jeu de nuit', categoryId: 'ada', responsibleId: last(doc.responsibles).id })
   doc = addActivity(doc, { dayId: doc.days[hike].id, trackId: b2, start: '06:30', end: '07:15', label: 'Réveil bivouac', categoryId: 'vie' })
   return doc

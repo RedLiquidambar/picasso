@@ -53,17 +53,17 @@ test('a per-track box is one column wide and not common', () => {
 
 test('a per-track activity overlapping a band draws on top of it, inset', () => {
   let doc = camp(1, ['1B', '2B', '3B'])
-  let lunch: string, test_: string, later: string, touching: string
+  let lunch: string, during: string, later: string, touching: string
   ;[doc, lunch] = band(doc, 0, '12:00', '13:00')
-  ;[doc, test_] = onTrack(doc, 0, 2, '12:15', '12:45')
+  ;[doc, during] = onTrack(doc, 0, 2, '12:15', '12:45')
   ;[doc, later] = onTrack(doc, 0, 1, '14:00', '15:00')
   ;[doc, touching] = onTrack(doc, 0, 0, '13:00', '14:00')
-  assert.equal(boxOf(doc, test_).inset, true)
+  assert.equal(boxOf(doc, during).inset, true)
   assert.equal(boxOf(doc, later).inset, false)
   assert.equal(boxOf(doc, touching).inset, false, 'touching is not overlapping')
   // drawn after the band: the order of the boxes IS the drawing order
   const order = layoutBoard(doc, SHOW).boxes.map((b) => b.activityId)
-  assert.ok(order.indexOf(lunch) < order.indexOf(test_), 'the band must be drawn first')
+  assert.ok(order.indexOf(lunch) < order.indexOf(during), 'the band must be drawn first')
   // the band itself keeps its full width, whatever sits on it
   assert.deepEqual([boxOf(doc, lunch).lane, boxOf(doc, lunch).lanes, boxOf(doc, lunch).inset], [0, 1, false])
 })
@@ -107,4 +107,26 @@ test('a band past the grid’s hours is drawn clamped, and reported', () => {
   ;[doc, id] = band(doc, 0, '06:30', '07:30')
   assert.deepEqual([boxOf(doc, id).offset, boxOf(doc, id).height], [0, 30])
   assert.deepEqual(layoutBoard(doc, SHOW).outOfBounds.map((o) => o.activityId), [id])
+})
+
+test('a band’s label sits over its first column nothing covers', () => {
+  let doc = camp(1, ['1B', '2B', '3B'])
+  let lunch: string
+  ;[doc, lunch] = band(doc, 0, '12:00', '13:00')
+  assert.equal(boxOf(doc, lunch).labelColumn, 0, 'nothing on it: the label starts at the left')
+  // 1B has a test during lunch, which would sit over the band's own name
+  ;[doc] = onTrack(doc, 0, 0, '12:00', '12:30')
+  assert.equal(boxOf(doc, lunch).labelColumn, 1)
+  ;[doc] = onTrack(doc, 0, 1, '12:45', '13:00')
+  assert.equal(boxOf(doc, lunch).labelColumn, 2)
+  // every column covered: back to the left, the least surprising place
+  ;[doc] = onTrack(doc, 0, 2, '12:00', '13:00')
+  assert.equal(boxOf(doc, lunch).labelColumn, 0)
+})
+
+test('a timeline box has its label where it is', () => {
+  let doc = camp(1, ['1B'])
+  let id: string
+  ;[doc, id] = onTrack(doc, 0, 0, '09:00', '10:00')
+  assert.equal(boxOf(doc, id).labelColumn, 0)
 })

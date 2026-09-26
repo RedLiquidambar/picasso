@@ -266,6 +266,10 @@ body {
 .board-cols {
   display: grid;
   position: relative;
+  /* the boxes' z-indexes layer them among THEMSELVES: without a stacking
+     context of its own, a lifted box would slide over the sticky time
+     axis when the board scrolls sideways */
+  isolation: isolate;
   height: 100%;
   /* the grid's end time is a line too: the last step is closed off */
   border-bottom: 1px solid var(--rule-hour);
@@ -368,7 +372,10 @@ body {
 /* A band (a common activity) lies across its Day; a timeline's box that
    meets one sits ON it, drawn later, inset so the band shows around it
    and lifted by a shadow — nothing is ever hidden underneath. */
-.board-box-band { z-index: 1; }
+.board-box-band > * {
+  /* its name moved past a timeline box sitting on its first columns */
+  margin-left: calc(100% * var(--label-shift, 0));
+}
 
 .board-box-inset {
   z-index: 2;

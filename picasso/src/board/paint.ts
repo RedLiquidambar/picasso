@@ -161,10 +161,14 @@ function paintBox(box: BoardBox): HTMLElement {
   if (box.inset) node.classList.add('board-box-inset')
   node.style.marginTop = px(box.offset)
   node.style.height = px(box.height)
-  // its lane, as a fraction of its column: percentages of a grid item's
-  // margin and width resolve against its grid area, i.e. the column
+  // its lane, as a fraction of its span: percentages of a grid item's
+  // margin and width resolve against its grid area, i.e. its columns
   node.style.setProperty('--lane', String(box.lane))
   node.style.setProperty('--lanes', String(box.lanes))
+  if (box.labelColumn > 0) {
+    // a column's share of the box — what the text is pushed right by
+    node.style.setProperty('--label-shift', String(box.labelColumn / box.span * box.lanes))
+  }
   if (box.color !== null) node.style.background = box.color
 
   const title = el('div', 'board-box-title')

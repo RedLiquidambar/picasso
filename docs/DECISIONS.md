@@ -735,3 +735,23 @@ dans la mise en page plutôt qu'en CSS fait que le téléphone et le PDF
 bornent de la même façon.
 **Portée :** `picasso/src/board/layout.ts` (`outOfBounds`),
 `picasso/src/board/paint.ts` (la note).
+
+### 2026-09-26 — Les bandes : dessinées dessous, jamais partagées avec les Tracks
+
+**Décision :** une activité commune est une bande sur les colonnes que son
+Jour affiche. Une activité de Track qui la croise dans le temps est
+dessinée **par-dessus**, en retrait (marge et ombre), plutôt que de
+partager la largeur avec elle : les bandes se répartissent des couloirs
+entre elles, les Tracks entre leurs propres boîtes, jamais les unes avec
+les autres. `layoutBoard` rend les boîtes dans l'**ordre de dessin**
+(bandes d'abord), pas dans l'ordre du document. Le nom d'une bande
+commence au-dessus de sa première colonne que rien ne recouvre
+(`labelColumn`), pour que la boîte relevée ne cache pas ce qui est écrit
+dessous.
+**Pourquoi :** le cas réel (un test sur une patrouille pendant que les
+autres dînent) veut que le repas reste lisible comme repas de tout le camp
+; partager la largeur en couloirs le réduirait à une colonne comme une
+autre. L'ordre de dessin calculé une fois vaut pour l'écran, le téléphone
+et le PDF.
+**Portée :** `picasso/src/board/layout.ts` (`span`, `common`, `inset`,
+`labelColumn`, ordre de `boxes`), `picasso/src/style.css`.

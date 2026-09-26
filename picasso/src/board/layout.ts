@@ -21,7 +21,7 @@ import { ENGLISH_NAMES, headerRows } from './header.ts'
 import type { DateNames, HeaderRow } from './header.ts'
 import { inkOn } from './ink.ts'
 import type { Ink } from './ink.ts'
-import { assignLanes } from './lanes.ts'
+import { assignLanes, overlaps } from './lanes.ts'
 import type { Span } from './lanes.ts'
 import { lookup } from './lookup.ts'
 
@@ -71,7 +71,6 @@ export interface Gridline {
   hour: boolean
 }
 
-/** One Activity drawn in one column. */
 /** One Activity drawn on the grid. `boxes` lists them in DRAWING order:
  *  the bands first, so what sits on a timeline is never hidden under one. */
 export interface BoardBox {
@@ -86,6 +85,10 @@ export interface BoardBox {
   /** On a timeline, overlapping a band of its Day in time: drawn on top of
    *  it, inset, so the band still shows around it. */
   inset: boolean
+  /** Which of its span's columns its text starts over, from 0: a band's
+   *  name moves right, past a timeline box that would sit on it, to the
+   *  first column nothing covers. 0 for a timeline box. */
+  labelColumn: number
   /** Its lane within its span, from 0 at the left… */
   lane: number
   /** …out of this many, which its group of overlapping activities needs:
@@ -170,8 +173,9 @@ function gridlines(start: number, end: number, slotMinutes: number): Gridline[] 
 
 const spanOf = (box: BoardBox): Span => ({ start: box.offset, end: box.offset + box.height })
 
-/** Touching is not overlapping: `end` is exclusive. */
-const overlaps = (a: Span, b: Span) => a.start < b.end && b.start < a.end
+/** True when `box` sits in one of `band`'s columns and meets it in time. */
+const liesOn = (box: BoardBox, band: BoardBox): boolean =>
+  box.column >= band.column && box.column < band.column + band.span && overlaps(spanOf(box), spanOf(band))
 
 /**
  * The Board's geometry for `doc`: every Day side by side in the planning's
@@ -239,6 +243,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
         ? { column: day.firstColumn, span: day.columnCount, common: true }
         : { column, span: 1, common: false }),
       inset: false,
+      labelColumn: 0,
       lane: 0,
       lanes: 1,
       offset: top - start,
@@ -270,10 +275,14 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
 
   // a timeline's box meeting a band of its Day is drawn over it, inset
   const bands = boxes.filter((box) => box.common)
-  for (const box of boxes) {
-    if (box.common) continue
-    box.inset = bands.some((band) => box.column >= band.column && box.column < band.column + band.span
-      && overlaps(spanOf(box), spanOf(band)))
+  const onTimelines = boxes.filter((box) => !box.common)
+  for (const box of onTimelines) box.inset = bands.some((band) => liesOn(box, band))
+  // …and a band's name starts over the first of its columns nothing sits
+  // on, or it would be hidden under what was lifted to stay readable
+  for (const band of bands) {
+    const covered = new Set(onTimelines.filter((box) => liesOn(box, band)).map((box) => box.column))
+    const free = Array.from({ length: band.span }, (_, i) => i).find((i) => !covered.has(band.column + i))
+    band.labelColumn = free ?? 0
   }
   // bands first: drawing order is list order
   boxes.sort((a, b) => Number(b.common) - Number(a.common))
