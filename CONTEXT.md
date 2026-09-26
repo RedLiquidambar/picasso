@@ -81,9 +81,8 @@ _Avoid_: Staff, leader, owner
 The person answerable for a Day. In some plannings there is one for the whole
 Day; in others one per Track — confirmed against real files, where a row above
 the grid carries one name per Track. So it is *not* a fixed part of a Day: it
-is the most common example of a user-added field on a Day or a Track (the
-general mechanism is still being designed), and it holds a Responsible rather
-than free text, so the same person named here and on an Activity is the same
+is the most common example of a **Header field** — declared in the Day list
+or the Track list of a planning — of type Responsible rather than free text, so the same person named here and on an Activity is the same
 entry.
 _Avoid_: Chief, duty officer, owner
 

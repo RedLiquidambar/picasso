@@ -2,6 +2,7 @@
 // The picasso/planning document's shape — types only, no code. Schema:
 // docs/format.md.
 
+import type { DayField, PlanningField, TrackField } from './fields.ts'
 import type { Numbering } from './numbering.ts'
 import type { View } from './view.ts'
 
@@ -132,6 +133,10 @@ export interface PlanningDoc {
   library: LibraryEntry[]
   responsibles: Responsible[]
   teams: Team[]
+  /** Header fields (fields.ts), one list per thing they describe. */
+  dayFields: DayField[]
+  trackFields: TrackField[]
+  planningFields: PlanningField[]
   /** Display theme of the planning itself (docs/format.md). Optional and
    *  additive — absent on a fresh document. */
   theme?: { background?: string; color?: string; accent?: string }

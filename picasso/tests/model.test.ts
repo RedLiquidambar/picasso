@@ -14,6 +14,9 @@ import { dateOfDay, hideTrack, insertDay, removeDay, setStartDate, showTrack, vi
 import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
 import { addResponsible, removeResponsible, renameResponsible, setActivityResponsible, setResponsibleMembers } from '../src/model.ts'
 import { addTeam, removeTeam, renameTeam, setActivityTeam } from '../src/model.ts'
+import {
+  addHeaderField, removeHeaderField, renameHeaderField, setDayFieldValue, setPlanningFieldValue, setTrackFieldValue,
+} from '../src/model.ts'
 import { validatePlanning } from '../src/model.ts'
 import type { Numbering, NumberingScope, NumberingStrategy } from '../src/model.ts'
 
@@ -1417,4 +1420,242 @@ test('touchModified stamps the save time and changes nothing else', () => {
   const snapshot = structuredClone(planning)
   touchModified(planning, '2027-01-01T00:00:00.000Z')
   assert.deepEqual(planning, snapshot)
+})
+
+test('a Day field holds a value per Day, and keeps them through a rename', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  assert.deepEqual([doc.dayFields, doc.trackFields, doc.planningFields], [[], [], []])
+  let planning = addHeaderField(doc, 'day', { name: 'Remarque', type: 'text' })
+  const field = planning.dayFields[0]
+  assert.match(field.id, UUID)
+  assert.deepEqual(field, { id: field.id, type: 'text', name: 'Remarque', content: {} })
+
+  // most Days are empty, and that is the normal case
+  planning = setDayFieldValue(planning, field.id, tuesday.id, 'Shabbat')
+  assert.deepEqual(planning.dayFields[0].content, { [tuesday.id]: 'Shabbat' })
+  // keyed: a second value for the same Day replaces the first
+  planning = setDayFieldValue(planning, field.id, tuesday.id, 'Shabbat — pas de feu')
+  assert.deepEqual(planning.dayFields[0].content, { [tuesday.id]: 'Shabbat — pas de feu' })
+  planning = setDayFieldValue(planning, field.id, monday.id, 'Arrivée')
+
+  const renamed = renameHeaderField(planning, field.id, 'Notes du jour')
+  assert.equal(renamed.dayFields[0].name, 'Notes du jour')
+  assert.equal(renamed.dayFields[0].id, field.id)
+  assert.deepEqual(renamed.dayFields[0].content, planning.dayFields[0].content)
+
+  // null clears a value, leaving no key behind
+  assert.deepEqual(setDayFieldValue(planning, field.id, monday.id, null).dayFields[0].content,
+    { [tuesday.id]: 'Shabbat — pas de feu' })
+  assert.throws(() => setDayFieldValue(planning, field.id, 'nope', 'X'), /no Day/)
+  assert.throws(() => setDayFieldValue(planning, 'nope', monday.id, 'X'), /no Day field/)
+  assert.throws(() => renameHeaderField(planning, 'nope', 'X'), /no header field/)
+})
+
+test('a Track field holds a value per Day and Track — a Day leader per patrol', () => {
+  const { doc, monday, tuesday, track1, track2 } = twoDayCamp()
+  let planning = addHeaderField(doc, 'track', { name: 'Chef de jour', type: 'text' })
+  const field = planning.trackFields[0].id
+  planning = setTrackFieldValue(planning, field, monday.id, track1, 'JoS - CC')
+  planning = setTrackFieldValue(planning, field, monday.id, track2, 'AlR')
+  planning = setTrackFieldValue(planning, field, tuesday.id, track2, 'AlR')
+  assert.deepEqual(planning.trackFields[0].content, {
+    [monday.id]: { [track1]: 'JoS - CC', [track2]: 'AlR' },
+    [tuesday.id]: { [track2]: 'AlR' },
+  })
+  assert.equal(renameHeaderField(planning, field, 'CdJ').trackFields[0].content, planning.trackFields[0].content)
+
+  // clearing the last value of a Day leaves no empty map for it
+  planning = setTrackFieldValue(planning, field, tuesday.id, track2, null)
+  assert.deepEqual(Object.keys(planning.trackFields[0].content), [monday.id])
+  assert.throws(() => setTrackFieldValue(planning, field, 'nope', track1, 'X'), /no Day/)
+  assert.throws(() => setTrackFieldValue(planning, field, monday.id, 'nope', 'X'), /no Track/)
+  // a field is set through the function for the list it is in
+  assert.throws(() => setDayFieldValue(planning, field, monday.id, 'X'), /no Day field/)
+})
+
+test('a planning field holds one value', () => {
+  let planning = addHeaderField(createPlanning('Camp', { dayCount: 1 }), 'planning', { name: 'Lieu', type: 'text' })
+  const field = planning.planningFields[0]
+  assert.deepEqual(field, { id: field.id, type: 'text', name: 'Lieu' })
+  planning = setPlanningFieldValue(planning, field.id, 'Les Pléiades')
+  assert.equal(planning.planningFields[0].content, 'Les Pléiades')
+  assert.equal(renameHeaderField(planning, field.id, 'Endroit').planningFields[0].content, 'Les Pléiades')
+  assert.ok(!('content' in setPlanningFieldValue(planning, field.id, null).planningFields[0]))
+  assert.throws(() => setPlanningFieldValue(planning, 'nope', 'X'), /no planning field/)
+})
+
+test('a field typed Responsible or Team holds an id that must resolve', () => {
+  const { doc, monday, track1 } = twoDayCamp()
+  let planning = addResponsible(doc, { abbrev: 'JoS', name: 'Jonas S.' })
+  planning = addTeam(planning, { name: 'Lynx' })
+  const jos = planning.responsibles[0].id
+  const lynx = planning.teams[0].id
+  planning = addHeaderField(planning, 'track', { name: 'Chef de jour', type: 'responsible' })
+  planning = addHeaderField(planning, 'day', { name: 'Vaisselle', type: 'team' })
+  planning = addHeaderField(planning, 'planning', { name: 'Coach', type: 'responsible' })
+  const [chef, dishes, coach] = [planning.trackFields[0].id, planning.dayFields[0].id, planning.planningFields[0].id]
+
+  planning = setTrackFieldValue(planning, chef, monday.id, track1, jos)
+  planning = setDayFieldValue(planning, dishes, monday.id, lynx)
+  planning = setPlanningFieldValue(planning, coach, jos)
+  // the same person as on activities: a rename shows through the field
+  const renamed = renameResponsible(planning, jos, { name: 'Jonas Schmid' })
+  const leader = renamed.trackFields[0].content[monday.id][track1]
+  assert.equal(renamed.responsibles.find((r) => r.id === leader)?.name, 'Jonas Schmid')
+
+  // a value of the wrong kind for the field's type is refused
+  assert.throws(() => setTrackFieldValue(planning, chef, monday.id, track1, 'Jonas'), /no Responsible/)
+  assert.throws(() => setTrackFieldValue(planning, chef, monday.id, track1, lynx), /no Responsible/)
+  assert.throws(() => setDayFieldValue(planning, dishes, monday.id, jos), /no Team/)
+  assert.throws(() => setPlanningFieldValue(planning, coach, 'nope'), /no Responsible/)
+})
+
+test('deleting a field takes its values with it', () => {
+  const { doc, monday } = twoDayCamp()
+  let planning = addHeaderField(doc, 'day', { name: 'Remarque', type: 'text' })
+  planning = addHeaderField(planning, 'day', { name: 'Météo', type: 'text' })
+  planning = addHeaderField(planning, 'planning', { name: 'Lieu', type: 'text' })
+  const [note, weather] = planning.dayFields
+  planning = setDayFieldValue(planning, note.id, monday.id, 'Arrivée')
+  planning = setPlanningFieldValue(planning, planning.planningFields[0].id, 'Les Pléiades')
+
+  const after = removeHeaderField(planning, note.id)
+  assert.deepEqual(after.dayFields, [weather])
+  assert.ok(!JSON.stringify(after).includes('Arrivée'))
+  assert.deepEqual(removeHeaderField(after, after.planningFields[0].id).planningFields, [])
+  assert.throws(() => removeHeaderField(planning, 'nope'), /no header field/)
+})
+
+/** A camp with one field of each kind, every one holding a value on
+ *  Monday — and on Tuesday for the Day and Track fields. */
+function campWithFields() {
+  const camp = twoDayCamp()
+  const { monday, tuesday, track1, track2 } = camp
+  let doc = addResponsible(camp.doc, { abbrev: 'JoS', name: 'Jonas S.' })
+  doc = addResponsible(doc, { abbrev: 'AlR', name: 'Alice R.' })
+  doc = addTeam(doc, { name: 'Lynx' })
+  const [jos, alr] = doc.responsibles.map((r) => r.id)
+  const lynx = doc.teams[0].id
+  doc = addHeaderField(doc, 'track', { name: 'Chef de jour', type: 'responsible' })
+  doc = addHeaderField(doc, 'day', { name: 'Vaisselle', type: 'team' })
+  doc = addHeaderField(doc, 'day', { name: 'Remarque', type: 'text' })
+  doc = addHeaderField(doc, 'planning', { name: 'Coach', type: 'responsible' })
+  doc = addHeaderField(doc, 'planning', { name: 'Patrouille à l’honneur', type: 'team' })
+  const chef = doc.trackFields[0].id
+  const [dishes, note] = doc.dayFields.map((f) => f.id)
+  const [coach, honour] = doc.planningFields.map((f) => f.id)
+  doc = setTrackFieldValue(doc, chef, monday.id, track1, jos)
+  doc = setTrackFieldValue(doc, chef, monday.id, track2, alr)
+  doc = setTrackFieldValue(doc, chef, tuesday.id, track2, alr)
+  doc = setDayFieldValue(doc, dishes, monday.id, lynx)
+  doc = setDayFieldValue(doc, note, monday.id, 'Arrivée')
+  doc = setDayFieldValue(doc, note, tuesday.id, 'Shabbat')
+  doc = setPlanningFieldValue(doc, coach, jos)
+  doc = setPlanningFieldValue(doc, honour, lynx)
+  return { ...camp, doc, jos, alr, lynx }
+}
+
+test('removing a Day or a Track removes its values from every field', () => {
+  const { doc, monday, tuesday, track1, track2, jos, alr } = campWithFields()
+  const noMonday = removeDay(doc, monday.id)
+  assert.deepEqual(noMonday.trackFields[0].content, { [tuesday.id]: { [track2]: alr } })
+  assert.deepEqual(noMonday.dayFields.map((f) => f.content), [{}, { [tuesday.id]: 'Shabbat' }])
+  assert.deepEqual(validatePlanning(noMonday), { ok: true, problems: [] })
+
+  // Tuesday had a value on track2 only: removing track2 leaves Tuesday nothing
+  const noTrack2 = removeTrack(doc, track2)
+  assert.deepEqual(noTrack2.trackFields[0].content, { [monday.id]: { [track1]: jos } })
+  assert.deepEqual(noTrack2.dayFields, doc.dayFields)
+  assert.deepEqual(validatePlanning(noTrack2), { ok: true, problems: [] })
+})
+
+test('removing a Responsible or a Team clears the field values naming it', () => {
+  const { doc, monday, tuesday, track2, jos, alr, lynx } = campWithFields()
+  const noJos = removeResponsible(doc, jos)
+  assert.deepEqual(noJos.trackFields[0].content, { [monday.id]: { [track2]: alr }, [tuesday.id]: { [track2]: alr } })
+  assert.ok(!('content' in noJos.planningFields[0]))
+  assert.deepEqual(noJos.planningFields[1], doc.planningFields[1])
+  assert.deepEqual(validatePlanning(noJos), { ok: true, problems: [] })
+
+  const noLynx = removeTeam(doc, lynx)
+  assert.deepEqual(noLynx.dayFields[0].content, {})
+  assert.ok(!('content' in noLynx.planningFields[1]))
+  // a text field that happens to hold the same string is text, not a reference
+  assert.deepEqual(removeTeam(setDayFieldValue(doc, doc.dayFields[1].id, monday.id, lynx), lynx).dayFields[1].content[monday.id], lynx)
+  assert.deepEqual(validatePlanning(noLynx), { ok: true, problems: [] })
+})
+
+test('header field functions never touch their input document', () => {
+  const { doc, monday, track1, jos, lynx } = campWithFields()
+  const snapshot = structuredClone(doc)
+  addHeaderField(doc, 'day', { name: 'X', type: 'text' })
+  renameHeaderField(doc, doc.dayFields[0].id, 'Y')
+  setDayFieldValue(doc, doc.dayFields[1].id, monday.id, null)
+  setTrackFieldValue(doc, doc.trackFields[0].id, monday.id, track1, null)
+  setPlanningFieldValue(doc, doc.planningFields[0].id, null)
+  removeHeaderField(doc, doc.dayFields[0].id)
+  removeDay(doc, monday.id)
+  removeTrack(doc, track1)
+  removeResponsible(doc, jos)
+  removeTeam(doc, lynx)
+  assert.deepEqual(doc, snapshot)
+})
+
+test('a planning with header fields validates clean, and keeps fields it doesn’t know', () => {
+  const { doc } = campWithFields()
+  assert.deepEqual(validatePlanning(doc), { ok: true, problems: [] })
+  const fromANewerApp = {
+    ...doc,
+    dayFields: doc.dayFields.map((f) => ({ ...f, width: 2 })),
+    trackFields: doc.trackFields.map((f) => ({ ...f, hiddenOnPhone: true })),
+    planningFields: doc.planningFields.map((f) => ({ ...f, printed: false })),
+  }
+  assert.deepEqual(validatePlanning(fromANewerApp), { ok: true, problems: [] })
+})
+
+test('validatePlanning reports every broken header field, with the path to it', () => {
+  const { doc, monday, tuesday, track1 } = campWithFields()
+  const [dishes, note] = doc.dayFields
+  const [coach, honour] = doc.planningFields
+  const chef = doc.trackFields[0]
+  const at = (...keys: string[]) => keys.map((k) => `[${JSON.stringify(k)}]`).join('')
+  const broken = {
+    ...doc,
+    dayFields: [
+      { ...dishes, type: 'emoji' },
+      { ...note, content: { [monday.id]: 7, veille: 'Préparatifs' } },
+      { ...note, id: 'x', name: undefined, content: 'Arrivée' },
+    ],
+    trackFields: [
+      { ...chef, content: { [monday.id]: { [track1]: 'parti', fantôme: chef.content[monday.id][track1] }, jadis: {}, [tuesday.id]: 'AlR' } },
+    ],
+    planningFields: [{ ...coach, content: 12 }, { ...honour, content: 'dissoute' }, { ...coach }],
+  }
+  const problems = validatePlanning(broken).problems
+  const paths = problems.map((p) => p.path).sort()
+  assert.deepEqual(paths, [
+    'dayFields[0].type',
+    `dayFields[1].content${at(monday.id)}`,
+    `dayFields[1].content${at('veille')}`,
+    'dayFields[2].content',
+    'dayFields[2].name',
+    `planningFields[0].content`,
+    `planningFields[1].content`,
+    `planningFields[2].id`,
+    `trackFields[0].content${at('jadis')}`,
+    `trackFields[0].content${at(monday.id, 'fantôme')}`,
+    `trackFields[0].content${at(monday.id, track1)}`,
+    `trackFields[0].content${at(tuesday.id)}`,
+  ].sort())
+  const message = (path: string) => problems.find((p) => p.path === path)!.message
+  assert.match(message('dayFields[0].type'), /"text", "responsible", "team"/)
+  assert.match(message(`dayFields[1].content${at('veille')}`), /no Day/)
+  assert.match(message(`trackFields[0].content${at(monday.id, 'fantôme')}`), /no Track/)
+  assert.match(message(`trackFields[0].content${at(monday.id, track1)}`), /no Responsible/)
+  assert.match(message('planningFields[1].content'), /no Team/)
+  assert.match(message('planningFields[2].id'), /duplicate/)
+
+  // …and a file with no field lists at all is missing them
+  const { dayFields: _d, trackFields: _t, planningFields: _p, ...bare } = doc
+  assert.deepEqual(validatePlanning(bare).problems.map((p) => p.path), ['dayFields', 'trackFields', 'planningFields'])
 })

@@ -3,6 +3,7 @@
 // invariants (docs/PLATFORM.md §3) before anything else trusts it.
 
 import { isCalendarDate } from './dates.ts'
+import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
 import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, VIEW_BLOCKS } from './view.ts'
 
@@ -53,6 +54,7 @@ const FIELDS = {
   libraryEntry: { id: 'string', label: 'string', categoryId: 'string', defaultDurationMinutes: 'number' },
   responsible: { id: 'string', abbrev: 'string', name: 'string', role: 'string?' },
   team: { id: 'string', name: 'string' },
+  headerField: { id: 'string', name: 'string' },
 } satisfies Record<string, Record<string, FieldKind>>
 
 /** Report `value` unless it satisfies `kind`. An optional field (`kind`
@@ -147,6 +149,61 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
   }
 }
 
+/** `path` extended by one map key, the way you'd reach it in JS — keys are
+ *  ids, and a UUID is no identifier: `content["3f2…"]`. */
+const keyPath = (path: string, key: string) => `${path}[${JSON.stringify(key)}]`
+
+/**
+ * Header fields: each type within its closed set, and each value keyed by a
+ * real Day (and Track) and of the kind its field's type says — text, or the
+ * id of a Responsible or Team that exists. An entry with no usable type has
+ * its values checked as strings only: there is no kind left to hold them to.
+ */
+function checkHeaderFields(
+  lists: { dayFields: unknown[]; trackFields: unknown[]; planningFields: unknown[] },
+  ids: { dayIds: Set<string>; trackIds: Set<string>; responsibleIds: Set<string>; teamIds: Set<string> },
+  fail: (path: string, message: string) => void,
+): void {
+  const checkValue = (value: unknown, path: string, type: unknown) => {
+    const refs = type === 'responsible' ? { known: ids.responsibleIds, what: 'Responsible' }
+      : type === 'team' ? { known: ids.teamIds, what: 'Team' } : null
+    if (typeof value !== 'string') fail(path, `expected ${refs ? `a ${refs.what} id` : 'a string'}, got ${JSON.stringify(value)}`)
+    else if (refs && !refs.known.has(value)) fail(path, `no ${refs.what} with id ${JSON.stringify(value)}`)
+  }
+  /** Each entry of a map keyed by id: the key must name one of `known`,
+   *  and its value is handed to `each`. Something that isn't a map at all
+   *  is reported instead. */
+  const checkMap = (
+    map: unknown, path: string, what: string, known: Set<string>,
+    each: (value: unknown, path: string) => void,
+  ) => {
+    if (!isObject(map)) {
+      fail(path, `expected an object keyed by ${what} id`)
+      return
+    }
+    for (const [key, value] of Object.entries(map)) {
+      if (known.has(key)) each(value, keyPath(path, key))
+      else fail(keyPath(path, key), `no ${what} with id ${JSON.stringify(key)}`)
+    }
+  }
+  const each = (list: unknown[], name: string, check: (field: Record<string, unknown>, path: string) => void) =>
+    list.forEach((field, i) => {
+      if (!isObject(field)) return
+      const path = `${name}[${i}]`
+      checkOneOf(field.type, `${path}.type`, FIELD_TYPES, fail, true)
+      check(field, `${path}.content`)
+    })
+
+  each(lists.dayFields, 'dayFields', (field, path) =>
+    checkMap(field.content, path, 'Day', ids.dayIds, (value, at) => checkValue(value, at, field.type)))
+  each(lists.trackFields, 'trackFields', (field, path) =>
+    checkMap(field.content, path, 'Day', ids.dayIds, (byTrack, at) =>
+      checkMap(byTrack, at, 'Track', ids.trackIds, (value, valueAt) => checkValue(value, valueAt, field.type))))
+  each(lists.planningFields, 'planningFields', (field, path) => {
+    if (field.content !== undefined && field.content !== null) checkValue(field.content, path, field.type)
+  })
+}
+
 /**
  * Check a loaded document against the picasso/planning invariants, so a
  * malformed or hand-edited file fails predictably at load time instead of
@@ -191,7 +248,8 @@ export function validatePlanning(doc: unknown): ValidationResult {
   /** The entries of one top-level collection, each checked against `spec`
    *  and against its siblings' ids. */
   const collection = (
-    key: 'days' | 'tracks' | 'activities' | 'categories' | 'library' | 'responsibles' | 'teams',
+    key: 'days' | 'tracks' | 'activities' | 'categories' | 'library' | 'responsibles' | 'teams'
+      | 'dayFields' | 'trackFields' | 'planningFields',
     spec: Record<string, FieldKind>,
   ): unknown[] => {
     const value = doc[key]
@@ -215,6 +273,9 @@ export function validatePlanning(doc: unknown): ValidationResult {
   const library = collection('library', FIELDS.libraryEntry)
   const responsibles = collection('responsibles', FIELDS.responsible)
   const teams = collection('teams', FIELDS.team)
+  const dayFields = collection('dayFields', FIELDS.headerField)
+  const trackFields = collection('trackFields', FIELDS.headerField)
+  const planningFields = collection('planningFields', FIELDS.headerField)
 
   // Referential integrity. An entry with no usable id is simply absent from
   // these sets, so it is reported once for its own shape rather than a
@@ -299,6 +360,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
     checkField(numbering.anchorDayId, `${path}.anchorDayId`, 'string?', fail)
     checkRef(numbering, path, 'anchorDayId', dayIds, 'Day')
   })
+  checkHeaderFields({ dayFields, trackFields, planningFields }, { dayIds, trackIds, responsibleIds, teamIds }, fail)
   library.forEach((entry, i) => {
     if (isObject(entry)) checkRef(entry, `library[${i}]`, 'categoryId', categoryIds, 'Category')
   })

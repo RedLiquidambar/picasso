@@ -4,6 +4,8 @@
 
 import { addDays, isCalendarDate } from './dates.ts'
 import type { Numbering } from './numbering.ts'
+import { fieldsWithoutDay, fieldsWithoutRef, fieldsWithoutTrack } from './fields.ts'
+import { checkResponsible, checkTeam, checkTrack, findDay } from './refs.ts'
 import type { Activity, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
 /** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
@@ -55,15 +57,17 @@ export function insertDay(doc: PlanningDoc, position: number): PlanningDoc {
 
 /** Remove a Day, and every activity on it — common or on a Track — since
  *  nothing could display them again. The Days after it move up a date, as
- *  a date is a position. A Category that counted from it counts from the
- *  first Day again. Cascading rather than refusing, like removeTrack; a UI
- *  that wants to warn counts the activities first. */
+ *  a date is a position. Its values leave every header field, and a
+ *  Category that counted from it counts from the first Day again.
+ *  Cascading rather than refusing, like removeTrack; a UI that wants to
+ *  warn counts the activities first. */
 export function removeDay(doc: PlanningDoc, dayId: string): PlanningDoc {
   findDay(doc, dayId)
   return {
     ...doc,
     days: doc.days.filter((d) => d.id !== dayId),
     activities: doc.activities.filter((a) => a.dayId !== dayId),
+    ...fieldsWithoutDay(doc, dayId),
     categories: doc.categories.map((c) => {
       if (c.numbering?.anchorDayId !== dayId) return c
       const numbering = { ...c.numbering }
@@ -73,25 +77,10 @@ export function removeDay(doc: PlanningDoc, dayId: string): PlanningDoc {
   }
 }
 
-/** The Day with this id. Throws on an unknown one — a silent no-op would
- *  hand back a document the caller believes changed. */
-function findDay(doc: PlanningDoc, dayId: string): Day {
-  const day = doc.days.find((d) => d.id === dayId)
-  if (!day) throw new Error(`picasso model: no Day with id ${dayId}`)
-  return day
-}
-
 /** New document with ONE Day replaced. Throws on an unknown dayId. */
 function withDay(doc: PlanningDoc, dayId: string, change: (day: Day) => Day): PlanningDoc {
   findDay(doc, dayId)
   return { ...doc, days: doc.days.map((d) => (d.id === dayId ? change(d) : d)) }
-}
-
-/** Throws unless the camp has a Track with this id. */
-function checkTrack(doc: PlanningDoc, trackId: string): void {
-  if (!doc.tracks.some((t) => t.id === trackId)) {
-    throw new Error(`picasso model: no Track with id ${trackId}`)
-  }
 }
 
 /** Add a Track to the camp. It is visible on every Day at once — Days list
@@ -109,8 +98,8 @@ export function renameTrack(doc: PlanningDoc, trackId: string, label: string): P
 
 /**
  * Remove a Track from the camp, with everything that pointed at it: its
- * activities (nothing could ever display them again) and every Day's note
- * that it was hidden. Cascading rather than refusing keeps the document
+ * activities (nothing could ever display them again), its values in every
+ * Track field, and every Day's note that it was hidden. Cascading rather than refusing keeps the document
  * valid by construction, as removeResponsible does; a UI that wants to warn
  * counts the activities first. The last Track is refused: a planning always
  * has somewhere to place an activity.
@@ -125,6 +114,7 @@ export function removeTrack(doc: PlanningDoc, trackId: string): PlanningDoc {
     tracks: doc.tracks.filter((t) => t.id !== trackId),
     days: doc.days.map((d) => withoutHidden(d, trackId)),
     activities: doc.activities.filter((a) => a.trackId !== trackId),
+    ...fieldsWithoutTrack(doc, trackId),
   }
 }
 
@@ -416,16 +406,10 @@ export function setResponsibleMembers(doc: PlanningDoc, responsibleId: string, m
   }
 }
 
-function checkResponsible(doc: PlanningDoc, responsibleId: string): void {
-  if (!doc.responsibles.some((r) => r.id === responsibleId)) {
-    throw new Error(`picasso model: no Responsible with id ${responsibleId}`)
-  }
-}
-
 /**
  * Remove a person from the curated list, and unassign them from every
- * Activity that referenced them and every team of leaders that listed them
- * — the field goes away, it isn't left holding an id nothing answers to.
+ * Activity that referenced them, every team of leaders that listed them
+ * and every header field naming them — the field goes away, it isn't left holding an id nothing answers to.
  * Cascading rather than refusing is what keeps the document valid by
  * construction (a dangling `responsibleId` is precisely what
  * validatePlanning exists to catch); a UI that wants to warn first can
@@ -436,6 +420,7 @@ export function removeResponsible(doc: PlanningDoc, responsibleId: string): Plan
   checkResponsible(doc, responsibleId)
   return {
     ...doc,
+    ...fieldsWithoutRef(doc, 'responsible', responsibleId),
     responsibles: doc.responsibles
       .filter((r) => r.id !== responsibleId)
       .map((r) => (r.members?.includes(responsibleId)
@@ -489,12 +474,6 @@ export function setActivityResponsible(
   })
 }
 
-function checkTeam(doc: PlanningDoc, teamId: string): void {
-  if (!doc.teams.some((t) => t.id === teamId)) {
-    throw new Error(`picasso model: no Team with id ${teamId}`)
-  }
-}
-
 /** Add a participant Team. Appended, so the caller reads the new id back
  *  from the tail, as with every `add*` here. */
 export function addTeam(doc: PlanningDoc, team: { name: string }): PlanningDoc {
@@ -507,12 +486,14 @@ export function renameTeam(doc: PlanningDoc, teamId: string, name: string): Plan
   return { ...doc, teams: doc.teams.map((t) => (t.id === teamId ? { ...t, name } : t)) }
 }
 
-/** Remove a Team, and unassign it from every Activity it was handed —
- *  cascading rather than refusing, as removeResponsible does. */
+/** Remove a Team, and unassign it from every Activity it was handed and
+ *  every header field naming it — cascading rather than refusing, as
+ *  removeResponsible does. */
 export function removeTeam(doc: PlanningDoc, teamId: string): PlanningDoc {
   checkTeam(doc, teamId)
   return {
     ...doc,
+    ...fieldsWithoutRef(doc, 'team', teamId),
     teams: doc.teams.filter((t) => t.id !== teamId),
     activities: doc.activities.map((a) => {
       if (a.teamId !== teamId) return a
@@ -570,5 +551,8 @@ export function createPlanning(title: string, options: { dayCount: number; start
     library: [],
     responsibles: [],
     teams: [],
+    dayFields: [],
+    trackFields: [],
+    planningFields: [],
   }
 }
