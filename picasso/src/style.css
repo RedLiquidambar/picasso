@@ -353,6 +353,9 @@ body {
   --gutter: 2px;
   margin-left: calc(100% * var(--lane) / var(--lanes) + var(--gutter));
   width: calc(100% / var(--lanes) - 2 * var(--gutter));
+  /* the same gutter above and below, so the margin is even on every side */
+  margin-top: calc(var(--offset) + var(--gutter));
+  height: calc(var(--height) - 2 * var(--gutter));
   min-width: 0;
   padding: 1px 4px;
   overflow: hidden;

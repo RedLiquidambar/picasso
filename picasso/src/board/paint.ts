@@ -159,8 +159,9 @@ function paintBox(box: BoardBox): HTMLElement {
   node.style.gridColumn = `${box.column + 1} / span ${box.span}`
   if (box.common) node.classList.add('board-box-band')
   if (box.inset) node.classList.add('board-box-inset')
-  node.style.marginTop = px(box.offset)
-  node.style.height = px(box.height)
+  // the stylesheet trims a gutter off every side of this rectangle
+  node.style.setProperty('--offset', px(box.offset))
+  node.style.setProperty('--height', px(box.height))
   // its lane, as a fraction of its span: percentages of a grid item's
   // margin and width resolve against its grid area, i.e. its columns
   node.style.setProperty('--lane', String(box.lane))
