@@ -1,0 +1,18 @@
+{
+  // The kernel's tests. A project of their own because they are the only files
+  // here allowed to know about node: the source is browser code and stays that
+  // way (see the exclude in tsconfig.json).
+  //
+  // `typeRoots` reaches into the app's dependencies because the kernel has no
+  // manifest of its own — the whole toolchain lives in picasso/. That is a
+  // layering inversion, tolerated deliberately and temporarily: see
+  // .scratch/kernel-save-findings/issues/03, which is about giving the shared
+  // zone a runner and dependencies of its own.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "typeRoots": ["../picasso/node_modules/@types"]
+  },
+  "include": ["src/**/*.test.ts"],
+  "exclude": []
+}

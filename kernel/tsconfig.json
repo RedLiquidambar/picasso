@@ -15,5 +15,10 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Tests live beside the code they cover, but NOT in this project: they need
+  // node's type definitions, and pulling those in here would let kernel source
+  // use `process` or `Buffer` — browser code that typechecks against a runtime
+  // it will never have. tsconfig.test.json compiles them instead.
+  "exclude": ["src/**/*.test.ts"]
 }

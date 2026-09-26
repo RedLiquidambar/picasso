@@ -8,8 +8,8 @@
     "build": "node build.mjs",
     "build:sample": "node build.mjs && tsx dev/build-sample.ts",
     "dev": "tsx dev/serve.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json && tsc -p ../kernel",
-    "test": "tsx --test tests/*.test.ts"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json && tsc -p ../kernel && tsc -p ../kernel/tsconfig.test.json",
+    "test": "tsx --test tests/*.test.ts ../kernel/src/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.0",
