@@ -257,6 +257,7 @@ body {
 .board-row-label {
   text-align: right;
   color: var(--muted);
+  font-weight: 700;
   font-size: 0.75rem;
 }
 
