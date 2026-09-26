@@ -10,7 +10,8 @@ One day of the planning, identified by its **position** in the ordered list of
 Days. A Day carries no date and no title of its own: the planning declares an
 optional start date, and a Day's date is derived from it plus that position —
 so inserting a Day shifts the ones after it, and a planning with no start date
-is a generic one whose first Day is treated as a Monday. All a Day holds is
+is a generic one whose first Day is treated as a Monday (a display convention
+for the Board, not yet implemented). All a Day holds is
 which Tracks it hides. Days are always consecutive; a "pre-camp" day is an
 ordinary Day immediately before the camp that happens to show fewer Tracks.
 _Avoid_: Panel, page
@@ -58,7 +59,7 @@ _Avoid_: Library entry, type (when "type" is used loosely for either concept)
 
 **Library entry**:
 A reusable predefined activity preset — a name, a default duration, and a
-default Category (e.g. "SC Raid", "AC 2.1 Constructions", "lunch time") —
+default Category (e.g. "Raid", "Constructions", "lunch time") —
 picked from a panel to prefill a new Activity's label/duration/Category when
 dropped onto the grid. A richer, larger catalog than Category, and a
 separate concept from it. Kept embedded in the document only — never shared,
@@ -91,11 +92,11 @@ _Avoid_: Chief, duty officer, owner
 **Header field**:
 A column of information shown in the band above the grid — the Day leader,
 a note, the camp's place. The planning declares the *definitions* — a name, a
-type from a closed set the Board knows how to draw (one of which holds a
-Responsible), and whether it describes a Day, a Track or the whole planning.
-Each field carries its own values, keyed by the Day (and, for a Track field,
-the Track). Declaring them once at planning level is
-what gives the band one stable row per field, with one label, across every
+type from a closed set the Board knows how to draw (free text, a
+Responsible or a Team), and whether it describes a Day, a Track or the whole
+planning. Each field carries its own values: keyed by the Day for a Day
+field, by the Day and the Track for a Track field, and a single value for a
+planning field. Declaring them once at planning level is what gives the band one stable row per field, with one label, across every
 Day — and a field left empty still keeps its row, so the layout doesn't
 shift from one Day to the next. Planning-level fields exist too, and are
 what the metadata block shows (place, coach, theme…).

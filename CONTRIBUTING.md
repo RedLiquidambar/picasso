@@ -52,7 +52,7 @@ Une fois `picasso/` créé, `npm run build:single` inlinera JS + CSS dans un
 seul shell HTML. Le document vivra dans un bloc `<script>` en clair près du
 haut du fichier, avec le même contrat de « découpe » que Bento (voir
 [docs/architecture.md](docs/architecture.md) et
-[docs/PLATFORM.md](docs/PLATFORM.md) §2) : `<` échappé en `<`, aucun
+[docs/PLATFORM.md](docs/PLATFORM.md) §2) : `<` échappé en `\u003c`, aucun
 `</script>` littéral dans le runtime.
 
 ## Avant un changement substantiel

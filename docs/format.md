@@ -387,7 +387,7 @@ Ce qui est figé **dès maintenant** (PLATFORM.md §2–3) :
 
 1. Le document vit dans le bloc
    `<script type="application/picasso+json" id="picasso-doc">`, en clair,
-   et son JSON échappe chaque `<` en `<` — il ne peut jamais contenir
+   et son JSON échappe chaque `<` en `\u003c` — il ne peut jamais contenir
    `</script>`.
 2. `format: "picasso/planning"` + une `version` entière.
 3. Les **ids sont l'identité** : une activité déplacée, une Track renommée,
