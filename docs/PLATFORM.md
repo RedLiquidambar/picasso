@@ -7,8 +7,10 @@ utilisateur.** Adapté des invariants de plateforme de
 [Bento](https://github.com/nyblnet/bento) (`docs/PLATFORM.md`), dont le
 mécanisme sous-jacent (`kernel/`) a été repris tel quel.
 
-Tant que `picasso/` n'existe pas, ce document est la spécification à suivre
-en l'écrivant — pas encore une description de code qui tourne.
+`picasso/` existe désormais, mais aucun fichier n'a encore été distribué :
+les §2–3 et la sauvegarde du §4 décrivent ce que le code respecte déjà ;
+l'autosave, la collaboration, la mise à jour signée et l'aller-retour IA
+restent la spécification à suivre en les écrivant.
 
 ## 1. Un fichier est le produit
 
@@ -28,7 +30,7 @@ doit garder :
 - un bloc `<script type="application/picasso+json" id="picasso-doc">` qui
   reste **en clair** (jamais dans un payload compressé), avec toujours le
   même id ;
-- un contenu JSON qui échappe `<` en `<` — il ne peut jamais contenir
+- un contenu JSON qui échappe `<` en `\u003c` — il ne peut jamais contenir
   `</script>` ;
 - un fichier qui survit à un aller-retour `DOMParser → découpe →
   outerHTML`, avec des balises `<script>` équilibrées.

@@ -39,7 +39,7 @@ lui-même avec le contenu à jour.
 Deux règles gardent le fichier valide, héritées telles quelles de Bento
 (voir `kernel/src/save.ts`) :
 
-1. **Le JSON du bloc document échappe chaque `<` en `<`** — la chaîne
+1. **Le JSON du bloc document échappe chaque `<` en `\u003c`** — la chaîne
    `</script>` ne peut donc jamais y apparaître.
 2. **Le code source du runtime ne contient jamais de fermeture de script
    littérale** — le seul endroit qui en a besoin la construit par

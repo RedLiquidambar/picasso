@@ -19,8 +19,8 @@ _Avoid_: Panel, page
 A parallel timeline (an age group, a patrol, a location — the meaning is
 chosen freely by the planning's author), created once **at planning level**
 and available to every Day. Each Day chooses which Tracks it shows; all of
-them by default. A planning always has at least one Track, and a Track
-always has a label.
+them by default. A planning always has at least one Track; a Track's label
+may be empty, so a single-timeline planning needn't invent a name for it.
 
 A Track therefore HAS an identity that carries across Days — which is what
 lets an activity moved from Monday to Tuesday stay on the same patrol's
@@ -35,12 +35,12 @@ activity's text, which don't correspond to anything in the domain)
 **Activity**:
 A single time-boxed item placed on a Track, with a start time, an end time, a
 label, and an optional Category. An Activity with NO Track is a **common
-activity**: it concerns the whole Day and displays across its full width. Two activities may overlap within the same
-Track when they represent parallel/optional options happening at the same
-time. An Activity always lies within ONE Day: something that runs past
-midnight (a "raid") is entered as two Activities, one per Day, which is what
-keeps a Track a purely per-Day thing. May reference a Responsible via
-`responsibleId`.
+activity**: it concerns the whole Day and displays across its full width.
+Two activities may overlap within the same Track when they represent
+parallel/optional options happening at the same time. An Activity always
+lies within ONE Day: something that runs past midnight (a "raid") is entered
+as two Activities, one per Day. May reference a Responsible who leads it
+(`responsibleId`) and a Team who does it (`teamId`).
 _Avoid_: Event, task, block
 
 **Category**:
@@ -71,8 +71,9 @@ from a shared, curated list embedded in the document — each entry an
 abbreviation of the leader's choosing plus a full name (e.g. "JG — Julien
 Gasser", "CdJ — Chef de jour"), and optionally a camp role, which the printed
 responsibles list shows. An entry that lists **members** (other entries) is a
-team of leaders ("EThème — Équipe Thème"), assigned exactly like a person. Editable both inline while assigning
-an Activity (add a new one on the fly) and from a dedicated list-management
+team of leaders ("EThème — Équipe Thème"), assigned exactly like a person;
+members are read one level deep. Editable both inline while assigning an
+Activity (add a new one on the fly) and from a dedicated list-management
 screen. Referenced from Activity by id, not copied as free text, so renaming
 one updates every Activity that uses it.
 _Avoid_: Staff, leader, owner
@@ -89,7 +90,7 @@ _Avoid_: Chief, duty officer, owner
 
 **Header field**:
 A column of information shown in the band above the grid — the Day leader,
-a patrol name, a note. The planning declares the *definitions* — a label, a
+a note, the camp's place. The planning declares the *definitions* — a name, a
 type from a closed set the Board knows how to draw (one of which holds a
 Responsible), and whether it describes a Day, a Track or the whole planning.
 Each field carries its own values, keyed by the Day (and, for a Track field,

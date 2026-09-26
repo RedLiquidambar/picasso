@@ -1,165 +1,406 @@
-# Le format de document `picasso/planning` — brouillon
+# Le format de document `picasso/planning`
 
-*Ceci est un brouillon de démarrage, pas une spécification figée : aucun
-code ne l'implémente encore. À challenger et ajuster en écrivant
-`picasso/src/model.ts` — c'est le code qui fera foi une fois qu'il
-existera, pas ce document (voir la règle « le code gagne » dans
-[PLATFORM.md](PLATFORM.md)). Ce brouillon reflète la session de
-domain-modeling du 2026-09-06 (glossaire dans [CONTEXT.md](../CONTEXT.md),
-décisions dans [DECISIONS.md](DECISIONS.md)) et remplace la version
-précédente, challengée contre 5 picassos Excel réels de Julien.*
+*Ce document décrit le format **tel que le code le produit** :
+`picasso/src/model/` l'implémente, et c'est le code qui fait foi (règle « le
+code gagne », [PLATFORM.md](PLATFORM.md)). L'exemple complet ci-dessous a
+été **généré par les fonctions du modèle** (seuls les ids ont été remplacés
+par des noms lisibles), et `picasso/tests/format-doc.test.ts` vérifie à
+chaque exécution des tests que `validatePlanning` l'accepte et qu'il montre
+chaque champ d'un planning neuf. Glossaire : [CONTEXT.md](../CONTEXT.md) ;
+le raisonnement derrière chaque choix : [DECISIONS.md](DECISIONS.md).*
+
+**Ce qui est livré, ce qui ne l'est pas encore.** Tout ce qui est décrit ici
+existe dans le modèle : types, fonctions de modification, calcul des
+numéros et validation. Rien ne l'*affiche* encore — la grille (le Board),
+l'éditeur, le mode téléphone et l'export PDF sont les tranches suivantes.
+Aucun fichier `.picasso.html` n'a encore été distribué : le format peut
+encore changer sans migration, et se fige à la première version publiée
+(voir [Invariants](#invariants)).
 
 ## Le principe
 
-Un picasso est fondamentalement une **grille horaire** : un axe temps
-vertical, et pour chaque **Jour** un ou plusieurs **Tracks** — des
-timelines parallèles (groupe d'âge, patrouille, lieu... le sens est
-laissé à l'auteur du planning). Contrairement à ce qu'on pourrait attendre
-d'un tableur, **le nombre et le sens des Tracks varient librement d'un
-Jour à l'autre** dans le même planning : un jour de rando n'a qu'un seul
-Track quand un jour de camp de base peut en avoir trois (un par
-patrouille) — confirmé en dépouillant les fichiers Excel de Julien. Un
-Track n'a donc aucune identité qui traverse les Jours.
+Un picasso est une **grille horaire** : un axe du temps vertical, commun à
+tout le planning, et pour chaque **Jour** des **Tracks** — des timelines
+parallèles (patrouille, groupe d'âge, lieu : le sens est laissé à l'auteur).
 
-Une Activité occupe un rectangle dans cette grille : position et durée
-s'expriment en **heures** (début/fin), pas en pixels ni en index de case —
-c'est ce qui permet à une même activité de se rendre correctement que la
-grille soit affichée en pleine largeur sur un écran d'édition ou
+**Le planning déclare la structure une fois, et chaque Jour dit ce qu'il en
+utilise.** Les Tracks sont créées au niveau du planning et disponibles tous
+les Jours : le `2B` de mardi *est* celui de lundi, donc une activité
+déplacée d'un Jour à l'autre reste sur la timeline de sa patrouille. Un Jour
+ne stocke que les Tracks qu'il **masque** : un jour de rando qui n'en
+montre qu'une et un jour de camp de base qui en montre trois vivent dans le
+même planning.
+
+Une Activité occupe un rectangle dans cette grille, exprimé en **heures**
+(début, fin) — jamais en pixels ni en index de case, pour qu'une même
+activité se rende aussi bien en pleine largeur sur un écran d'édition que
 compressée sur un téléphone.
 
-## Squelette proposé
+## Exemple complet
 
-```jsonc
+Un camp de trois Jours dont un pré-camp, deux Tracks, un champ de chaque
+sorte, une équipe de responsables et une Team :
+
+```json
 {
+  "docId": "6f1c2e0a-3b7d-4c55-9a1e-2d8f4b7c9e10",
+  "title": "Camp d’été 2026",
   "format": "picasso/planning",
   "version": 1,
-  "docId": "…uuid…",
-  "title": "Camp d'été 2026",
-  "modified": "2026-08-23T00:00:00.000Z",
-
-  "grid": {
-    "startTime": "07:00",       // borne haute de la grille horaire
-    "endTime": "23:00",         // borne basse
-    "slotMinutes": 15,          // pas d'aimantation pour le glisser/redimensionner
-    "days": [
-      {
-        "id": "d1",
-        "date": "2026-07-01",
-        "label": "Lundi — rando",
-        "tracks": [
-          { "id": "d1-t1", "label": "Tout le camp" }
-          // un seul Track ce jour-là
-        ]
-      },
-      {
-        "id": "d2",
-        "date": "2026-07-02",
-        "label": "Mardi — camp de base",
-        "tracks": [
-          { "id": "d2-t1", "label": "1B" },
-          { "id": "d2-t2", "label": "2B" },
-          { "id": "d2-t3", "label": "3B" }
-          // trois Tracks parallèles ce jour-là — une patrouille chacun
-        ]
-      }
-    ]
-  },
-
+  "modified": "2026-06-20T18:30:00.000Z",
+  "grid": { "startTime": "07:00", "endTime": "23:00", "slotMinutes": 15 },
+  "startDate": "2026-07-05",
+  "days": [
+    { "id": "day-pre", "hiddenTrackIds": ["track-2b"] },
+    { "id": "day-1" },
+    { "id": "day-2" }
+  ],
+  "tracks": [{ "id": "track-1b", "label": "1B" }, { "id": "track-2b", "label": "2B" }],
   "activities": [
     {
-      "id": "a1",
-      "dayId": "d2",
-      "trackId": "d2-t1",
-      "start": "09:00",
-      "end": "10:30",                // strictement après `start` — vérifié
-      "label": "Constructions",     // texte libre SEULEMENT — voir Catégorie numérotée ci-dessous
-      "categoryId": "AC",
-      "responsibleId": "r1"
+      "id": "act-1",
+      "dayId": "day-pre",
+      "start": "14:00",
+      "end": "17:00",
+      "label": "Montage des tentes",
+      "trackId": "track-1b"
     },
     {
-      "id": "a2",
-      "dayId": "d1",
-      "trackId": "d1-t1",
+      "id": "act-2",
+      "dayId": "day-1",
+      "start": "09:00",
+      "end": "10:30",
+      "label": "Constructions",
+      "categoryId": "ac",
+      "trackId": "track-1b"
+    },
+    {
+      "id": "act-3",
+      "dayId": "day-1",
+      "start": "09:00",
+      "end": "10:30",
+      "label": "Totems",
+      "categoryId": "ac",
+      "responsibleId": "resp-etheme",
+      "trackId": "track-2b"
+    },
+    {
+      "id": "act-4",
+      "dayId": "day-1",
+      "start": "12:00",
+      "end": "12:45",
+      "label": "Déjeuner",
+      "categoryId": "repas",
+      "teamId": "team-lynx"
+    },
+    {
+      "id": "act-5",
+      "dayId": "day-1",
+      "start": "21:00",
+      "end": "22:00",
+      "label": "Feu de camp",
+      "categoryId": "cdf",
+      "responsibleId": "resp-jg"
+    },
+    {
+      "id": "act-6",
+      "dayId": "day-2",
       "start": "20:00",
-      "end": "24:00",                // une activité ne quitte jamais son Jour :
-      "label": "Raid — départ",      // la suite est une SECONDE activité, sur d2
-      "categoryId": "sport-camp"
+      "end": "24:00",
+      "label": "Raid — départ",
+      "categoryId": "ac",
+      "trackId": "track-1b"
     }
   ],
-
   "categories": [
-    // taxonomie qui donne une couleur — distincte de `library` (voir plus bas)
-    { "id": "AC", "label": "Activité créative", "color": "#...", "numbered": true },
-    { "id": "VC", "label": "Veillée/soirée", "color": "#...", "numbered": true },
-    { "id": "SC", "label": "Sport de camp", "color": "#...", "numbered": true },
-    { "id": "repas", "label": "Repas", "color": "#...", "numbered": false }
-    // pour une catégorie "numbered", l'id EST le préfixe affiché ("AC", "VC"...)
+    {
+      "id": "ac",
+      "name": "Activité créative",
+      "color": "#e07a00",
+      "prefix": "AC",
+      "numbering": { "strategy": "day-number", "scope": "track", "anchorDayId": "day-1" }
+    },
+    {
+      "id": "cdf",
+      "name": "Conseil de feu",
+      "color": "#8a2be2",
+      "prefix": "CDF",
+      "numbering": { "strategy": "camp-number", "scope": "day", "anchorDayId": "day-1" }
+    },
+    { "id": "repas", "name": "Repas", "color": "#5b8c2a" }
   ],
-
   "library": [
-    // catalogue de préremplissage (nom + durée + catégorie par défaut),
-    // glissé depuis un panneau vers la grille — jamais partagé entre fichiers
-    { "id": "lib-constructions", "label": "Constructions", "categoryId": "AC", "defaultDurationMinutes": 90 },
-    { "id": "lib-dejeuner", "label": "Déjeuner", "categoryId": "repas", "defaultDurationMinutes": 45 }
+    {
+      "id": "lib-constructions",
+      "label": "Constructions",
+      "categoryId": "ac",
+      "defaultDurationMinutes": 90
+    }
   ],
-
   "responsibles": [
-    // liste organisée de personnes/équipes, éditable à la volée pendant
-    // l'affectation d'une activité ou depuis un écran de gestion dédié
-    { "id": "r1", "initial": "JG", "name": "Julien Gasser" }
+    { "id": "resp-jg", "abbrev": "JG", "name": "Julien Gasser", "role": "Chef de camp" },
+    { "id": "resp-ml", "abbrev": "ML", "name": "Marie Lefèvre" },
+    {
+      "id": "resp-etheme",
+      "abbrev": "EThème",
+      "name": "Équipe Thème",
+      "members": ["resp-jg", "resp-ml"]
+    }
   ],
-
-  "theme": { "background": "#...", "color": "#...", "accent": "#..." },
-
-  "collab": null   // optionnel, additif — voir collab-design.md ; même
-                    // forme que Bento (room/key/on/sync/writerPub/writerPriv)
+  "teams": [
+    { "id": "team-lynx", "name": "Lynx" },
+    { "id": "team-grizzly", "name": "Grizzly" }
+  ],
+  "dayFields": [
+    {
+      "id": "field-note",
+      "type": "text",
+      "name": "Remarque",
+      "content": { "day-pre": "Arrivée des chefs" }
+    }
+  ],
+  "trackFields": [
+    {
+      "id": "field-cdj",
+      "type": "responsible",
+      "name": "Chef de jour",
+      "content": { "day-1": { "track-1b": "resp-jg", "track-2b": "resp-ml" } }
+    }
+  ],
+  "planningFields": [
+    { "id": "field-lieu", "type": "text", "name": "Lieu", "content": "Les Pléiades" },
+    { "id": "field-coach", "type": "responsible", "name": "Coach", "content": "resp-ml" }
+  ],
+  "view": { "blocks": { "legend": { "place": "right" } } }
 }
 ```
 
-### Catégorie numérotée : le préfixe n'est jamais stocké
+Les numéros affichés devant ces activités, calculés par
+`computeActivityPrefix` et stockés nulle part : `Montage des tentes` (pas de
+Catégorie), `AC 1.1 Constructions` et `AC 1.1 Totems` (compte par Track, à
+partir de `day-1`), `Déjeuner` (Catégorie sans numérotation), `CDF 1 Feu de
+camp`, `AC 2.1 Raid — départ`. Les dates des Jours sont `2026-07-05`,
+`2026-07-06`, `2026-07-07`.
 
-Pour une catégorie `numbered: true` (AC, VC, SC), le texte affiché devant
-une activité (« AC 2.1 ») est **calculé à l'affichage/export**, jamais
-stocké :
+## La racine
 
-```
-préfixe = `${category.id} ${rangDuJour}.${rangDansLaCatégorieCeJourLà}`
-affiché = `${préfixe} ${activity.label}`
-```
+| Champ | Contenu |
+|---|---|
+| `format`, `version` | `"picasso/planning"` et un entier ≥ 1. Un fichier d'une version **plus récente** s'ouvre quand même : le format est additif. |
+| `docId` | uuid créé une fois, jamais régénéré (voir [Invariants](#invariants)). |
+| `title` | Le titre du planning — une donnée, jamais traduite. |
+| `modified` | Horodatage ISO 8601, posé à la sauvegarde (`touchModified`). |
+| `grid` | L'axe du temps, commun à tous les Jours : `startTime`, `endTime` (`"HH:MM"`) et `slotMinutes`, le pas d'aimantation du glisser/redimensionner. Par défaut 07:00–23:00 au quart d'heure. |
+| `startDate` | Optionnel, `"YYYY-MM-DD"` : la date du premier Jour. Absent, le planning est **générique** et ses Jours n'ont pas de date. |
+| `days`, `tracks` | Voir ci-dessous. |
+| `activities`, `categories`, `library`, `responsibles`, `teams` | Les collections, chacune une liste d'objets à `id` unique dans la liste. |
+| `dayFields`, `trackFields`, `planningFields` | Les champs d'en-tête. |
+| `view` | Optionnel : l'intention de mise en page que le document porte. |
+| `theme` | Optionnel : `{ background?, color?, accent? }`. |
+| `collab` | Optionnel et opaque pour le modèle : sa forme appartient à la couche de synchronisation ([collab-design.md](collab-design.md)). |
 
-- `rangDuJour` = position 1-indexée du Jour dans `grid.days`.
-- `rangDansLaCatégorieCeJourLà` = position 1-indexée de l'activité parmi
-  celles de la même catégorie sur ce Jour, triées par heure de début.
+Un planning neuf (`createPlanning(titre, { dayCount, startDate? })`) a ses
+Jours, **une Track sans nom**, la grille par défaut, et toutes les
+collections vides — rien d'autre n'est pré-rempli : le vrai point de départ
+d'un planning est un planning précédent (tranche ultérieure).
 
-`Activity.label` ne contient donc que la partie libre (« Constructions »,
-pas « AC 2.1 Constructions »). Voir la décision et son raisonnement dans
-[DECISIONS.md](DECISIONS.md) (2026-09-06).
+## Jours et dates
 
-## Détails d'implémentation restants
+`days` est une liste **ordonnée** de `{ id, hiddenTrackIds? }`. C'est la
+position qui dit quel Jour est quand : **la date d'un Jour n'est jamais
+stockée**, elle vaut `startDate` + sa position (`dateOfDay`). Déplacer un
+camp d'un jour, c'est modifier `startDate` ; insérer un Jour (`insertDay`)
+décale ceux d'après ; les ids, eux, ne bougent jamais. Un Jour n'a pas non
+plus de libellé — un pré-camp est un Jour ordinaire, placé avant.
 
-Pas des questions de design ouvertes — la session de domain-modeling les a
-toutes tranchées (voir [CONTEXT.md](../CONTEXT.md) et
-[DECISIONS.md](DECISIONS.md)) — mais des détails que seul le code tranchera
-en pratique :
+`hiddenTrackIds` liste les Tracks que ce Jour ne montre pas. Absent ou vide
+= toutes visibles : c'est pour ça qu'une Track créée après coup apparaît
+partout sans migration.
 
-- **Légende catégories + responsables dans l'export PDF** : Julien a
-  confirmé que la légende des couleurs de catégorie et la liste des
-  responsables doivent apparaître à l'impression. Dérivable de
-  `categories`/`responsibles` sans champ de format supplémentaire — mise
-  en page à concevoir avec le reste de l'export PDF
-  ([architecture.md](architecture.md)).
+## Tracks
 
-## Invariants à respecter dès l'implémentation (voir PLATFORM.md §3)
+`tracks` est une liste de `{ id, label }`, **jamais vide** — il y a
+toujours un endroit où poser une activité, et la dernière Track ne peut pas
+être supprimée. Le `label` peut être vide : un planning à une seule
+timeline n'a pas à lui inventer un nom. Supprimer une Track supprime ses
+activités et ses valeurs de champs ; la masquer sur un Jour ne supprime
+rien.
 
-1. `format: "picasso/planning"` plus des champs **additifs et
-   optionnels** — les anciens fichiers doivent s'ouvrir dans les shells
-   futurs.
-2. Les **identifiants (`id`) sont l'identité** — une activité déplacée
-   garde son id ; un Track garde le sien même si son `label` change d'un
-   Jour à l'autre ; les générateurs (import, IA) doivent émettre des ids
-   déterministes.
-3. Le JSON du bloc document reste échappé en `<`.
-4. Un document auto-porteur ne va rien chercher à l'extérieur au moment de
-   l'affichage (pas d'assets externes — pas d'icônes prévues pour l'instant).
-5. Chaque document porte un `docId` stable — jamais dérivé du contenu,
-   jamais régénéré à la sauvegarde.
+## Activités
+
+| Champ | Contenu |
+|---|---|
+| `dayId` | Le Jour. Une activité ne quitte **jamais** son Jour : un raid qui passe minuit est saisi en deux activités, une par Jour. |
+| `trackId` | Optionnel. Une Track du camp — n'importe laquelle, même masquée ce Jour-là : l'activité est gardée, simplement pas affichée. **Absent = activité commune**, qui concerne tout le Jour (repas, réveil) et se dessine sur toute sa largeur. |
+| `start`, `end` | `"HH:MM"` ; `end` strictement après `start`, et `"24:00"` est une fin valide. Deux activités d'une même Track peuvent se chevaucher (activités parallèles ou au choix). |
+| `label` | Le texte libre **seulement** — jamais le numéro calculé. Un numéro que Picasso ne sait pas calculer (« AdA 11.101 ») s'écrit dans le `label` lui-même, ce qui fait qu'aucun changement de Catégorie ne perd de texte. |
+| `categoryId` | Optionnel : la Catégorie (couleur et numérotation). |
+| `responsibleId` | Optionnel : qui **mène** l'activité — une personne ou une équipe de responsables. |
+| `teamId` | Optionnel : quelle Team **fait** l'activité (la vaisselle de dimanche aux Lynx). |
+
+## Catégories et numérotation
+
+`categories` est une liste de `{ id, name, color, prefix?, numbering? }`.
+Une Catégorie colore ses activités ; ce n'est pas un gabarit (ça, c'est la
+Bibliothèque). Son `id` est un slug choisi (`repas`, `ac`) qui ne sert que
+d'identité ; le texte affiché devant le numéro est `prefix`, modifiable sans
+qu'aucune activité ne change de Catégorie.
+
+`numbering` = `{ strategy, scope, anchorDayId? }`, absent = **pas de
+numéro du tout** (l'activité affiche son `label`, tel quel — même si la
+Catégorie a un `prefix`).
+
+| `strategy` | Compte | Exemple |
+|---|---|---|
+| `day-number` | par Jour, en chiffres | `AC 6.2` |
+| `day-letter` | par Jour, en lettres | `AC 6.B` |
+| `camp-letter` | sur tout le camp, en lettres | `AC C` |
+| `camp-number` | sur tout le camp, en chiffres | `CDF 9` |
+
+- `scope` : `day` compte toutes les Tracks du Jour ensemble ; `track`
+  recommence le compte sur chaque Track (deux patrouilles ont chacune leur
+  « AC 6.1 »). Une activité commune compte alors avec la **première Track
+  visible** de son Jour — celle sur laquelle elle est dessinée.
+- `anchorDayId` : le Jour où le compte commence, pour que les Jours de
+  pré-camp ne décalent pas tous les numéros. Absent, c'est le premier Jour
+  du planning ; si ce Jour est supprimé, la Catégorie retombe sur le premier
+  Jour. Une activité placée **avant** son Jour de départ affiche un numéro
+  visiblement faux plutôt qu'un blanc : on remonte sans passer par zéro
+  (`AC -1.1`, `CDF -1`, `AC -A`).
+- L'ordre de comptage : par Jour, puis par heure de début, puis dans l'ordre
+  du document. Après `Z` viennent `AA`, `AB`… Une activité sur une Track
+  masquée compte quand même.
+- **Le numéro n'est jamais stocké** : `computeActivityPrefix(doc, id)` le
+  recalcule à chaque appel (`AC 1.1`, ou `1.1` pour une Catégorie numérotée
+  sans `prefix`, ou `null`), pour la grille, le téléphone et le PDF — il ne
+  peut pas être périmé après une réorganisation.
+
+## Bibliothèque
+
+`library` : `{ id, label, categoryId, defaultDurationMinutes }` — des
+activités types qu'on glisse sur la grille pour préremplir une nouvelle
+activité (`addActivityFromLibrary`). Une fois créée, l'activité ne garde
+**aucun lien** avec son entrée. Embarquée dans le document, jamais partagée
+entre fichiers.
+
+## Responsables et Teams
+
+`responsibles` : `{ id, abbrev, name, role?, members? }`.
+
+- `abbrev` est l'abréviation choisie par le chef — pas forcément des
+  initiales (`EThème`, `CdJ`).
+- `role` est le rôle de camp imprimé dans la liste des responsables.
+- `members` (ids d'autres Responsables, jamais vide, sans doublon, jamais
+  l'entrée elle-même) fait de l'entrée une **équipe de responsables**,
+  assignée à une activité exactement comme une personne. Les membres se
+  lisent sur **un seul niveau** : un membre qui est lui-même une équipe
+  s'affiche par son nom, sans être développé.
+
+`teams` : `{ id, name }` — des équipes de **participants**, un nom et rien
+d'autre. Distinctes d'une équipe de responsables (qui mène), et d'une
+Track (même si son label nomme la même patrouille).
+
+Les activités et les champs ne stockent que l'id : renommer une personne ou
+une Team se voit partout. En supprimer une la désaffecte partout (activités,
+équipes de responsables, valeurs de champs) plutôt que de refuser.
+
+## Champs d'en-tête
+
+Ce que l'application ne pouvait pas prévoir — un chef de jour, une
+remarque, le lieu, le coach — est un **champ d'en-tête**. Trois listes,
+selon ce que le champ décrit, chaque entrée `{ id, type, name, content }` :
+
+| Liste | Décrit | `content` |
+|---|---|---|
+| `dayFields` | chaque Jour | map `{ [dayId]: valeur }` |
+| `trackFields` | chaque Track, chaque Jour (un chef de jour par patrouille) | map `{ [dayId]: { [trackId]: valeur } }` |
+| `planningFields` | le planning lui-même | une seule valeur, absente tant que vide |
+
+- `type` ∈ `text` | `responsible` | `team`. Une valeur est toujours une
+  chaîne : du texte, ou l'id d'un Responsable ou d'une Team — le chef de
+  jour nommé dans l'en-tête est donc la même entrée que celui qui mène les
+  activités.
+- Une map plutôt qu'une liste : un Jour ne peut pas porter deux valeurs
+  pour un même champ. La plupart des Jours n'ont pas de valeur, et c'est le
+  cas normal — pas de clé.
+- L'`id` d'un champ est unique sur les trois listes ; le renommer garde ses
+  valeurs, le supprimer les emporte. Supprimer un Jour, une Track, un
+  Responsable ou une Team retire ses valeurs de chaque champ.
+- Le nom d'une Track n'est pas un champ : c'est son `label`.
+
+## Le bloc `view`
+
+L'intention de mise en page qui voyage avec le fichier, pour qu'un
+co-chef lise le picasso tel qu'il a été conçu et que le PDF ne dépende pas
+de qui a cliqué sur « imprimer ». Optionnel et **clairsemé** : le fichier
+ne stocke que les choix faits ; `resolveView` applique les valeurs par
+défaut à la lecture.
+
+- `dateFormat` ∈ `dd/mm/yyyy` | `Monday dd mmmm` | `day N` | `Monday`. Par
+  défaut `Monday dd mmmm` avec une `startDate`, `day N` sans. (Pour un
+  planning sans date, le jour 1 sera traité comme un lundi — convention
+  pour le Board, pas encore implémentée.)
+- `blocks.legend`, `blocks.responsibles`, `blocks.metadata`, chacun
+  `{ show?, place?, printOn? }` : `place` ∈ `top` | `bottom` | `left` |
+  `right` (la place *est* l'orientation : liste verticale sur le côté,
+  bande horizontale en haut ou en bas) et `printOn` ∈ `first-page` |
+  `every-page` | `none`. Par défaut tous affichés en bas ; la légende
+  imprimée sur chaque page, le reste sur la première.
+
+Le confort du lecteur — zoom, défilement, thème clair/sombre, panneaux
+repliés — n'entre **jamais** dans le format : il vit en `localStorage`
+sous les clés `picasso-*`.
+
+## Ce que le fichier ne contient jamais
+
+- un numéro d'activité calculé (`AC 2.1`) ;
+- la date d'un Jour ;
+- les préférences d'écran du lecteur, ni la langue de l'interface ;
+- une fonction ou du code exécutable — le JSON reste de la donnée pure
+  (PLATFORM.md §7) ;
+- une ressource externe (image, police, icône) : le document est
+  auto-porteur.
+
+## Validation
+
+`validatePlanning(doc)` vérifie un document lu sur disque avant que quoi
+que ce soit lui fasse confiance, et renvoie **tous** les problèmes d'un
+coup, chacun avec le chemin de la valeur fautive
+(`trackFields[0].content["day-1"]["track-1b"]`). Elle vérifie les formes,
+les heures et la date, l'unicité des ids, chaque référence (Jour, Track,
+Catégorie, Responsable, Team, membre, Jour de départ, valeur de champ), et
+chaque valeur tirée d'un ensemble fermé (type de champ, stratégie et portée
+de numérotation, valeurs de `view`). Elle **tolère** les champs qu'elle ne
+connaît pas, à tous les niveaux, et lit un optionnel écrit `null` comme
+absent : c'est ce qui permet à un fichier d'une version plus récente de
+s'ouvrir.
+
+Les fonctions de modification gardent le document valide **par
+construction** : chacune renvoie un nouveau document sans toucher à
+l'ancien, refuse un id inconnu plutôt que de ne rien faire, et une
+suppression emporte en cascade tout ce qui pointait vers l'élément
+supprimé.
+
+## Invariants
+
+Ce qui est figé **dès maintenant** (PLATFORM.md §2–3) :
+
+1. Le document vit dans le bloc
+   `<script type="application/picasso+json" id="picasso-doc">`, en clair,
+   et son JSON échappe chaque `<` en `<` — il ne peut jamais contenir
+   `</script>`.
+2. `format: "picasso/planning"` + une `version` entière.
+3. Les **ids sont l'identité** : une activité déplacée, une Track renommée,
+   un champ renommé gardent leur id ; les générateurs (import, IA) doivent
+   émettre des ids stables.
+4. `docId` est stable — jamais dérivé du contenu, jamais régénéré à la
+   sauvegarde ; seul un « dupliquer comme nouveau planning » en crée un.
+5. Les champs inconnus sont préservés, jamais supprimés à la lecture ni à
+   l'écriture.
+
+Ce qui se fige à la **première version publiée** : les noms et la forme de
+tout ce qui est décrit ici. Jusque-là, aucun fichier n'existe chez un
+utilisateur et le modèle a pu être remodelé librement (DECISIONS.md,
+2026-09-26) ; après, le format devient **additif** : un champ peut
+s'ajouter, optionnel, jamais être renommé ni changer de sens, et chaque
+version doit ouvrir les fichiers de toutes les précédentes.
