@@ -488,7 +488,24 @@ export async function serializeAuto(doc: KernelDoc): Promise<string> {
 }
 
 export function suggestedFileName(doc: KernelDoc, suffix = ''): string {
-  const base = doc.title.replace(/[^\w\d-]+/g, '_').replace(/^_+|_+$/g, '') || 'Untitled'
+  // Keep letters, digits and hyphens; everything else becomes a separator.
+  //
+  // `\w` is ASCII, so the previous /[^\w\d-]+/g DELETED every accented letter:
+  // « Camp d'été 2026 » was saved as `Camp_d_t_2026.picasso.html`. For a tool
+  // whose titles are all French that was the common case, not an edge one, and
+  // the loss compounds — « été » left only `t` behind.
+  //
+  // `\p{M}` earns its place beside `\p{L}`: a dependent vowel sign (Devanagari
+  // matra, Thai vowel) is a mark, not a letter, and dropping it mangles the
+  // word. The NFC pass is for the other encoding of the same problem — a title
+  // pasted from macOS arrives decomposed, "e" + U+0301, whose combining mark
+  // would otherwise be the thing that survives while the letter it belongs to
+  // is torn off it.
+  //
+  // What must keep failing the filter: `/`, `\`, `:` and `..` — a title is
+  // user text, and it must never be able to build a path or steer a picker.
+  const base = doc.title.normalize('NFC').replace(/[^\p{L}\p{N}\p{M}-]+/gu, '_')
+    .replace(/^_+|_+$/g, '') || 'Untitled'
   return `${base}${suffix ? `-${suffix}` : ''}.picasso.html`
 }
 
