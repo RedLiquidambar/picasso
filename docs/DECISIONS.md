@@ -624,3 +624,23 @@ fichier lu à la main, tout en découplant renommage et appartenance.
 **Contrepartie acceptée :** démasquer une Track peut faire apparaître un
 « trou » dans la numérotation visible d'un Jour (`AC 6.1`, `AC 6.3`) — c'est
 le prix d'un numéro qui ne bouge pas quand on masque.
+
+### 2026-09-26 — Les membres d'une équipe de responsables se lisent sur un seul niveau
+
+**Décision :** une entrée de la liste des Responsables peut lister d'autres
+entrées comme `members`, y compris une entrée qui est elle-même une équipe.
+L'affichage des membres de A montre les noms de ses membres — si B en fait
+partie, on lit « B », jamais les membres de B. Deux entrées qui se listent
+mutuellement (A contient B, B contient A) sont donc légales, et ni le modèle
+ni `validatePlanning` ne les refusent. Seules une entrée qui se liste
+elle-même, un membre inconnu, un membre répété et une liste vide sont
+refusés.
+
+**Pourquoi :** précisé par Julien à la revue des tickets 04 et 06 : les
+membres ne sont jamais développés récursivement, donc un cycle ne peut pas
+faire boucler un affichage. Un contrôle de cycles serait une contrainte
+sans objet.
+
+**Contrepartie acceptée :** un futur affichage qui voudrait développer les
+équipes sur plusieurs niveaux devra d'abord revenir sur cette décision et
+ajouter ce contrôle.

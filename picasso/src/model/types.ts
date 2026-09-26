@@ -93,7 +93,10 @@ export interface Responsible {
   role?: string
   /** Other Responsibles' ids. Having any is what makes this entry a team of
    *  leaders ("Équipe Thème"), assigned to an Activity exactly like a
-   *  person. Absent = a person; never empty, never listing itself. */
+   *  person. Absent = a person; never empty, never listing itself. Read ONE
+   *  level deep: a member that is itself a team shows by its name, never
+   *  expanded — so two entries listing each other is legal and harmless
+   *  (DECISIONS.md 2026-09-26). */
   members?: string[]
 }
 
