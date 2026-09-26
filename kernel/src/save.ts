@@ -511,7 +511,15 @@ export function suggestedFileName(doc: KernelDoc, suffix = ''): string {
 
 // --- writing to disk --------------------------------------------------------
 
-type SaveResult = 'saved' | 'saved-as' | 'downloaded' | 'cancelled'
+/**
+ * What became of a save. Exported so no app ever has a reason to re-spell it:
+ * a hand-copied union plus a cast still compiles the day an outcome is added
+ * here, and it fails in the worst direction — an exhaustive mapping in the app
+ * falls through, and a save that SUCCEEDED is reported to the reader as a
+ * failure. An app that names this type instead breaks at compile time, which
+ * is the only moment that mistake is cheap.
+ */
+export type SaveResult = 'saved' | 'saved-as' | 'downloaded' | 'cancelled'
 
 interface FsFileHandle {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>
