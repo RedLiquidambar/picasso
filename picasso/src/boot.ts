@@ -6,7 +6,7 @@
 // caught or gets mounted over, so it is worth testing directly rather than
 // only through a browser. The DOM half lives in main.ts.
 
-import { createEmptyPlanning, validatePlanning } from './model.ts'
+import { createPlanning, validatePlanning } from './model.ts'
 import type { PlanningDoc, ValidationProblem } from './model.ts'
 
 /** Either the planning a file carries, or every reason it can't be trusted. */
@@ -24,8 +24,9 @@ export const UNTITLED = 'Untitled planning'
  * Read a document block's text into a planning.
  *
  * Three outcomes, and the middle one is the reason this exists:
- *  - nothing there (a freshly downloaded shell) → a new empty planning, so
- *    the file is a working starting point rather than an error;
+ *  - nothing there (a freshly downloaded shell) → a new planning of one Day
+ *    and one unnamed Track, so the file is a working starting point rather
+ *    than an error (there is no creation dialog yet to ask for more);
  *  - something there that isn't a planning we can trust → the problems, so
  *    the app can say what is wrong instead of mounting over broken data and
  *    letting the next save overwrite it;
@@ -42,7 +43,7 @@ export const UNTITLED = 'Untitled planning'
  */
 export function planningFrom(text: string | null, untitled: string): BootResult {
   const trimmed = text?.trim()
-  if (!trimmed) return { ok: true, doc: createEmptyPlanning(untitled) }
+  if (!trimmed) return { ok: true, doc: createPlanning(untitled, { dayCount: 1 }) }
 
   let parsed: unknown
   try {

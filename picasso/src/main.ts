@@ -47,10 +47,9 @@ const plural = (n: number, one: string, many: string) => t(n === 1 ? one : many,
 /** The planning's shape in one line — days, tracks, activities — read
  *  straight from the document, holding no state of its own. */
 function summarize(doc: PlanningDoc): string {
-  const tracks = doc.grid.days.reduce((total, day) => total + day.tracks.length, 0)
   return [
-    plural(doc.grid.days.length, '{n} day', '{n} days'),
-    plural(tracks, '{n} track', '{n} tracks'),
+    plural(doc.days.length, '{n} day', '{n} days'),
+    plural(doc.tracks.length, '{n} track', '{n} tracks'),
     plural(doc.activities.length, '{n} activity', '{n} activities'),
   ].join(' · ')
 }

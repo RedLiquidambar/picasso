@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { addActivity, addDay, addTrack, createEmptyPlanning, validatePlanning } from '../src/model.ts'
+import { addActivity, createPlanning, renameTrack, validatePlanning } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -87,12 +87,11 @@ function splice(file: string, doc: PlanningDoc): string {
 /** A planning carrying everything that could break a file if written raw:
  *  a script close, markup, quotes, backslashes, accents, an emoji. */
 function hostilePlanning(): PlanningDoc {
-  let doc = createEmptyPlanning('Camp </script><script>alert("xss")</script>')
-  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi <b>gras</b> & "cité"' })
-  doc = addTrack(doc, doc.grid.days[0].id, { label: "1B \\ 2B </style>" })
+  let doc = createPlanning('Camp </script><script>alert("xss")</script>', { dayCount: 1, startDate: '2026-07-01' })
+  doc = renameTrack(doc, doc.tracks[0].id, 'Lundi <b>gras</b> & "cité" 1B \\ 2B </style>')
   doc = addActivity(doc, {
-    dayId: doc.grid.days[0].id,
-    trackId: doc.grid.days[0].tracks[0].id,
+    dayId: doc.days[0].id,
+    trackId: doc.tracks[0].id,
     start: '09:00', end: '10:30',
     label: 'Veillée 🔥 <img src=x onerror=alert(1)>',
   })

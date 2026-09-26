@@ -2,6 +2,8 @@
 // Checking a document that came off disk against the picasso/planning
 // invariants (docs/PLATFORM.md §3) before anything else trusts it.
 
+import { isCalendarDate } from './dates.ts'
+
 /** One thing wrong with a document, located precisely enough to act on:
  *  `path` addresses the offending value the way you'd reach it in JS
  *  ("activities[2].trackId"), `message` says what's wrong with it. */
@@ -23,7 +25,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 /** "HH:MM"; 24:00 is legal as an END — an activity may run to midnight. */
 const TIME_OF_DAY = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/
-const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** What a field may hold, and how to say so when it doesn't. One table, so
  *  the test and the message can't drift apart. */
@@ -32,7 +33,7 @@ const KINDS = {
   number: { says: 'a number', holds: (v: unknown) => typeof v === 'number' && Number.isFinite(v) },
   boolean: { says: 'a boolean', holds: (v: unknown) => typeof v === 'boolean' },
   time: { says: 'an "HH:MM" time', holds: (v: unknown) => typeof v === 'string' && TIME_OF_DAY.test(v) },
-  date: { says: 'a "YYYY-MM-DD" date', holds: (v: unknown) => typeof v === 'string' && CALENDAR_DATE.test(v) },
+  date: { says: 'a "YYYY-MM-DD" date', holds: isCalendarDate },
 }
 
 /** A field's requirement: a kind, plus `?` when the field may be missing —
@@ -40,7 +41,7 @@ const KINDS = {
 type FieldKind = keyof typeof KINDS | `${keyof typeof KINDS}?`
 
 const FIELDS = {
-  day: { id: 'string', date: 'date', label: 'string' },
+  day: { id: 'string' },
   track: { id: 'string', label: 'string' },
   activity: {
     id: 'string', dayId: 'string', trackId: 'string', start: 'time', end: 'time', label: 'string',
@@ -67,9 +68,8 @@ function checkField(
   if (!holds(value)) fail(path, `expected ${says}, got ${JSON.stringify(value)}`)
 }
 
-/** Report every entry whose id was already taken by an earlier one. Scoped
- *  to ONE collection: a Track id repeated on two different Days is legal
- *  (tracks are per-Day), the same id twice in one Day's list is not. */
+/** Report every entry whose id was already taken by an earlier one, within
+ *  ONE collection: an Activity may share an id with a Day without harm. */
 function checkUniqueIds(
   entries: unknown[],
   path: (i: number) => string,
@@ -132,10 +132,10 @@ export function validatePlanning(doc: unknown): ValidationResult {
     checkField(doc.grid.startTime, 'grid.startTime', 'time', fail)
     checkField(doc.grid.endTime, 'grid.endTime', 'time', fail)
     checkField(doc.grid.slotMinutes, 'grid.slotMinutes', 'number', fail)
-    if (!Array.isArray(doc.grid.days)) fail('grid.days', 'expected an array')
   } else {
     fail('grid', 'expected an object')
   }
+  checkField(doc.startDate, 'startDate', 'date?', fail)
   // `theme` is the model's own optional field, so it IS checked when
   // present — unlike `collab`, whose shape belongs to the sync layer and
   // travels through here untouched.
@@ -143,23 +143,10 @@ export function validatePlanning(doc: unknown): ValidationResult {
     checkShape(doc.theme, 'theme', { background: 'string?', color: 'string?', accent: 'string?' }, fail)
   }
 
-  const days: unknown[] = isObject(doc.grid) && Array.isArray(doc.grid.days) ? doc.grid.days : []
-  days.forEach((day, i) => {
-    const path = `grid.days[${i}]`
-    if (!checkShape(day, path, FIELDS.day, fail)) return
-    if (!Array.isArray(day.tracks)) {
-      fail(`${path}.tracks`, 'expected an array')
-      return
-    }
-    day.tracks.forEach((track, j) => checkShape(track, `${path}.tracks[${j}]`, FIELDS.track, fail))
-    checkUniqueIds(day.tracks, (j) => `${path}.tracks[${j}]`, fail)
-  })
-  checkUniqueIds(days, (i) => `grid.days[${i}]`, fail)
-
   /** The entries of one top-level collection, each checked against `spec`
    *  and against its siblings' ids. */
   const collection = (
-    key: 'activities' | 'categories' | 'library' | 'responsibles',
+    key: 'days' | 'tracks' | 'activities' | 'categories' | 'library' | 'responsibles',
     spec: Record<string, FieldKind>,
   ): unknown[] => {
     const value = doc[key]
@@ -170,6 +157,13 @@ export function validatePlanning(doc: unknown): ValidationResult {
     value.forEach((entry, i) => checkShape(entry, `${key}[${i}]`, spec, fail))
     checkUniqueIds(value, (i) => `${key}[${i}]`, fail)
     return value
+  }
+  const days = collection('days', FIELDS.day)
+  const tracks = collection('tracks', FIELDS.track)
+  // Checked only when `tracks` IS an array, so a missing list is reported
+  // once, as a missing list.
+  if (Array.isArray(doc.tracks) && tracks.length === 0) {
+    fail('tracks', 'expected at least one Track: there must be somewhere to place an activity')
   }
   const activities = collection('activities', FIELDS.activity)
   const categories = collection('categories', FIELDS.category)
@@ -182,20 +176,9 @@ export function validatePlanning(doc: unknown): ValidationResult {
   const idsOf = (entries: unknown[]) =>
     new Set(entries.flatMap((e) => (isObject(e) && typeof e.id === 'string' ? [e.id] : [])))
   const dayIds = idsOf(days)
+  const trackIds = idsOf(tracks)
   const categoryIds = idsOf(categories)
   const responsibleIds = idsOf(responsibles)
-  /** Track ids per Day — a Track is only ever reachable through its own
-   *  Day, which is what makes a Monday activity on a Tuesday track wrong.
-   *  Days sharing an id (itself reported) pool their tracks rather than
-   *  shadowing each other, so the clash doesn't also fake misplacements. */
-  const tracksByDay = new Map<string, Set<string>>()
-  for (const day of days) {
-    if (isObject(day) && typeof day.id === 'string' && Array.isArray(day.tracks)) {
-      const known = tracksByDay.get(day.id) ?? new Set<string>()
-      for (const id of idsOf(day.tracks)) known.add(id)
-      tracksByDay.set(day.id, known)
-    }
-  }
 
   /** Report `field` if it points at something absent. Absent optional
    *  references and non-string ones (already reported) are left alone. */
@@ -215,12 +198,25 @@ export function validatePlanning(doc: unknown): ValidationResult {
       fail(`${path}.end`, `expected a time after start ${JSON.stringify(start)}, got ${JSON.stringify(end)}`)
     }
     checkRef(activity, path, 'dayId', dayIds, 'Day')
+    // any Track of the camp, hidden on this Day or not: hiding keeps the
+    // data, so an activity on a hidden Track is not a problem
+    checkRef(activity, path, 'trackId', trackIds, 'Track')
     checkRef(activity, path, 'categoryId', categoryIds, 'Category')
     checkRef(activity, path, 'responsibleId', responsibleIds, 'Responsible')
-    const tracks = typeof activity.dayId === 'string' ? tracksByDay.get(activity.dayId) : undefined
-    // a dayId that doesn't resolve is already reported; don't blame the
-    // trackId too, since there's no Day left to look it up on
-    if (tracks) checkRef(activity, path, 'trackId', tracks, `Track on Day ${JSON.stringify(activity.dayId)}`)
+  })
+  days.forEach((day, i) => {
+    if (!isObject(day)) return
+    const hidden = day.hiddenTrackIds
+    if (hidden === undefined || hidden === null) return
+    if (!Array.isArray(hidden)) {
+      fail(`days[${i}].hiddenTrackIds`, 'expected an array of Track ids')
+      return
+    }
+    hidden.forEach((id, j) => {
+      const path = `days[${i}].hiddenTrackIds[${j}]`
+      if (typeof id !== 'string') fail(path, `expected a Track id, got ${JSON.stringify(id)}`)
+      else if (!trackIds.has(id)) fail(path, `no Track with id ${JSON.stringify(id)}`)
+    })
   })
   library.forEach((entry, i) => {
     if (isObject(entry)) checkRef(entry, `library[${i}]`, 'categoryId', categoryIds, 'Category')

@@ -4,73 +4,153 @@
 // now, the one value computed from a document (computeActivityPrefix) —
 // numbering grows its own module when its strategies arrive.
 
-import type { Activity, Category, Day, PlanningDoc, TimeOfDay } from './types.ts'
+import { addDays, isCalendarDate } from './dates.ts'
+import type { Activity, Category, Day, PlanningDoc, TimeOfDay, Track } from './types.ts'
+
+/** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
+function checkStartDate(startDate: string): void {
+  if (!isCalendarDate(startDate)) {
+    throw new Error(`picasso model: start date ${JSON.stringify(startDate)} is not a "YYYY-MM-DD" date`)
+  }
+}
 
 /**
- * Add a Day at the end of the grid. Pure, like every mutation here: the
- * input document is never touched — callers get a new value, which is what
- * lets undo/redo and the CRDT differ treat documents as snapshots.
+ * Move the whole camp: every Day's date follows, and no Day changes — their
+ * ids are what activities and fields point at, so they must survive. `null`
+ * makes the planning generic. Pure, like every mutation here: the input
+ * document is never touched — callers get a new value, which is what lets
+ * undo/redo and the CRDT differ treat documents as snapshots.
  */
-export function addDay(doc: PlanningDoc, day: { date: string; label: string }): PlanningDoc {
-  return {
-    ...doc,
-    grid: {
-      ...doc.grid,
-      days: [...doc.grid.days, { id: crypto.randomUUID(), date: day.date, label: day.label, tracks: [] }],
-    },
+export function setStartDate(doc: PlanningDoc, startDate: string | null): PlanningDoc {
+  if (startDate === null) {
+    const next = { ...doc }
+    delete next.startDate
+    return next
   }
+  checkStartDate(startDate)
+  return { ...doc, startDate }
 }
 
-/** New document with ONE Day replaced. Throws on an unknown dayId — a
- *  silent no-op would hand back a document the caller believes changed. */
-function withDay(doc: PlanningDoc, dayId: string, change: (day: Day) => Day): PlanningDoc {
-  if (!doc.grid.days.some((d) => d.id === dayId)) {
-    throw new Error(`picasso model: no Day with id ${dayId}`)
+/** A Day's date — the start date plus its position — or null in a generic
+ *  planning. Derived on every call, never stored, so it cannot disagree with
+ *  where the Day sits. */
+export function dateOfDay(doc: PlanningDoc, dayId: string): string | null {
+  const index = doc.days.indexOf(findDay(doc, dayId))
+  // `== null`, not `=== undefined`: validatePlanning accepts an optional
+  // spelled null, so a loaded file may hold one
+  return doc.startDate == null ? null : addDays(doc.startDate, index)
+}
+
+/** Insert a new Day at `position` (0 = before the first, days.length =
+ *  after the last). The Days after it shift one day later by construction,
+ *  since a date is a position. The caller reads the new id back at
+ *  `position`, as with every `add*` here. */
+export function insertDay(doc: PlanningDoc, position: number): PlanningDoc {
+  if (!Number.isInteger(position) || position < 0 || position > doc.days.length) {
+    throw new Error(`picasso model: no position ${position} among ${doc.days.length} Days`)
   }
-  return {
-    ...doc,
-    grid: { ...doc.grid, days: doc.grid.days.map((d) => (d.id === dayId ? change(d) : d)) },
-  }
+  const days = [...doc.days]
+  days.splice(position, 0, { id: crypto.randomUUID() })
+  return { ...doc, days }
 }
 
-/** Add a Track to one Day. Tracks are per-Day: no other Day is affected. */
-export function addTrack(doc: PlanningDoc, dayId: string, track: { label: string }): PlanningDoc {
-  return withDay(doc, dayId, (day) => ({
-    ...day,
-    tracks: [...day.tracks, { id: crypto.randomUUID(), label: track.label }],
-  }))
-}
-
-/** Rename a Track within its Day. The id — the Track's identity — never
- *  changes with the label. Throws on an unknown dayId or trackId. */
-export function renameTrack(doc: PlanningDoc, dayId: string, trackId: string, label: string): PlanningDoc {
-  return withDay(doc, dayId, (day) => {
-    if (!day.tracks.some((t) => t.id === trackId)) {
-      throw new Error(`picasso model: no Track with id ${trackId} on Day ${dayId}`)
-    }
-    return { ...day, tracks: day.tracks.map((t) => (t.id === trackId ? { ...t, label } : t)) }
-  })
-}
-
-/** Remove a Track from its Day. Throws on an unknown dayId or trackId. */
-export function removeTrack(doc: PlanningDoc, dayId: string, trackId: string): PlanningDoc {
-  return withDay(doc, dayId, (day) => {
-    if (!day.tracks.some((t) => t.id === trackId)) {
-      throw new Error(`picasso model: no Track with id ${trackId} on Day ${dayId}`)
-    }
-    return { ...day, tracks: day.tracks.filter((t) => t.id !== trackId) }
-  })
-}
-
-/** The Day, after checking the placement refs: the Day exists and the
- *  Track is one of ITS tracks (a Track id from another Day is refused —
- *  tracks are per-Day). Shared by every activity placement. */
-function checkPlacement(doc: PlanningDoc, dayId: string, trackId: string): void {
-  const day = doc.grid.days.find((d) => d.id === dayId)
+/** The Day with this id. Throws on an unknown one — a silent no-op would
+ *  hand back a document the caller believes changed. */
+function findDay(doc: PlanningDoc, dayId: string): Day {
+  const day = doc.days.find((d) => d.id === dayId)
   if (!day) throw new Error(`picasso model: no Day with id ${dayId}`)
-  if (!day.tracks.some((t) => t.id === trackId)) {
-    throw new Error(`picasso model: no Track with id ${trackId} on Day ${dayId}`)
+  return day
+}
+
+/** New document with ONE Day replaced. Throws on an unknown dayId. */
+function withDay(doc: PlanningDoc, dayId: string, change: (day: Day) => Day): PlanningDoc {
+  findDay(doc, dayId)
+  return { ...doc, days: doc.days.map((d) => (d.id === dayId ? change(d) : d)) }
+}
+
+/** Throws unless the camp has a Track with this id. */
+function checkTrack(doc: PlanningDoc, trackId: string): void {
+  if (!doc.tracks.some((t) => t.id === trackId)) {
+    throw new Error(`picasso model: no Track with id ${trackId}`)
   }
+}
+
+/** Add a Track to the camp. It is visible on every Day at once — Days list
+ *  only what they hide, so none of them needs touching. */
+export function addTrack(doc: PlanningDoc, track: { label: string }): PlanningDoc {
+  return { ...doc, tracks: [...doc.tracks, { id: crypto.randomUUID(), label: track.label }] }
+}
+
+/** Rename a Track, on every Day at once. The id — the Track's identity —
+ *  never changes with the label, and the label may be emptied. */
+export function renameTrack(doc: PlanningDoc, trackId: string, label: string): PlanningDoc {
+  checkTrack(doc, trackId)
+  return { ...doc, tracks: doc.tracks.map((t) => (t.id === trackId ? { ...t, label } : t)) }
+}
+
+/**
+ * Remove a Track from the camp, with everything that pointed at it: its
+ * activities (nothing could ever display them again) and every Day's note
+ * that it was hidden. Cascading rather than refusing keeps the document
+ * valid by construction, as removeResponsible does; a UI that wants to warn
+ * counts the activities first. The last Track is refused: a planning always
+ * has somewhere to place an activity.
+ */
+export function removeTrack(doc: PlanningDoc, trackId: string): PlanningDoc {
+  checkTrack(doc, trackId)
+  if (doc.tracks.length === 1) {
+    throw new Error('picasso model: the last Track cannot be removed')
+  }
+  return {
+    ...doc,
+    tracks: doc.tracks.filter((t) => t.id !== trackId),
+    days: doc.days.map((d) => withoutHidden(d, trackId)),
+    activities: doc.activities.filter((a) => a.trackId !== trackId),
+  }
+}
+
+/** The Day with this hidden list — and with NO list once nothing is hidden,
+ *  so a Day that hid and re-showed a Track is the Day it was before. */
+function withHidden(day: Day, hiddenTrackIds: string[]): Day {
+  const next = { ...day }
+  if (hiddenTrackIds.length === 0) delete next.hiddenTrackIds
+  else next.hiddenTrackIds = hiddenTrackIds
+  return next
+}
+
+/** The Day no longer hiding `trackId` — the same object when it wasn't. */
+function withoutHidden(day: Day, trackId: string): Day {
+  const hidden = day.hiddenTrackIds ?? []
+  return hidden.includes(trackId) ? withHidden(day, hidden.filter((id) => id !== trackId)) : day
+}
+
+/** Stop showing a Track on one Day. What sits on it stays in the document —
+ *  hiding is reversible, and an activity on a hidden Track is still valid. */
+export function hideTrack(doc: PlanningDoc, dayId: string, trackId: string): PlanningDoc {
+  checkTrack(doc, trackId)
+  return withDay(doc, dayId, (day) => {
+    const hidden = day.hiddenTrackIds ?? []
+    return hidden.includes(trackId) ? day : withHidden(day, [...hidden, trackId])
+  })
+}
+
+/** Show a hidden Track on one Day again; its activities are as they were. */
+export function showTrack(doc: PlanningDoc, dayId: string, trackId: string): PlanningDoc {
+  checkTrack(doc, trackId)
+  return withDay(doc, dayId, (day) => withoutHidden(day, trackId))
+}
+
+/** The Tracks a Day shows, in the camp's order. */
+export function visibleTracks(doc: PlanningDoc, dayId: string): Track[] {
+  const hidden = findDay(doc, dayId).hiddenTrackIds ?? []
+  return doc.tracks.filter((t) => !hidden.includes(t.id))
+}
+
+/** Throws unless both placement refs resolve. Any Track of the camp will
+ *  do, on any Day — including one that Day hides. */
+function checkPlacement(doc: PlanningDoc, dayId: string, trackId: string): void {
+  findDay(doc, dayId)
+  checkTrack(doc, trackId)
 }
 
 /** The span an Activity occupies on its Day. Zero-length and backwards are
@@ -147,8 +227,8 @@ function withActivity(doc: PlanningDoc, activityId: string, change: (a: Activity
  * Move an Activity: any subset of time, Track and Day. The id never
  * changes — a moved activity is the same activity, which is what keeps
  * undo, references and future merges coherent. The RESULTING placement is
- * validated as a whole, so moving to another Day demands a trackId that
- * exists there (the old Track's id can't — tracks are per-Day).
+ * validated as a whole. Changing Day alone keeps the Track: Tracks belong
+ * to the camp, so a patrol's timeline survives rescheduling.
  */
 export function moveActivity(
   doc: PlanningDoc,
@@ -190,7 +270,7 @@ export function resizeActivity(
  * phone view and the PDF export share one source of truth and no number
  * can go stale.
  *
- * dayOrdinal = the Day's 1-based position in grid.days; the sequence = the
+ * dayOrdinal = the Day's 1-based position in days; the sequence = the
  * Activity's 1-based rank among same-Category activities on that same
  * `dayId`, sorted by `start` — "HH:MM" strings compare correctly as text.
  */
@@ -201,7 +281,7 @@ export function computeActivityPrefix(doc: PlanningDoc, activityId: string): str
   const category = doc.categories.find((c) => c.id === activity.categoryId)
   if (!category?.numbered) return null
 
-  const dayOrdinal = doc.grid.days.findIndex((d) => d.id === activity.dayId) + 1
+  const dayOrdinal = doc.days.findIndex((d) => d.id === activity.dayId) + 1
   const peers = doc.activities
     .filter((a) => a.dayId === activity.dayId && a.categoryId === category.id)
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
@@ -335,16 +415,26 @@ export function touchModified(doc: PlanningDoc, at: string): PlanningDoc {
   return { ...doc, modified: at }
 }
 
-/** A new, empty planning: fresh identity, current format version, and the
- *  default grid bounds from docs/format.md (07:00–23:00, 15-minute snap). */
-export function createEmptyPlanning(title: string): PlanningDoc {
+/** A new planning: fresh identity, current format version, the default
+ *  time axis from docs/format.md (07:00–23:00, 15-minute snap), `dayCount`
+ *  Days and one unnamed Track — and nothing else seeded. A new planning is
+ *  mostly made from an old one (a later slice); this is the blank start. */
+export function createPlanning(title: string, options: { dayCount: number; startDate?: string }): PlanningDoc {
+  const { dayCount, startDate } = options
+  if (!Number.isInteger(dayCount) || dayCount < 0) {
+    throw new Error(`picasso model: day count ${dayCount} is not a whole number ≥ 0`)
+  }
+  if (startDate !== undefined) checkStartDate(startDate)
   return {
     docId: crypto.randomUUID(),
     title,
     format: 'picasso/planning',
     version: 1,
     modified: new Date().toISOString(),
-    grid: { startTime: '07:00', endTime: '23:00', slotMinutes: 15, days: [] },
+    grid: { startTime: '07:00', endTime: '23:00', slotMinutes: 15 },
+    ...(startDate === undefined ? {} : { startDate }),
+    days: Array.from({ length: dayCount }, () => ({ id: crypto.randomUUID() })),
+    tracks: [{ id: crypto.randomUUID(), label: '' }],
     activities: [],
     categories: [],
     library: [],

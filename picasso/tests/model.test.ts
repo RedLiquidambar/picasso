@@ -1,14 +1,16 @@
 // Black-box tests for the picasso/planning document model — the one seam
-// everything downstream depends on (spec: .scratch/picasso-document-model/).
+// everything downstream depends on (specs: .scratch/picasso-document-model/,
+// then .scratch/picasso-flexible-model/ for the reshaped skeleton).
 // Public API only: plain data in, plain data out, nothing to mock.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  addActivity, addCategory, addDay, addTrack, createEmptyPlanning, moveActivity, removeTrack,
+  addActivity, addCategory, addTrack, createPlanning, moveActivity, removeTrack,
   renameTrack, resizeActivity, setActivityCategory, touchModified,
 } from '../src/model.ts'
+import { dateOfDay, hideTrack, insertDay, setStartDate, showTrack, visibleTracks } from '../src/model.ts'
 import { addActivityFromLibrary, addLibraryEntry, computeActivityPrefix } from '../src/model.ts'
 import { addResponsible, removeResponsible, renameResponsible, setActivityResponsible } from '../src/model.ts'
 import { validatePlanning } from '../src/model.ts'
@@ -21,40 +23,50 @@ function campWithCategories() {
   return { ...camp, doc }
 }
 
-/** Two days ("Lundi" 1 track, "Mardi" 2 tracks) — the shape most activity
+/** Two dated days and two camp Tracks (1B, 2B) — the shape most activity
  *  tests need. Returns the doc plus the ids the assertions address. */
 function twoDayCamp() {
-  let doc = createEmptyPlanning('Camp')
-  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi' })
-  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi' })
-  doc = addTrack(doc, doc.grid.days[0].id, { label: 'Tout le camp' })
-  doc = addTrack(doc, doc.grid.days[1].id, { label: '1B' })
-  doc = addTrack(doc, doc.grid.days[1].id, { label: '2B' })
-  const [monday, tuesday] = doc.grid.days
+  let doc = createPlanning('Camp', { dayCount: 2, startDate: '2026-07-01' })
+  doc = renameTrack(doc, doc.tracks[0].id, '1B')
+  doc = addTrack(doc, { label: '2B' })
+  const [monday, tuesday] = doc.days
+  const [track1, track2] = doc.tracks.map((t) => t.id)
   return {
-    doc,
-    monday: { id: monday.id, track: monday.tracks[0].id },
-    tuesday: { id: tuesday.id, track1: tuesday.tracks[0].id, track2: tuesday.tracks[1].id },
+    doc, track1, track2,
+    // the old per-Day spelling, kept so activity tests read naturally: Monday
+    // and Tuesday see the same camp Tracks now
+    monday: { id: monday.id, track: track1 },
+    tuesday: { id: tuesday.id, track1, track2 },
   }
 }
 
-test('createEmptyPlanning returns a picasso/planning envelope', () => {
-  const doc = createEmptyPlanning('Camp d’été 2026')
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+test('createPlanning returns a picasso/planning envelope', () => {
+  const doc = createPlanning('Camp d’été 2026', { dayCount: 1 })
   assert.equal(doc.title, 'Camp d’été 2026')
   assert.equal(doc.format, 'picasso/planning')
   assert.equal(doc.version, 1)
-  assert.match(doc.docId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+  assert.match(doc.docId, UUID)
   // `modified` is a parseable timestamp
   assert.ok(Number.isFinite(Date.parse(doc.modified)))
 })
 
-test('an empty planning starts with a default grid and empty collections', () => {
-  const doc = createEmptyPlanning('WE de juin')
+test('a new planning has its Days, one unnamed Track, a default grid and nothing else', () => {
+  const doc = createPlanning('WE de juin', { dayCount: 3 })
   // grid bounds and drag snap step from docs/format.md's draft
-  assert.equal(doc.grid.startTime, '07:00')
-  assert.equal(doc.grid.endTime, '23:00')
-  assert.equal(doc.grid.slotMinutes, 15)
-  assert.deepEqual(doc.grid.days, [])
+  assert.deepEqual(doc.grid, { startTime: '07:00', endTime: '23:00', slotMinutes: 15 })
+  assert.equal(doc.days.length, 3)
+  for (const day of doc.days) {
+    // a Day is its identity and nothing more: no date, no label, no tracks
+    assert.deepEqual(Object.keys(day), ['id'])
+    assert.match(day.id, UUID)
+  }
+  assert.equal(new Set(doc.days.map((d) => d.id)).size, 3)
+  // there is always somewhere to place an activity, and it needs no name
+  assert.equal(doc.tracks.length, 1)
+  assert.equal(doc.tracks[0].label, '')
+  assert.match(doc.tracks[0].id, UUID)
   assert.deepEqual(doc.activities, [])
   assert.deepEqual(doc.categories, [])
   assert.deepEqual(doc.library, [])
@@ -62,83 +74,177 @@ test('an empty planning starts with a default grid and empty collections', () =>
 })
 
 test('every created planning gets a fresh docId', () => {
-  const a = createEmptyPlanning('Un')
-  const b = createEmptyPlanning('Deux')
+  const a = createPlanning('Un', { dayCount: 1 })
+  const b = createPlanning('Deux', { dayCount: 1 })
   assert.notEqual(a.docId, b.docId)
 })
 
 test('a planning round-trips through JSON unchanged', () => {
-  const doc = createEmptyPlanning('Camp')
+  const doc = createPlanning('Camp', { dayCount: 2, startDate: '2026-07-01' })
   assert.deepEqual(JSON.parse(JSON.stringify(doc)), doc)
 })
 
-test('addDay adds a Day with a date, a label, a fresh id and no tracks', () => {
-  const doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-01', label: 'Lundi — rando' })
-  assert.equal(doc.grid.days.length, 1)
-  const day = doc.grid.days[0]
-  assert.equal(day.date, '2026-07-01')
-  assert.equal(day.label, 'Lundi — rando')
-  assert.match(day.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
-  assert.deepEqual(day.tracks, [])
+test('createPlanning refuses a nonsense day count or start date', () => {
+  assert.throws(() => createPlanning('Camp', { dayCount: -1 }), /day count/)
+  assert.throws(() => createPlanning('Camp', { dayCount: 1.5 }), /day count/)
+  assert.throws(() => createPlanning('Camp', { dayCount: 2, startDate: '01/07/2026' }), /date/)
+  assert.throws(() => createPlanning('Camp', { dayCount: 2, startDate: '2026-02-30' }), /date/)
 })
 
-test('days keep their insertion order — the order IS the day ordinal', () => {
-  let doc = createEmptyPlanning('Camp')
-  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi' })
-  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi' })
-  doc = addDay(doc, { date: '2026-06-30', label: 'Veille (ajoutée après)' })
-  assert.deepEqual(doc.grid.days.map((d) => d.label), ['Lundi', 'Mardi', 'Veille (ajoutée après)'])
-  // ids are distinct across days
-  assert.equal(new Set(doc.grid.days.map((d) => d.id)).size, 3)
+test('a Day’s date is the start date plus its position', () => {
+  const doc = createPlanning('Camp', { dayCount: 3, startDate: '2026-07-30' })
+  assert.equal(doc.startDate, '2026-07-30')
+  // …across a month end, which is where hand-computed dates go wrong
+  assert.deepEqual(doc.days.map((d) => dateOfDay(doc, d.id)), ['2026-07-30', '2026-07-31', '2026-08-01'])
+  assert.throws(() => dateOfDay(doc, 'nope'), /no Day/)
 })
 
-test('addTrack adds a Track with a fresh id to the named Day only', () => {
-  let doc = createEmptyPlanning('Camp')
-  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi — rando' })
-  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi — camp de base' })
-  const [monday, tuesday] = doc.grid.days
-  doc = addTrack(doc, tuesday.id, { label: '1B' })
-  const after = doc.grid.days
-  assert.deepEqual(after[1].tracks.map((t) => t.label), ['1B'])
-  assert.match(after[1].tracks[0].id, /^[0-9a-f-]{36}$/i)
-  // the other Day's tracks are untouched
-  assert.deepEqual(after[0], monday)
+test('a planning with no start date is generic: its Days have no dates', () => {
+  const doc = createPlanning('Modèle', { dayCount: 2 })
+  assert.ok(!('startDate' in doc))
+  assert.deepEqual(doc.days.map((d) => dateOfDay(doc, d.id)), [null, null])
+  assert.deepEqual(validatePlanning(doc), { ok: true, problems: [] })
 })
 
-test('renameTrack changes that label and nothing else', () => {
-  let doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-02', label: 'Mardi' })
-  const dayId = doc.grid.days[0].id
-  doc = addTrack(doc, dayId, { label: '1B' })
-  doc = addTrack(doc, dayId, { label: '2B' })
-  const trackId = doc.grid.days[0].tracks[0].id
-  const renamed = renameTrack(doc, dayId, trackId, 'Louveteaux')
-  assert.deepEqual(renamed.grid.days[0].tracks.map((t) => t.label), ['Louveteaux', '2B'])
-  // identity survives the rename; the sibling track is untouched
-  assert.equal(renamed.grid.days[0].tracks[0].id, trackId)
-  assert.deepEqual(renamed.grid.days[0].tracks[1], doc.grid.days[0].tracks[1])
+test('changing the start date moves every Day, and no Day’s id', () => {
+  const doc = createPlanning('Camp', { dayCount: 3, startDate: '2026-07-01' })
+  const moved = setStartDate(doc, '2026-07-02')
+  assert.deepEqual(moved.days, doc.days)
+  assert.deepEqual(moved.days.map((d) => dateOfDay(moved, d.id)), ['2026-07-02', '2026-07-03', '2026-07-04'])
+  // …and clearing it makes the planning generic again
+  const generic = setStartDate(moved, null)
+  assert.ok(!('startDate' in generic))
+  assert.equal(dateOfDay(generic, generic.days[0].id), null)
+  assert.throws(() => setStartDate(doc, '2026-13-01'), /date/)
 })
 
-test('removeTrack removes from its Day only', () => {
-  let doc = createEmptyPlanning('Camp')
-  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi' })
-  doc = addDay(doc, { date: '2026-07-02', label: 'Mardi' })
-  const [monday, tuesday] = doc.grid.days
-  doc = addTrack(doc, monday.id, { label: 'Tout le camp' })
-  doc = addTrack(doc, tuesday.id, { label: '1B' })
-  const mondayTrackId = doc.grid.days[0].tracks[0].id
-  const after = removeTrack(doc, monday.id, mondayTrackId)
-  assert.deepEqual(after.grid.days[0].tracks, [])
-  assert.deepEqual(after.grid.days[1], doc.grid.days[1])
+test('a Day can be inserted at the start, in the middle and at the end', () => {
+  const doc = createPlanning('Camp', { dayCount: 2, startDate: '2026-07-01' })
+  const [first, second] = doc.days.map((d) => d.id)
+  const dates = (p: typeof doc) => p.days.map((d) => dateOfDay(p, d.id))
+
+  // at the start: a pre-camp day, and the camp days shift one day later
+  const before = insertDay(doc, 0)
+  assert.equal(before.days.length, 3)
+  assert.deepEqual(before.days.slice(1).map((d) => d.id), [first, second])
+  assert.match(before.days[0].id, UUID)
+  assert.deepEqual(dates(before), ['2026-07-01', '2026-07-02', '2026-07-03'])
+
+  // in the middle: only the Days after it shift
+  const middle = insertDay(doc, 1)
+  assert.deepEqual([middle.days[0].id, middle.days[2].id], [first, second])
+  assert.deepEqual(dates(middle), ['2026-07-01', '2026-07-02', '2026-07-03'])
+  assert.equal(dateOfDay(middle, first), '2026-07-01')
+  assert.equal(dateOfDay(middle, second), '2026-07-03')
+
+  // at the end: nothing shifts
+  const after = insertDay(doc, 2)
+  assert.deepEqual(after.days.slice(0, 2).map((d) => d.id), [first, second])
+  assert.equal(dateOfDay(after, second), '2026-07-02')
+
+  assert.throws(() => insertDay(doc, 3), /position/)
+  assert.throws(() => insertDay(doc, -1), /position/)
 })
 
-test('track operations on a missing Day or Track throw instead of no-oping', () => {
-  let doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-01', label: 'Lundi' })
-  const dayId = doc.grid.days[0].id
-  doc = addTrack(doc, dayId, { label: '1B' })
-  assert.throws(() => addTrack(doc, 'nope', { label: 'X' }), /no Day/)
-  assert.throws(() => renameTrack(doc, 'nope', doc.grid.days[0].tracks[0].id, 'X'), /no Day/)
-  assert.throws(() => renameTrack(doc, dayId, 'nope', 'X'), /no Track/)
-  assert.throws(() => removeTrack(doc, dayId, 'nope'), /no Track/)
+test('Tracks are the camp’s: added, renamed and removed with no Day involved', () => {
+  let doc = createPlanning('Camp', { dayCount: 2 })
+  const unnamed = doc.tracks[0].id
+  doc = addTrack(doc, { label: '2B' })
+  assert.deepEqual(doc.tracks.map((t) => t.label), ['', '2B'])
+  assert.match(doc.tracks[1].id, UUID)
+
+  const renamed = renameTrack(doc, unnamed, '1B')
+  assert.deepEqual(renamed.tracks.map((t) => t.label), ['1B', '2B'])
+  // identity survives the rename; the sibling is untouched
+  assert.equal(renamed.tracks[0].id, unnamed)
+  assert.deepEqual(renamed.tracks[1], doc.tracks[1])
+  // and a label may be cleared back to nothing
+  assert.equal(renameTrack(renamed, unnamed, '').tracks[0].label, '')
+
+  const removed = removeTrack(doc, unnamed)
+  assert.deepEqual(removed.tracks.map((t) => t.label), ['2B'])
+  // no Day held a copy of the Track, so no Day changed
+  assert.deepEqual(removed.days, doc.days)
+})
+
+test('the last Track cannot be removed', () => {
+  const doc = createPlanning('Camp', { dayCount: 1 })
+  assert.throws(() => removeTrack(doc, doc.tracks[0].id), /last Track/)
+})
+
+test('track operations on a missing Track throw instead of no-oping', () => {
+  const doc = addTrack(createPlanning('Camp', { dayCount: 1 }), { label: '2B' })
+  assert.throws(() => renameTrack(doc, 'nope', 'X'), /no Track/)
+  assert.throws(() => removeTrack(doc, 'nope'), /no Track/)
+})
+
+test('a Day hides and shows a Track, storing only what it hides', () => {
+  const { doc, monday, tuesday, track1, track2 } = twoDayCamp()
+  // nothing hidden: nothing stored, every Track visible
+  assert.ok(!('hiddenTrackIds' in doc.days[0]))
+  assert.deepEqual(visibleTracks(doc, monday.id).map((t) => t.id), [track1, track2])
+
+  // a hike day showing one timeline, beside a base-camp day showing both
+  const hike = hideTrack(doc, monday.id, track2)
+  assert.deepEqual(hike.days[0].hiddenTrackIds, [track2])
+  assert.deepEqual(visibleTracks(hike, monday.id).map((t) => t.id), [track1])
+  assert.deepEqual(visibleTracks(hike, tuesday.id).map((t) => t.id), [track1, track2])
+  assert.deepEqual(hike.days[1], doc.days[1])
+  // hiding twice doesn't store it twice
+  assert.deepEqual(hideTrack(hike, monday.id, track2).days[0].hiddenTrackIds, [track2])
+
+  // showing it again leaves the Day as if nothing had been hidden
+  const shown = showTrack(hike, monday.id, track2)
+  assert.deepEqual(shown.days[0], doc.days[0])
+  assert.deepEqual(visibleTracks(shown, monday.id).map((t) => t.id), [track1, track2])
+
+  assert.throws(() => hideTrack(doc, 'nope', track1), /no Day/)
+  assert.throws(() => hideTrack(doc, monday.id, 'nope'), /no Track/)
+  assert.throws(() => showTrack(doc, monday.id, 'nope'), /no Track/)
+  assert.throws(() => visibleTracks(doc, 'nope'), /no Day/)
+})
+
+test('an empty hidden list means every Track is visible', () => {
+  const { doc, monday, track1, track2 } = twoDayCamp()
+  const explicit = { ...doc, days: [{ id: monday.id, hiddenTrackIds: [] }, doc.days[1]] }
+  assert.deepEqual(visibleTracks(explicit, monday.id).map((t) => t.id), [track1, track2])
+  assert.deepEqual(validatePlanning(explicit), { ok: true, problems: [] })
+})
+
+test('a Track added after a Day was created is visible on that Day', () => {
+  const { doc, monday, track1 } = twoDayCamp()
+  const hike = hideTrack(doc, monday.id, track1)
+  const grown = addTrack(hike, { label: '3B' })
+  const added = grown.tracks[2].id
+  assert.ok(visibleTracks(grown, monday.id).some((t) => t.id === added))
+  assert.ok(visibleTracks(grown, grown.days[1].id).some((t) => t.id === added))
+})
+
+test('removing a Track removes its activities and every Day’s memory of hiding it', () => {
+  const { doc, monday, tuesday, track1, track2 } = twoDayCamp()
+  let planning = addActivity(doc, { dayId: monday.id, trackId: track1, start: '09:00', end: '10:00', label: 'A' })
+  planning = addActivity(planning, { dayId: tuesday.id, trackId: track2, start: '09:00', end: '10:00', label: 'B' })
+  planning = hideTrack(planning, monday.id, track2)
+
+  const after = removeTrack(planning, track2)
+  // nothing could ever display them again, so they go — the document stays
+  // valid by construction rather than holding activities on nothing
+  assert.deepEqual(after.activities.map((a) => a.label), ['A'])
+  assert.deepEqual(after.days[0], { id: monday.id })
+  assert.deepEqual(validatePlanning(after), { ok: true, problems: [] })
+})
+
+test('day and track mutations never touch their input document', () => {
+  const { doc, monday, track1 } = twoDayCamp()
+  const snapshot = structuredClone(doc)
+  insertDay(doc, 1)
+  setStartDate(doc, '2027-01-01')
+  addTrack(doc, { label: '3B' })
+  renameTrack(doc, track1, 'Renommé')
+  removeTrack(doc, track1)
+  hideTrack(doc, monday.id, track1)
+  showTrack(hideTrack(doc, monday.id, track1), monday.id, track1)
+  assert.deepEqual(doc, snapshot)
 })
 
 test('addActivity places an Activity on an existing Day’s Track', () => {
@@ -156,14 +262,13 @@ test('addActivity places an Activity on an existing Day’s Track', () => {
   assert.equal(a.label, 'Constructions')
 })
 
-test('addActivity refuses a missing Day, and a Track from another Day', () => {
-  const { doc, monday, tuesday } = twoDayCamp()
+test('addActivity refuses a missing Day or Track', () => {
+  const { doc, monday } = twoDayCamp()
   assert.throws(
     () => addActivity(doc, { dayId: 'nope', trackId: monday.track, start: '09:00', end: '10:00', label: 'X' }),
     /no Day/)
-  // the track exists — but on Monday, not Tuesday: tracks are per-Day
   assert.throws(
-    () => addActivity(doc, { dayId: tuesday.id, trackId: monday.track, start: '09:00', end: '10:00', label: 'X' }),
+    () => addActivity(doc, { dayId: monday.id, trackId: 'nope', start: '09:00', end: '10:00', label: 'X' }),
     /no Track/)
 })
 
@@ -182,7 +287,7 @@ test('two overlapping Activities on the same Track are accepted', () => {
 test('an Activity never leaves its Day — a raid is entered as two', () => {
   const { doc, monday, tuesday } = twoDayCamp()
   // the evening half on Monday, the morning half on Tuesday: two ordinary
-  // activities, each inside its own Day, each on that Day's own Track
+  // activities, each inside its own Day
   let planning = addActivity(doc, {
     dayId: monday.id, trackId: monday.track, start: '20:00', end: '24:00', label: 'Raid — départ',
   })
@@ -218,9 +323,11 @@ test('moveActivity can retime, change Track, and change Day — id survives', ()
   assert.equal(moved.trackId, tuesday.track2)
   assert.equal(moved.label, 'Constructions')
 
-  // changing Day without a valid Track for it is refused — the old track
-  // belongs to Monday, and tracks are per-Day
-  assert.throws(() => moveActivity(planning, id, { dayId: monday.id }), /no Track/)
+  // changing Day alone keeps the Track: a patrol's timeline survives
+  // rescheduling, now that Tracks belong to the camp
+  planning = moveActivity(planning, id, { dayId: monday.id })
+  assert.equal(planning.activities[0].dayId, monday.id)
+  assert.equal(planning.activities[0].trackId, tuesday.track2)
   assert.throws(() => moveActivity(planning, 'nope', { start: '10:00' }), /no Activity/)
 })
 
@@ -357,7 +464,8 @@ test('a Category can be added and assigned to an Activity', () => {
 })
 
 test('computeActivityPrefix numbers by day ordinal and start order, live', () => {
-  const { doc, monday, tuesday } = campWithCategories()
+  const camp = campWithCategories()
+  const { doc, monday, tuesday } = camp
   // Tuesday's ACs added OUT of chronological order — the number must come
   // from start times, not insertion
   let planning = addActivity(doc, {
@@ -402,21 +510,8 @@ test('computeActivityPrefix is null for plain categories and uncategorized activ
   assert.throws(() => computeActivityPrefix(planning, 'nope'), /no Activity/)
 })
 
-test('day and track mutations never touch their input document', () => {
-  let doc = addDay(createEmptyPlanning('Camp'), { date: '2026-07-01', label: 'Lundi' })
-  doc = addTrack(doc, doc.grid.days[0].id, { label: '1B' })
-  const dayId = doc.grid.days[0].id
-  const trackId = doc.grid.days[0].tracks[0].id
-  const snapshot = structuredClone(doc)
-  addDay(doc, { date: '2026-07-02', label: 'Mardi' })
-  addTrack(doc, dayId, { label: '2B' })
-  renameTrack(doc, dayId, trackId, 'Renommé')
-  removeTrack(doc, dayId, trackId)
-  assert.deepEqual(doc, snapshot)
-})
-
 test('addResponsible stores a curated person in the document', () => {
-  const planning = addResponsible(createEmptyPlanning('Camp'), { initial: 'JG', name: 'Julien Gasser' })
+  const planning = addResponsible(createPlanning('Camp', { dayCount: 1 }), { initial: 'JG', name: 'Julien Gasser' })
   assert.equal(planning.responsibles.length, 1)
   const person = planning.responsibles[0]
   assert.match(person.id, /^[0-9a-f-]{36}$/i)
@@ -512,7 +607,8 @@ test('responsible functions never touch their input document', () => {
 /** A fully populated, well-formed planning: every collection non-empty and
  *  every kind of reference exercised (category, responsible, midnight span). */
 function fullCamp() {
-  const { doc, monday, tuesday } = campWithCategories()
+  const camp = campWithCategories()
+  const { doc, monday, tuesday } = camp
   let planning = addResponsible(doc, { initial: 'JG', name: 'Julien Gasser' })
   const jg = planning.responsibles[0].id
   planning = addLibraryEntry(planning, { label: 'Déjeuner', categoryId: 'repas', defaultDurationMinutes: 45 })
@@ -524,11 +620,11 @@ function fullCamp() {
     dayId: tuesday.id, trackId: tuesday.track1, start: '00:00', end: '11:00',
     label: 'Raid — retour', categoryId: 'AC',
   })
-  return { doc: planning, monday, tuesday }
+  return { doc: planning, monday, tuesday, track1: camp.track1 }
 }
 
 test('a document produced by the model’s own functions validates clean', () => {
-  assert.deepEqual(validatePlanning(createEmptyPlanning('Camp')), { ok: true, problems: [] })
+  assert.deepEqual(validatePlanning(createPlanning('Camp', { dayCount: 1 })), { ok: true, problems: [] })
   assert.deepEqual(validatePlanning(fullCamp().doc), { ok: true, problems: [] })
 })
 
@@ -536,7 +632,7 @@ test('validatePlanning reports a broken top-level shape, precisely', () => {
   assert.deepEqual(validatePlanning(null), { ok: false, problems: [{ path: '', message: 'not an object' }] })
   assert.equal(validatePlanning([]).ok, false)
 
-  const { grid, ...noGrid } = createEmptyPlanning('Camp')
+  const { grid, ...noGrid } = createPlanning('Camp', { dayCount: 1 })
   const result = validatePlanning({ ...noGrid, format: 'bento/slides', activities: 'nope' })
   assert.equal(result.ok, false)
   // the report names what failed — not a bare boolean
@@ -551,7 +647,9 @@ test('validatePlanning tolerates unknown and newer fields — the format is addi
     // a future version of the app saved fields this one has never heard of
     version: 7,
     printSettings: { paper: 'A3' },
-    grid: { ...doc.grid, zoom: 2, days: doc.grid.days.map((d) => ({ ...d, weather: 'sunny' })) },
+    grid: { ...doc.grid, zoom: 2 },
+    days: doc.days.map((d) => ({ ...d, weather: 'sunny' })),
+    tracks: doc.tracks.map((t) => ({ ...t, color: '#123' })),
     activities: doc.activities.map((a) => ({ ...a, notes: 'ajouté par une version plus récente' })),
     categories: doc.categories.map((c) => ({ ...c, icon: '🔥' })),
   }
@@ -566,70 +664,64 @@ test('validatePlanning reports a malformed entry inside a collection', () => {
   const doc = fullCamp().doc
   const broken = {
     ...doc,
-    grid: {
-      ...doc.grid,
-      days: [{ ...doc.grid.days[0], date: 20260701, tracks: [{ id: doc.grid.days[0].tracks[0].id }] },
-             doc.grid.days[1]],
-    },
+    days: [{ ...doc.days[0], hiddenTrackIds: 'toutes' }, { id: 7 }],
+    tracks: [{ id: doc.tracks[0].id }, doc.tracks[1]],
     categories: [{ ...doc.categories[0], numbered: 'yes' }, doc.categories[1]],
     responsibles: [{ id: doc.responsibles[0].id, initial: 'JG' }],
     library: [{ ...doc.library[0], defaultDurationMinutes: '45' }],
   }
   const paths = validatePlanning(broken).problems.map((p) => p.path)
-  assert.ok(paths.includes('grid.days[0].date'), paths.join(', '))
-  assert.ok(paths.includes('grid.days[0].tracks[0].label'), paths.join(', '))
-  assert.ok(paths.includes('categories[0].numbered'), paths.join(', '))
-  assert.ok(paths.includes('responsibles[0].name'), paths.join(', '))
-  assert.ok(paths.includes('library[0].defaultDurationMinutes'), paths.join(', '))
+  for (const path of [
+    'days[0].hiddenTrackIds', 'days[1].id', 'tracks[0].label', 'categories[0].numbered',
+    'responsibles[0].name', 'library[0].defaultDurationMinutes',
+  ]) {
+    assert.ok(paths.includes(path), `missing ${path} — got ${paths.join(', ')}`)
+  }
 })
 
 test('validatePlanning reports times and dates that no renderer could place', () => {
-  const { doc, monday } = fullCamp()
+  const doc = fullCamp().doc
   const bad = {
     ...doc,
     activities: [{ ...doc.activities[0], start: '25:00' }, { ...doc.activities[1], end: 'midi' }],
-    grid: { ...doc.grid, startTime: '7h', days: doc.grid.days.map((d) => ({ ...d, date: '01/07/2026' })) },
+    grid: { ...doc.grid, startTime: '7h' },
+    startDate: '01/07/2026',
   }
   const paths = validatePlanning(bad).problems.map((p) => p.path)
-  assert.ok(paths.includes('activities[0].start'), paths.join(', '))
-  assert.ok(paths.includes('activities[1].end'), paths.join(', '))
-  assert.ok(paths.includes('grid.startTime'), paths.join(', '))
-  assert.ok(paths.includes('grid.days[0].date'), paths.join(', '))
-  assert.equal(monday.id, doc.grid.days[0].id)
+  for (const path of ['activities[0].start', 'activities[1].end', 'grid.startTime', 'startDate']) {
+    assert.ok(paths.includes(path), `missing ${path} — got ${paths.join(', ')}`)
+  }
+  // well-shaped but not a day on any calendar
+  assert.ok(validatePlanning({ ...doc, startDate: '2026-02-30' }).problems.some((p) => p.path === 'startDate'))
+  // absent, or explicitly null, is a generic planning
+  assert.equal(validatePlanning({ ...doc, startDate: null }).ok, true)
+})
+
+test('a start date spelled null reads as a generic planning, not a crash', () => {
+  // validatePlanning accepts null on an optional field, so everything that
+  // reads the field must too — a file the validator let through must work
+  const doc = { ...createPlanning('Modèle', { dayCount: 2 }), startDate: null }
+  assert.equal(validatePlanning(doc).ok, true)
+  const loaded = doc as unknown as ReturnType<typeof createPlanning>
+  assert.deepEqual(loaded.days.map((d) => dateOfDay(loaded, d.id)), [null, null])
 })
 
 test('validatePlanning reports duplicate ids within a collection', () => {
   const doc = fullCamp().doc
   const clash = {
     ...doc,
-    grid: {
-      ...doc.grid,
-      days: [doc.grid.days[0], { ...doc.grid.days[1], id: doc.grid.days[0].id }],
-    },
+    days: [doc.days[0], { ...doc.days[1], id: doc.days[0].id }],
+    tracks: [doc.tracks[0], { ...doc.tracks[1], id: doc.tracks[0].id }],
     activities: [doc.activities[0], { ...doc.activities[1], id: doc.activities[0].id }],
     responsibles: [doc.responsibles[0], { ...doc.responsibles[0] }],
   }
   const problems = validatePlanning(clash).problems
   assert.equal(validatePlanning(clash).ok, false)
   const paths = problems.map((p) => p.path)
-  assert.ok(paths.includes('grid.days[1].id'), paths.join(', '))
-  assert.ok(paths.includes('activities[1].id'), paths.join(', '))
-  assert.ok(paths.includes('responsibles[1].id'), paths.join(', '))
+  for (const path of ['days[1].id', 'tracks[1].id', 'activities[1].id', 'responsibles[1].id']) {
+    assert.ok(paths.includes(path), `missing ${path} — got ${paths.join(', ')}`)
+  }
   assert.match(problems.find((p) => p.path === 'activities[1].id')!.message, /duplicate/i)
-
-  // tracks are per-Day, so the SAME track id on two different Days is fine —
-  // it's a duplicate only within one Day's own list
-  const [monday, tuesday] = doc.grid.days
-  const sharedTrackId = {
-    ...doc,
-    grid: { ...doc.grid, days: [monday, { ...tuesday, tracks: [...tuesday.tracks, { ...monday.tracks[0] }] }] },
-  }
-  assert.deepEqual(validatePlanning(sharedTrackId), { ok: true, problems: [] })
-  const twiceOnOneDay = {
-    ...doc,
-    grid: { ...doc.grid, days: [monday, { ...tuesday, tracks: [tuesday.tracks[0], { ...tuesday.tracks[0] }] }] },
-  }
-  assert.ok(validatePlanning(twiceOnOneDay).problems.some((p) => p.path === 'grid.days[1].tracks[1].id'))
 })
 
 test('validatePlanning reports every dangling reference', () => {
@@ -637,7 +729,7 @@ test('validatePlanning reports every dangling reference', () => {
   const dangling = {
     ...doc,
     activities: [
-      { ...doc.activities[0], categoryId: 'disparue', responsibleId: 'parti' },
+      { ...doc.activities[0], categoryId: 'disparue', responsibleId: 'parti', trackId: 'inconnu' },
       { ...doc.activities[1], dayId: 'aucun-jour' },
     ],
     library: [{ ...doc.library[0], categoryId: 'disparue' }],
@@ -646,31 +738,36 @@ test('validatePlanning reports every dangling reference', () => {
   const paths = problems.map((p) => p.path)
   assert.equal(validatePlanning(dangling).ok, false)
   for (const path of [
-    'activities[0].categoryId', 'activities[0].responsibleId',
+    'activities[0].categoryId', 'activities[0].responsibleId', 'activities[0].trackId',
     'activities[1].dayId', 'library[0].categoryId',
   ]) {
     assert.ok(paths.includes(path), `missing ${path} — got ${paths.join(', ')}`)
   }
   assert.match(problems.find((p) => p.path === 'activities[0].categoryId')!.message, /no Category/)
+  assert.match(problems.find((p) => p.path === 'activities[0].trackId')!.message, /no Track/)
   assert.match(problems.find((p) => p.path === 'activities[1].dayId')!.message, /no Day/)
 })
 
-test('validatePlanning reports a trackId that belongs to another Day', () => {
-  const { doc, monday, tuesday } = fullCamp()
-  // the track exists in the document — but on Tuesday, and this activity
-  // sits on Monday: tracks are per-Day, so the reference is dangling
-  const strayTrack = {
-    ...doc,
-    activities: [{ ...doc.activities[0], dayId: monday.id, trackId: tuesday.track2 }, doc.activities[1]],
-  }
-  const problem = validatePlanning(strayTrack).problems.find((p) => p.path === 'activities[0].trackId')
-  assert.ok(problem, 'expected activities[0].trackId to be reported')
-  assert.match(problem.message, /no Track/)
+test('validatePlanning reports a planning with no Track, and a Day hiding one that doesn’t exist', () => {
+  const { doc, track1 } = fullCamp()
+  const hiding = hideTrack(doc, doc.days[0].id, track1)
+  assert.deepEqual(validatePlanning(hiding), { ok: true, problems: [] })
 
-  // an unknown trackId is reported the same way
-  assert.ok(validatePlanning({
-    ...doc, activities: [{ ...doc.activities[0], trackId: 'inconnu' }],
-  }).problems.some((p) => p.path === 'activities[0].trackId'))
+  // both problems, and the unrelated broken start date, in ONE pass
+  const broken = {
+    ...hiding,
+    startDate: '2026-7-1',
+    days: [{ ...hiding.days[0], hiddenTrackIds: [track1, 'fantôme'] }, hiding.days[1]],
+    tracks: [],
+    activities: [],
+  }
+  const problems = validatePlanning(broken).problems
+  const paths = problems.map((p) => p.path)
+  assert.ok(paths.includes('tracks'), paths.join(', '))
+  assert.ok(paths.includes('days[0].hiddenTrackIds[1]'), paths.join(', '))
+  assert.ok(paths.includes('startDate'), paths.join(', '))
+  assert.match(problems.find((p) => p.path === 'tracks')!.message, /at least one Track/)
+  assert.match(problems.find((p) => p.path === 'days[0].hiddenTrackIds[1]')!.message, /fantôme/)
 })
 
 test('validatePlanning never modifies the document it checks', () => {
@@ -705,23 +802,6 @@ test('validatePlanning reads an explicit null on an optional field as absent', (
   assert.equal(validatePlanning({ ...doc, activities: [{ ...doc.activities[0], label: null }] }).ok, false)
 })
 
-test('a duplicate Day id doesn’t make its activities look misplaced', () => {
-  const { doc, monday, tuesday } = fullCamp()
-  const clash = {
-    ...doc,
-    grid: { ...doc.grid, days: [doc.grid.days[0], { ...doc.grid.days[1], id: monday.id }] },
-  }
-  const paths = validatePlanning(clash).problems.map((p) => p.path)
-  // the duplicate itself is reported…
-  assert.ok(paths.includes('grid.days[1].id'), paths.join(', '))
-  // …but no activity is told its Track is missing: both Days now answer to
-  // that id, so the second must not shadow the first one's tracks
-  assert.deepEqual(paths.filter((p) => p.endsWith('trackId')), [])
-  // the Tuesday activity, on the other hand, really is orphaned now — the
-  // Day it sat on no longer carries that id
-  assert.deepEqual(paths.filter((p) => p.startsWith('activities')), ['activities[1].dayId'])
-  assert.equal(tuesday.id, doc.activities[1].dayId)
-})
 
 test('removeResponsible drops the person and unassigns their activities', () => {
   const { doc, monday, tuesday } = twoDayCamp()

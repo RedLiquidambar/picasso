@@ -6,42 +6,43 @@
  *  same activity renders on a wide editor and a compressed phone grid. */
 export type TimeOfDay = string
 
-/** A parallel timeline within ONE Day. No identity across Days: how many
- *  tracks exist, and what each means, is per-Day (CONTEXT.md). */
+/** A parallel timeline, created once for the whole camp and available to
+ *  every Day — so Tuesday's `2B` IS Monday's `2B` (DECISIONS.md 2026-09-26).
+ *  The label may be empty: a single-timeline planning needn't name it. */
 export interface Track {
   id: string
   label: string
 }
 
-/** One calendar day of the planning, owning its own Tracks. */
+/** One day of the planning. It carries no date and no title: its date comes
+ *  from the planning's `startDate` plus its position, and all it holds is
+ *  which Tracks it doesn't show. Absent or empty = every Track visible, which
+ *  is what lets a Track created later appear everywhere with no migration. */
 export interface Day {
   id: string
-  /** "YYYY-MM-DD" */
-  date: string
-  label: string
-  tracks: Track[]
+  hiddenTrackIds?: string[]
 }
 
+/** The time axis, shared by every Day: one axis for the whole board is what
+ *  lets the eye read across days. */
 export interface Grid {
   startTime: TimeOfDay
   endTime: TimeOfDay
   /** Snap step for drag/resize, in minutes. */
   slotMinutes: number
-  /** Order here is meaningful: a Day's 1-based position is its ordinal in
-   *  numbered-category prefixes ("AC 2.1"). */
-  days: Day[]
 }
 
 /** A time-boxed item on a Track, always within ONE Day: an activity that
- *  runs past midnight is entered as two activities, one per Day, which is
- *  what keeps a Track a purely per-Day thing (DECISIONS.md 2026-09-09).
+ *  runs past midnight is entered as two activities, one per Day
+ *  (DECISIONS.md 2026-09-09).
  *  Overlaps within a Track are legal (parallel/optional activities).
  *  `label` is the free text only — a numbered Category's prefix is
  *  computed, never stored (DECISIONS.md 2026-09-06). */
 export interface Activity {
   id: string
   dayId: string
-  /** A Track of `dayId`. */
+  /** A Track of the camp — any of them, hidden on `dayId` or not: hiding
+   *  a Track keeps what sits on it, it just isn't displayed. */
   trackId: string
   start: TimeOfDay
   end: TimeOfDay
@@ -87,6 +88,14 @@ export interface PlanningDoc {
   /** Last-modified timestamp, ISO 8601. */
   modified: string
   grid: Grid
+  /** "YYYY-MM-DD", the date of the first Day. Absent = a generic planning,
+   *  whose Days have no dates. */
+  startDate?: string
+  /** Order here is meaningful: a Day's position gives its date, and its
+   *  ordinal in numbered-category prefixes ("AC 2.1"). */
+  days: Day[]
+  /** Never empty: there is always somewhere to place an activity. */
+  tracks: Track[]
   activities: Activity[]
   categories: Category[]
   library: LibraryEntry[]

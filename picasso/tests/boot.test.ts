@@ -10,14 +10,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { UNTITLED, planningFrom } from '../src/boot.ts'
-import { addDay, addTrack, createEmptyPlanning, validatePlanning } from '../src/model.ts'
+import { addTrack, createPlanning, validatePlanning } from '../src/model.ts'
 
-test('an absent or empty document block starts a new empty planning', () => {
+test('an absent or empty document block starts a new planning: one Day, one unnamed Track', () => {
   for (const text of [null, '', '   ', '\n\n']) {
     const result = planningFrom(text, 'Planning sans titre')
     assert.equal(result.ok, true, `expected ${JSON.stringify(text)} to start an empty planning`)
     if (!result.ok) return
-    assert.deepEqual(result.doc.grid.days, [])
+    assert.equal(result.doc.days.length, 1)
+    assert.deepEqual(result.doc.tracks.map((t) => t.label), [''])
     assert.deepEqual(result.doc.activities, [])
     // a real, valid planning — not a husk the rest of the app has to special-case
     assert.deepEqual(validatePlanning(result.doc), { ok: true, problems: [] })
@@ -36,9 +37,8 @@ test('each fresh planning gets its own identity', () => {
 })
 
 test('a block holding a planning yields that planning, unchanged', () => {
-  let doc = createEmptyPlanning('Camp d’été 2026')
-  doc = addDay(doc, { date: '2026-07-01', label: 'Lundi' })
-  doc = addTrack(doc, doc.grid.days[0].id, { label: 'Tout le camp' })
+  let doc = createPlanning('Camp d’été 2026', { dayCount: 2, startDate: '2026-07-01' })
+  doc = addTrack(doc, { label: 'Tout le camp' })
 
   const result = planningFrom(JSON.stringify(doc), UNTITLED)
   assert.ok(result.ok, 'a valid planning must load')
@@ -49,7 +49,7 @@ test('a newer file keeps the fields this build has never heard of', () => {
   // The additive-format invariant reaches the boot path too: reading a file
   // must not quietly drop what a later version wrote into it, or the next
   // save would strip it (docs/PLATFORM.md §3).
-  const doc = { ...createEmptyPlanning('Camp'), version: 7, printSettings: { paper: 'A3' } }
+  const doc = { ...createPlanning('Camp', { dayCount: 1 }), version: 7, printSettings: { paper: 'A3' } }
   const result = planningFrom(JSON.stringify(doc), UNTITLED)
   assert.ok(result.ok)
   assert.deepEqual(result.doc, doc)
@@ -65,7 +65,7 @@ test('a block that is not JSON reports it instead of throwing', () => {
 })
 
 test('a planning that fails validation reports every offending path', () => {
-  const doc = createEmptyPlanning('Camp')
+  const doc = createPlanning('Camp', { dayCount: 1 })
   const broken = {
     ...doc,
     activities: [{
