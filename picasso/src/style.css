@@ -17,6 +17,8 @@
   --day-edge: #8a857c;
   --day-tint: #f3f1ec;
   --surface: #fbfaf7;
+  /* the Board's header band and time axis: a step darker than the page */
+  --chrome: #ebe8e1;
   --box-plain: #e9e6df;
 }
 
@@ -37,6 +39,7 @@
     --day-edge: #8a857c;
     --day-tint: #211f1d;
     --surface: #1a1917;
+    --chrome: #121110;
     --box-plain: #33312d;
   }
 }
@@ -52,6 +55,7 @@
   --day-edge: #8a857c;
   --day-tint: #211f1d;
   --surface: #1a1917;
+  --chrome: #121110;
   --box-plain: #33312d;
 }
 
@@ -204,7 +208,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--surface);
+  background: var(--chrome);
   border-bottom: 1px solid var(--day-edge);
 }
 
@@ -214,7 +218,7 @@ body {
   left: 0;
   flex: none;
   width: var(--board-axis-width);
-  background: var(--surface);
+  background: var(--chrome);
   border-right: 1px solid var(--day-edge);
 }
 
