@@ -7,6 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "build:sample": "node build.mjs && tsx dev/build-sample.ts",
+    "dev": "tsx dev/serve.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json && tsc -p ../kernel",
     "test": "tsx --test tests/*.test.ts"
   },
