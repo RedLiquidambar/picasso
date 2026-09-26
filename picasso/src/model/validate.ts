@@ -271,13 +271,15 @@ export function validatePlanning(doc: unknown): ValidationResult {
     const members = responsible.members
     const path = `responsibles[${i}].members`
     if (members === undefined || members === null) return
-    if (!Array.isArray(members)) {
-      fail(path, 'expected an array of Responsible ids')
+    if (!Array.isArray(members) || members.length === 0) {
+      // absent, not empty, is how a person says it has no members
+      fail(path, 'expected a non-empty array of Responsible ids')
       return
     }
     members.forEach((id, j) => {
       if (typeof id !== 'string') fail(`${path}[${j}]`, `expected a Responsible id, got ${JSON.stringify(id)}`)
       else if (id === responsible.id) fail(`${path}[${j}]`, 'a Responsible cannot be a member of itself')
+      else if (members.indexOf(id) !== j) fail(`${path}[${j}]`, `member ${JSON.stringify(id)} is listed twice`)
       else if (!responsibleIds.has(id)) fail(`${path}[${j}]`, `no Responsible with id ${JSON.stringify(id)}`)
     })
   })

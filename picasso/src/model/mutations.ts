@@ -376,10 +376,20 @@ export function addResponsible(
   doc: PlanningDoc,
   person: { abbrev: string; name: string; role?: string; members?: string[] },
 ): PlanningDoc {
-  for (const memberId of person.members ?? []) checkResponsible(doc, memberId)
+  checkMembers(doc, null, person.members ?? [])
   const { members, ...rest } = person
   const added = withMembers({ id: crypto.randomUUID(), ...rest }, members ?? [])
   return { ...doc, responsibles: [...doc.responsibles, added] }
+}
+
+/** Throws unless every member is on the list, once, and isn't `teamId`
+ *  itself (null for an entry not yet added). */
+function checkMembers(doc: PlanningDoc, teamId: string | null, members: string[]): void {
+  members.forEach((memberId, i) => {
+    if (memberId === teamId) throw new Error('picasso model: a Responsible cannot be a member of itself')
+    if (members.indexOf(memberId) !== i) throw new Error(`picasso model: member ${memberId} is listed twice`)
+    checkResponsible(doc, memberId)
+  })
 }
 
 /** The Responsible with this member list — and with NO list once it is
@@ -394,15 +404,12 @@ function withMembers(responsible: Responsible, members: string[]): Responsible {
 /**
  * Say who a team of leaders is made of — replacing the whole list, which is
  * what a membership picker hands back. An empty list turns the entry back
- * into a person. Every member must be on the list, and an entry is never its
- * own member.
+ * into a person. Every member must be on the list, once, and an entry is
+ * never its own member.
  */
 export function setResponsibleMembers(doc: PlanningDoc, responsibleId: string, members: string[]): PlanningDoc {
   checkResponsible(doc, responsibleId)
-  for (const memberId of members) {
-    if (memberId === responsibleId) throw new Error('picasso model: a Responsible cannot be a member of itself')
-    checkResponsible(doc, memberId)
-  }
+  checkMembers(doc, responsibleId, members)
   return {
     ...doc,
     responsibles: doc.responsibles.map((r) => (r.id === responsibleId ? withMembers(r, [...members]) : r)),
@@ -418,10 +425,11 @@ function checkResponsible(doc: PlanningDoc, responsibleId: string): void {
 /**
  * Remove a person from the curated list, and unassign them from every
  * Activity that referenced them and every team of leaders that listed them
- * — the field goes away, it isn't left holding an id nothing answers to. Cascading rather than refusing is what
- * keeps the document valid by construction (a dangling `responsibleId` is
- * precisely what validatePlanning exists to catch); a UI that wants to warn
- * first can count the referencing activities before calling.
+ * — the field goes away, it isn't left holding an id nothing answers to.
+ * Cascading rather than refusing is what keeps the document valid by
+ * construction (a dangling `responsibleId` is precisely what
+ * validatePlanning exists to catch); a UI that wants to warn first can
+ * count the referencing activities before calling.
  * Throws on an unknown responsibleId.
  */
 export function removeResponsible(doc: PlanningDoc, responsibleId: string): PlanningDoc {

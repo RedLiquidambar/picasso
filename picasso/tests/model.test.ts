@@ -857,6 +857,9 @@ test('a Responsible with members is a team of leaders, assigned like a person', 
   assert.throws(() => setResponsibleMembers(planning, team.id, ['nope']), /no Responsible/)
   assert.throws(() => setResponsibleMembers(planning, team.id, [team.id]), /itself/)
   assert.throws(() => setResponsibleMembers(planning, 'nope', [jg]), /no Responsible/)
+  // …and is listed once
+  assert.throws(() => setResponsibleMembers(planning, team.id, [jg, jg]), /twice/)
+  assert.throws(() => addResponsible(planning, { abbrev: 'X', name: 'X', members: [ml, ml] }), /twice/)
 })
 
 test('removing a Responsible also drops them from every team of leaders', () => {
@@ -1194,6 +1197,13 @@ test('validatePlanning reports a dangling Team, a dangling member and a team lis
   assert.match(problems.find((p) => p.path === 'responsibles[1].members[1]')!.message, /no Responsible/)
   assert.match(problems.find((p) => p.path === 'responsibles[1].members[2]')!.message, /itself/)
   assert.match(problems.find((p) => p.path === 'activities[0].teamId')!.message, /no Team/)
+
+  // a member listed twice, and an empty list — the model writes neither
+  const repeated = { ...planning, responsibles: [planning.responsibles[0], { ...team, members: [jg, jg] }] }
+  assert.deepEqual(validatePlanning(repeated).problems.map((p) => p.path), ['responsibles[1].members[1]'])
+  assert.match(validatePlanning(repeated).problems[0].message, /twice/)
+  const empty = { ...planning, responsibles: [planning.responsibles[0], { ...team, members: [] }] }
+  assert.deepEqual(validatePlanning(empty).problems.map((p) => p.path), ['responsibles[1].members'])
 
   // members that aren't a list of ids are a shape problem
   const garbled = { ...planning, responsibles: [planning.responsibles[0], { ...team, members: 'tous' }] }
