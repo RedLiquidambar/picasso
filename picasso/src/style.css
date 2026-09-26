@@ -277,11 +277,21 @@ body {
 
 .board-col {
   grid-row: 1;
+  /* positioned, and after the gridlines in the document: its border (the
+     Day's edge above all) is drawn over the rules, not cut by them */
+  position: relative;
   border-left: 1px solid var(--rule-hour);
 }
 
 .board-col.board-day-start { border-left: 2px solid var(--day-edge); }
-.board-day-even { background: var(--day-tint); }
+.board-day-even::before {
+  /* the tint stays under the rules */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--day-tint);
+}
 
 .board-lines {
   position: absolute;
