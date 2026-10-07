@@ -28,6 +28,10 @@ import { lookup } from './lookup.ts'
 export type { BoardBlock, LegendEntry, MetadataEntry, ResponsibleEntry } from './blocks.ts'
 export { ENGLISH_NAMES } from './header.ts'
 export type { DateNames, HeaderCell, HeaderRow } from './header.ts'
+// the forward half of the board's geometry: where a box is drawn, at a
+// scale its surface owns. Its inverse joins it here when the drag needs it.
+export { boxRect } from './hit.ts'
+export type { BoxRect } from './hit.ts'
 export type { Ink } from './ink.ts'
 
 /** What the reader's surface decides, as opposed to what the document owns

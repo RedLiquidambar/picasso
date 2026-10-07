@@ -2,12 +2,13 @@
 // The Board on screen: a thin pass over layoutBoard's data.
 //
 // Deliberately dumb. Every geometric decision was already made in layout.ts
-// in minutes and column indices; the only arithmetic here is minutes ×
-// pixels-per-minute. Phone mode and the print path will paint the SAME
-// layout with their own scale and their own markup, which is why this has no
-// test seam: its failures are visual, and asserting on its markup would
-// freeze choices those surfaces will want to make differently (spec:
-// .scratch/picasso-board-render/).
+// in minutes and column indices; an activity's rectangle comes from
+// `boxRect` beside it, and the only arithmetic left here is the time axis's
+// own minutes × pixels-per-minute. Phone mode and the print path will paint
+// the SAME layout with their own scale and their own markup, which is why
+// this has no test seam: its failures are visual, and asserting on its
+// markup would freeze choices those surfaces will want to make differently
+// (spec: .scratch/picasso-board-render/).
 //
 // HTML, never canvas — the PDF comes from the browser's print dialog, and a
 // canvas prints as a bitmap (docs/adr/0001).
@@ -19,6 +20,7 @@
 // with a sticky piece whose containing block spans the whole board.
 
 import { t } from '../i18n.ts'
+import { boxRect } from './layout.ts'
 import type { BoardBlock, BoardBox, BoardLayout, OutOfBounds } from './layout.ts'
 
 /** The on-screen scale: 18px for a fifteen-minute step, the height of a
@@ -154,26 +156,31 @@ function paintNotice(layout: BoardLayout): HTMLElement | null {
 
 /** One activity: a grid item over its column — or its Day's columns, for a
  *  band — pushed down by its offset and across by its lane. Boxes arrive
- *  bands first, so document order alone puts a timeline's box on top. */
+ *  bands first, so document order alone puts a timeline's box on top.
+ *
+ *  Where it goes is `boxRect`'s answer, not this function's; what is left
+ *  here is the stylesheet's own vocabulary — CSS counts its grid lines from
+ *  1, and its columns carry a 1px rule the first lane has to clear. */
 function paintBox(box: BoardBox): HTMLElement {
+  const rect = boxRect(box, PX_PER_MINUTE)
   const node = el('div', box.ink === null ? 'board-box board-box-plain' : `board-box board-ink-${box.ink}`)
-  node.style.gridColumn = `${box.column + 1} / span ${box.span}`
+  // what did I grab, when the editor asks: a DOM question, answered by the
+  // DOM — where it lands is arithmetic and stays arithmetic
+  node.dataset.activityId = box.activityId
+  node.style.gridColumn = `${rect.column + 1} / span ${rect.span}`
   if (box.common) node.classList.add('board-box-band')
   if (box.inset) node.classList.add('board-box-inset')
   // the stylesheet trims a gutter off every side of this rectangle
-  node.style.setProperty('--offset', px(box.offset))
-  node.style.setProperty('--height', px(box.height))
+  node.style.setProperty('--offset', `${rect.top}px`)
+  node.style.setProperty('--height', `${rect.height}px`)
   // its lane, as a fraction of its span: percentages of a grid item's
   // margin and width resolve against its grid area, i.e. its columns
-  node.style.setProperty('--lane', String(box.lane))
-  node.style.setProperty('--lanes', String(box.lanes))
+  node.style.setProperty('--lane', String(rect.lane))
+  node.style.setProperty('--lanes', String(rect.lanes))
   // the column's own 1px left border takes room in its grid area: the
   // first lane starts after it, so the gutter is measured from the line
-  node.style.setProperty('--edge', box.lane === 0 ? '1px' : '0px')
-  if (box.labelColumn > 0) {
-    // a column's share of the box — what the text is pushed right by
-    node.style.setProperty('--label-shift', String(box.labelColumn / box.span * box.lanes))
-  }
+  node.style.setProperty('--edge', rect.lane === 0 ? '1px' : '0px')
+  if (rect.labelShift > 0) node.style.setProperty('--label-shift', String(rect.labelShift))
   if (box.color === 'transparent') node.classList.add('board-box-text')
   else if (box.color !== null) node.style.background = box.color
 
