@@ -34,10 +34,27 @@ export { boxRect } from './hit.ts'
 export type { BoxRect } from './hit.ts'
 export type { Ink } from './ink.ts'
 
+/**
+ * Which mode the Board is drawn in: `show` reads a planning, `edit` changes
+ * one. (`print` joins them with the print path, and phone mode never will —
+ * it gets its own entry point beside this one, notes 36.)
+ *
+ * The geometry is the SAME geometry in both, and the invariant is graded by
+ * how much that matters (notes 34, 35): `show ≡ print` is strict, because
+ * WYSIWYG is a promise about what prints; `edit ⊇ show` is **add-only**.
+ * Everything edit mode will put on screen — the phantom Day with its `+`,
+ * the hidden-Track marker, drop hints — arrives in FIELDS OF ITS OWN and
+ * never moves, widens or re-lanes anything the document contains.
+ * `tests/mode.test.ts` holds that to be true; it was written before the
+ * first affordance existed, so the rule precedes anything that could break
+ * it.
+ */
+export type BoardMode = 'show' | 'edit'
+
 /** What the reader's surface decides, as opposed to what the document owns
- *  (which is read from the document's own `view`). Only show mode exists. */
+ *  (which is read from the document's own `view`). */
 export interface ViewOptions {
-  mode: 'show'
+  mode: BoardMode
   /** The reader's words for dates. Absent = English. */
   names?: DateNames
 }

@@ -95,7 +95,8 @@ body {
   color: var(--muted);
 }
 
-.picasso-save {
+.picasso-save,
+.picasso-mode {
   font: inherit;
   padding: 0.4rem 1rem;
   color: var(--fg);
@@ -108,6 +109,16 @@ body {
 .picasso-save:disabled {
   color: var(--muted);
   cursor: not-allowed;
+}
+
+/* Edit mode, on. The pressed state is the only thing that says which mode is
+   current, so it has to be unmistakable rather than tasteful — a tint would
+   read as a hover. Built from --fg/--bg, which reverse with the theme, and
+   deliberately not from the blue/white reserved for a selected activity. */
+.picasso-mode[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--fg);
+  border-color: var(--fg);
 }
 
 .picasso-error .picasso-title {

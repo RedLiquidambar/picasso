@@ -7,12 +7,15 @@
 
 import { appConfig, configureApp } from '../../kernel/src/app.ts'
 import { capturePristine, readEmbeddedDoc } from '../../kernel/src/save.ts'
+import { lsGet, lsSet } from '../../kernel/src/storage.ts'
 import { startTheme } from '../../kernel/src/theme.ts'
 
 import { UNTITLED, planningFrom } from './boot.ts'
+import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { layoutBoard } from './board/layout.ts'
 import { paintBoard } from './board/paint.ts'
+import type { BoardMode } from './board/layout.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
@@ -40,6 +43,11 @@ capturePristine()
 //    the root, which the stylesheet keys off.
 startTheme()
 
+/** Where a reader's own preferences live. The kernel's storage cannot throw
+ *  and cannot take the app down with it, which is the whole reason this goes
+ *  through it rather than through `localStorage` (kernel/src/storage.ts). */
+const modeMemory = { get: lsGet, set: lsSet }
+
 function el(tag: string, className: string, text?: string): HTMLElement {
   const node = document.createElement(tag)
   node.className = className
@@ -47,8 +55,8 @@ function el(tag: string, className: string, text?: string): HTMLElement {
   return node
 }
 
-/** The planning on screen: a bar with its title and the save button, and
- *  the Board below it. */
+/** The planning on screen: a bar with its title, the mode toggle and the
+ *  save button, and the Board below it. */
 function planningView(doc: PlanningDoc): HTMLElement {
   const view = el('div', 'picasso-planning')
   const bar = el('div', 'picasso-bar')
@@ -72,11 +80,54 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // outcome should reach a screen reader without stealing focus from it.
   status.setAttribute('role', 'status')
 
-  bar.append(button, status)
-  view.append(bar, paintBoard(layoutBoard(doc, { mode: 'show', names: dateNames() })))
-  button.addEventListener('click', () => { void run() })
+  // The mode toggle, in the bar that already exists: one control does not
+  // justify guessing at the shape of a chrome/ module, and the second one
+  // (the library panel) will make that shape obvious (notes 39).
+  //
+  // ONE toggle rather than two buttons or a pair of radios: the mode is one
+  // fact with two values. So the label stays put — it names the thing, it is
+  // not an instruction — and `aria-pressed` carries which value is current,
+  // to a screen reader and to the stylesheet alike.
+  const toggle = document.createElement('button')
+  toggle.className = 'picasso-mode'
+  toggle.textContent = t('Edit mode')
+
+  bar.append(toggle, button, status)
+
+  // Show unless this machine last left THIS document in edit mode. Read once,
+  // here, and held in a variable rather than re-read: the preference records
+  // what the reader chose, it does not drive the screen from under them.
+  let mode: BoardMode = openingMode(modeMemory, doc.docId)
+  let board = paintBoard(layoutBoard(doc, { mode, names: dateNames() }))
+  view.append(bar, board)
+  sayWhichMode()
+
   const state: Mounted = { doc, save: run }
   mounted = state
+
+  button.addEventListener('click', () => { void run() })
+  toggle.addEventListener('click', () => {
+    mode = mode === 'edit' ? 'show' : 'edit'
+    rememberMode(modeMemory, state.doc.docId, mode)
+    sayWhichMode()
+    // Repainted because the mode is an ARGUMENT to the geometry. Nothing
+    // visible changes in this slice — tests/mode.test.ts asserts exactly that
+    // — but everything edit mode adds later arrives through this line, so the
+    // path exists from the start rather than being retro-fitted.
+    const next = paintBoard(layoutBoard(state.doc, { mode, names: dateNames() }))
+    board.replaceWith(next)
+    board = next
+  })
+
+  /** Say which mode is current, in the accessibility tree and in the markup
+   *  the stylesheet keys off. The title says what the click would DO, which
+   *  is the half a pressed state cannot carry. */
+  function sayWhichMode(): void {
+    toggle.setAttribute('aria-pressed', mode === 'edit' ? 'true' : 'false')
+    toggle.title = mode === 'edit'
+      ? t('Back to reading, where nothing can be changed')
+      : t('Switch to edit mode to change this planning')
+  }
 
   /** One save, whatever triggered it. The in-flight flag is its own variable
    *  rather than the button's `disabled`: a widget property would silently

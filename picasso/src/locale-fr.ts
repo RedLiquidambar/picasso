@@ -28,6 +28,12 @@ export const FR: Record<string, string> = {
   'Responsibles': 'Responsables',
   'About this camp': 'Le camp',
 
+  'Edit mode': 'Mode édition',
+  'Switch to edit mode to change this planning':
+    'Passer en mode édition pour modifier ce planning',
+  'Back to reading, where nothing can be changed':
+    'Revenir à la lecture, où rien ne peut être modifié',
+
   'Save': 'Enregistrer',
   'Download a copy': 'Télécharger une copie',
   'Rewrites this file on disk': 'Réécrit ce fichier sur le disque',
