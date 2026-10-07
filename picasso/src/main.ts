@@ -14,11 +14,12 @@ import { UNTITLED, planningFrom } from './boot.ts'
 import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
+import { autoscrollBy } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { Landing } from './board/landing.ts'
-import type { EditorStore, WalkDirection } from './store.ts'
+import type { EditorStore, Modifiers, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
@@ -161,7 +162,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
     store.clickBoard({ activityId, column: where?.column ?? null })
     if (box === null || activityId === null) return
     if (!store.beginGesture('move', activityId, metrics, pointIn(metrics, event))) return
-    grab = { node: box, metrics, cols, pointerId: event.pointerId }
+    grab = {
+      node: box, metrics, cols, pointerId: event.pointerId,
+      pointer: { clientX: event.clientX, clientY: event.clientY },
+      mods: { copy: event.ctrlKey },
+      scrolling: null,
+    }
     // the pointer belongs to this box now, so a hand that leaves the board —
     // or the window — keeps being heard
     try { box.setPointerCapture(event.pointerId) } catch { /* a synthetic pointer */ }
@@ -174,8 +180,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab === null) return
     // `copy` is read LIVE, because it may flip half way through a drag
     // (Ctrl, never Alt — notes 20). This slice carries it and copies nothing.
-    store.pointerAt(pointIn(grab.metrics, event), { copy: event.ctrlKey })
-    showPreview()
+    grab.pointer = { clientX: event.clientX, clientY: event.clientY }
+    grab.mods = { copy: event.ctrlKey }
+    follow()
+    keepUp()
   })
 
   view.addEventListener('pointerup', () => {
@@ -260,6 +268,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  up here. */
   function letGo(): void {
     if (grab === null) return
+    // every ending comes through here — a drop, Escape, a lost window, a
+    // pointer the system took back — so this is the one place the scrolling
+    // has to stop
+    if (grab.scrolling !== null) cancelAnimationFrame(grab.scrolling)
     grab.clone?.remove()
     grab.outline?.remove()
     grab.node.classList.remove('board-box-dragging', 'board-box-carried')
@@ -275,6 +287,49 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab === null) return
     letGo()
     store.cancelGesture()
+  }
+
+  /** Tell the gesture where the pointer is and show what it answers. Called
+   *  on every movement — and on every frame of an autoscroll, with the very
+   *  same pointer position, which then means a different place on the grid
+   *  because the grid has moved under it. */
+  function follow(): void {
+    if (grab === null) return
+    store.pointerAt(pointIn(grab.metrics, grab.pointer), grab.mods)
+    showPreview()
+  }
+
+  /**
+   * Bring the board to meet a hand held at its edge, and keep it coming
+   * until the hand leaves the edge or lets go.
+   *
+   * The rectangle read each frame is the board's WINDOW, not the gesture's
+   * metrics: where the viewport is has nothing to do with where its content
+   * is, and the metrics — measured once, scroll-independent by construction
+   * — are never read again (notes 70). What makes this safe is that
+   * `follow()` re-states the same pointer position rather than adding to
+   * it: the activity must not creep while the leader holds still.
+   */
+  function keepUp(): void {
+    if (grab === null || grab.scrolling !== null) return
+    const tick = () => {
+      const held = grab
+      const scrolling = scroller()
+      if (held === null || scrolling === null) return
+      held.scrolling = null
+      const box = scrolling.getBoundingClientRect()
+      const by = autoscrollBy(box, held.pointer)
+      if (by.dx === 0 && by.dy === 0) return
+      scrolling.scrollBy(by.dx, by.dy)
+      // the hand has not moved; the grid has
+      follow()
+      held.scrolling = requestAnimationFrame(tick)
+    }
+    const scrolling = scroller()
+    if (scrolling === null) return
+    const by = autoscrollBy(scrolling.getBoundingClientRect(), grab.pointer)
+    if (by.dx === 0 && by.dy === 0) return
+    grab.scrolling = requestAnimationFrame(tick)
   }
 
   /** The board's own scroller, which the metrics are measured against. */
@@ -410,6 +465,15 @@ interface Grab {
   pointerId: number
   clone?: HTMLElement
   outline?: HTMLElement
+  /** Where the pointer last was, in CLIENT coordinates, and what was held
+   *  with it. Client and not the board's content space on purpose: while
+   *  the board autoscrolls this does not change — the hand is still — and
+   *  it is converted afresh each frame, which is how a stationary pointer
+   *  comes to mean a different place on the grid. */
+  pointer: { clientX: number; clientY: number }
+  mods: Modifiers
+  /** The frame request of the scroll in progress, or null. */
+  scrolling: number | null
 }
 
 /** The planning currently on screen and the way to write it back. ONE

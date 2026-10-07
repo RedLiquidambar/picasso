@@ -228,3 +228,63 @@ function outlineOf(layout: BoardLayout, landing: Landing): GesturePreview['outli
     heightMinutes: minutesOf(landing.end) - minutesOf(landing.start),
   }
 }
+
+// ── Autoscrolling ──
+//
+// A camp is far wider than a screen, and the grid is taller than most
+// windows: a drag from Tuesday to Saturday, or from the morning to the
+// evening, reaches the edge with the activity still in hand and the board
+// has to come to meet it.
+//
+// Only the SPEED is here, because only the speed is a decision. The loop
+// that applies it belongs to the adapter, which is also the only thing that
+// can scroll an element — and what it does with the answer is the one line
+// this whole slice exists for: after each scroll it feeds the gesture the
+// pointer's UNCHANGED position again. The hand is not moving; the grid is.
+// `gestureAt` is a pure function of the grab and the point, so feeding it
+// the same point twice says the same thing twice and nothing accumulates —
+// which is what keeps an activity from creeping across the board while a
+// leader holds perfectly still.
+
+/** The board's visible rectangle, in the same coordinates the pointer
+ *  arrives in — the scroller's own `getBoundingClientRect()`. This is NOT
+ *  the gesture's metrics and does not touch them: those are measured once
+ *  and expressed so that scrolling cannot invalidate them (notes 70). What
+ *  is read here is where the WINDOW is, which has nothing to do with where
+ *  the board's content is. */
+export interface Viewport {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** How near an edge the pointer has to be for the board to start coming to
+ *  meet it, in pixels. Tuned by hand at the prototype. */
+export const AUTOSCROLL_EDGE_PX = 40
+
+/** The longest step one frame may take, so that a hand pushed hard into the
+ *  corner scrolls fast without the board becoming unreadable. */
+export const AUTOSCROLL_MAX_PX = 18
+
+/** How far into the edge zone `at` is, as a signed step: nothing in the
+ *  middle, growing with the depth, capped. */
+function speed(at: number, low: number, high: number): number {
+  if (at < low + AUTOSCROLL_EDGE_PX) return -Math.min(AUTOSCROLL_MAX_PX, (low + AUTOSCROLL_EDGE_PX - at) / 2)
+  if (at > high - AUTOSCROLL_EDGE_PX) return Math.min(AUTOSCROLL_MAX_PX, (at - (high - AUTOSCROLL_EDGE_PX)) / 2)
+  return 0
+}
+
+/**
+ * How far the board should scroll this frame for a pointer at `at`: the
+ * further into the edge zone, the faster, and zero as soon as the pointer
+ * leaves it — which is what stops the loop.
+ *
+ * Both axes, independently, so a drag into a corner travels diagonally.
+ */
+export function autoscrollBy(viewport: Viewport, at: { clientX: number; clientY: number }): { dx: number; dy: number } {
+  return {
+    dx: speed(at.clientX, viewport.left, viewport.right),
+    dy: speed(at.clientY, viewport.top, viewport.bottom),
+  }
+}
