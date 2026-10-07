@@ -1,10 +1,13 @@
 # Architecture — comment un fichier `.picasso.html` sera construit
 
-*Document d'architecture cible : décrit ce qui sera vrai une fois
-`picasso/` écrit, en s'appuyant sur le socle déjà présent dans `kernel/`
-(repris de [Bento](https://github.com/nyblnet/bento)). Là où ce document
-parle au futur, c'est du travail restant ; là où il décrit `kernel/`, c'est
-du code qui existe déjà dans ce dépôt.*
+*Document d'architecture partiellement cible : `picasso/` existe — le
+modèle, le board, la sauvegarde, et depuis le 2026-10-07 un éditeur qui
+sélectionne, déplace au clavier, glisse à la souris et annule — mais
+l'impression, le mode téléphone et la collaboration restent à écrire, en
+s'appuyant sur le socle déjà présent dans `kernel/` (repris de
+[Bento](https://github.com/nyblnet/bento)). Là où ce document parle au
+futur, c'est du travail restant, et il le dit explicitement ; là où il
+décrit `kernel/`, c'est du code qui existe déjà dans ce dépôt.*
 
 L'idée centrale, inchangée depuis Bento : **un fichier HTML est à la fois
 le document, la visionneuse, et l'éditeur.** Pas de serveur, pas
@@ -78,28 +81,72 @@ un axe temps, un ou plusieurs axes secondaires (jours, équipes, lieux), et
 des activités qui occupent un rectangle dans cette grille — position et
 durée exprimées en unités de temps, pas en pixels absolus.
 
-## 4. Organisation du runtime (cible)
+## 4. Organisation du runtime
 
 ```
-main.ts     — démarrage : capturePristine → parse doc → Store → Editor
+boot.ts     — lecture du bloc document, validation, planning de secours
+main.ts     — le shell : la barre, le mode édition, et l'ADAPTATEUR DOM du
+              board (capture du pointeur, clone, contour, boucle de
+              défilement, touches). Tout ce qui touche à un évènement.
 save.ts     — façade app sur kernel/src/save.ts (réutilisé tel quel)
 model.ts    — le modèle JSON `picasso/planning` — LE format
 model/      — ses morceaux (types, mutations, validation), importés via model.ts
-store.ts    — doc + sélection + undo/redo
-board/layout.ts — la géométrie du Board, en données : partagée par toutes les surfaces
-board/paint.ts  — le Board à l'écran (une surface parmi d'autres)
-editor/     — grille, glisser-déposer, redimensionnement, bibliothèque
+store.ts    — l'état de l'éditeur, un seul propriétaire (voir plus bas)
+drag.ts     — la machine à états du geste, pure, et la vitesse du
+              défilement automatique
+mode.ts     — en quel mode un document s'ouvre, et où ce choix est retenu
+board/layout.ts   — la géométrie du Board, en données : partagée par
+                    toutes les surfaces
+board/clock.ts    — `minutesOf` / `timeOf`, les deux seules conversions
+                    entre "HH:MM" et les minutes
+board/hit.ts      — la géométrie dans les deux sens : `boxRect` (une boîte
+                    → un rectangle) et `hitBoard` (un point → une colonne
+                    et une heure)
+board/landing.ts  — où une activité se pose : l'aimantation au pas du
+                    planning et le bornage aux heures de la grille
+board/navigate.ts — marcher le board aux flèches
+board/paint.ts    — le Board à l'écran (une surface parmi d'autres)
 ```
+
+Ce que chacun des quatre nouveaux possède, et ce qu'il ne possède pas :
+
+- **`store.ts`** tient le document, le mode, la sélection et son curseur de
+  colonne, la pile d'annulation, l'état « modifié » et **le geste en vol**.
+  Le document est une *valeur* qu'il remplace par ce que rend une mutation
+  pure du modèle ; il n'écrit jamais dedans. Une seule notification
+  (`subscribe`), un repeint complet. Il est compilé sous le projet **sans
+  DOM** : traduire un évènement en appel est le travail du shell, et c'est
+  tout ce qui reste au shell.
+- **`drag.ts`** est pur : une prise, un flot de points, et une description
+  de ce qui arriverait si la main lâchait maintenant (`GesturePreview` : un
+  décalage libre en pixels pour le clone, un rectangle en colonnes et
+  minutes pour le contour, le posage aimanté). Il porte le seuil de 8 px
+  entre un clic et un glisser, et la vitesse du défilement de bord — jamais
+  la boucle, qui appartient à l'adaptateur.
+- **`board/hit.ts`** écrit les deux directions **côte à côte**, parce que
+  deux copies d'une géométrie qui doivent s'accorder ne restent pas
+  accordées. `boxRect` répond en colonnes en travers et en pixels en
+  hauteur ; `hitBoard` est interrogé en pixels et répond par une colonne.
+  Il n'**aimante pas** : voir [DECISIONS.md](DECISIONS.md) (2026-10-07).
+- **`board/landing.ts`** est l'unique endroit où une heure s'aimante et où
+  les bords de la grille deviennent des murs — donc la seule arithmétique
+  que le clavier et le pointeur partagent *entièrement*.
+
+Il n'y a **pas** de répertoire `editor/` : l'adaptateur du board tient dans
+`main.ts`, et il n'y a encore qu'un contrôle de chrome (la bascule de mode).
+Un module `chrome/` s'extraira quand le panneau de bibliothèque arrivera —
+un seul bouton ne justifie pas de devenir ce qu'il sera.
 
 Ce qui est partagé entre surfaces, c'est **la mise en page, pas le
 rendu**. `layoutBoard(doc, viewOptions)` (`board/layout.ts`, sans DOM,
 testé sous node) calcule toute la géométrie — colonnes, lignes de temps,
-et plus tard boîtes, couloirs de chevauchement, numéros — en **minutes et
+boîtes, couloirs de chevauchement, numéros, bandes — en **minutes et
 indices de colonne**, jamais en pixels. Chaque surface la peint avec son
 propre balisage et sa propre échelle : l'écran multiplie par des
-pixels/minute (`board/paint.ts`), le mode téléphone par un facteur plus
-petit en empilant les colonnes par jour, l'impression par une échelle en
-millimètres découpée en pages. Mêmes nombres, trois multiplications.
+pixels/minute (`board/paint.ts`), et le mode téléphone comme l'impression
+— ni l'un ni l'autre écrits — multiplieront par la leur, le premier en
+empilant les colonnes par jour, la seconde par une échelle en millimètres
+découpée en pages. Mêmes nombres, trois multiplications.
 
 Ce n'est **pas** un seul `render.ts` modèle→DOM, comme ce document le
 promettait d'abord : l'éditeur veut des éléments qu'il peut saisir et
@@ -108,39 +155,101 @@ glisser, l'impression un document écrit dans une iframe avec des règles
 les deux derniers à défaire ce que le premier aurait figé. Le WYSIWYG
 reste honnête parce que la géométrie, elle, n'existe qu'une fois.
 
-## 5. Éditeur : glisser-déposer et redimensionnement par les bords
+## 5. Éditeur : le geste, écrit à la main
 
-Technique reprise de `slides/src/editor/canvas.ts` (Bento, supprimé de ce
-dépôt mais documentée ici) : la manipulation directe sur une surface
-d'édition s'appuie sur deux petites bibliothèques MIT sans dépendances
-lourdes,
-[Moveable](https://github.com/daybrush/moveable) (déplacer/redimensionner/
-faire pivoter par poignées) et [Selecto](https://github.com/daybrush/selecto)
-(sélection au lasso). Bento les configure ainsi (`renderDirections` = les
-huit poignées d'un rectangle libre, `snappable: true` avec un seuil
-d'aimantation en pixels contre les bords/centres des autres éléments).
+**Ni Moveable ni Selecto.** Ce document planifiait les deux bibliothèques,
+reprises de `slides/src/editor/canvas.ts` (Bento), puis passait son texte à
+décrire comment éteindre presque tout Moveable. Décision renversée le
+2026-10-07, avec son raisonnement, dans [DECISIONS.md](DECISIONS.md) : les
+colonnes d'un picasso sont **catégorielles** — on s'aimante à un Track, on
+ne glisse pas entre deux — et un fichier qui promet d'être autonome ne
+s'alourdit pas de deux dépendances pour un système de poignées qu'on
+réécrit en dix lignes.
 
-**Pour une grille horaire, la même bibliothèque se configure beaucoup plus
-strictement** :
+Ce qui est écrit à ce jour : **déplacer une activité** à la souris et au
+clavier, dans le temps, d'un Track à l'autre et d'un Jour à l'autre. Pas le
+redimensionnement, pas la création, pas la copie, pas la multi-sélection,
+pas les menus contextuels — chacun est une tranche à lui, et ce qui en est
+déjà tranché vit dans `.scratch/picasso-editing-foundation/`.
 
-- `renderDirections: ['n', 's']` seulement — une activité se redimensionne
-  en tirant sur son bord haut ou bas (change son heure de début ou de
-  fin), jamais sa largeur (qui est fixée par sa colonne : jour, équipe…).
-- Le glisser-déposer déplace une activité entre colonnes et/ou change son
-  horaire, mais ne change pas sa durée.
-- **L'aimantation ne doit pas être au pixel mais au pas de la grille**
-  (ex. 15 minutes) : au lieu du `snapDirections` de Moveable (bords/centres
-  d'autres éléments), calculer la position/temps la plus proche sur la
-  grille horaire et la renvoyer à Moveable via `onResize`/`onDrag`
-  (`target.style` fixé à la valeur aimantée plutôt qu'à la valeur brute du
-  pointeur).
-- La bibliothèque de modèles d'activités (glisser une activité type depuis
-  un panneau vers la grille) est un glisser-déposer classique HTML5 ou une
-  seconde instance de Moveable en mode « ghost » — à trancher à
-  l'implémentation.
+### Le geste tel qu'il est construit
 
-Rien de tout ça n'est câblé dans ce dépôt : c'est le plan à suivre en
-écrivant `picasso/src/editor/`.
+Trois pièces, et la coupure entre elles est ce qui rend le geste testable
+sous node :
+
+1. **`drag.ts`**, pur : `beginGesture(doc, layout, kind, activityId,
+   metrics, at)` prend la boîte, puis chaque `gestureAt(…, at, mods)` rend
+   le geste suivant et un `GesturePreview`. La cible vient de la **distance
+   parcourue depuis la prise**, jamais de ce qui est sous le pointeur —
+   c'est la seule lecture qui marche pour une activité commune, plus large
+   qu'une colonne, et c'est ce qui permet de saisir une boîte où l'on veut.
+   `gestureAt` est **idempotente** : le même point deux fois dit deux fois
+   la même chose.
+2. **`board/hit.ts` et `board/landing.ts`** : les métriques du board (ses
+   origines de contenu, la largeur d'une colonne, les pixels par minute)
+   sont lues **une fois** par geste et exprimées en coordonnées de contenu,
+   `rect.left + scrollLeft`, pour qu'un board qui défile ne les invalide
+   pas. `landActivity` aimante au pas du planning et borne aux heures de la
+   grille.
+3. **L'adaptateur, dans `main.ts`** : capture du pointeur, clone flottant,
+   contour en pointillés, boucle de défilement de bord, touches. Il ne
+   décide rien — il traduit des évènements en appels et applique ce que le
+   store lui décrit.
+
+Les quatre contraintes qui ne se devinent pas :
+
+- **Rien ne se repeint entre la prise et le lâcher.** L'élément glissé
+  détient la capture du pointeur ; le remplacer tue le geste. L'aperçu est
+  donc des `transform` et des styles appliqués au nœud vivant, et c'est le
+  **store** qui l'impose : `pointerAt` ne prévient personne, et toute autre
+  entrée est inerte tant qu'un geste est en vol.
+- **L'aperçu est un clone libre plus un contour aimanté.** Le clone suit le
+  pointeur sans aucune aimantation ; le contour montre le posage. Choisi à
+  la main sur le prototype, contre la boîte aimantée.
+- **Le défilement de bord renourrit le geste avec la position inchangée du
+  pointeur.** La main ne bouge pas ; la grille bouge. Zone de 40 px,
+  vitesse proportionnelle à la profondeur, plafonnée, les deux axes.
+- **Huit pixels CSS** séparent un clic d'un glisser. Absolus, jamais mis à
+  l'échelle du zoom : c'est une propriété de la main, pas de la grille.
+
+Un seul `GestureKind` existe, `'move'`. Toute interruption — Échap,
+`pointercancel`, `lostpointercapture`, perte de focus — annule et ne valide
+jamais ; rien n'avait été écrit.
+
+### Ce qui reste à écrire, et ce qui en est déjà tranché
+
+Ces points **ne sont pas câblés**. Ils restent le plan à suivre, et ce qui
+en est vrai l'est resté à travers le renversement ci-dessus :
+
+- **Le redimensionnement se fait sur les bords HAUT et BAS seulement.** Une
+  activité change son heure de début ou de fin, jamais sa largeur : celle-ci
+  est fixée par sa colonne. Le glisser de déplacement, lui, ne change jamais
+  la durée — ce qui est déjà le cas.
+- **L'aimantation est au pas de la grille, pas au pixel et pas aux bords des
+  autres activités.** C'est déjà vrai du déplacement (`snapToStep` sur
+  `grid.slotMinutes`) et ce sera la même fonction pour le redimensionnement.
+  Le pas d'aimantation est celui du planning ; la densité des lignes
+  dessinées sera un réglage d'affichage séparé, local au lecteur.
+- **Les poignées de bord doivent être plus grandes qu'elles n'en ont l'air
+  et dépasser du rectangle.** Seul échec franc du prototype : viser le bord
+  visible d'une boîte le manque d'un pixel ou deux *vers l'extérieur*, et le
+  geste devient « clic sur grille vide », c'est-à-dire une désélection. Des
+  éléments de poignée réels débordant de 3 px, d'épaisseur
+  `3px + min(12px, 30%)` verticalement, et des curseurs `ns-resize` pour que
+  le geste s'annonce au survol. Conséquence pour le peintre : une boîte
+  d'activité ne pourra pas utiliser `overflow: hidden` — le texte sera rogné
+  par un élément intérieur.
+- **L'extension au jour entier est un glisser sur le bord gauche ou droit**,
+  avec un basculement binaire à 0,3 de colonne (confirmé à la main). Il n'y
+  a pas de « couvre 2 Tracks sur 3 » : une Activité a un `trackId` ou n'en a
+  pas. Tirer le bord d'une bande vers l'intérieur la rétrograde sur le Track
+  **sous le pointeur** — le seul endroit du geste où la position absolue est
+  la bonne question. Livré avec le redimensionnement, dont il partage la
+  logique de poignées.
+- **La bibliothèque de modèles d'activités** (glisser une activité type d'un
+  panneau vers la grille) reste à trancher à l'implémentation : un
+  glisser-déposer HTML5 classique, ou un second geste de `drag.ts` dont la
+  prise n'est pas une boîte du board.
 
 ## 6. Export impression / PDF
 

@@ -755,3 +755,384 @@ autre. L'ordre de dessin calculé une fois vaut pour l'écran, le téléphone
 et le PDF.
 **Portée :** `picasso/src/board/layout.ts` (`span`, `common`, `inset`,
 `labelColumn`, ordre de `boxes`), `picasso/src/style.css`.
+
+### 2026-10-07 — Les gestes sont écrits à la main sur les Pointer Events
+
+**Décision :** l'éditeur n'utilise **ni Moveable ni Selecto**. Le glisser est
+une petite machine à états pure (`picasso/src/drag.ts`) nourrie par un
+adaptateur DOM minuscule dans `main.ts` : `pointerdown` prend la boîte et
+capture le pointeur, chaque `pointermove` donne un point dans l'espace de
+contenu du board, `pointerup` valide.
+
+**Ce que ça renverse :** [architecture.md](architecture.md) §5, qui planifiait
+les deux bibliothèques et passait ensuite son texte à décrire comment éteindre
+presque tout Moveable — seules les poignées `n`/`s`, pas de rotation, pas de
+largeur libre, son aimantation au pixel remplacée par la nôtre au pas de la
+grille. §5 est réécrite dans le même commit.
+
+**Pourquoi :** les colonnes d'un picasso sont **catégorielles**, pas continues
+— on s'aimante à un Track, on ne glisse pas entre deux. Ce qui restait de
+Moveable après configuration était son système de poignées, qu'on réécrit en
+dix lignes. Et la promesse du produit est un fichier autonome : `kernel/` n'a
+aucune dépendance, et en ajouter deux au bundle pour ça se paie à chaque
+ouverture de fichier.
+
+**Portée :** `picasso/src/drag.ts` (la machine, pure, projet sans DOM),
+`picasso/src/main.ts` (l'adaptateur : capture du pointeur, clone flottant,
+boucle de défilement), `package.json` (aucune dépendance ajoutée). Le
+redimensionnement par les bords et l'extension au jour entier ajouteront des
+cas à `targetOf` ; ils ne sont **pas** encore écrits.
+
+### 2026-10-07 — L'éditeur tient une succession d'instantanés, jamais un document qu'il mute
+
+**Décision :** `picasso/src/store.ts` tient le document comme une **valeur**
+qu'il remplace en entier par ce que rend une mutation du modèle, et n'écrit
+jamais dedans. Annuler est donc une pile d'instantanés `{ doc, selection }`,
+une entrée par geste validé, portant la sélection telle qu'elle était pour que
+l'annulation remette le lecteur devant ce qui a changé. Pile de session
+uniquement — rien n'en atteint le fichier, et on ne peut pas annuler au-delà
+de l'ouverture — plafonnée à 100 entrées.
+
+**Pourquoi :** les mutations de `model/mutations.ts` étaient déjà pures, donc
+l'instantané ne coûte rien (les structures sont partagées : une mutation copie
+les listes qu'elle touche et rien d'autre). L'alternative mutable coûtait la
+réécriture de 560 lignes testées et n'achetait rien pour la fusion CRDT, qui
+aura de toute façon besoin d'un adaptateur — et un adaptateur
+`diff(prev, next)` sur des instantanés est le seul qui puisse aussi servir
+l'annulation.
+
+**Portée :** `picasso/src/store.ts`, qui remplace le non-store `Mounted` de
+`main.ts`. Le store est compilé sous le projet **sans DOM** : l'état d'édition
+est de l'arithmétique sur des instantanés, et le compilateur le maintient tel.
+Une notification unique (`subscribe(fn)`, pas `on('doc', fn)`) et un repeint
+complet : les évènements nommés du kernel sont le vocabulaire de l'app de
+Bento, l'adaptateur CRDT présentera cette façade quand il existera.
+
+### 2026-10-07 — « Modifié » est une position dans la pile d'annulation, pas un drapeau
+
+**Décision :** `store.dirty` vaut `past.length !== savedAt`, où `savedAt` est
+la longueur qu'avait la pile au dernier enregistrement. Annuler jusqu'au point
+de sauvegarde rend donc le document honnêtement **propre**. Deux règles de
+franchise découvertes en l'implémentant :
+
+- **une modification faite après une annulation met le point de sauvegarde à
+  « jamais »** quand l'état enregistré était sur la branche abandonnée. Même
+  profondeur de pile n'est pas même document : sans ça, trois annulations puis
+  une modification afficheraient « enregistré » devant un document que le
+  disque ne contient pas.
+- **le point de sauvegarde descend avec le plafond**, et tombe hors de la pile
+  s'il y était : au-delà de cent modifications, l'état enregistré n'est plus
+  atteignable et le document reste modifié quoi que dise la longueur.
+
+**Pourquoi :** un drapeau ne sait pas se rabaisser — il resterait levé après
+qu'on a défait tout ce qu'on avait fait, ce qui est un mensonge dans le sens
+coûteux (le garde `beforeunload` réclame alors une confirmation pour rien). Ce
+ne pouvait pas non plus être l'identité des objets : `savePlanning` tamponne
+`modified`, donc le document enregistré n'est jamais celui qui est à l'écran.
+
+**Portée :** `picasso/src/store.ts` (`savedAt`, la constante `NEVER`,
+`markSaved`), l'indicateur de la barre et le garde `beforeunload` de
+`picasso/src/main.ts`. La reprise après plantage
+(`kernel/src/autosave.ts`, non câblé) lira la même position.
+
+### 2026-10-07 — L'invariant de mode est gradué
+
+**Décision :** trois degrés, pas un seul. `show ≡ print` est **strict** : même
+`columns`, mêmes `gridlines`, mêmes `headerRows`, mêmes `boxes`. `edit ⊇ show`
+est **additif** : les affordances d'édition vivent dans des champs à elles et
+ne changent jamais l'`offset`, la `column`, le `span` ni la `lane` de quoi que
+ce soit que le document contient. Le **mode téléphone est exempté** : c'est un
+autre arrangement pour un autre usage.
+
+**Pourquoi :** le WYSIWYG est une promesse sur ce qui s'**imprime** ; laisser
+le cas exempté contraindre le cas strict serait à l'envers. Et le mode édition
+*a* besoin de changer la mise en page — un Jour fantôme avant et après le
+planning occupe une colonne, un marqueur de Track masqué occupe une ligne :
+c'est de la géométrie, pas de la décoration, donc `layoutBoard` doit connaître
+le mode.
+
+**Portée :** `mode: 'show' | 'edit'` revient dans les `ViewOptions` de
+`picasso/src/board/layout.ts` ; `tests/mode.test.ts` tient l'invariant.
+`'print'` n'est **pas** encore une valeur du type : il arrivera avec le chemin
+d'impression, et la moitié stricte de l'invariant avec lui. Aucune affordance
+de **mise en page** propre au mode édition n'est écrite à ce jour — ni Jour
+fantôme, ni marqueur de Track masqué : `layoutBoard(doc, { mode: 'edit' })`
+rend aujourd'hui exactement ce que rend `show`, et ce que le mode édition
+ajoute (l'anneau de sélection, le clone, le contour) est du dessin, pas de la
+géométrie.
+
+### 2026-10-07 — L'invariant additif est vérifié sur les clés de la mise en page, pas sur une liste
+
+**Décision :** `tests/mode.test.ts` compare les deux modes champ par champ en
+parcourant `Object.keys()` de la mise en page de `show`, et non une liste de
+champs écrite à la main. Conséquence voulue : **toute future affordance du
+mode édition doit arriver comme un champ NOUVEAU** (`phantomDays`,
+`hiddenTrackMarkers`…) et jamais comme une modification de `days` ou
+`columns`. Y toucher fera échouer ce test, par construction.
+
+**Pourquoi :** l'invariant a été écrit **avant** la première affordance
+propre à l'édition. Écrit après, il aurait été une assertion sur du code qui
+le violait déjà, et il aurait été ajusté plutôt que respecté. La forme
+générale évite aussi qu'un champ inventé plus tard échappe à la règle parce
+que personne n'a pensé à revenir compléter la liste.
+
+**Portée :** `picasso/tests/mode.test.ts`. À qui le rencontre sans contexte,
+l'échec ressemble à un bug du test ; c'est le test qui a raison. La note est
+ici pour ça.
+
+### 2026-10-07 — Le mode téléphone sera son propre point d'entrée, pas un quatrième mode
+
+**Décision :** `'phone'` n'est **pas** ajouté à `BoardMode`. Le mode téléphone
+sera un `layoutDay(doc, dayId, options)` à côté de `layoutBoard`, partageant
+l'arithmétique minutes/colonnes mais pas la mise en page.
+
+**Pourquoi :** il vise un autre usage — l'usage quotidien **pendant** le camp :
+un Jour à la fois, on balaie d'un Jour à l'autre, la largeur d'un Jour est
+celle de l'écran, et la lisibilité passe avant la fidélité à l'éditeur.
+Ajouter une valeur à une énumération que rien n'implémente est la façon dont
+un mode se retrouve à moitié honoré dans six endroits. C'est aussi ce qui
+justifie l'exemption de l'invariant ci-dessus : ce n'est pas le même board.
+
+**Portée :** `picasso/src/board/layout.ts` (`BoardMode` reste à deux valeurs),
+et une tranche ultérieure pour `layoutDay`, qui n'existe pas.
+
+### 2026-10-07 — Un fichier s'ouvre toujours en mode lecture
+
+**Décision :** un picasso ouvre en mode **show**, sauf si cette machine a
+laissé **ce document-là** en mode édition. La mémoire est par `docId`, dans
+`localStorage` sous la convention `picasso-*` ; tout le reste — jamais ouvert
+ici, l'entrée d'un autre document, pas de stockage du tout, une valeur écrite
+à la main — se lit comme show. La bascule est un contrôle visible de la barre.
+
+**Pourquoi :** c'est une propriété de sûreté, pas un confort. Un picasso
+circule, et qui en ouvre un est le plus souvent en train de le lire : un
+glisser involontaire sur un fichier ouvert pour consultation est une
+corruption que personne ne remarque avant de l'avoir enregistrée par-dessus.
+Rien de ce qui est arrivé à un autre document, et rien de ce qu'un co-chef a
+fait sur sa machine, ne doit rendre celui-ci modifiable avant que son lecteur
+le demande.
+
+**Portée :** `picasso/src/mode.ts`. Le choix est **local au lecteur** et
+jamais donnée de document, comme le thème et la langue
+([PLATFORM.md](PLATFORM.md) §3) : mon habitude ne doit pas voyager dans le
+fichier jusqu'à un co-chef qui veut seulement lire. La bascule vit dans la
+barre existante de `main.ts` — pas de module `chrome/` tant qu'il n'y a qu'un
+contrôle.
+
+### 2026-10-07 — Des lettres maintenues plutôt que des modificateurs
+
+**Décision :** les gestes au clavier passent par une **lettre maintenue** plus
+une flèche : `D` (déplacer), `E` (étendre), `C` (copier). Maintenue, pas
+pressée en préfixe, pour qu'une répétition de touche déplace de plusieurs pas.
+Les flèches nues, elles, naviguent dans la sélection.
+
+**Pourquoi :** tous les modificateurs naturels sont déjà pris, et pas par le
+navigateur seulement : `Alt+←/→` est Précédent/Suivant dans tous les
+navigateurs, `⌘+←/→` aussi sur macOS, et `Ctrl+Alt+flèche` change de bureau
+sur la plupart des environnements Linux. Une lettre maintenue contourne tout
+ça et se décrit elle-même. Pas `M` pour « move » : `M` n'est mnémonique qu'en
+anglais et tombe sous la **main droite** en AZERTY comme en QWERTY, la main
+qui tient déjà les flèches. `D`/`E`/`C` sont à gauche sur les deux
+dispositions et mnémoniques dans les deux langues.
+
+**Portée :** `picasso/src/main.ts` (le jeu de lettres maintenues, vidé quand la
+fenêtre perd le focus — une fenêtre qui part n'envoie jamais le `keyup`).
+Seul **`D` est écrit** à ce jour : `E` arrive avec le redimensionnement et
+l'extension au jour entier, `C` avec la copie. La feuille de raccourcis (`?`)
+devra lire la **même** table que les liaisons, pour qu'elle ne puisse pas
+dériver.
+
+### 2026-10-07 — La sélection porte un curseur de colonne, distinct de ce qui est sélectionné
+
+**Décision :** la sélection est `{ ids: string[], cursor: { dayId, trackId } | null }`.
+`ids` est une **liste** dès le premier jour, même si l'interface n'y met jamais
+qu'un identifiant — la multi-sélection sera alors un changement d'interface et
+pas de store. Le `cursor` est la colonne où marchent les flèches : un clic le
+met dans la colonne **où** l'on a cliqué, ←/→ le déplacent, ↑/↓ n'y touchent
+jamais.
+
+**Pourquoi :** une activité commune appartient à **tous** les Tracks de son
+Jour à la fois. Après un ↓ qui tombe sur un repas, il ne reste rien dans la
+sélection pour dire de quel Track le parcours venait, et le ↓ suivant doit
+revenir sur **celui-là** — pas sur un Track arbitraire. C'est aussi ce qui
+donne un sens à « sélectionnable depuis chaque Track qu'elle couvre » :
+cliquer une bande sous `2B` laisse les flèches sur `2B`. La sélection est
+locale au lecteur et n'est jamais donnée de document.
+
+**Portée :** `picasso/src/store.ts` (`Selection`), `picasso/src/board/navigate.ts`
+(`BoardCursor`, `walkBoard`, qui marche sur la **mise en page** et non sur le
+document — une activité sur un Track masqué est donc absente du parcours
+gratuitement). Après un déplacement, le curseur suit l'activité ; pour une
+activité commune, il reste sur le Track du lecteur, à défaut le premier
+visible du Jour.
+
+### 2026-10-07 — L'aperçu du glisser est un clone libre et un contour aimanté
+
+**Décision :** pendant un glisser, un **clone suit le pointeur sans aucune
+aimantation** et un **contour en pointillés** montre où l'activité se posera
+(aimanté et borné). L'original reste en place, atténué.
+
+**Ce que ça renverse :** la décision inverse, prise par raisonnement avant le
+prototype — « la vraie boîte se déplace, aimantée, pendant le glisser », avec
+l'argument qu'une boîte qui suit le doigt et se pose ailleurs mentirait.
+L'argument était faux : le contour n'est jamais ambigu, et c'est la boîte
+collante qui se sent mal sous la main.
+
+**Pourquoi :** jugé à la main sur le prototype
+(`.scratch/picasso-editing-foundation/prototype/`), contre la boîte aimantée
+et contre le fantôme atténué. Le clone libre est ce qui se lit comme de la
+manipulation directe, et le contour porte l'honnêteté que l'aimantation était
+censée porter. C'est la décision de toute la session qu'un entretien n'aurait
+pas pu trancher : les deux arguments se tenaient, et c'est la main qui a
+décidé.
+
+**Portée :** `GesturePreview` dans `picasso/src/drag.ts` (`freeOffset` brut en
+pixels, `outline` en colonnes et minutes), et le clone + le contour de
+`picasso/src/main.ts`. Corollaire pour une tranche ultérieure : **une copie
+glisse la COPIE**, l'original ne bouge pas — le premier prototype déplaçait
+l'original et laissait la nouvelle derrière, le modèle avait raison et ça se
+lisait exactement à l'envers.
+
+### 2026-10-07 — La cible d'un glisser vient de la distance parcourue, jamais de ce qui est sous le pointeur
+
+**Décision :** `drag.ts` ne demande jamais « qu'y a-t-il sous le pointeur ? »,
+seulement « de combien le pointeur a-t-il voyagé depuis la prise ? ». Le pas
+vertical est `Δy / pxPerMinute` aimanté au pas du planning, le pas horizontal
+`Math.round(Δx / colWidth)` colonnes — ou, pour une activité commune,
+`Math.round(Δx / largeurDuJour)` **Jours**, parce qu'une bande couvre tous les
+Tracks de son Jour.
+
+**Pourquoi :** le **décalage de prise**. On saisit une boîte où l'on veut, par
+exemple à 40 px de son bord gauche, et la cible est le pointeur **moins** ce
+décalage : `elementFromPoint` au pointeur donne la mauvaise colonne dès qu'une
+boîte est plus large qu'une colonne, c'est-à-dire pour **toute** activité
+commune. Trois raisons de plus : glisser au-delà du bord du board doit se
+borner à la première ou dernière colonne plutôt que de ne rien rendre (le
+défilement automatique en a besoin) ; un déplacement au **clavier** n'a aucun
+pointeur et doit aimanter et borner exactement pareil ; et le tout devient un
+test sous node au lieu d'un test de navigateur. Ça coûte aussi un seul
+`getBoundingClientRect` par geste au lieu d'un `elementFromPoint` par
+mouvement, qui force un recalcul de mise en page.
+
+**Portée :** `picasso/src/drag.ts` (`targetOf`), `picasso/src/board/hit.ts`
+(les métriques, lues **une fois** par geste, et exprimées en origine de
+contenu `rect.left + scrollLeft` pour que le défilement ne les invalide pas).
+Le seul endroit où la position absolue **sera** la bonne question : rétrograder
+une bande sur le Track sous le pointeur — geste non écrit à ce jour.
+
+### 2026-10-07 — Rien ne se repeint entre la prise et le lâcher
+
+**Décision :** aucun repeint pendant un geste, et c'est le **store** qui
+l'impose plutôt que l'adaptateur qui l'espère : `pointerAt` ne prévient
+délibérément personne, et `clickBoard`, `walk`, `moveSelection`, `setMode`,
+`undo` et `redo` sont inertes tant qu'un geste est en vol.
+
+**Pourquoi :** contrainte du navigateur, pas choix d'architecture. L'élément
+glissé **détient la capture du pointeur** ; le remplacer tue le geste au
+`pointermove` suivant. L'aperçu ne peut donc être que des `transform` et des
+variables CSS appliqués au nœud **vivant**, et seule la validation repeint.
+C'est une exigence sur la sortie de `drag.ts` : elle doit être applicable à un
+nœud existant sans rien reconstruire.
+
+**Portée :** `picasso/src/store.ts` (les gardes `gesture !== null`),
+`picasso/src/drag.ts` (`GesturePreview` est une description, pas du balisage),
+`picasso/src/main.ts`. Une interruption — Échap, `pointercancel`,
+`lostpointercapture`, perte de focus — **annule et ne valide jamais**, et ne
+coûte rien : rien n'avait été écrit.
+
+### 2026-10-07 — Le défilement automatique réénonce une position au lieu de rapporter un mouvement
+
+**Décision :** quand le pointeur entre dans les 40 px d'un bord du board, une
+boucle `requestAnimationFrame` fait défiler le board et **renourrit le geste
+avec la position inchangée du pointeur**. La main ne bouge pas ; c'est la
+grille qui bouge sous elle. Conséquence directe : `gestureAt` doit être
+**idempotente** — le même point deux fois décrit deux fois la même chose.
+
+**Pourquoi :** sans ça la boîte se figeait pendant que le board glissait
+dessous : le point n'avait pas changé, donc rien ne se recalculait. Et sans
+idempotence, soixante réénonciations par seconde feraient **ramper**
+l'activité à travers le board alors que le chef tient parfaitement immobile.
+C'est aussi ce qui rend un camp de douze jours jouable : un glisser du mardi
+au samedi ne tient dans aucun écran.
+
+**Portée :** `autoscrollBy` dans `picasso/src/drag.ts` (seule la **vitesse**
+est une décision : proportionnelle à la profondeur dans la zone, plafonnée à
+18 px par trame, les deux axes indépendamment pour qu'un coin se parcoure en
+diagonale) ; la boucle est dans `picasso/src/main.ts`, qui est la seule chose
+capable de faire défiler un élément. Le rectangle lu ici est celui de la
+**fenêtre** du board et ne touche pas aux métriques du geste, mesurées une
+fois.
+
+### 2026-10-07 — Le pas d'aimantation est celui du planning ; la densité des lignes est un autre réglage
+
+**Décision :** on s'aimante **toujours** à `grid.slotMinutes`, le pas du
+planning lui-même. La densité des lignes dessinées (15 / 30 / 60 min) est un
+réglage d'**affichage** séparé. L'aimantation ne suit jamais ce qui est
+dessiné.
+
+**Pourquoi :** c'était un seul contrôle sur le prototype et ce sont deux
+préoccupations : on veut poser des activités au quart d'heure en ne dessinant
+que les demi-heures, et un board dense devient illisible bien avant que le pas
+devienne grossier. Le pas est une propriété du **planning** — il décide de ce
+qui est représentable ; la densité est une propriété de l'**écran du moment**.
+
+**Portée :** `picasso/src/board/landing.ts` (`snapToStep`, `stepFrom`, tous
+deux sur `grid.slotMinutes`). Le réglage de densité **n'existe pas** :
+`layoutBoard` dessine aujourd'hui une ligne par `slotMinutes`. Quand il
+arrivera, il sera local au lecteur (`localStorage`,
+[PLATFORM.md](PLATFORM.md) §4) avec la hauteur de créneau, par le menu
+contextuel de l'axe du temps — deux chefs qui lisent le même fichier à deux
+zooms doivent imprimer le même picasso.
+
+### 2026-10-07 — La géométrie inverse n'aimante pas
+
+**Décision :** `hitBoard` (`picasso/src/board/hit.ts`) rend une colonne, un
+Jour, un Track et des **minutes brutes**, bornées aux heures de la grille mais
+**non aimantées**. L'aimantation vit une seule fois, dans
+`picasso/src/board/landing.ts`, composée avec le bornage avec lequel elle doit
+l'être.
+
+**Ce que ça renverse :** la `spec.md` de cet arbre, qui esquissait un
+`hit.ts` répondant « aimanté à `grid.slotMinutes` ».
+
+**Pourquoi :** seul le **document** connaît son pas, et `hit.ts` ne reçoit que
+la mise en page et des métriques en pixels — lui passer le document pour
+arrondir en ferait une seconde source de cette arithmétique. Or il y a deux
+bonnes réponses selon qui demande : une touche **avance d'un pas**
+(`stepFrom`, qui ramène aussi un 09:07 écrit à la main sur 09:15), un pointeur
+**arrondit au plus proche** (`snapToStep`) ; et le bornage, lui, n'a qu'une
+bonne réponse et ne doit pas dépendre du demandeur. Une seconde copie de tout
+ça à l'intérieur de la géométrie inverse est exactement ce que `hit.ts` existe
+pour empêcher.
+
+**Portée :** `picasso/src/board/hit.ts` (`hitBoard`, et `boxRect` dans l'autre
+sens, écrits côte à côte pour qu'on sache que les deux directions
+s'accordent), `picasso/src/board/landing.ts` (`snapToStep`, `stepFrom`,
+`clampStart`, `landActivity`). Le bornage y est un **mur, pas un piège** : ce
+qui dépasserait la dernière heure se pose à la dernière heure, durée intacte.
+
+### 2026-10-07 — Deux précisions de forme prises en implémentant
+
+**Décision :** deux choix de signature qui ne se devinent pas et qu'un
+refactoring bien intentionné défera :
+
+- **`boxRect` répond en colonnes en travers et en pixels en hauteur**, pas en
+  pixels partout. La largeur d'une colonne est celle de la surface — la
+  feuille de style à l'écran, le papier à l'impression — et la grille CSS la
+  résout déjà toute seule ; rendre des pixels horizontaux forcerait chaque
+  peintre à mesurer ce que sa propre grille sait, et à positionner les boîtes
+  en absolu. La verticale est l'inverse : les minutes ne disent rien à un
+  moteur de mise en page, et la multiplication par l'échelle est celle qu'aucune
+  surface ne peut éviter.
+- **La mémoire de mode reçoit son stockage en argument** (`ModeMemory`, deux
+  méthodes) au lieu d'importer celui du kernel. `kernel/src/storage.ts` est
+  typé contre le DOM (`Storage`, `globalThis.localStorage`) et `mode.ts` est
+  compilé sous le projet **sans DOM**, pour que la règle de précédence de
+  l'ouverture reste de l'arithmétique qu'un test pilote avec une `Map`. Le
+  shell lui passe les `lsGet`/`lsSet` du kernel, qui ont déjà cette forme — y
+  compris la partie qui compte : ils dégradent vers « non défini » au lieu de
+  lever, ce qui est pourquoi une valeur absente doit **signifier** le mode
+  lecture.
+
+**Portée :** `picasso/src/board/hit.ts` (`BoxRect`), `picasso/src/mode.ts`
+(`ModeMemory`), `picasso/src/main.ts` (qui fournit les deux).
