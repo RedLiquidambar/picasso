@@ -265,7 +265,7 @@ test('the selection outlives a repaint, because the board never holds it', () =>
 
   // a save hands back the same planning with a new modification stamp, which
   // is a new document object and therefore a repaint
-  store.replaceDoc(touchModified(store.doc, '2026-07-14T09:30:00.000Z'))
+  store.markSaved(touchModified(store.doc, '2026-07-14T09:30:00.000Z'))
   assert.deepEqual(store.selection.ids, [id.jeu], 'still selected after the document was replaced')
   assert.deepEqual(store.selection.cursor, { dayId: days.day1, trackId: tracks.lynx })
   // and it is still a selection the arrows can walk from
@@ -277,7 +277,7 @@ test('a selected activity that the document no longer has stops being selected',
   const { doc, id, days, tracks } = fixture()
   const store = editing(doc)
   store.clickBoard({ activityId: id.rangement, column: columnOf(doc, days.day3, tracks.lynx) })
-  store.replaceDoc(removeDay(store.doc, days.day3))
+  store.markSaved(removeDay(store.doc, days.day3))
   assert.deepEqual(store.selection.ids, [], 'a selection never names an activity that is gone')
   assert.equal(store.walk('down'), false)
 })

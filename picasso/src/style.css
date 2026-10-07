@@ -118,6 +118,13 @@ body {
   cursor: pointer;
 }
 
+/* Unsaved work. The bar's own voice, not an alarm: the file is fine, it
+   just doesn't have this yet. */
+.picasso-unsaved {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .picasso-save:disabled {
   color: var(--muted);
   cursor: not-allowed;

@@ -76,6 +76,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
     ? t('Rewrites this file on disk')
     : t('This browser cannot rewrite the file, so saving downloads a copy')
 
+  // Unsaved work, said in the bar rather than only in the tab's title: the
+  // reader has to know whether closing this costs them anything, and the
+  // `beforeunload` guard below is the second half of the same promise
+  // (notes 64). Hidden rather than emptied, so it takes no room when there
+  // is nothing to say.
+  const unsaved = el('span', 'picasso-unsaved', t('Unsaved changes'))
+  unsaved.hidden = true
+
   const status = el('p', 'picasso-status')
   // Announced politely: the reader's attention is on the planning, and a save
   // outcome should reach a screen reader without stealing focus from it.
@@ -93,7 +101,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   toggle.className = 'picasso-mode'
   toggle.textContent = t('Edit mode')
 
-  bar.append(toggle, button, status)
+  bar.append(unsaved, toggle, button, status)
 
   // Show unless this machine last left THIS document in edit mode. Read once,
   // here: the preference records what the reader chose, it does not drive the
@@ -107,7 +115,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   sayWhichMode()
 
   mounted = { store, save: run }
-  store.subscribe(() => { sayWhichMode(); render() })
+  store.subscribe(() => { sayWhichMode(); sayIfUnsaved(); render() })
 
   button.addEventListener('click', () => { void run() })
   toggle.addEventListener('click', () => {
@@ -166,6 +174,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (now) { now.scrollLeft = left; now.scrollTop = top }
   }
 
+  /** Say whether there is work the file does not have yet. */
+  function sayIfUnsaved(): void {
+    unsaved.hidden = !store.dirty
+  }
+
   /** Say which mode is current, in the accessibility tree and in the markup
    *  the stylesheet keys off. The title says what the click would DO, which
    *  is the half a pressed state cannot carry. */
@@ -188,8 +201,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     status.textContent = t('Saving…')
     try {
       const result = await savePlanning(store.doc)
-      // keep what is now on disk, so a second save stamps from it
-      store.replaceDoc(result.doc)
+      // Keep what is now on disk, so a second save stamps from it — and so
+      // that this is where "clean" is. Not on a cancel: nothing was written,
+      // and telling a reader their work is safe when it is not is the one
+      // lie this app must never tell.
+      if (result.outcome !== 'cancelled') store.markSaved(result.doc)
       status.textContent = OUTCOME[result.outcome]()
     } catch (err) {
       status.textContent = t('Could not save: {error}', { error: String(err) })
@@ -260,6 +276,13 @@ function problemPanel(problems: ValidationProblem[]): HTMLElement {
   return panel
 }
 
+/** The letters held down right now. Held, not pressed as a prefix, so a key
+ *  repeat keeps moving (notes 42) — and letters rather than modifiers because
+ *  every natural modifier-plus-arrow is already taken: Alt+arrow is the
+ *  browser's Back and Forward, ⌘+arrow likewise on macOS, Ctrl+Alt+arrow
+ *  switches workspace on most Linux desktops (notes 40). */
+const held = new Set<string>()
+
 /** The arrows, as the board reads them. */
 const ARROWS: Record<string, WalkDirection | undefined> = {
   ArrowUp: 'up',
@@ -319,15 +342,51 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
       return
     }
 
-    // The bare arrows walk the selection across the board. Bare: every
-    // natural modifier-plus-arrow is already Back, Forward or a workspace
-    // switch, which is why moving an activity is a held LETTER instead
-    // (notes 40, 41 — and it is the next slice's). A key repeat is welcome,
-    // so holding an arrow keeps walking.
+    // ⌘Z / Ctrl+Z steps back through this session's edits, ⌘⇧Z and Ctrl+Y
+    // forward again.
+    const key = event.key.toLowerCase()
+    const chord = event.metaKey || event.ctrlKey
+    const undoing = chord && !event.altKey && key === 'z' && !event.shiftKey
+    // two spellings, because the one a reader reaches for depends on which
+    // platform taught them. Ctrl+⇧Y is NOT one of them: it opens Firefox's
+    // downloads, and a key that is already something else is not ours.
+    const redoing = chord && !event.altKey && ((key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey))
+    if (undoing || redoing) {
+      event.preventDefault()
+      if (redoing) mounted.store.redo()
+      else mounted.store.undo()
+      return
+    }
+
+    // `D` is held, never pressed as a prefix: holding it and pressing an
+    // arrow four times means four steps (notes 41, 42). It is remembered on
+    // the way down and forgotten on the way up, or on losing the window —
+    // which never sends the keyup that would have cleared it.
+    if (key === 'd') { held.add(key); return }
+
+    // The arrows then either walk the selection or move what is selected.
     const direction = ARROWS[event.key]
     if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
     // Only when the editor took it: in show mode, or with nothing selected,
     // the arrows are the board's own scrollbars and must stay that way.
-    if (mounted.store.walk(direction)) event.preventDefault()
+    const taken = held.has('d')
+      ? mounted.store.moveSelection(direction)
+      : mounted.store.walk(direction)
+    if (taken) event.preventDefault()
+  })
+
+  window.addEventListener('keyup', (event) => { held.delete(event.key.toLowerCase()) })
+  // A window that loses focus mid-chord never sends the keyup, and a `D`
+  // believed held would turn the next arrow into an edit nobody asked for.
+  window.addEventListener('blur', () => { held.clear() })
+
+  // The second half of saying "there is unsaved work": a reflexive ⌘W must
+  // not discard an afternoon (notes 64). The browser writes the words — a
+  // page cannot — so all this does is say that there is something to lose.
+  window.addEventListener('beforeunload', (event) => {
+    if (mounted === null || !mounted.store.dirty) return
+    event.preventDefault()
+    // the legacy spelling, still what some browsers read
+    event.returnValue = true
   })
 }

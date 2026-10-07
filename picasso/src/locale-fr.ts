@@ -34,6 +34,8 @@ export const FR: Record<string, string> = {
   'Back to reading, where nothing can be changed':
     'Revenir à la lecture, où rien ne peut être modifié',
 
+  'Unsaved changes': 'Modifications non enregistrées',
+
   'Save': 'Enregistrer',
   'Download a copy': 'Télécharger une copie',
   'Rewrites this file on disk': 'Réécrit ce fichier sur le disque',

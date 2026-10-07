@@ -16,6 +16,7 @@
 import { computeActivityPrefix, visibleTracks } from '../model.ts'
 import type { PlanningDoc, TimeOfDay } from '../model.ts'
 import { boardBlocks } from './blocks.ts'
+import { minutesOf, timeOf } from './clock.ts'
 import type { BoardBlock } from './blocks.ts'
 import { ENGLISH_NAMES, headerRows } from './header.ts'
 import type { DateNames, HeaderRow } from './header.ts'
@@ -164,17 +165,6 @@ export interface OutOfBounds {
   label: string
   start: TimeOfDay
   end: TimeOfDay
-}
-
-const minutesOf = (time: TimeOfDay): number => {
-  const [h, m] = time.split(':').map(Number)
-  return h * 60 + m
-}
-
-const timeOf = (minutes: number): TimeOfDay => {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const whole = Math.floor(minutes)
-  return `${pad(Math.floor(whole / 60))}:${pad(whole % 60)}`
 }
 
 /**
