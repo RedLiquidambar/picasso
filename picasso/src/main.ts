@@ -14,8 +14,10 @@ import { UNTITLED, planningFrom } from './boot.ts'
 import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
-import { layoutBoard } from './board/layout.ts'
-import { markSelection, paintBoard } from './board/paint.ts'
+import { hitBoard, layoutBoard } from './board/layout.ts'
+import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
+import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
+import type { Landing } from './board/landing.ts'
 import type { EditorStore, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
@@ -84,6 +86,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
   const unsaved = el('span', 'picasso-unsaved', t('Unsaved changes'))
   unsaved.hidden = true
 
+  // Where a gesture says, in words, what it would do — a drop at the far
+  // edge of a wide board is not always something a reader can see. Its own
+  // element, not the save status: the two speak at different moments and
+  // about different things.
+  const readout = el('span', 'picasso-readout')
+
   const status = el('p', 'picasso-status')
   // Announced politely: the reader's attention is on the planning, and a save
   // outcome should reach a screen reader without stealing focus from it.
@@ -101,20 +109,26 @@ function planningView(doc: PlanningDoc): HTMLElement {
   toggle.className = 'picasso-mode'
   toggle.textContent = t('Edit mode')
 
-  bar.append(unsaved, toggle, button, status)
+  bar.append(readout, unsaved, toggle, button, status)
 
   // Show unless this machine last left THIS document in edit mode. Read once,
   // here: the preference records what the reader chose, it does not drive the
   // screen from under them.
   const store = createStore(doc, openingMode(modeMemory, doc.docId))
+  // the geometry on screen, which `paint()` fills in before it is ever read
+  let layout: BoardLayout
   let board = paint()
   // what is on screen now, so that a notification the store sends can be
-  // honoured as cheaply as it honestly can be
+  // honoured as cheaply as it honestly can be — and so that a pointer can be
+  // read back against the geometry actually drawn
   let painted = { doc: store.doc, mode: store.mode }
+  /** The gesture's DOM half: what is being dragged, and what was measured
+   *  off the board when it was taken hold of. Null between gestures. */
+  let grab: Grab | null = null
   view.append(bar, board)
   sayWhichMode()
 
-  mounted = { store, save: run }
+  mounted = { store, save: run, abandon }
   store.subscribe(() => { sayWhichMode(); sayIfUnsaved(); render() })
 
   button.addEventListener('click', () => { void run() })
@@ -134,19 +148,169 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const cols = at?.closest('.board-cols')
     // the header band, the time axis, the blocks, the bar: not the grid
     if (!cols || !at) return
+    // Measured ONCE, here, and carried for the life of the gesture: every
+    // later point is converted by adding the scroll, so a board that scrolls
+    // under a still hand cannot invalidate it (notes 70).
+    const metrics = measure(cols)
+    const where = hitBoard(layout, metrics, pointIn(metrics, event))
     const box = at.closest<HTMLElement>('.board-box')
-    store.clickBoard({
-      activityId: box?.dataset.activityId ?? null,
-      column: columnAt(cols, event.clientX),
-    })
+    const activityId = box?.dataset.activityId ?? null
+    // The click first: a grab selects what it takes hold of, and puts the
+    // keyboard in the column it was taken hold of IN. It repaints nothing —
+    // the ring moves on boxes already on screen.
+    store.clickBoard({ activityId, column: where?.column ?? null })
+    if (box === null || activityId === null) return
+    if (!store.beginGesture('move', activityId, metrics, pointIn(metrics, event))) return
+    grab = { node: box, metrics, cols, pointerId: event.pointerId }
+    // the pointer belongs to this box now, so a hand that leaves the board —
+    // or the window — keeps being heard
+    try { box.setPointerCapture(event.pointerId) } catch { /* a synthetic pointer */ }
+    box.classList.add('board-box-dragging')
+    // no text selection, no image drag, no scroll gesture competing with this
+    event.preventDefault()
   })
 
-  /** The Board as the store now describes it. */
+  view.addEventListener('pointermove', (event) => {
+    if (grab === null) return
+    // `copy` is read LIVE, because it may flip half way through a drag
+    // (Ctrl, never Alt — notes 20). This slice carries it and copies nothing.
+    store.pointerAt(pointIn(grab.metrics, event), { copy: event.ctrlKey })
+    showPreview()
+  })
+
+  view.addEventListener('pointerup', () => {
+    if (grab === null) return
+    // the DOM first, the document second: the commit repaints, and tearing
+    // down afterwards would be tearing down nodes that are already gone
+    letGo()
+    store.commitGesture()
+  })
+
+  // The system taking the pointer back is not a drop. Neither is losing the
+  // window — that one is caught beside the held keys, further down.
+  view.addEventListener('pointercancel', () => { abandon() })
+
+  /** What the store says should be on screen: a clone at the free offset,
+   *  and a dashed outline where it would land. Those two, and nothing
+   *  else. */
+  function showPreview(): void {
+    const shown = store.preview
+    if (grab === null || shown === null) return
+    // under the threshold this is still a click, and a click shows nothing
+    if (!shown.crossedThreshold) return
+    const { colWidth, pxPerMinute } = grab.metrics
+    const clone = floating(grab)
+    clone.style.transform = `translate(${shown.freeOffset.dx}px, ${shown.freeOffset.dy}px)`
+    // the activity being carried is faint where it was, solid where it is
+    grab.node.classList.add('board-box-carried')
+    const edge = outlining(grab)
+    edge.style.left = `${shown.outline.column * colWidth}px`
+    edge.style.width = `${shown.outline.span * colWidth}px`
+    edge.style.top = `${shown.outline.offsetMinutes * pxPerMinute}px`
+    edge.style.height = `${shown.outline.heightMinutes * pxPerMinute}px`
+    // in words too: a drop at the far edge of a wide board is not always
+    // something a reader can see
+    readout.textContent = describe(shown.landing)
+  }
+
+  /** The clone that follows the hand, made at the first real movement
+   *  rather than at the grab: a click must create nothing at all. It is a
+   *  copy of the box, taken out of the grid and placed absolutely, so that
+   *  moving it is one `transform` and never a re-layout. */
+  function floating(held: Grab): HTMLElement {
+    if (held.clone) return held.clone
+    const rect = held.node.getBoundingClientRect()
+    const clone = held.node.cloneNode(true) as HTMLElement
+    clone.className = `${held.node.className} board-box-float`
+    clone.classList.remove('board-box-sel')
+    delete clone.dataset.activityId
+    clone.style.left = `${rect.left + scrolledX() - held.metrics.originX}px`
+    clone.style.top = `${rect.top + scrolledY() - held.metrics.originY}px`
+    clone.style.width = `${rect.width}px`
+    clone.style.height = `${rect.height}px`
+    clone.style.margin = '0'
+    clone.style.gridColumn = ''
+    held.cols.append(clone)
+    held.clone = clone
+    return clone
+  }
+
+  function outlining(held: Grab): HTMLElement {
+    if (held.outline) return held.outline
+    const edge = el('div', 'board-outline')
+    held.cols.append(edge)
+    held.outline = edge
+    return edge
+  }
+
+  /** The landing in words: the Day, the timeline, the hours. */
+  function describe(landing: Landing): string {
+    const day = layout.days.find((d) => d.dayId === landing.dayId)
+    const column = layout.columns.find((c) => c.dayId === landing.dayId && c.trackId === landing.trackId)
+    const where = landing.trackId === null ? t('All day') : column?.trackLabel ?? ''
+    return [
+      day === undefined ? null : t('Day {n}', { n: day.ordinal }),
+      where === '' ? null : where,
+      `${landing.start}–${landing.end}`,
+    ].filter((part) => part !== null).join(' · ')
+  }
+
+  /** Take the gesture's furniture off the board. The document is not this
+   *  function's business: a drop commits, an abandon does not, and both end
+   *  up here. */
+  function letGo(): void {
+    if (grab === null) return
+    grab.clone?.remove()
+    grab.outline?.remove()
+    grab.node.classList.remove('board-box-dragging', 'board-box-carried')
+    try { grab.node.releasePointerCapture(grab.pointerId) } catch { /* already released */ }
+    grab = null
+    readout.textContent = ''
+  }
+
+  /** Escape, a pointer the system took back, a window that lost focus: the
+   *  activity goes back where it was, which costs nothing, because a gesture
+   *  writes only when it is let go of. */
+  function abandon(): void {
+    if (grab === null) return
+    letGo()
+    store.cancelGesture()
+  }
+
+  /** The board's own scroller, which the metrics are measured against. */
+  const scroller = (): Element | null => board.querySelector('.board')
+  const scrolledX = (): number => scroller()?.scrollLeft ?? 0
+  const scrolledY = (): number => scroller()?.scrollTop ?? 0
+
+  /** Everything a gesture needs to know about the board, read once. */
+  function measure(cols: Element): BoardMetrics {
+    const rect = cols.getBoundingClientRect()
+    const count = cols.querySelectorAll('.board-col').length
+    return {
+      // scroll-independent on purpose: see BoardMetrics
+      originX: rect.left + scrolledX(),
+      originY: rect.top + scrolledY(),
+      colWidth: rect.width / Math.max(1, count),
+      pxPerMinute: PX_PER_MINUTE,
+    }
+  }
+
+  /** A pointer event in the board's own content space. */
+  const pointIn = (metrics: BoardMetrics, event: { clientX: number; clientY: number }): BoardPoint => ({
+    x: event.clientX + scrolledX() - metrics.originX,
+    y: event.clientY + scrolledY() - metrics.originY,
+  })
+
+  function viewOptions() {
+    return { mode: store.mode, names: dateNames() }
+  }
+
+  /** The Board as the store now describes it, and the geometry it was drawn
+   *  from — kept, because reading a pointer back into a Day and a time asks
+   *  the same question the painter just answered. */
   function paint(): HTMLElement {
-    return paintBoard(
-      layoutBoard(store.doc, { mode: store.mode, names: dateNames() }),
-      { selected: store.selection.ids },
-    )
+    layout = layoutBoard(store.doc, viewOptions())
+    return paintBoard(layout, { selected: store.selection.ids, mode: store.mode })
   }
 
   /** Bring the screen back in line with the store. A changed document or
@@ -154,7 +318,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  class on boxes that are already there — see `markSelection` for why
    *  that distinction is worth making rather than always repainting. */
   function render(): void {
-    if (store.doc === painted.doc && store.mode === painted.mode) {
+    // Nothing repaints between the grab and the drop: the element being
+    // dragged holds the pointer capture, and replacing it would kill the
+    // gesture at the next movement (notes 68). The store refuses everything
+    // that could ask for one; this is the belt beside that brace.
+    if (grab !== null || (store.doc === painted.doc && store.mode === painted.mode)) {
       markSelection(board, store.selection.ids)
       return
     }
@@ -231,6 +399,19 @@ const OUTCOME: Record<SaveOutcome, () => string> = {
   cancelled: () => t('Save cancelled — nothing was written'),
 }
 
+/** The DOM half of a gesture: the box the hand is on, what was measured off
+ *  the board when it took hold, and the two nodes the preview is painted
+ *  with. The arithmetic half is the store's (`drag.ts`); what is here is
+ *  what only a document can hold. */
+interface Grab {
+  node: HTMLElement
+  metrics: BoardMetrics
+  cols: Element
+  pointerId: number
+  clone?: HTMLElement
+  outline?: HTMLElement
+}
+
 /** The planning currently on screen and the way to write it back. ONE
  *  binding, not two: "there is a planning" and "saving is possible" are the
  *  same fact, and splitting them across two variables would leave an
@@ -244,6 +425,9 @@ const OUTCOME: Record<SaveOutcome, () => string> = {
 interface Mounted {
   store: EditorStore
   save: () => Promise<void>
+  /** Give up the gesture in flight, if there is one: Escape, or the window
+   *  losing focus. */
+  abandon: () => void
 }
 let mounted: Mounted | null = null
 /** True while a save is in flight. */
@@ -291,18 +475,6 @@ const ARROWS: Record<string, WalkDirection | undefined> = {
   ArrowRight: 'right',
 }
 
-/** Which column a pointer at `clientX` is over, from the columns' own
- *  rectangle: they are all one width, so this is a division and not the
- *  inverse geometry the drag will need (`board/hit.ts`, next slice). Null
- *  when the grid has no column at all. */
-function columnAt(cols: Element, clientX: number): number | null {
-  const count = cols.querySelectorAll('.board-col').length
-  if (count === 0) return null
-  const rect = cols.getBoundingClientRect()
-  const index = Math.floor((clientX - rect.left) / (rect.width / count))
-  return Math.min(Math.max(index, 0), count - 1)
-}
-
 const app = document.getElementById('app')
 // The shell always carries #app. If it is missing, the file has been damaged
 // in a way no panel can explain — and failing silently here would leave a
@@ -344,6 +516,10 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
 
     // ⌘Z / Ctrl+Z steps back through this session's edits, ⌘⇧Z and Ctrl+Y
     // forward again.
+    // Escape gives up the gesture in flight — and, there being nothing
+    // written, puts the activity back by doing nothing at all.
+    if (event.key === 'Escape') { mounted.abandon(); return }
+
     const key = event.key.toLowerCase()
     const chord = event.metaKey || event.ctrlKey
     const undoing = chord && !event.altKey && key === 'z' && !event.shiftKey
@@ -378,7 +554,12 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
   window.addEventListener('keyup', (event) => { held.delete(event.key.toLowerCase()) })
   // A window that loses focus mid-chord never sends the keyup, and a `D`
   // believed held would turn the next arrow into an edit nobody asked for.
-  window.addEventListener('blur', () => { held.clear() })
+  window.addEventListener('blur', () => {
+    held.clear()
+    // A window that loses focus mid-drag is an interruption, not a drop: an
+    // accident must never become an edit (notes 26).
+    mounted?.abandon()
+  })
 
   // The second half of saying "there is unsaved work": a reflexive ⌘W must
   // not discard an afternoon (notes 64). The browser writes the words — a

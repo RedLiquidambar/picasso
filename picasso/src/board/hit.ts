@@ -8,17 +8,18 @@
 // two directions are written side by side, against each other (decisions
 // 30-33 of .scratch/picasso-editing-foundation/notes.md).
 //
-// THE INVERSE IS NOT HERE YET. `hitBoard` — a point back to
-// `{ dayId, trackId, minutes }`, snapped to the grid's step — arrives with
-// the drag that exercises it, where a test can assert that a gesture lands
-// where this function would have drawn it. Written now it would have no
-// caller and no way to be proven.
+// Both directions now live here: `boxRect` draws a box, `hitBoard` reads a
+// point back as a column and a time. They are deliberately each other's
+// shape — `boxRect` answers in COLUMNS across and pixels down, and
+// `hitBoard` is asked in pixels and answers with a column, because that is
+// the unit the grid itself is laid out in.
 //
 // Pure and DOM-free, like `layout.ts` beside it: the scale arrives as a
 // number its caller owns — 1.2px per minute on screen, another in print —
 // and is never read off an element.
 
-import type { BoardBox } from './layout.ts'
+import { minutesOf } from './clock.ts'
+import type { BoardBox, BoardLayout } from './layout.ts'
 
 /**
  * One activity box's rectangle, in the space every surface's grid gives it:
@@ -71,4 +72,64 @@ export function boxRect(box: BoardBox, pxPerMinute: number): BoxRect {
     // without dividing
     labelShift: box.labelColumn === 0 ? 0 : box.labelColumn * box.lanes / box.span,
   }
+}
+
+/**
+ * What a surface measured off its own board, ONCE, at the start of a
+ * gesture (notes 70). Plain numbers, so a test supplies them and phone mode
+ * and the print path supply their own.
+ *
+ * The origins are the columns' content origin and are SCROLL-INDEPENDENT:
+ * `rect.left + scrollLeft`. That is the whole trick — a point is converted
+ * with `clientX + scrollLeft - originX`, so a board that scrolls under a
+ * still hand changes `scrollLeft` and the arithmetic absorbs it, and
+ * nothing has to be measured again sixty times a second (which is also what
+ * makes autoscrolling possible at all).
+ */
+export interface BoardMetrics {
+  originX: number
+  originY: number
+  colWidth: number
+  pxPerMinute: number
+}
+
+/** A point in the board's own content space — what the conversion above
+ *  produces, not what a pointer event carries. */
+export interface BoardPoint {
+  x: number
+  y: number
+}
+
+/** Where a point falls: the column it is over, what that column is, and the
+ *  time at that height. */
+export interface BoardSpot {
+  /** A `BoardColumn.index`, clamped to the board: past the last column is
+   *  the last column, which is what makes the board's edge a wall. */
+  column: number
+  dayId: string
+  trackId: string
+  /** Minutes from midnight, clamped to the grid's hours — the same space
+   *  `minutesOf` speaks, so no caller has to remember an origin. */
+  minutes: number
+}
+
+/**
+ * The inverse of `boxRect`: a point back to a Day, a Track and a time.
+ *
+ * Null when the board has no column at all, which is the one case where
+ * there is no honest answer. Being a column of the LAYOUT, what comes back
+ * can never name a Track its Day hides.
+ *
+ * It does NOT snap to the planning's step: only the document knows that
+ * step, and snapping it lives once, in `board/landing.ts`, with the
+ * clamping it has to be composed with. Two copies of that arithmetic is
+ * exactly what this file exists to prevent.
+ */
+export function hitBoard(layout: BoardLayout, metrics: BoardMetrics, point: BoardPoint): BoardSpot | null {
+  if (layout.columns.length === 0) return null
+  const index = Math.floor(point.x / metrics.colWidth)
+  const column = layout.columns[Math.min(Math.max(index, 0), layout.columns.length - 1)]
+  const top = minutesOf(layout.startTime)
+  const minutes = Math.min(Math.max(top + point.y / metrics.pxPerMinute, top), top + layout.spanMinutes)
+  return { column: column.index, dayId: column.dayId, trackId: column.trackId, minutes }
 }

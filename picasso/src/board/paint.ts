@@ -21,11 +21,13 @@
 
 import { t } from '../i18n.ts'
 import { boxRect } from './layout.ts'
-import type { BoardBlock, BoardBox, BoardLayout, OutOfBounds } from './layout.ts'
+import type { BoardBlock, BoardBox, BoardLayout, BoardMode, OutOfBounds } from './layout.ts'
 
 /** The on-screen scale: 18px for a fifteen-minute step, the height of a
- *  spreadsheet row the reader already knows. */
-const PX_PER_MINUTE = 1.2
+ *  spreadsheet row the reader already knows. Exported because a gesture has
+ *  to turn pixels back into minutes with the very same number — this is the
+ *  screen surface's scale, and print and phone mode each own theirs. */
+export const PX_PER_MINUTE = 1.2
 
 const px = (minutes: number) => `${minutes * PX_PER_MINUTE}px`
 
@@ -47,12 +49,18 @@ const SELECTED = 'board-box-sel'
  *  add-only invariant forbids (tests/mode.test.ts). */
 export interface BoardView {
   selected?: readonly string[]
+  /** Which mode the board is being read in. It changes no geometry — the
+   *  add-only invariant is about `BoardLayout`, and nothing here touches it
+   *  — only what the markup says about itself, so that the stylesheet can
+   *  offer a grab cursor where there is something to grab. */
+  mode?: BoardMode
 }
 
 /** The Board for `layout` — the scrollable grid, with the blocks placed
  *  around it where the document says. */
 export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLElement {
   const frame = el('div', 'board-frame')
+  if (view.mode === 'edit') frame.classList.add('board-editing')
   const board = el('div', 'board')
   // one column template for header and body, so they can never disagree;
   // `repeat(0, …)` is invalid CSS, hence the guard

@@ -118,6 +118,13 @@ body {
   cursor: pointer;
 }
 
+/* What a gesture would do, in words. */
+.picasso-readout {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Unsaved work. The bar's own voice, not an alarm: the file is fine, it
    just doesn't have this yet. */
 .picasso-unsaved {
@@ -448,6 +455,37 @@ body {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2), 0 1px 3px rgb(0 0 0 / 0.35);
 }
 .board-box-who { opacity: 0.75; font-size: 0.7rem; }
+
+/* ── A gesture in flight ──
+   Three things on screen and no more: the box being carried, faint where it
+   still is; a clone that follows the hand with no snapping at all; and a
+   dashed outline at the snapped place it would land. The free clone plus
+   the outline was chosen by hand at the prototype against a box that jumped
+   from slot to slot — that felt sticky, and the outline says the truth the
+   snapping was meant to say. */
+.board-editing .board-box { cursor: grab; }
+.board-box-dragging { cursor: grabbing; }
+.board-box-carried { opacity: 0.3; }
+
+.board-box-float {
+  position: absolute !important;
+  margin: 0 !important;
+  z-index: 7;
+  /* it is a picture of the box, not a target: the pointer is captured by
+     the real one underneath */
+  pointer-events: none;
+  opacity: 0.9;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2), 0 8px 18px rgb(0 0 0 / 0.4);
+}
+
+.board-outline {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  border: 2px dashed var(--fg);
+  border-radius: 3px;
+  background: rgb(127 127 127 / 0.12);
+}
 
 /* The selected activity, last so it wins over the depth shadows above —
    including a text-only Category's, which clears them.

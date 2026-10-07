@@ -31,8 +31,8 @@ export { ENGLISH_NAMES } from './header.ts'
 export type { DateNames, HeaderCell, HeaderRow } from './header.ts'
 // the forward half of the board's geometry: where a box is drawn, at a
 // scale its surface owns. Its inverse joins it here when the drag needs it.
-export { boxRect } from './hit.ts'
-export type { BoxRect } from './hit.ts'
+export { boxRect, hitBoard } from './hit.ts'
+export type { BoardMetrics, BoardPoint, BoardSpot, BoxRect } from './hit.ts'
 export type { Ink } from './ink.ts'
 
 /**

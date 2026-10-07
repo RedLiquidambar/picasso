@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: MIT
+// The gesture, as arithmetic: a grab, a stream of points, and a description
+// of what would happen if the hand let go now.
+//
+// Pure and DOM-free, like the store that drives it. Everything interesting
+// about a drag — the threshold between a click and a drag, the clamp at the
+// grid's last hour, a band stepping Day-wise, a modifier flipping half way
+// through — is then a node test instead of something only a hand can try
+// (notes 17).
+//
+// Three rules, all three learned at the prototype and all three load-bearing:
+//
+//  · **the target comes from how far the pointer has TRAVELLED since the
+//    grab, never from what sits under it** (notes 69). That is what lets a
+//    box be grabbed anywhere: hold one by its right-hand end and what you
+//    are aiming is the box, not your finger. It matters most for a common
+//    activity, which is wider than a column — asking what is under the
+//    pointer mis-targets it every time.
+//  · **the board is measured once** (notes 70). Every point arrives already
+//    converted into the board's content space, scroll included, so a board
+//    that scrolls under a still hand needs no new measurement — which is
+//    what makes autoscrolling possible at all.
+//  · **the preview is a description, not markup**: a clone at a FREE offset
+//    and a dashed outline at the snapped landing. A box that jumped from
+//    slot to slot was tried at the prototype and rejected by hand — it feels
+//    sticky, and the outline carries the honesty the snapping was supposed
+//    to carry (notes 22, reversed by 74).
+//
+// Shaped for what comes next: `GestureKind` has one value today and the
+// resize and whole-day-extend slices add cases to `targetOf` rather than
+// restructure anything.
+
+import { minutesOf } from './board/clock.ts'
+import { landActivity, snapToStep } from './board/landing.ts'
+import type { Landing } from './board/landing.ts'
+import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
+import type { PlanningDoc } from './model.ts'
+
+/** What the hand is doing. `'resize-start' | 'resize-end' | 'span'` join it
+ *  with their own slices; the machine is shaped so that they add a case. */
+export type GestureKind = 'move'
+
+/** Read LIVE on every point, because it may flip half way through a drag —
+ *  Ctrl, never Alt: on Linux the window manager takes Alt-drag before the
+ *  page ever sees it (notes 20, reversed at the prototype). Carried here;
+ *  copying itself is a later slice. */
+export interface Modifiers {
+  copy: boolean
+}
+
+/** One gesture in flight. A value the store replaces, like everything else
+ *  it holds — nothing here is written into. */
+export interface Gesture {
+  kind: GestureKind
+  activityId: string
+  metrics: BoardMetrics
+  /** Where the pointer was at the grab, in the board's content space. */
+  from: BoardPoint
+  /** The activity's placement at the grab: what an abandoned drag goes back
+   *  to — which costs nothing, since an abandoned drag wrote nothing. */
+  before: Landing
+  /** The column it was drawn in at the grab — a band's Day's first — and
+   *  how many columns it covered. The step sideways is measured from here. */
+  fromColumn: number
+  fromSpan: number
+  /** True once the hand has travelled far enough for this to be a drag
+   *  rather than a click. Sticky: coming back under the threshold does not
+   *  turn a drag back into a click. */
+  moved: boolean
+}
+
+/** What the adapter paints, and the whole of what it knows. */
+export interface GesturePreview {
+  activityId: string
+  kind: GestureKind
+  /** False below the threshold: the adapter shows nothing at all yet. */
+  crossedThreshold: boolean
+  /** Raw, unsnapped, in pixels: the clone that follows the hand. */
+  freeOffset: { dx: number; dy: number }
+  /** Where it would land if the hand let go now — snapped and clamped. */
+  landing: Landing
+  /** The same landing as a rectangle to outline, in the board's own units:
+   *  columns across, minutes down. */
+  outline: {
+    column: number
+    span: number
+    offsetMinutes: number
+    heightMinutes: number
+  }
+  copy: boolean
+}
+
+/**
+ * Eight CSS pixels decide a click from a drag — confirmed by hand at the
+ * prototype against four and twelve (notes 18). Absolute, never scaled with
+ * the board's zoom: it is a property of the hand, not of the grid. At a
+ * zoom where a slot is six pixels tall, a threshold expressed in slots
+ * would turn a tremor into a rescheduled afternoon.
+ */
+export const DRAG_THRESHOLD_PX = 8
+
+/** Where a gesture on `activityId` starts, or null when the board draws no
+ *  box for it — nothing that cannot be seen can be grabbed. */
+export function beginGesture(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  kind: GestureKind,
+  activityId: string,
+  metrics: BoardMetrics,
+  at: BoardPoint,
+): Gesture | null {
+  const activity = doc.activities.find((a) => a.id === activityId)
+  const box = layout.boxes.find((b) => b.activityId === activityId)
+  if (activity === undefined || box === undefined) return null
+  return {
+    kind,
+    activityId,
+    metrics,
+    from: at,
+    before: {
+      dayId: activity.dayId,
+      trackId: activity.trackId ?? null,
+      start: activity.start,
+      end: activity.end,
+    },
+    fromColumn: box.column,
+    fromSpan: box.span,
+    moved: false,
+  }
+}
+
+/**
+ * The gesture after one more point, and what the adapter should show for
+ * it. Idempotent: the same point twice describes the same thing, which is
+ * what lets an autoscrolling board re-run it every frame with an unchanged
+ * pointer (notes 71) without the activity creeping.
+ */
+export function gestureAt(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  at: BoardPoint,
+  mods: Modifiers,
+): { gesture: Gesture; preview: GesturePreview } {
+  const dx = at.x - gesture.from.x
+  const dy = at.y - gesture.from.y
+  const moved = gesture.moved || Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX
+  const next = moved === gesture.moved ? gesture : { ...gesture, moved }
+  // Below the threshold this is still a click: the landing is where the
+  // activity already is, so an adapter that painted it anyway would paint
+  // the truth.
+  const landing = moved
+    ? targetOf(doc, layout, next, { dx, dy }) ?? next.before
+    : next.before
+  return {
+    gesture: next,
+    preview: {
+      activityId: next.activityId,
+      kind: next.kind,
+      crossedThreshold: moved,
+      freeOffset: { dx, dy },
+      landing,
+      outline: outlineOf(layout, landing),
+      copy: mods.copy,
+    },
+  }
+}
+
+/**
+ * Where the activity would land, from the DISTANCE TRAVELLED. One case
+ * today; resizing and the whole-day extend add theirs beside it.
+ *
+ * A common activity steps from Day to Day rather than column to column,
+ * because it belongs to a whole Day and covers every Track of it — so its
+ * horizontal step is the width of a DAY, not of a column (notes 72). It
+ * will not step onto a Day that shows no column at all: that is a Day where
+ * nothing is drawn, and a band there would simply vanish.
+ */
+function targetOf(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+): Landing | null {
+  switch (gesture.kind) {
+    case 'move': {
+      const { colWidth, pxPerMinute } = gesture.metrics
+      const startMinutes = snapToStep(doc, minutesOf(gesture.before.start) + delta.dy / pxPerMinute)
+      if (gesture.before.trackId === null) {
+        const dayWidth = colWidth * Math.max(1, gesture.fromSpan)
+        const at = layout.days.findIndex((d) => d.dayId === gesture.before.dayId)
+        const step = Math.round(delta.dx / dayWidth)
+        const dayId = dayWithColumns(layout, at + step, step)
+        return landActivity(doc, layout, gesture.activityId, { startMinutes, ...(dayId === null ? {} : { dayId }) })
+      }
+      const column = gesture.fromColumn + Math.round(delta.dx / colWidth)
+      return landActivity(doc, layout, gesture.activityId, { startMinutes, column })
+    }
+  }
+}
+
+/** The Day at `index`, clamped to the board — and, if that one shows no
+ *  column, the nearest one back the way the hand came. Null when no Day
+ *  shows anything, which is a board with nothing on it. */
+function dayWithColumns(layout: BoardLayout, index: number, direction: number): string | null {
+  const back = direction >= 0 ? -1 : 1
+  let at = Math.min(Math.max(index, 0), layout.days.length - 1)
+  while (at >= 0 && at < layout.days.length) {
+    if (layout.days[at].columnCount > 0) return layout.days[at].dayId
+    at += back
+  }
+  return null
+}
+
+/** The landing as a rectangle to draw a dashed line around: its first
+ *  column and how many it covers — a band takes the width of the Day it
+ *  lands on, which may be narrower than the one it came from — and its
+ *  minutes from the top of the grid. */
+function outlineOf(layout: BoardLayout, landing: Landing): GesturePreview['outline'] {
+  const day = layout.days.find((d) => d.dayId === landing.dayId)
+  const column = landing.trackId === null
+    ? day?.firstColumn ?? 0
+    : layout.columns.findIndex((c) => c.dayId === landing.dayId && c.trackId === landing.trackId)
+  return {
+    column: Math.max(column, 0),
+    span: landing.trackId === null ? day?.columnCount ?? 1 : 1,
+    offsetMinutes: minutesOf(landing.start) - minutesOf(layout.startTime),
+    heightMinutes: minutesOf(landing.end) - minutesOf(landing.start),
+  }
+}

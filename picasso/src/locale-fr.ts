@@ -34,6 +34,7 @@ export const FR: Record<string, string> = {
   'Back to reading, where nothing can be changed':
     'Revenir à la lecture, où rien ne peut être modifié',
 
+  'All day': 'Toute la journée',
   'Unsaved changes': 'Modifications non enregistrées',
 
   'Save': 'Enregistrer',

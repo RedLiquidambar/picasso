@@ -33,15 +33,22 @@
 // document is therefore never the one on screen.
 
 import { minutesOf } from './board/clock.ts'
+import { beginGesture, gestureAt } from './drag.ts'
+import type { Gesture, GestureKind, GesturePreview, Modifiers } from './drag.ts'
 import { landActivity, stepFrom } from './board/landing.ts'
+import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
-import type { BoardLayout, BoardMode } from './board/layout.ts'
+import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection } from './board/navigate.ts'
 import { moveActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
+export type { GestureKind, GesturePreview, Modifiers } from './drag.ts'
+// the gesture's own vocabulary, re-exported so that a caller of this store
+// imports from one place: what it is handed is what it hands back
+export type { BoardMetrics, BoardPoint } from './board/layout.ts'
 
 /**
  * What the reader has picked out, and where their keyboard is.
@@ -111,6 +118,28 @@ export interface EditorStore {
    *  there was something to do. */
   undo(): boolean
   redo(): boolean
+
+  /** What the adapter should be showing: a clone at `freeOffset` and a
+   *  dashed outline at `outline`, and nothing else. Null when no gesture is
+   *  in flight. */
+  readonly preview: GesturePreview | null
+  /** Take hold of an activity. `metrics` is read off the board ONCE, here,
+   *  and `at` is a point in the board's content space. False when there is
+   *  nothing to take hold of. */
+  beginGesture(kind: GestureKind, activityId: string, metrics: BoardMetrics, at: BoardPoint): boolean
+  /** The pointer has moved — or the board has scrolled under a still hand,
+   *  which is the same call with the same point. Never announces: nothing
+   *  may repaint between the grab and the drop, because the element being
+   *  dragged holds the pointer capture and replacing it kills the gesture
+   *  (notes 68). */
+  pointerAt(at: BoardPoint, mods: Modifiers): void
+  /** Let go: one undo entry, or none at all when the drop changed nothing
+   *  (and none when the hand never crossed the threshold, which was a
+   *  click). */
+  commitGesture(): void
+  /** Escape, a lost window, a pointer the system took back. Nothing was
+   *  ever written, so there is nothing to put back. */
+  cancelGesture(): void
 }
 
 const NOTHING: Selection = { ids: [], cursor: null }
@@ -159,6 +188,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** The length `past` had when the document was last written to disk.
    *  NEVER when that state can no longer be returned to. */
   let savedAt = 0
+  /** The gesture in flight, and what it would do. Store state rather than
+   *  adapter state (spec, story 54), which is what leaves the DOM adapter
+   *  with nothing in it worth testing. */
+  let gesture: Gesture | null = null
+  let preview: GesturePreview | null = null
 
   const announce = (): void => { for (const listener of [...listeners]) listener() }
 
@@ -223,6 +257,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     get dirty() { return past.length !== savedAt },
     get canUndo() { return past.length > 0 },
     get canRedo() { return future.length > 0 },
+    get preview() { return preview },
 
     subscribe(listener) {
       listeners.add(listener)
@@ -230,7 +265,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     setMode(next) {
-      if (next === currentMode) return
+      if (gesture !== null || next === currentMode) return
       currentMode = next
       // the cursor stays: it is where this reader's keyboard was, and
       // nothing about it is visible. What goes is the ring.
@@ -248,7 +283,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     clickBoard(hit) {
-      if (currentMode !== 'edit') return
+      // A gesture in flight owns the board: a selection change would be
+      // honoured by a repaint, and the repaint would replace the element
+      // holding the pointer capture (notes 68).
+      if (currentMode !== 'edit' || gesture !== null) return
       const column = hit.column === null ? undefined : board().columns[hit.column]
       // an id the document doesn't know is not a selection: a stale box, a
       // hand-edited file. The cursor still moves — the reader did click
@@ -263,7 +301,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     walk(direction) {
-      if (currentMode !== 'edit') return false
+      if (currentMode !== 'edit' || gesture !== null) return false
       const [id] = selection.ids
       const cursor = selection.cursor
       // nothing selected: the arrows belong to the board's scrollbar, as
@@ -278,7 +316,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     moveSelection(direction) {
-      if (currentMode !== 'edit') return false
+      if (currentMode !== 'edit' || gesture !== null) return false
       const [id] = selection.ids
       if (id === undefined) return false
       const activity = current.activities.find((a) => a.id === id)
@@ -307,7 +345,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // show mode is inert for the keyboard too (spec, story 50): what it
       // promises is that nothing can be changed while reading, and undo
       // changes the planning like any other edit
-      if (currentMode !== 'edit') return false
+      if (currentMode !== 'edit' || gesture !== null) return false
       const back = past.pop()
       if (back === undefined) return false
       future.push({ doc: current, selection })
@@ -318,7 +356,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     redo() {
-      if (currentMode !== 'edit') return false
+      if (currentMode !== 'edit' || gesture !== null) return false
       const forward = future.pop()
       if (forward === undefined) return false
       past.push({ doc: current, selection })
@@ -326,6 +364,53 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       selection = forward.selection
       announce()
       return true
+    },
+
+    beginGesture(kind, activityId, metrics, at) {
+      if (currentMode !== 'edit' || gesture !== null) return false
+      const started = beginGesture(current, board(), kind, activityId, metrics, at)
+      if (started === null) return false
+      gesture = started
+      preview = null
+      return true
+    },
+
+    pointerAt(at, mods) {
+      if (gesture === null) return
+      const step = gestureAt(current, board(), gesture, at, mods)
+      gesture = step.gesture
+      preview = step.preview
+      // deliberately silent — see `pointerAt` on the interface above
+    },
+
+    commitGesture() {
+      const held = gesture
+      const shown = preview
+      gesture = null
+      preview = null
+      if (held === null) return
+      // under the threshold it was a click, and a click was already handled
+      // when the box was taken hold of
+      if (!held.moved || shown === null) return
+      const landing = shown.landing
+      const activity = current.activities.find((a) => a.id === held.activityId)
+      if (activity === undefined) return
+      // picking an activity up and putting it back down is not an edit
+      // (spec, story 16)
+      if (samePlace(activity, landing)) return
+      const next = moveActivity(current, held.activityId, landing)
+      const moved = next.activities.find((a) => a.id === held.activityId)
+      if (moved === undefined) return
+      // one drag, one undo entry, however many points it took (notes 6)
+      commit(next, { ids: [held.activityId], cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), moved) })
+    },
+
+    cancelGesture() {
+      if (gesture === null) return
+      gesture = null
+      preview = null
+      // nothing to put back and nothing to announce: a gesture writes only
+      // when it is let go of
     },
   }
 
@@ -361,7 +446,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 }
 
-/** True when two versions of one activity sit in the same place — the test
- *  for "this move moved nothing". */
-const samePlace = (a: Activity, b: Activity): boolean =>
-  a.dayId === b.dayId && a.trackId === b.trackId && a.start === b.start && a.end === b.end
+/** True when an activity is already where a placement would put it — the
+ *  test for "this move moved nothing". A common activity has NO `trackId`
+ *  key where a placement spells the same thing `null`, so the two are read
+ *  through one shape rather than compared as they are written. */
+const samePlace = (a: Activity, b: Activity | Landing): boolean =>
+  a.dayId === b.dayId
+  && (a.trackId ?? null) === (b.trackId ?? null)
+  && a.start === b.start && a.end === b.end
