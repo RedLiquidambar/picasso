@@ -1,0 +1,1023 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype — gestes d'édition du Board</title>
+<!--
+  JETABLE. Aucun import de picasso/src/ : ce fichier ne doit jamais devenir
+  l'implémentation. Données inventées. Ce qu'on vient juger ici :
+
+    1. l'aimantation d'un glisser à 15 min / 18 px — utile ou collante ?
+    2. le marqueur « cette colonne est masquée », trois variantes, en-tête seul
+    3. le seuil de l'extension « toute la journée » par le bord latéral
+
+  Les conclusions vont dans ../notes.md, pas dans du code qui part en prod.
+-->
+<style>
+/* ── jetons repris de picasso/src/style.css (copiés, pas importés) ── */
+:root {
+  color-scheme: light dark;
+  --bg:#fbfaf7; --fg:#1d1c1a; --muted:#6a6660; --line:#e2ded6; --alarm:#a3341f;
+  --rule-hour:#d6d1c7; --day-edge:#8a857c; --day-tint:#f3f1ec;
+  --surface:#fbfaf7; --chrome:#ebe8e1; --box-plain:#e9e6df;
+  /* la sélection : un bleu franc qui ne se confond avec aucune couleur de
+     catégorie, et une lueur qui porte le regard sans assombrir la boîte */
+  --sel:#2f6fd0; --sel-glow:rgb(47 111 208 / .40);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#1a1917; --fg:#ece9e3; --muted:#9a948b; --line:#34322e; --alarm:#f08a6d;
+    --rule-hour:#3b3935; --day-edge:#8a857c; --day-tint:#211f1d;
+    --surface:#1a1917; --chrome:#121110; --box-plain:#33312d;
+    /* en sombre, le blanc : sur un fond sombre c'est lui qui ressort,
+       le bleu s'y éteint (jugé 2026-10-07) */
+    --sel:#fbfaf7; --sel-glow:rgb(251 250 247 / .40);
+  }
+}
+:root[data-theme="dark"] {
+  --bg:#1a1917; --fg:#ece9e3; --muted:#9a948b; --line:#34322e; --alarm:#f08a6d;
+  --rule-hour:#3b3935; --day-edge:#8a857c; --day-tint:#211f1d;
+  --surface:#1a1917; --chrome:#121110; --box-plain:#33312d;
+  --sel:#fbfaf7; --sel-glow:rgb(251 250 247 / .40);
+}
+* { box-sizing: border-box; }
+body {
+  margin:0; height:100vh; display:flex; flex-direction:column;
+  background:var(--bg); color:var(--fg);
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+
+/* ── le chrome du prototype (rien de tout ça n'est le produit) ── */
+.panel {
+  flex:none; display:flex; flex-wrap:wrap; gap:.4rem 1.1rem; align-items:center;
+  padding:.5rem .8rem; border-bottom:1px solid var(--line);
+  background:var(--surface); font-size:.78rem;
+}
+.panel fieldset { border:0; margin:0; padding:0; display:flex; gap:.3rem; align-items:center; }
+.panel legend { display:none; }
+.panel b { font-weight:600; color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.04em; }
+.panel label { display:inline-flex; gap:.2rem; align-items:center; cursor:pointer; }
+.panel button { font:inherit; font-size:.78rem; padding:.15rem .5rem; }
+.readout {
+  flex:none; padding:.3rem .8rem; min-height:1.9rem;
+  border-bottom:1px solid var(--line); background:var(--chrome);
+  font:.8rem/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.readout .intent { font-weight:700; }
+.readout .dim { color:var(--muted); }
+.notes {
+  flex:none; padding:.45rem .8rem; border-top:1px solid var(--line);
+  color:var(--muted); font-size:.74rem;
+}
+.notes kbd {
+  font:inherit; font-size:.72rem; padding:0 .25rem;
+  border:1px solid var(--line); border-radius:3px; background:var(--chrome); color:var(--fg);
+}
+
+/* ── le Board : mêmes dimensions que picasso/src/style.css ── */
+.board-frame { flex:1; min-height:0; display:flex; }
+.board {
+  --board-axis-width:6.5rem; --board-col-width:7rem; --board-row-height:1.5rem;
+  flex:1; min-height:0; overflow:auto; font-size:.8rem; line-height:1.2;
+  /* le navigateur ne doit pas prendre le geste pour un défilement tactile */
+  touch-action:none;
+}
+.board-head, .board-body { display:flex; width:max-content; }
+.board-head {
+  position:sticky; top:0; z-index:3;
+  background:var(--chrome); border-bottom:1px solid var(--day-edge);
+}
+.board-corner, .board-axis {
+  position:sticky; left:0; flex:none; width:var(--board-axis-width);
+  background:var(--chrome); border-right:1px solid var(--day-edge);
+}
+.board-corner { z-index:4; }
+.board-axis { z-index:2; }
+.board-corner, .board-head-cols { display:grid; grid-auto-rows:var(--board-row-height); }
+.board-head-cols, .board-cols { grid-template-columns:var(--board-columns); }
+.board-row-label, .board-cell {
+  display:block; line-height:var(--board-row-height); padding:0 .35rem;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  border-bottom:1px solid var(--line);
+}
+.board-row-label { text-align:right; color:var(--muted); font-weight:700; font-size:.75rem; }
+.board-cell { text-align:center; border-left:1px solid var(--line); }
+.board-cell-date { font-weight:600; }
+.board-cell-track { color:var(--muted); }
+.board-day-start { border-left:1px solid var(--day-edge); }
+.board-head-cols { position:relative; }
+.board-body { position:relative; }
+.board-cols { display:grid; position:relative; isolation:isolate; height:100%; border-bottom:1px solid var(--rule-hour); }
+.board-col { grid-row:1; position:relative; border-left:1px solid var(--rule-hour); }
+.board-col.board-day-start { border-left:1px solid var(--day-edge); }
+.board-day-even::before { content:''; position:absolute; inset:0; z-index:-1; background:var(--day-tint); }
+.board-lines { position:absolute; inset:0; pointer-events:none; }
+.board-line { position:absolute; left:0; right:0; border-top:1px dashed var(--rule-hour); }
+.board-line-hour { border-top-style:solid; }
+.board-time { position:absolute; right:.35rem; padding-top:.1rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+
+.board-box {
+  grid-row:1; align-self:start; position:relative; z-index:1;
+  --lane:0; --lanes:1; --gutter:1px; --edge:0px;
+  margin-left:calc(100% * var(--lane) / var(--lanes) + var(--edge) + var(--gutter));
+  width:calc(100% / var(--lanes) - var(--edge) - 2 * var(--gutter));
+  margin-top:calc(var(--offset) + var(--gutter));
+  height:calc(var(--height) - 2 * var(--gutter));
+  min-width:0; border-radius:3px;
+  /* PAS d'overflow:hidden ici : les poignées débordent volontairement de la
+     boîte. C'est le contenu qui est rogné, dans .board-box-inner. */
+  box-shadow:inset 0 0 0 1px rgb(0 0 0 / .14), inset 0 1px 0 rgb(255 255 255 / .3), 0 1px 1px rgb(0 0 0 / .2);
+  font-size:.75rem; line-height:1.15;
+  cursor:grab;
+}
+.board-box-inner {
+  position:absolute; inset:0; overflow:hidden; border-radius:3px;
+  padding:2px 4px 1px; hyphens:auto; overflow-wrap:anywhere;
+}
+
+/* ── Poignées de bord ──
+   Elles DÉBORDENT de 3 px : viser le trait visible d'une boîte, c'est le
+   rater d'un pixel ou deux vers l'extérieur — et le geste devenait alors
+   « clic dans le vide », donc une désélection. Elles sont aussi plus
+   épaisses que ce que l'œil voit, plafonnées à une fraction de la boîte
+   pour qu'une activité d'un seul pas garde un corps à saisir. */
+.board-box > .h { position:absolute; z-index:3; }
+.board-box > .h-w, .board-box > .h-e {
+  top:0; bottom:0; width:calc(3px + min(14px, 25%)); cursor:ew-resize;
+}
+.board-box > .h-w { left:-3px; }
+.board-box > .h-e { right:-3px; }
+/* après w/e dans le DOM : aux coins, le redimensionnement vertical gagne */
+.board-box > .h-n, .board-box > .h-s {
+  left:0; right:0; height:calc(3px + min(12px, 30%)); cursor:ns-resize;
+}
+.board-box > .h-n { top:-3px; }
+.board-box > .h-s { bottom:-3px; }
+
+/* Le clone qui suit le pointeur. L'ORIGINAL ne bouge pas : une copie qui
+   déplace l'original et laisse la copie derrière se lit à l'envers. */
+.board-box.float {
+  position:absolute !important; margin:0 !important; z-index:7;
+  pointer-events:none; opacity:.9;
+  box-shadow:inset 0 0 0 1px rgb(0 0 0 / .2), 0 8px 18px rgb(0 0 0 / .4);
+}
+.board-box.source-moving { opacity:.3; }
+.board-box-plain { background:var(--box-plain); color:var(--fg); }
+.board-ink-dark { color:#1d1c1a; }
+.board-ink-light { color:#fbfaf7; }
+.board-box-who { opacity:.75; font-size:.7rem; }
+.board-box-number { font-weight:700; }
+.board-box-band { z-index:0; }
+.board-box-inset { z-index:2; --gutter:6px; box-shadow:inset 0 0 0 1px rgb(0 0 0 / .2), 0 1px 3px rgb(0 0 0 / .35); }
+
+/* Sélection : un anneau + une lueur, BLEU en clair et BLANC en sombre —
+   chaque thème garde la teinte qui ressort de son propre fond, et plus de
+   noir : en thème clair un liseré noir lisait comme une bordure de deuil
+   sur des couleurs douces.
+   La boîte n'est presque plus assombrie : c'est la lueur qui la désigne,
+   donc la couleur de catégorie reste lisible (décision 15, amendée). */
+.board-box.sel {
+  z-index:4;
+  box-shadow:
+    inset 0 0 0 2px var(--sel),
+    0 0 0 2px var(--sel-glow),
+    0 0 9px 2px var(--sel-glow);
+  filter:brightness(.98);
+}
+.board-box.dragging { z-index:5; cursor:grabbing; box-shadow:inset 0 0 0 1px rgb(0 0 0 / .2), 0 6px 14px rgb(0 0 0 / .35); }
+.board-box.dimmed { opacity:.35; }
+.board-box.copying::after {
+  content:'+'; position:absolute; top:-1px; right:3px; font-weight:700; font-size:1rem;
+  text-shadow:0 0 3px var(--bg);
+}
+/* le contour aimanté des variantes « fantôme » et « libre » */
+.outline {
+  position:absolute; z-index:6; pointer-events:none;
+  border:2px dashed var(--fg); border-radius:3px; background:rgb(127 127 127 / .12);
+}
+
+/* ── variantes du marqueur de piste masquée (en-tête uniquement) ── */
+.hidden-pill {
+  margin-left:.3rem; padding:0 .3rem; border-radius:999px;
+  border:1px solid var(--rule-hour); background:var(--bg);
+  color:var(--muted); font-weight:400; font-size:.68rem;
+}
+.hidden-ghost {
+  grid-row:2; position:relative; overflow:visible;
+}
+.hidden-ghost > span {
+  position:absolute; top:1px; bottom:1px; right:0; width:1.5rem;
+  display:grid; place-items:center;
+  border:1px dashed var(--rule-hour); border-radius:2px;
+  background:repeating-linear-gradient(45deg, var(--rule-hour) 0 2px, transparent 2px 5px);
+  color:var(--muted); font-size:.62rem;
+}
+.hidden-tab { grid-row:1 / span 2; position:relative; }
+.hidden-tab > span {
+  position:absolute; top:2px; bottom:2px; right:0; width:7px;
+  border-radius:2px 0 0 2px;
+  background:repeating-linear-gradient(45deg, var(--day-edge) 0 2px, transparent 2px 5px);
+}
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <fieldset>
+    <b>Aperçu</b>
+    <label><input type="radio" name="preview" value="snap"> boîte aimantée</label>
+    <label><input type="radio" name="preview" value="ghost"> fantôme + contour</label>
+    <label><input type="radio" name="preview" value="smooth" checked> libre + contour</label>
+  </fieldset>
+  <fieldset>
+    <b>Lignes</b>
+    <label><input type="radio" name="lines" value="15" checked> 15 min</label>
+    <label><input type="radio" name="lines" value="30"> 30 min</label>
+    <label><input type="radio" name="lines" value="60"> 1 h</label>
+  </fieldset>
+  <fieldset>
+    <b>Hauteur du pas</b>
+    <label><input type="radio" name="scale" value="1.2" checked> 18 px</label>
+    <label><input type="radio" name="scale" value="1.4"> 21 px</label>
+    <label><input type="radio" name="scale" value="1.6"> 24 px</label>
+  </fieldset>
+  <fieldset>
+    <b>Seuil clic/glisser</b>
+    <label><input type="radio" name="dragpx" value="4"> 4 px</label>
+    <label><input type="radio" name="dragpx" value="8" checked> 8 px</label>
+    <label><input type="radio" name="dragpx" value="12"> 12 px</label>
+  </fieldset>
+  <fieldset>
+    <b>Seuil « toute la journée »</b>
+    <label><input type="radio" name="extend" value="0.3" checked> 0,3 col.</label>
+    <label><input type="radio" name="extend" value="0.5"> 0,5 col.</label>
+    <label><input type="radio" name="extend" value="0.8"> 0,8 col.</label>
+  </fieldset>
+  <fieldset>
+    <b>Piste masquée</b>
+    <label><input type="radio" name="marker" value="a"> A pastille</label>
+    <label><input type="radio" name="marker" value="b" checked> B cellule hachurée</label>
+    <label><input type="radio" name="marker" value="c"> C onglet au bord</label>
+    <label><input type="radio" name="marker" value="none"> rien</label>
+  </fieldset>
+  <fieldset>
+    <b>Thème</b>
+    <label><input type="radio" name="theme" value="auto" checked> auto</label>
+    <label><input type="radio" name="theme" value="light"> clair</label>
+    <label><input type="radio" name="theme" value="dark"> sombre</label>
+  </fieldset>
+  <button id="reset" type="button">Réinitialiser</button>
+</div>
+
+<div class="readout" id="readout"></div>
+
+<div class="board-frame">
+  <div class="board" id="board" tabindex="0">
+    <div class="board-head">
+      <div class="board-corner" id="corner"></div>
+      <div class="board-head-cols" id="head"></div>
+    </div>
+    <div class="board-body">
+      <div class="board-axis" id="axis"></div>
+      <div class="board-cols" id="cols"></div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  Glisser le corps d'une activité = déplacer · poignées <b>haut/bas</b> = redimensionner ·
+  poignées <b>gauche/droite</b> = étendre à toute la journée (et l'inverse sur une bande) —
+  le curseur change au survol ·
+  <kbd>Ctrl</kbd> (ou <kbd>Alt</kbd>) pendant le glisser = copier ·
+  <kbd>↑↓←→</kbd> naviguer · <kbd>D</kbd>+flèche déplacer · <kbd>E</kbd>+<kbd>↑↓</kbd> fin,
+  <kbd>E</kbd>+<kbd>←→</kbd> bande ou piste · <kbd>Échap</kbd> annuler · <kbd>Suppr</kbd> ·
+  <kbd>Ctrl/⌘ Z</kbd>
+</div>
+
+<script>
+'use strict'
+// ───────────────────────────────────────────────────────────── réglages vifs
+// Le PAS D'AIMANTATION est toujours le pas minimal du document (grid.slotMinutes).
+// La densité des LIGNES est un confort d'affichage, indépendant : on peut ne
+// tracer que les demi-heures tout en posant les activités au quart d'heure.
+const SLOT = 15
+let LINES = 15, PREVIEW = 'smooth', PX_PER_MIN = 1.2, DRAG_PX = 8, EXTEND_FRAC = .3, MARKER = 'b'
+const AUTOSCROLL_PX = 40   // zone de défilement automatique
+const AUTOSCROLL_MAX = 18  // px par frame au plus profond
+
+// ───────────────────────────────────────────── données inventées (jetables)
+const GRID = { start: 7 * 60, end: 22 * 60 + 30 }
+const tracks = [{ id:'t1', label:'1B' }, { id:'t2', label:'2B' }, { id:'t3', label:'3B' }]
+const days = [
+  { id:'d1', label:'Lun. 13 juil.' },
+  { id:'d2', label:'Mar. 14 juil.' },
+  { id:'d3', label:'Mer. 15 juil.', hidden:['t3'] },
+  { id:'d4', label:'Jeu. 16 juil.' },
+  { id:'d5', label:'Ven. 17 juil.' },
+  { id:'d6', label:'Sam. 18 juil.', hidden:['t1'] },
+  { id:'d7', label:'Dim. 19 juil.' },
+]
+const cats = {
+  ac:      { name:'Activité de camp', color:'#c7813f', ink:'dark',  prefix:'AC' },
+  repas:   { name:'Repas',            color:'#8aa06b', ink:'dark',  prefix:null },
+  veillee: { name:'Veillée',          color:'#4f5d7e', ink:'light', prefix:null },
+  taches:  { name:'Tâches',           color:'#a98fb0', ink:'dark',  prefix:null },
+}
+const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
+const T = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
+
+let acts = [], nextId = 1
+function seed() {
+  acts = []; nextId = 1
+  const add = (o) => acts.push(Object.assign({ id: 'a' + nextId++ }, o))
+  for (const d of days) {
+    add({ dayId:d.id, trackId:null, start:T('07:00'), end:T('07:30'), label:'Réveil', cat:null })
+    add({ dayId:d.id, trackId:null, start:T('12:15'), end:T('13:30'), label:'Déjeuner', cat:'repas' })
+    add({ dayId:d.id, trackId:null, start:T('18:45'), end:T('19:45'), label:'Dîner', cat:'repas' })
+  }
+  add({ dayId:'d1', trackId:'t1', start:T('08:15'), end:T('10:15'), label:'Montage du coin', cat:'ac', who:'MLN', n:'1.1' })
+  add({ dayId:'d1', trackId:'t2', start:T('08:15'), end:T('10:15'), label:'Jeu d’ouverture', cat:'ac', who:'ThB', n:'1.2' })
+  add({ dayId:'d1', trackId:'t3', start:T('08:30'), end:T('09:30'), label:'Montage des tentes', cat:null, who:'CdJ' })
+  add({ dayId:'d1', trackId:null, start:T('20:15'), end:T('21:45'), label:'Veillée d’accueil', cat:'veillee', who:'ÉqT' })
+  add({ dayId:'d2', trackId:'t1', start:T('09:00'), end:T('11:30'), label:'Marche vers le lac', cat:'ac', who:'MLN', n:'2.1' })
+  add({ dayId:'d2', trackId:'t1', start:T('10:00'), end:T('10:15'), label:'Point météo', cat:null })
+  add({ dayId:'d2', trackId:'t2', start:T('09:30'), end:T('10:30'), label:'Atelier matelotage', cat:null, who:'ThB' })
+  add({ dayId:'d2', trackId:'t2', start:T('14:00'), end:T('16:00'), label:'Olympiades', cat:'ac', who:'ThB', n:'2.2' })
+  add({ dayId:'d2', trackId:'t3', start:T('09:00'), end:T('12:00'), label:'Sortie à la cabane', cat:'ac', who:'CdJ', n:'2.3' })
+  add({ dayId:'d3', trackId:'t1', start:T('08:45'), end:T('10:15'), label:'Jeu de piste', cat:'ac', who:'MLN', n:'3.1' })
+  add({ dayId:'d3', trackId:'t2', start:T('10:00'), end:T('11:00'), label:'Préparation du feu', cat:null, who:'ThB' })
+  add({ dayId:'d3', trackId:null, start:T('15:00'), end:T('16:30'), label:'Tâches', cat:'taches', team:'Lynx' })
+  add({ dayId:'d4', trackId:'t1', start:T('08:00'), end:T('09:00'), label:'Rangement', cat:'taches', team:'Grizzlis' })
+  add({ dayId:'d4', trackId:'t2', start:T('08:00'), end:T('09:00'), label:'Nettoyage', cat:'taches', team:'Lynx' })
+  add({ dayId:'d4', trackId:'t3', start:T('14:30'), end:T('17:00'), label:'Épreuve d’orientation', cat:'ac', who:'CdJ', n:'4.1' })
+  add({ dayId:'d5', trackId:'t1', start:T('09:00'), end:T('11:00'), label:'Grand jeu', cat:'ac', who:'ThB', n:'5.1' })
+  add({ dayId:'d5', trackId:'t2', start:T('09:00'), end:T('11:00'), label:'Grand jeu', cat:'ac', who:'ThB', n:'5.1' })
+  add({ dayId:'d5', trackId:null, start:T('20:30'), end:T('22:00'), label:'Veillée théâtre', cat:'veillee', who:'ÉqT' })
+  add({ dayId:'d6', trackId:'t2', start:T('08:30'), end:T('10:00'), label:'Rallye photo', cat:'ac', who:'MLN', n:'6.1' })
+  add({ dayId:'d6', trackId:'t3', start:T('08:30'), end:T('10:00'), label:'Rallye photo', cat:'ac', who:'MLN', n:'6.1' })
+  add({ dayId:'d7', trackId:null, start:T('09:00'), end:T('10:30'), label:'Démontage', cat:'taches' })
+  add({ dayId:'d7', trackId:'t1', start:T('14:00'), end:T('15:00'), label:'Départ', cat:null, who:'CdJ' })
+}
+seed()
+
+// ──────────────────────────────────────────────── réserve d'annulation
+let undoStack = [], selection = []
+/** Où se trouve le clavier : une COLONNE, distincte de l'activité
+ *  sélectionnée. C'est ce qui permet qu'une activité commune — qui couvre
+ *  toutes les pistes — soit atteignable depuis chacune d'elles, et que ↓
+ *  revienne ensuite sur la piste d'où l'on venait plutôt que sur une autre. */
+let cursor = null
+const snapshot = () => JSON.parse(JSON.stringify(acts))
+function commit(label) { undoStack.push({ acts: snapshot(), sel: selection.slice(), label }); if (undoStack.length > 100) undoStack.shift() }
+function undo() {
+  const prev = undoStack.pop(); if (!prev) return
+  acts = prev.acts; selection = prev.sel; paint(); say('annulé : ' + prev.label)
+}
+
+// ─────────────────────────────────────────────────────── géométrie (pure-ish)
+const visibleTracks = (day) => tracks.filter((t) => !(day.hidden || []).includes(t.id))
+function columns() {
+  const out = []
+  days.forEach((d, di) => visibleTracks(d).forEach((t, ti) => {
+    out.push({ index: out.length, dayId: d.id, dayOrdinal: di + 1, trackId: t.id, trackLabel: t.label, dayStart: ti === 0 })
+  }))
+  return out
+}
+const colIndex = (cols, dayId, trackId) => cols.findIndex((c) => c.dayId === dayId && c.trackId === trackId)
+const dayCols = (cols, dayId) => cols.filter((c) => c.dayId === dayId)
+const act = (id) => acts.find((a) => a.id === id)
+
+/** Couloirs : glouton, PAR AMAS de chevauchement — pas par groupe entier.
+ *  Une collision de 15 min à 10 h ne doit pas réduire de moitié une activité
+ *  qui dure toute la matinée (c'est ce que fait board/lanes.ts). */
+function withLanes(list) {
+  const sorted = [...list].sort((x, y) => x.start - y.start || x.end - y.end)
+  let i = 0
+  while (i < sorted.length) {
+    let j = i, end = sorted[i].end
+    while (j + 1 < sorted.length && sorted[j + 1].start < end) { j++; end = Math.max(end, sorted[j].end) }
+    const cluster = sorted.slice(i, j + 1), ends = []
+    for (const a of cluster) {
+      let l = ends.findIndex((e) => e <= a.start)
+      if (l < 0) { l = ends.length }
+      ends[l] = a.end; a._lane = l
+    }
+    for (const a of cluster) a._lanes = Math.max(1, ends.length)
+    i = j + 1
+  }
+}
+function layoutBoxes(cols) {
+  const groups = new Map()
+  for (const a of acts) {
+    const key = a.dayId + '/' + (a.trackId ?? '*')
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(a)
+  }
+  for (const g of groups.values()) withLanes(g)
+  // bandes d'abord : rien sur une ligne de temps ne doit disparaître dessous
+  return [...acts].sort((a, b) => (a.trackId === null ? 0 : 1) - (b.trackId === null ? 0 : 1))
+}
+
+// ─────────────────────────────────────────────────────────────── peinture
+const px = (min) => (min * PX_PER_MIN) + 'px'
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n }
+const board = document.getElementById('board')
+const head = document.getElementById('head'), corner = document.getElementById('corner')
+const axis = document.getElementById('axis'), cols = document.getElementById('cols')
+
+function paint() {
+  const C = columns()
+  const tpl = C.length ? `repeat(${C.length}, var(--board-col-width))` : 'none'
+  head.style.setProperty('--board-columns', tpl)
+  cols.style.setProperty('--board-columns', tpl)
+
+  // en-tête : ligne des dates (une cellule par jour), ligne des pistes
+  head.replaceChildren(); corner.replaceChildren()
+  corner.append(el('div', 'board-row-label', 'Jour'), el('div', 'board-row-label', 'Piste'))
+  for (const d of days) {
+    const mine = dayCols(C, d.id); if (!mine.length) continue
+    const cell = el('div', 'board-cell board-cell-date', d.label)
+    cell.style.gridArea = `1 / ${mine[0].index + 1} / 2 / span ${mine.length}`
+    if (MARKER === 'a' && (d.hidden || []).length) {
+      cell.append(el('span', 'hidden-pill', (d.hidden || []).map((id) => tracks.find((t) => t.id === id).label).join(', ') + ' masquée'))
+    }
+    head.append(cell)
+    if ((d.hidden || []).length && (MARKER === 'b' || MARKER === 'c')) {
+      const labels = (d.hidden || []).map((id) => tracks.find((t) => t.id === id).label).join(' ')
+      const last = mine[mine.length - 1].index + 1
+      const mark = el('div', MARKER === 'b' ? 'hidden-ghost' : 'hidden-tab')
+      mark.style.gridArea = MARKER === 'b' ? `2 / ${last} / 3 / span 1` : `1 / ${last} / 3 / span 1`
+      mark.title = labels + ' masquée sur ce jour'
+      mark.append(el('span', '', MARKER === 'b' ? labels : ''))
+      head.append(mark)
+    }
+  }
+  for (const c of C) {
+    const cell = el('div', 'board-cell board-cell-track' + (c.dayStart ? ' board-day-start' : ''), c.trackLabel)
+    cell.style.gridArea = `2 / ${c.index + 1} / 3 / span 1`
+    head.append(cell)
+  }
+
+  // corps : axe + colonnes + boîtes
+  const span = GRID.end - GRID.start
+  cols.parentElement.style.height = px(span)
+  axis.replaceChildren(); cols.replaceChildren()
+  const lines = el('div', 'board-lines')
+  for (let m = GRID.start; m <= GRID.end; m += Math.min(LINES, 60)) {
+    const hour = m % 60 === 0
+    if (!hour && m % LINES !== 0) continue
+    const rule = el('div', hour ? 'board-line board-line-hour' : 'board-line')
+    rule.style.top = px(m - GRID.start)
+    lines.append(rule); axis.append(rule.cloneNode())
+    if (hour) { const lab = el('div', 'board-time', hhmm(m)); lab.style.top = px(m - GRID.start); axis.append(lab) }
+  }
+  cols.append(lines)
+  for (const c of C) {
+    const col = el('div', 'board-col' + (c.dayStart ? ' board-day-start' : '') + (c.dayOrdinal % 2 === 0 ? ' board-day-even' : ''))
+    col.style.gridColumn = String(c.index + 1)
+    cols.append(col)
+  }
+  for (const a of layoutBoxes(C)) {
+    const node = paintBox(a, C); if (node) cols.append(node)
+  }
+  say()
+}
+
+function paintBox(a, C) {
+  const common = a.trackId === null
+  const mine = dayCols(C, a.dayId)
+  const first = common ? mine[0] : C[colIndex(C, a.dayId, a.trackId)]
+  if (!first) return null                       // piste masquée : rien à peindre
+  const span = common ? mine.length : 1
+  const cat = a.cat ? cats[a.cat] : null
+  const node = el('div', 'board-box' + (cat ? ' board-ink-' + cat.ink : ' board-box-plain') + (common ? ' board-box-band' : ''))
+  node.dataset.id = a.id
+  node.style.gridColumn = `${first.index + 1} / span ${span}`
+  node.style.setProperty('--offset', px(a.start - GRID.start))
+  node.style.setProperty('--height', px(a.end - a.start))
+  node.style.setProperty('--lane', String(a._lane || 0))
+  node.style.setProperty('--lanes', String(a._lanes || 1))
+  node.style.setProperty('--edge', (a._lane || 0) === 0 ? '1px' : '0px')
+  if (cat) node.style.background = cat.color
+  if (selection.includes(a.id)) node.classList.add('sel')
+  const inner = el('div', 'board-box-inner')
+  const title = el('div', '')
+  if (cat && cat.prefix && a.n) title.append(el('span', 'board-box-number', cat.prefix + ' ' + a.n), ' ')
+  title.append(a.label)
+  inner.append(title)
+  const who = [a.who, a.team].filter(Boolean).join(' · ')
+  if (who) inner.append(el('div', 'board-box-who', who))
+  node.append(inner)
+  for (const z of ['w', 'e', 'n', 's']) {
+    const h = el('div', 'h h-' + z); h.dataset.zone = { w:'left', e:'right', n:'top', s:'bottom' }[z]
+    node.append(h)
+  }
+  return node
+}
+
+// ───────────────────────────────────────────────────────────── le compte-rendu
+const readout = document.getElementById('readout')
+function say(intent, detail) {
+  if (intent === undefined) {
+    const n = selection.length
+    readout.innerHTML = n === 0
+      ? '<span class="dim">rien de sélectionné — cliquer une activité, ou glisser son corps / ses bords</span>'
+      : `<span class="intent">sélection</span> <span class="dim">·</span> ${describe(act(selection[0]))}`
+    return
+  }
+  readout.innerHTML = `<span class="intent">${intent}</span>` + (detail ? ' <span class="dim">·</span> ' + detail : '')
+}
+function describe(a) {
+  if (!a) return ''
+  const d = days.find((x) => x.id === a.dayId).label
+  const t = a.trackId === null ? 'toute la journée' : tracks.find((x) => x.id === a.trackId).label
+  return `${d} · ${t} · ${hhmm(a.start)}–${hhmm(a.end)} · ${a.label}`
+}
+
+// ──────────────────────────────────────────────────────── métriques du geste
+/** Lues UNE fois par geste. Le défilement est absorbé par scrollLeft/Top,
+ *  pas par une nouvelle lecture de rect à chaque pointermove. */
+function metrics() {
+  const r = cols.getBoundingClientRect()
+  const C = columns()
+  return {
+    C,
+    originX: r.left + board.scrollLeft,
+    originY: r.top + board.scrollTop,
+    colWidth: r.width / Math.max(1, C.length),
+  }
+}
+const atX = (m, e) => e.clientX + board.scrollLeft - m.originX
+const atY = (m, e) => e.clientY + board.scrollTop - m.originY
+const snap = (min) => Math.round(min / SLOT) * SLOT
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+
+// ───────────────────────────────────────────────────────────── le geste
+let g = null            // geste en cours
+let outline = null
+
+/** La zone est celle de la POIGNÉE visée, pas une arithmétique sur le rect :
+ *  c'est le navigateur qui fait le test d'intersection, poignée débordante
+ *  comprise, et le curseur CSS annonce déjà le geste au survol. */
+function zoneOf(node, e) {
+  const h = e.target.closest('.h')
+  return h && node.contains(h) ? h.dataset.zone : 'move'
+}
+
+board.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return
+  board.focus({ preventScroll: true })
+  const node = e.target.closest('.board-box')
+  if (!node) { selection = []; paint(); return }
+  const a = act(node.dataset.id)
+  if (!selection.includes(a.id)) { selection = [a.id] }
+  const zone = zoneOf(node, e)
+  const m = metrics()
+  // le clic fixe aussi la COLONNE du clavier : une commune cliquée sous 2B
+  // laisse les flèches sur 2B
+  const under = m.C[clamp(Math.floor(atX(m, e) / m.colWidth), 0, m.C.length - 1)]
+  if (under) cursor = { dayId: under.dayId, trackId: under.trackId }
+  g = {
+    id: a.id, node, zone, m, moved: false,
+    x0: atX(m, e), y0: atY(m, e),
+    before: { start: a.start, end: a.end, dayId: a.dayId, trackId: a.trackId },
+    lastDemotedTrack: a.trackId,
+    target: null, copy: false,
+    e: e,
+  }
+  try { node.setPointerCapture(e.pointerId) } catch { /* pointeur synthétique (auto-test) */ }
+  node.classList.add('dragging')
+  // PAS de paint() ici : repeindre détruirait le nœud qui porte la capture du
+  // pointeur et le geste mourrait au premier pointermove. La sélection change
+  // donc de classe sur place — ce que l'implémentation devra faire aussi.
+  for (const n of cols.querySelectorAll('.board-box')) n.classList.toggle('sel', selection.includes(n.dataset.id))
+  say('sélection', describe(a))
+  e.preventDefault()
+})
+
+board.addEventListener('pointermove', (e) => {
+  if (!g) return
+  g.e = e
+  update(e)
+  autoscrollFrom(e)
+})
+
+function update(e) {
+  const { m } = g, a = act(g.id)
+  const dx = atX(m, e) - g.x0, dy = atY(m, e) - g.y0
+  if (!g.moved && Math.hypot(dx, dy) < DRAG_PX) { say('clic', 'sous le seuil de ' + DRAG_PX + ' px — rien ne bouge encore'); return }
+  g.moved = true
+  g.copy = (e.ctrlKey || e.altKey) && g.zone === 'move'
+  g.node.classList.toggle('copying', g.copy)
+
+  const dur = g.before.end - g.before.start
+  if (g.zone === 'move') {
+    const dCol = Math.round(dx / m.colWidth)
+    const dMin = snap(dy / PX_PER_MIN)
+    const start = clamp(g.before.start + dMin, GRID.start, GRID.end - dur)
+    if (g.before.trackId === null) {
+      // une bande se déplace de jour en jour, pas de colonne en colonne : son
+      // pas horizontal est la LARGEUR DU JOUR, pas celle d'une colonne
+      const o = days.findIndex((d) => d.id === g.before.dayId)
+      const wide = m.colWidth * Math.max(1, dayCols(m.C, g.before.dayId).length)
+      const step = Math.round(dx / wide)
+      g.target = { dayId: days[clamp(o + step, 0, days.length - 1)].id, trackId: null, start, end: start + dur }
+    } else {
+      const from = colIndex(m.C, g.before.dayId, g.before.trackId)
+      const to = m.C[clamp(from + dCol, 0, m.C.length - 1)]
+      g.target = { dayId: to.dayId, trackId: to.trackId, start, end: start + dur }
+    }
+  } else if (g.zone === 'top' || g.zone === 'bottom') {
+    const dMin = snap(dy / PX_PER_MIN)
+    let start = g.before.start, end = g.before.end
+    if (g.zone === 'top') start = clamp(g.before.start + dMin, GRID.start, g.before.end - SLOT)
+    else end = clamp(g.before.end + dMin, g.before.start + SLOT, GRID.end)
+    g.target = { dayId: g.before.dayId, trackId: g.before.trackId, start, end }
+  } else {
+    // bords latéraux : bascule binaire piste ⇄ toute la journée
+    const past = Math.abs(dx) > EXTEND_FRAC * m.colWidth
+    if (g.before.trackId !== null) {
+      g.target = past
+        ? { dayId: g.before.dayId, trackId: null, start: g.before.start, end: g.before.end }
+        : { ...g.before }
+    } else {
+      const here = m.C[clamp(Math.floor(atX(m, e) / m.colWidth), 0, m.C.length - 1)]
+      const onDay = here && here.dayId === g.before.dayId ? here.trackId : (g.lastDemotedTrack ?? dayCols(m.C, g.before.dayId)[0].trackId)
+      g.target = past
+        ? { dayId: g.before.dayId, trackId: onDay, start: g.before.start, end: g.before.end }
+        : { ...g.before }
+    }
+  }
+  preview(a)
+}
+
+/** L'aperçu ne repeint JAMAIS : la boîte porte la capture du pointeur, et
+ *  la remplacer casserait le geste. D'où un CLONE flottant + le contour
+ *  aimanté, et des variables CSS en place pour les redimensionnements. */
+function preview(a) {
+  const { m, node, target } = g
+  const from = a.trackId === null ? dayCols(m.C, g.before.dayId)[0].index : colIndex(m.C, g.before.dayId, g.before.trackId)
+  const toCol = target.trackId === null ? dayCols(m.C, target.dayId)[0].index : colIndex(m.C, target.dayId, target.trackId)
+  const dxSnap = (toCol - from) * m.colWidth
+  const dySnap = (target.start - g.before.start) * PX_PER_MIN
+
+  if (g.zone === 'top' || g.zone === 'bottom') {
+    node.style.setProperty('--offset', px(target.start - GRID.start))
+    node.style.setProperty('--height', px(target.end - target.start))
+    hideOutline()
+  } else if (g.zone === 'left' || g.zone === 'right') {
+    // la bascule change la LARGEUR : ni un transform ni un clone ne savent
+    // la montrer, donc la boîte elle-même change de colonnes
+    const span = target.trackId === null ? dayCols(m.C, target.dayId).length : 1
+    node.style.gridColumn = `${toCol + 1} / span ${span}`
+    node.style.setProperty('--lane', '0'); node.style.setProperty('--lanes', '1')
+    node.classList.toggle('board-box-band', target.trackId === null)
+    hideOutline()
+  } else {
+    // déplacement ou copie : le clone suit le pointeur, l'original reste
+    ensureFloat()
+    const dxRaw = atX(m, g.e) - g.x0, dyRaw = atY(m, g.e) - g.y0
+    const free = PREVIEW !== 'snap'
+    g.float.style.transform = `translate(${free ? dxRaw : dxSnap}px, ${free ? dyRaw : dySnap}px)`
+    g.float.classList.toggle('copying', g.copy)
+    // une copie laisse l'original bien visible : c'est LUI qui reste en place
+    node.classList.toggle('source-moving', !g.copy)
+    if (free) showOutline(toCol, target); else hideOutline()
+  }
+
+  const verb = g.zone === 'move' ? (g.copy ? 'copier' : 'déplacer')
+    : g.zone === 'top' || g.zone === 'bottom' ? 'redimensionner'
+    : target.trackId === null ? 'étendre à toute la journée' : 'ramener sur une piste'
+  say(verb, describe({ ...a, ...target }))
+}
+
+/** Le clone est fabriqué au premier mouvement, pas au pointerdown : un clic
+ *  simple ne doit rien créer du tout. */
+function ensureFloat() {
+  if (g.float) return
+  const { m, node } = g
+  const r = node.getBoundingClientRect()
+  const f = node.cloneNode(true)
+  f.classList.add('float'); f.classList.remove('sel')
+  f.removeAttribute('data-id')
+  f.style.left = (r.left + board.scrollLeft - m.originX) + 'px'
+  f.style.top = (r.top + board.scrollTop - m.originY) + 'px'
+  f.style.width = r.width + 'px'
+  f.style.height = r.height + 'px'
+  f.style.marginTop = '0'; f.style.marginLeft = '0'; f.style.gridColumn = ''
+  cols.append(f)
+  g.float = f
+}
+
+function showOutline(toCol, target) {
+  if (!outline) { outline = el('div', 'outline'); cols.append(outline) }
+  const { m } = g
+  const span = target.trackId === null ? dayCols(m.C, target.dayId).length : 1
+  outline.style.left = (toCol * m.colWidth) + 'px'
+  outline.style.width = (span * m.colWidth) + 'px'
+  outline.style.top = px(target.start - GRID.start)
+  outline.style.height = px(target.end - target.start)
+}
+function hideOutline() { if (outline) { outline.remove(); outline = null } }
+
+board.addEventListener('pointerup', (e) => {
+  if (!g) return
+  const { id, zone, target, moved, copy, before } = g
+  endGesture()
+  if (!moved) { paint(); say(); return }          // un clic : la sélection suffit
+  if (!target) { paint(); return }
+  const a = act(id)
+  const changed = target.dayId !== before.dayId || target.trackId !== before.trackId
+    || target.start !== before.start || target.end !== before.end
+  if (!changed) { paint(); say('inchangé'); return }
+  commit(zone === 'move' ? (copy ? 'copie' : 'déplacement') : zone === 'left' || zone === 'right' ? 'bascule bande' : 'redimensionnement')
+  if (copy) {
+    const clone = { ...a, ...target, id: 'a' + nextId++ }
+    acts.push(clone); selection = [clone.id]
+  } else {
+    Object.assign(a, target)
+  }
+  paint(); say('validé', describe(act(selection[0])))
+})
+
+board.addEventListener('pointercancel', revert)
+window.addEventListener('blur', () => { if (g) revert() })
+
+function revert() { if (!g) return; endGesture(); paint(); say('annulé', 'rien n’a été écrit') }
+function endGesture() {
+  stopAutoscroll(); hideOutline()
+  if (g && g.float) g.float.remove()
+  if (g && g.node) { g.node.classList.remove('dragging', 'copying', 'dimmed', 'source-moving'); g.node.style.transform = '' }
+  g = null
+}
+
+// ───────────────────────────────────────────────── défilement automatique
+let scrollTimer = null, lastPoint = null
+function autoscrollFrom(e) {
+  lastPoint = e
+  const r = board.getBoundingClientRect()
+  const vx = e.clientX < r.left + AUTOSCROLL_PX ? -(r.left + AUTOSCROLL_PX - e.clientX)
+    : e.clientX > r.right - AUTOSCROLL_PX ? (e.clientX - (r.right - AUTOSCROLL_PX)) : 0
+  const vy = e.clientY < r.top + AUTOSCROLL_PX ? -(r.top + AUTOSCROLL_PX - e.clientY)
+    : e.clientY > r.bottom - AUTOSCROLL_PX ? (e.clientY - (r.bottom - AUTOSCROLL_PX)) : 0
+  if (!vx && !vy) return stopAutoscroll()
+  if (scrollTimer) return
+  const tick = () => {
+    if (!g || !lastPoint) return stopAutoscroll()
+    const rr = board.getBoundingClientRect()
+    const sx = lastPoint.clientX < rr.left + AUTOSCROLL_PX ? -Math.min(AUTOSCROLL_MAX, (rr.left + AUTOSCROLL_PX - lastPoint.clientX) / 2)
+      : lastPoint.clientX > rr.right - AUTOSCROLL_PX ? Math.min(AUTOSCROLL_MAX, (lastPoint.clientX - (rr.right - AUTOSCROLL_PX)) / 2) : 0
+    const sy = lastPoint.clientY < rr.top + AUTOSCROLL_PX ? -Math.min(AUTOSCROLL_MAX, (rr.top + AUTOSCROLL_PX - lastPoint.clientY) / 2)
+      : lastPoint.clientY > rr.bottom - AUTOSCROLL_PX ? Math.min(AUTOSCROLL_MAX, (lastPoint.clientY - (rr.bottom - AUTOSCROLL_PX)) / 2) : 0
+    if (!sx && !sy) return stopAutoscroll()
+    board.scrollBy(sx, sy)
+    update(lastPoint)                            // le pointeur n'a pas bougé, la grille oui
+    scrollTimer = requestAnimationFrame(tick)
+  }
+  scrollTimer = requestAnimationFrame(tick)
+}
+function stopAutoscroll() { if (scrollTimer) { cancelAnimationFrame(scrollTimer); scrollTimer = null } }
+
+// ─────────────────────────────────────────────────────────────── clavier
+const held = new Set()
+/** Vrai dès que la copie de CETTE pression maintenue de « c » existe : les
+ *  flèches suivantes la déplacent au lieu d'en semer une par appui. Remis à
+ *  faux au relâchement — rappuyer sur « c » refait une copie. */
+let copySession = false
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase()
+  held.delete(k)
+  if (k === 'c') copySession = false
+})
+window.addEventListener('blur', () => { held.clear(); copySession = false })
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase()
+  if (['d', 'e', 'c'].includes(k)) { held.add(k); return }
+  if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); return undo() }
+  if (k === 'escape') { if (g) { revert() } else { selection = []; paint() } return }
+  if (!selection.length) return
+  const a = act(selection[0]); if (!a) return
+
+  if (k === 'delete' || k === 'backspace') {
+    e.preventDefault(); commit('suppression')
+    acts = acts.filter((x) => x.id !== a.id); selection = []; paint(); say('supprimé')
+    return
+  }
+  if (!k.startsWith('arrow')) return
+  e.preventDefault()
+  const C = columns()
+  const dir = { arrowup: -1, arrowdown: 1, arrowleft: -1, arrowright: 1 }[k]
+  const vertical = k === 'arrowup' || k === 'arrowdown'
+
+  if (held.has('d') || held.has('c')) {
+    const dur = a.end - a.start
+    const t = { ...a }
+    if (vertical) { t.start = clamp(a.start + dir * SLOT, GRID.start, GRID.end - dur); t.end = t.start + dur }
+    else if (a.trackId === null) {
+      const o = days.findIndex((d) => d.id === a.dayId); t.dayId = days[clamp(o + dir, 0, days.length - 1)].id
+    } else {
+      const from = colIndex(C, a.dayId, a.trackId); const to = C[clamp(from + dir, 0, C.length - 1)]
+      t.dayId = to.dayId; t.trackId = to.trackId
+    }
+    const makeCopy = held.has('c') && !copySession
+    commit(makeCopy ? 'copie clavier' : 'déplacement clavier')
+    if (makeCopy) {
+      const clone = { ...t, id: 'a' + nextId++ }
+      acts.push(clone); selection = [clone.id]; copySession = true
+    } else Object.assign(a, t)
+    paint()
+    say(held.has('c') ? (makeCopy ? 'C+flèche : copie' : 'C+flèche : on déplace la copie') : 'D+flèche',
+      describe(act(selection[0])))
+    return
+  }
+  if (held.has('e')) {
+    commit('extension clavier')
+    if (vertical) {
+      if (e.shiftKey) a.start = clamp(a.start + dir * SLOT, GRID.start, a.end - SLOT)
+      else a.end = clamp(a.end + dir * SLOT, a.start + SLOT, GRID.end)
+    } else if (dir > 0) { a._lastTrack = a.trackId ?? a._lastTrack; a.trackId = null }
+    else { a.trackId = a._lastTrack ?? visibleTracks(days.find((d) => d.id === a.dayId))[0].id }
+    paint(); say('E+flèche', describe(a))
+    return
+  }
+  // flèches nues : naviguer
+  const next = navigate(a, C, k)
+  if (next) {
+    selection = [next.id]; paint()
+    const where = tracks.find((t) => t.id === cursor.trackId)
+    say('sélection', describe(next) + (next.trackId === null ? ` <span class="dim">(curseur : ${where ? where.label : '?'})</span>` : ''))
+  }
+})
+
+/** Ce qu'une COLONNE donne à lire de haut en bas : les activités de sa
+ *  piste ET les communes du jour, dans l'ordre du temps. */
+function inColumn(dayId, trackId) {
+  return acts.filter((x) => x.dayId === dayId && (x.trackId === trackId || x.trackId === null))
+    .sort((x, y) => x.start - y.start || x.end - y.end || x.id.localeCompare(y.id))
+}
+
+function navigate(a, C, k) {
+  if (!cursor) cursor = { dayId: a.dayId, trackId: a.trackId ?? dayCols(C, a.dayId)[0].trackId }
+  if (k === 'arrowup' || k === 'arrowdown') {
+    // On passe par TOUT ce qui est sur le chemin, communes comprises — mais
+    // le curseur ne quitte pas sa piste, donc la suivante est bien celle de
+    // la colonne d'où l'on vient.
+    const peers = inColumn(cursor.dayId, cursor.trackId)
+    const i = peers.findIndex((x) => x.id === a.id)
+    return peers[i + (k === 'arrowdown' ? 1 : -1)] || null
+  }
+  const dir = k === 'arrowright' ? 1 : -1
+  const from = colIndex(C, cursor.dayId, cursor.trackId)
+  for (let i = from + dir; i >= 0 && i < C.length; i += dir) {
+    const c = C[i]
+    const here = inColumn(c.dayId, c.trackId)
+    if (!here.length) continue
+    cursor = { dayId: c.dayId, trackId: c.trackId }
+    // à hauteur de temps comparable : un chevauchement l'emporte
+    return here.sort((x, y) => Math.abs(x.start - a.start) - Math.abs(y.start - a.start))[0]
+  }
+  return null
+}
+
+// ──────────────────────────────────────────────────────── réglages du panneau
+const onRadio = (name, fn) => document.querySelectorAll(`input[name="${name}"]`).forEach((r) =>
+  r.addEventListener('change', () => { if (r.checked) { fn(r.value); paint() } }))
+onRadio('preview', (v) => { PREVIEW = v })
+onRadio('lines', (v) => { LINES = Number(v) })
+onRadio('scale', (v) => { PX_PER_MIN = Number(v) })
+onRadio('dragpx', (v) => { DRAG_PX = Number(v) })
+onRadio('extend', (v) => { EXTEND_FRAC = Number(v) })
+onRadio('marker', (v) => { MARKER = v })
+onRadio('theme', (v) => { if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = v })
+document.getElementById('reset').addEventListener('click', () => { seed(); selection = []; undoStack = []; paint(); say('réinitialisé') })
+
+paint()
+board.focus({ preventScroll: true })
+
+// ───────────────────────────────────────────────────────────── auto-test
+// Ouvrir index.html#selftest : synthétise les séquences de pointeur et
+// vérifie le MODÈLE. Jetable comme le reste — il existe parce qu'un
+// navigateur sans tête ne sait pas glisser, et qu'un prototype qu'on donne
+// à juger doit au moins démarrer.
+if (location.hash === '#selftest') {
+  const results = []
+  const check = (name, ok, got) => results.push({ name, ok, got })
+  const box = (id) => cols.querySelector(`[data-id="${id}"]`)
+  const pt = (node, fx, fy) => { const r = node.getBoundingClientRect(); return { x: r.left + r.width * fx, y: r.top + r.height * fy } }
+  const fire = (node, type, x, y, init) => node.dispatchEvent(new PointerEvent(type, Object.assign({
+    pointerId: 1, isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x, clientY: y,
+  }, init)))
+  /** `handle` vise une poignée ('.h-s'…) plutôt que le corps : c'est ce que
+   *  fait la main, et c'est ce qui était intestable avant qu'elles existent. */
+  const drag = (id, fx, fy, dx, dy, init, handle) => {
+    const node = box(id), p = pt(handle ? node.querySelector(handle) : node, fx, fy)
+    fire(handle ? node.querySelector(handle) : node, 'pointerdown', p.x, p.y, init)
+    fire(node, 'pointermove', p.x + dx / 2, p.y + dy / 2, init)
+    fire(node, 'pointermove', p.x + dx, p.y + dy, init)
+    fire(node, 'pointerup', p.x + dx, p.y + dy, init)
+  }
+  const colW = metrics().colWidth
+
+  // 1. déplacer d'une colonne à droite et d'une heure plus tard
+  let a = acts.find((x) => x.label === 'Atelier matelotage')
+  drag(a.id, .5, .5, colW, 60 * PX_PER_MIN)
+  a = act(a.id)
+  check('déplacement : piste suivante + 1 h', a.trackId === 't3' && a.start === T('10:30'), `${a.trackId} ${hhmm(a.start)}`)
+
+  // 2. sous le seuil de 8 px : rien ne bouge
+  const before = { ...a }
+  drag(a.id, .5, .5, 3, 3)
+  a = act(a.id)
+  check('sous le seuil : inchangé', a.start === before.start && a.trackId === before.trackId, `${a.trackId} ${hhmm(a.start)}`)
+
+  // 3. Ctrl pendant le glisser : copie, l'original ne bouge pas
+  const n0 = acts.length
+  drag(a.id, .5, .5, 0, 60 * PX_PER_MIN, { ctrlKey: true })
+  check('Ctrl : une activité de plus', acts.length === n0 + 1, String(acts.length))
+  check('Ctrl : l’original n’a pas bougé', act(before.id).start === before.start, hhmm(act(before.id).start))
+  check('Ctrl : la copie est à la destination', acts.some((x) => x.id !== before.id && x.label === before.label && x.start === before.start + 60), 'ok')
+
+  // 4. bord droit au-delà du seuil : devient une bande
+  let b = acts.find((x) => x.label === 'Préparation du feu')
+  drag(b.id, .5, .5, colW, 0, null, '.h-e')
+  check('poignée droite : devient commune', act(b.id).trackId === null, String(act(b.id).trackId))
+
+  // 5. poignée basse : redimensionne la fin, pas le début
+  let c = acts.find((x) => x.label === 'Olympiades')
+  const c0 = { start: c.start, end: c.end }
+  drag(c.id, .5, .5, 0, 30 * PX_PER_MIN, null, '.h-s')
+  c = act(c.id)
+  check('poignée basse : la fin bouge, le début non', c.start === c0.start && c.end === c0.end + 30, `${hhmm(c.start)}–${hhmm(c.end)}`)
+
+  // 5b. la poignée basse déborde de la boîte : viser 2 px SOUS le trait marche
+  let c2 = acts.find((x) => x.label === 'Rallye photo')
+  const r2 = box(c2.id).getBoundingClientRect()
+  fire(box(c2.id).querySelector('.h-s'), 'pointerdown', r2.left + r2.width / 2, r2.bottom + 2)
+  fire(box(c2.id), 'pointermove', r2.left + r2.width / 2, r2.bottom + 2 + 30 * PX_PER_MIN)
+  fire(box(c2.id), 'pointerup', r2.left + r2.width / 2, r2.bottom + 2 + 30 * PX_PER_MIN)
+  check('poignée basse : attrapable 2 px sous le trait', act(c2.id).end === T('10:30'), hhmm(act(c2.id).end))
+
+  // 6. Échap pendant le geste : rien n’est écrit
+  let d = acts.find((x) => x.label === 'Marche vers le lac')
+  const d0 = d.start
+  const node = box(d.id), p = pt(node, .5, .5)
+  fire(node, 'pointerdown', p.x, p.y); fire(node, 'pointermove', p.x, p.y + 100)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  check('Échap : rien n’est écrit', act(d.id).start === d0, hhmm(act(d.id).start))
+
+  // 7. annuler revient en arrière
+  const depth = undoStack.length
+  undo()
+  check('Ctrl+Z : la pile se dépile', undoStack.length === depth - 1, String(undoStack.length))
+
+  // 8. une activité sur une piste masquée n’est peinte nulle part
+  const ghost = acts.find((x) => x.dayId === 'd6' && x.trackId === 't1')
+  check('piste masquée : rien à peindre', ghost === undefined || box(ghost.id) === null, 'ok')
+
+  // 9. le clavier : une commune s'atteint depuis sa piste, et ↓ revient
+  //    ensuite SUR CETTE PISTE — c'est tout l'intérêt du curseur-colonne
+  const C = columns()
+  const jeu = acts.find((x) => x.label === 'Jeu d’ouverture')   // d1 / t2, 08:15
+  selection = [jeu.id]; cursor = { dayId: 'd1', trackId: 't2' }; paint()
+  let n1 = navigate(act(jeu.id), C, 'arrowdown')
+  check('↓ atteint la commune du jour', n1 && n1.label === 'Déjeuner', n1 ? n1.label : 'rien')
+  selection = [n1.id]
+  let n2 = navigate(n1, C, 'arrowdown')
+  check('↓ depuis une commune reste sur 2B', n2 && n2.label === 'Dîner' && cursor.trackId === 't2', `${n2 ? n2.label : 'rien'} / ${cursor.trackId}`)
+  // la même commune est atteignable depuis une AUTRE piste
+  cursor = { dayId: 'd1', trackId: 't3' }
+  const tentes = acts.find((x) => x.label === 'Montage des tentes')
+  selection = [tentes.id]
+  let n3 = navigate(act(tentes.id), C, 'arrowdown')
+  check('la commune est atteignable depuis 3B aussi', n3 && n3.label === 'Déjeuner', n3 ? n3.label : 'rien')
+  // → traverse les colonnes à hauteur de temps comparable
+  cursor = { dayId: 'd1', trackId: 't1' }
+  selection = [acts.find((x) => x.label === 'Montage du coin').id]
+  let n4 = navigate(act(selection[0]), C, 'arrowright')
+  check('→ passe à la piste voisine à heure comparable', n4 && n4.label === 'Jeu d’ouverture' && cursor.trackId === 't2', n4 ? n4.label : 'rien')
+
+  // 10. « c » maintenu : UNE copie, puis on la déplace
+  const key = (k, type) => window.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true }))
+  const marche = acts.find((x) => x.label === 'Marche vers le lac')
+  selection = [marche.id]; cursor = { dayId: marche.dayId, trackId: marche.trackId }; paint()
+  const n10 = acts.length
+  key('c', 'keydown')
+  key('ArrowDown', 'keydown'); key('ArrowDown', 'keydown'); key('ArrowDown', 'keydown')
+  check('c maintenu : une seule copie pour trois flèches', acts.length === n10 + 1, String(acts.length - n10))
+  check('c maintenu : la copie a bien bougé de 3 pas', act(selection[0]).start === marche.start + 3 * SLOT, hhmm(act(selection[0]).start))
+  key('c', 'keyup')
+  key('c', 'keydown'); key('ArrowDown', 'keydown')
+  check('c relâché puis repressé : une nouvelle copie', acts.length === n10 + 2, String(acts.length - n10))
+  key('c', 'keyup')
+
+  const bad = results.filter((r) => !r.ok)
+  readout.innerHTML = `<span class="intent">${bad.length ? '✗ ' + bad.length + ' ÉCHEC(S)' : '✓ ' + results.length + ' tests OK'}</span> <span class="dim">·</span> `
+    + results.map((r) => (r.ok ? '✓ ' : '✗ ') + r.name + (r.ok ? '' : ` [${r.got}]`)).join(' <span class="dim">|</span> ')
+  readout.style.whiteSpace = 'normal'
+}
+</script>
+</body>
+</html>
