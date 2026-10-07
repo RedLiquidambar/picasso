@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: MIT
+// Walking the board with the arrows — the other way to reach an activity,
+// for a leader whose hand is on the keyboard.
+//
+// It reads the BOARD, not the document: `layoutBoard`'s boxes already know
+// which columns each activity covers and where it sits in time, so a band
+// across a whole Day is "in" each of its columns by arithmetic rather than
+// by a special case, and an activity on a hidden Track — drawn nowhere — is
+// absent from the path for free. The arrows can only ever reach what the
+// reader can see, which is the property that matters.
+//
+// The piece that is not obvious (notes 44b): what the keyboard carries is a
+// COLUMN, not just a selected activity. A common activity belongs to every
+// Track of its Day at once, so after ↓ lands on one there is nothing in the
+// selection left to say which Track the walk came from — and the next ↓
+// must continue on that one. Hence `BoardCursor`: ←/→ move it, ↑/↓ never do.
+//
+// Pure and DOM-free, like the rest of `board/`: boxes in, a step out.
+
+import type { BoardBox, BoardLayout } from './layout.ts'
+
+/** Which column the keyboard is in: one Track, on one Day. Distinct from
+ *  what is selected, and the reason ↓ through a meal doesn't lose its
+ *  place. A click sets it to the column clicked IN, which is also what
+ *  makes a common activity selectable from each Track it covers. */
+export interface BoardCursor {
+  dayId: string
+  trackId: string
+}
+
+/** The four bare arrows, as the board reads them. */
+export type WalkDirection = 'up' | 'down' | 'left' | 'right'
+
+/** Where a walk leaves the reader: the activity now selected, and the
+ *  column the keyboard is in — unchanged by ↑/↓, moved by ←/→. */
+export interface WalkStep {
+  activityId: string
+  cursor: BoardCursor
+}
+
+/** Which column `cursor` names, or -1 when the board no longer shows it —
+ *  a Track hidden since, a Day removed. Nothing to walk, rather than a
+ *  guess at where the reader meant to be. */
+const columnOf = (layout: BoardLayout, cursor: BoardCursor): number =>
+  layout.columns.findIndex((c) => c.dayId === cursor.dayId && c.trackId === cursor.trackId)
+
+/**
+ * What one column reads from top to bottom: the boxes on its Track AND the
+ * bands of its Day, in time order. A band covers every column its Day
+ * shows, so it is on the path of each of them (notes 44) — a meal would
+ * otherwise be unreachable by keyboard, since it sits on no Track.
+ *
+ * Ordered by start, then by duration, then by identifier: two activities
+ * may legitimately share a start time (parallel options), and the walk has
+ * to be the same walk every time it is made.
+ */
+function inColumn(layout: BoardLayout, column: number): BoardBox[] {
+  return layout.boxes
+    .filter((box) => box.column <= column && column < box.column + box.span)
+    .sort((a, b) => a.offset - b.offset || a.height - b.height || (a.activityId < b.activityId ? -1 : 1))
+}
+
+/** How far `box` is, in minutes, from the moment `minutes`: 0 when it
+ *  covers it — an overlap wins over anything merely close (notes 43). */
+const distanceTo = (box: BoardBox, minutes: number): number =>
+  minutes < box.offset ? box.offset - minutes
+    : minutes > box.offset + box.height ? minutes - (box.offset + box.height)
+      : 0
+
+/**
+ * Where one arrow press lands, or null when there is nothing that way and
+ * the selection must stay where it is.
+ *
+ * ↑/↓ step through the cursor's column in time order, bands included,
+ * leaving the cursor alone. ←/→ take the next column that has anything in
+ * it — skipping the empty ones, and crossing into the next Day, so a leader
+ * can walk from Monday to Thursday — and select the box nearest in time to
+ * where the walk started, ties going to the earlier one.
+ */
+export function walkBoard(layout: BoardLayout, from: WalkStep, direction: WalkDirection): WalkStep | null {
+  const at = columnOf(layout, from.cursor)
+  const here = layout.boxes.find((box) => box.activityId === from.activityId)
+  // nothing drawn for what is selected (a Track hidden under it, a document
+  // replaced): no path, rather than a walk from an imagined place
+  if (at < 0 || here === undefined) return null
+
+  if (direction === 'up' || direction === 'down') {
+    const peers = inColumn(layout, at)
+    const i = peers.findIndex((box) => box.activityId === from.activityId)
+    // selected, but not on this column's path: the cursor is the authority
+    // on where the walk happens, and it says nowhere
+    if (i < 0) return null
+    const next = peers[i + (direction === 'down' ? 1 : -1)]
+    return next === undefined ? null : { activityId: next.activityId, cursor: from.cursor }
+  }
+
+  const step = direction === 'right' ? 1 : -1
+  for (let i = at + step; i >= 0 && i < layout.columns.length; i += step) {
+    const boxes = inColumn(layout, i)
+    if (boxes.length === 0) continue
+    const column = layout.columns[i]
+    // `<` keeps the first of equals, and `boxes` is in time order: ties to
+    // the earlier activity
+    const nearest = boxes.reduce((best, box) =>
+      distanceTo(box, here.offset) < distanceTo(best, here.offset) ? box : best)
+    return { activityId: nearest.activityId, cursor: { dayId: column.dayId, trackId: column.trackId } }
+  }
+  return null
+}

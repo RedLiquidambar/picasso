@@ -20,6 +20,14 @@
   /* the Board's header band and time axis: a step darker than the page */
   --chrome: #ebe8e1;
   --box-plain: #e9e6df;
+  /* A selected activity's ring and glow. NOT a token that is merely
+     re-valued per theme: it changes hue, blue on a light board and white on
+     a dark one, because each is what stands out against its own background
+     (notes 15). So it is spelled out in every theme block below and never
+     derived from this one. Neither hue belongs to a Category palette, so
+     "selected" can never be misread as "this is its colour". */
+  --selected: #2f6fd0;
+  --selected-glow: rgb(47 111 208 / 0.4);
 }
 
 /* Three states, not two. The kernel's theme module puts `data-theme` on the
@@ -41,6 +49,8 @@
     --surface: #1a1917;
     --chrome: #121110;
     --box-plain: #33312d;
+    --selected: #fbfaf7;
+    --selected-glow: rgb(251 250 247 / 0.4);
   }
 }
 
@@ -57,6 +67,8 @@
   --surface: #1a1917;
   --chrome: #121110;
   --box-plain: #33312d;
+  --selected: #fbfaf7;
+  --selected-glow: rgb(251 250 247 / 0.4);
 }
 
 * { box-sizing: border-box; }
@@ -429,6 +441,24 @@ body {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2), 0 1px 3px rgb(0 0 0 / 0.35);
 }
 .board-box-who { opacity: 0.75; font-size: 0.7rem; }
+
+/* The selected activity, last so it wins over the depth shadows above —
+   including a text-only Category's, which clears them.
+
+   A ring and a soft glow, and almost no change to the fill: on the soft
+   colours a Category uses, a heavy dark border reads as a mourning band and
+   muddies the colour it sits on, so it is the GLOW that carries the emphasis
+   while the Category stays legible underneath (notes 15, and judged by eye
+   at the prototype). Lifted above the bands and the inset boxes, or a
+   selected band would wear its ring under whatever sits on it. */
+.board-box-sel {
+  z-index: 4;
+  box-shadow:
+    inset 0 0 0 2px var(--selected),
+    0 0 0 2px var(--selected-glow),
+    0 0 9px 2px var(--selected-glow);
+  filter: brightness(0.98);
+}
 
 /* ── Blocks: beside the grid a list, above or below it a strip ── */
 

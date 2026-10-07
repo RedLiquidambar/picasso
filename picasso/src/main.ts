@@ -13,9 +13,10 @@ import { startTheme } from '../../kernel/src/theme.ts'
 import { UNTITLED, planningFrom } from './boot.ts'
 import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
+import { createStore } from './store.ts'
 import { layoutBoard } from './board/layout.ts'
-import { paintBoard } from './board/paint.ts'
-import type { BoardMode } from './board/layout.ts'
+import { markSelection, paintBoard } from './board/paint.ts'
+import type { EditorStore, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
@@ -95,36 +96,82 @@ function planningView(doc: PlanningDoc): HTMLElement {
   bar.append(toggle, button, status)
 
   // Show unless this machine last left THIS document in edit mode. Read once,
-  // here, and held in a variable rather than re-read: the preference records
-  // what the reader chose, it does not drive the screen from under them.
-  let mode: BoardMode = openingMode(modeMemory, doc.docId)
-  let board = paintBoard(layoutBoard(doc, { mode, names: dateNames() }))
+  // here: the preference records what the reader chose, it does not drive the
+  // screen from under them.
+  const store = createStore(doc, openingMode(modeMemory, doc.docId))
+  let board = paint()
+  // what is on screen now, so that a notification the store sends can be
+  // honoured as cheaply as it honestly can be
+  let painted = { doc: store.doc, mode: store.mode }
   view.append(bar, board)
   sayWhichMode()
 
-  const state: Mounted = { doc, save: run }
-  mounted = state
+  mounted = { store, save: run }
+  store.subscribe(() => { sayWhichMode(); render() })
 
   button.addEventListener('click', () => { void run() })
   toggle.addEventListener('click', () => {
-    mode = mode === 'edit' ? 'show' : 'edit'
-    rememberMode(modeMemory, state.doc.docId, mode)
-    sayWhichMode()
-    // Repainted because the mode is an ARGUMENT to the geometry. Nothing
-    // visible changes in this slice — tests/mode.test.ts asserts exactly that
-    // — but everything edit mode adds later arrives through this line, so the
-    // path exists from the start rather than being retro-fitted.
-    const next = paintBoard(layoutBoard(state.doc, { mode, names: dateNames() }))
+    store.setMode(store.mode === 'edit' ? 'show' : 'edit')
+    rememberMode(modeMemory, store.doc.docId, store.mode)
+  })
+
+  // One listener for the life of the planning, on the container rather than
+  // the board: the board is replaced on every repaint, and a listener per
+  // paint would be a leak and a bug the day one is forgotten.
+  view.addEventListener('pointerdown', (event) => {
+    // the left button only — the right one belongs to the context menu, which
+    // this slice does not have
+    if (event.button !== 0) return
+    const at = event.target instanceof Element ? event.target : null
+    const cols = at?.closest('.board-cols')
+    // the header band, the time axis, the blocks, the bar: not the grid
+    if (!cols || !at) return
+    const box = at.closest<HTMLElement>('.board-box')
+    store.clickBoard({
+      activityId: box?.dataset.activityId ?? null,
+      column: columnAt(cols, event.clientX),
+    })
+  })
+
+  /** The Board as the store now describes it. */
+  function paint(): HTMLElement {
+    return paintBoard(
+      layoutBoard(store.doc, { mode: store.mode, names: dateNames() }),
+      { selected: store.selection.ids },
+    )
+  }
+
+  /** Bring the screen back in line with the store. A changed document or
+   *  mode is a new geometry and so a new board; a changed selection is a
+   *  class on boxes that are already there — see `markSelection` for why
+   *  that distinction is worth making rather than always repainting. */
+  function render(): void {
+    if (store.doc === painted.doc && store.mode === painted.mode) {
+      markSelection(board, store.selection.ids)
+      return
+    }
+    painted = { doc: store.doc, mode: store.mode }
+    // The board is a scroller, and a fresh one starts at Monday 07:00. A
+    // reader who saves while looking at Thursday evening must still be
+    // looking at it afterwards, so the scroll is carried over by hand —
+    // after the new board is in the document, where it has a layout to
+    // scroll.
+    const was = board.querySelector('.board')
+    const left = was?.scrollLeft ?? 0
+    const top = was?.scrollTop ?? 0
+    const next = paint()
     board.replaceWith(next)
     board = next
-  })
+    const now = next.querySelector('.board')
+    if (now) { now.scrollLeft = left; now.scrollTop = top }
+  }
 
   /** Say which mode is current, in the accessibility tree and in the markup
    *  the stylesheet keys off. The title says what the click would DO, which
    *  is the half a pressed state cannot carry. */
   function sayWhichMode(): void {
-    toggle.setAttribute('aria-pressed', mode === 'edit' ? 'true' : 'false')
-    toggle.title = mode === 'edit'
+    toggle.setAttribute('aria-pressed', store.mode === 'edit' ? 'true' : 'false')
+    toggle.title = store.mode === 'edit'
       ? t('Back to reading, where nothing can be changed')
       : t('Switch to edit mode to change this planning')
   }
@@ -140,9 +187,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     button.disabled = true
     status.textContent = t('Saving…')
     try {
-      const result = await savePlanning(state.doc)
+      const result = await savePlanning(store.doc)
       // keep what is now on disk, so a second save stamps from it
-      state.doc = result.doc
+      store.replaceDoc(result.doc)
       status.textContent = OUTCOME[result.outcome]()
     } catch (err) {
       status.textContent = t('Could not save: {error}', { error: String(err) })
@@ -174,11 +221,12 @@ const OUTCOME: Record<SaveOutcome, () => string> = {
  *  invariant only a human could check. Null when the file failed to open —
  *  which is exactly when saving must not be possible.
  *
- *  Not a store: nothing edits the planning yet, and the store's shape is a
- *  question the renderer and the sync layer settle together (spec, Out of
- *  Scope). */
+ *  The document itself is no longer here: it belongs to the store, which is
+ *  its one owner (notes 1-4). What is left is the pair of things a window
+ *  listener needs to reach — the state the keyboard acts on, and the save
+ *  the ⌘S reflex calls. */
 interface Mounted {
-  doc: PlanningDoc
+  store: EditorStore
   save: () => Promise<void>
 }
 let mounted: Mounted | null = null
@@ -212,6 +260,26 @@ function problemPanel(problems: ValidationProblem[]): HTMLElement {
   return panel
 }
 
+/** The arrows, as the board reads them. */
+const ARROWS: Record<string, WalkDirection | undefined> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+}
+
+/** Which column a pointer at `clientX` is over, from the columns' own
+ *  rectangle: they are all one width, so this is a division and not the
+ *  inverse geometry the drag will need (`board/hit.ts`, next slice). Null
+ *  when the grid has no column at all. */
+function columnAt(cols: Element, clientX: number): number | null {
+  const count = cols.querySelectorAll('.board-col').length
+  if (count === 0) return null
+  const rect = cols.getBoundingClientRect()
+  const index = Math.floor((clientX - rect.left) / (rect.width / count))
+  return Math.min(Math.max(index, 0), count - 1)
+}
+
 const app = document.getElementById('app')
 // The shell always carries #app. If it is missing, the file has been damaged
 // in a way no panel can explain — and failing silently here would leave a
@@ -234,17 +302,32 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     ? `${result.doc.title} — ${appConfig().appName}`
     : `${t('This picasso cannot be opened')} — ${appConfig().appName}`
 
-  // ⌘S / Ctrl+S saves the PLANNING, not the browser's copy of the page —
-  // the reflex has to do the right thing, or it does the wrong one. When the
-  // file failed to open there is nothing safe to write, so the browser keeps
-  // the key and the reader can still save the page to inspect it.
   window.addEventListener('keydown', (event) => {
-    if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey)) return
-    // Only the bare chord. ⌘⇧S and ⌥⌘S mean other things in several browsers
-    // (Save As, Firefox's screenshot tool) and are not ours to take.
-    if (event.shiftKey || event.altKey || event.repeat) return
     if (!mounted) return
-    event.preventDefault()
-    void mounted.save()
+
+    // ⌘S / Ctrl+S saves the PLANNING, not the browser's copy of the page —
+    // the reflex has to do the right thing, or it does the wrong one. When
+    // the file failed to open there is nothing safe to write, so the browser
+    // keeps the key and the reader can still save the page to inspect it.
+    if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
+      // Only the bare chord. ⌘⇧S and ⌥⌘S mean other things in several
+      // browsers (Save As, Firefox's screenshot tool) and are not ours to
+      // take.
+      if (event.shiftKey || event.altKey || event.repeat) return
+      event.preventDefault()
+      void mounted.save()
+      return
+    }
+
+    // The bare arrows walk the selection across the board. Bare: every
+    // natural modifier-plus-arrow is already Back, Forward or a workspace
+    // switch, which is why moving an activity is a held LETTER instead
+    // (notes 40, 41 — and it is the next slice's). A key repeat is welcome,
+    // so holding an arrow keeps walking.
+    const direction = ARROWS[event.key]
+    if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    // Only when the editor took it: in show mode, or with nothing selected,
+    // the arrows are the board's own scrollbars and must stay that way.
+    if (mounted.store.walk(direction)) event.preventDefault()
   })
 }

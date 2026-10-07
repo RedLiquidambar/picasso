@@ -36,9 +36,22 @@ function el(tag: string, className: string, text?: string): HTMLElement {
   return node
 }
 
+/** The ring and the glow a selected activity wears, which the stylesheet
+ *  owns (notes 15). */
+const SELECTED = 'board-box-sel'
+
+/** What the READER's surface knows that the geometry does not: which
+ *  activities are selected. Not part of `BoardLayout` on purpose — a
+ *  selection is reader state, not document geometry, and putting it there
+ *  would make edit mode's layout differ from show mode's, which the
+ *  add-only invariant forbids (tests/mode.test.ts). */
+export interface BoardView {
+  selected?: readonly string[]
+}
+
 /** The Board for `layout` — the scrollable grid, with the blocks placed
  *  around it where the document says. */
-export function paintBoard(layout: BoardLayout): HTMLElement {
+export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLElement {
   const frame = el('div', 'board-frame')
   const board = el('div', 'board')
   // one column template for header and body, so they can never disagree;
@@ -94,7 +107,8 @@ export function paintBoard(layout: BoardLayout): HTMLElement {
     if (column.dayOrdinal % 2 === 0) col.classList.add('board-day-even')
     cols.append(col)
   }
-  for (const box of layout.boxes) cols.append(paintBox(box))
+  const selected = new Set(view.selected ?? [])
+  for (const box of layout.boxes) cols.append(paintBox(box, selected))
   body.append(axis, cols)
   board.append(head, body)
 
@@ -161,12 +175,13 @@ function paintNotice(layout: BoardLayout): HTMLElement | null {
  *  Where it goes is `boxRect`'s answer, not this function's; what is left
  *  here is the stylesheet's own vocabulary — CSS counts its grid lines from
  *  1, and its columns carry a 1px rule the first lane has to clear. */
-function paintBox(box: BoardBox): HTMLElement {
+function paintBox(box: BoardBox, selected: ReadonlySet<string>): HTMLElement {
   const rect = boxRect(box, PX_PER_MINUTE)
   const node = el('div', box.ink === null ? 'board-box board-box-plain' : `board-box board-ink-${box.ink}`)
   // what did I grab, when the editor asks: a DOM question, answered by the
   // DOM — where it lands is arithmetic and stays arithmetic
   node.dataset.activityId = box.activityId
+  if (selected.has(box.activityId)) node.classList.add(SELECTED)
   node.style.gridColumn = `${rect.column + 1} / span ${rect.span}`
   if (box.common) node.classList.add('board-box-band')
   if (box.inset) node.classList.add('board-box-inset')
@@ -193,6 +208,22 @@ function paintBox(box: BoardBox): HTMLElement {
   // a short box clips its text; the whole of it is one hover away
   node.title = [box.number, box.label].filter((x) => x !== null).join(' ') + (who === '' ? '' : `\n${who}`)
   return node
+}
+
+/**
+ * Move the ring onto `ids`, in place. Repainting would do as well and is
+ * what every other change does — but not for a selection: the board is a
+ * scroller, and replacing it would send a reader who clicked an activity on
+ * Thursday back to Monday. (It is also the node the drag's pointer capture
+ * will be held on, which is a repaint that must not happen at all — spec,
+ * story 59.)
+ */
+export function markSelection(root: HTMLElement, ids: readonly string[]): void {
+  const selected = new Set(ids)
+  for (const node of root.querySelectorAll<HTMLElement>('.board-box')) {
+    const id = node.dataset.activityId
+    node.classList.toggle(SELECTED, id !== undefined && selected.has(id))
+  }
 }
 
 const BLOCK_TITLES: Record<BoardBlock['kind'], () => string> = {
