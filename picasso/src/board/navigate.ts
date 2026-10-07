@@ -61,11 +61,39 @@ function inColumn(layout: BoardLayout, column: number): BoardBox[] {
 }
 
 /** How far `box` is, in minutes, from the moment `minutes`: 0 when it
- *  covers it — an overlap wins over anything merely close (notes 43). */
+ *  covers it — an overlap wins over anything merely close (notes 43).
+ *
+ *  Half-open, like every other interval in the model: an activity that ENDS
+ *  at 15:30 does not occupy 15:30, so `>=`. With `>` it was read as covering
+ *  that moment, which is how ← and → came to walk diagonally backwards
+ *  through the afternoon — see `nearer` below. */
 const distanceTo = (box: BoardBox, minutes: number): number =>
   minutes < box.offset ? box.offset - minutes
-    : minutes > box.offset + box.height ? minutes - (box.offset + box.height)
+    : minutes >= box.offset + box.height ? minutes - (box.offset + box.height)
       : 0
+
+/**
+ * Which of two boxes ← or → should land on, from a walk starting at
+ * `minutes`. Nearest span first, and among boxes equally near the one that
+ * STARTS nearest.
+ *
+ * That second key is not a refinement, it is the rule. Ties at distance zero
+ * are the common case, not the exception: every activity that merely touches
+ * the moment the walk started is zero minutes away from it, and so is every
+ * activity that covers it, however long. Decision 43 said ties went to the
+ * earlier activity, and by the letter of it → from a 15:30 goûter landed on
+ * a rodéo that had run 13:30–15:30, and the next → on something earlier
+ * still: the selection crept backwards across the board, diagonally, which
+ * is what Julien saw at the keyboard. The arrows are meant to reach "the
+ * activity at a similar time on the next Track", so among equals it is
+ * closeness of start that decides, and the earlier activity wins only when
+ * it is genuinely no further away.
+ */
+const nearer = (box: BoardBox, best: BoardBox, minutes: number): boolean => {
+  const gap = distanceTo(box, minutes) - distanceTo(best, minutes)
+  if (gap !== 0) return gap < 0
+  return Math.abs(box.offset - minutes) < Math.abs(best.offset - minutes)
+}
 
 /**
  * Where one arrow press lands, or null when there is nothing that way and
@@ -75,7 +103,7 @@ const distanceTo = (box: BoardBox, minutes: number): number =>
  * leaving the cursor alone. ←/→ take the next column that has anything in
  * it — skipping the empty ones, and crossing into the next Day, so a leader
  * can walk from Monday to Thursday — and select the box nearest in time to
- * where the walk started, ties going to the earlier one.
+ * where the walk started, ties going to whichever starts closest to it.
  */
 export function walkBoard(layout: BoardLayout, from: WalkStep, direction: WalkDirection): WalkStep | null {
   const at = columnOf(layout, from.cursor)
@@ -99,10 +127,10 @@ export function walkBoard(layout: BoardLayout, from: WalkStep, direction: WalkDi
     const boxes = inColumn(layout, i)
     if (boxes.length === 0) continue
     const column = layout.columns[i]
-    // `<` keeps the first of equals, and `boxes` is in time order: ties to
-    // the earlier activity
-    const nearest = boxes.reduce((best, box) =>
-      distanceTo(box, here.offset) < distanceTo(best, here.offset) ? box : best)
+    // `nearer` is strict, and `boxes` is in time order, so a box that is
+    // no nearer by either key leaves the earlier one in place: the walk is
+    // the same walk every time it is made
+    const nearest = boxes.reduce((best, box) => (nearer(box, best, here.offset) ? box : best))
     return { activityId: nearest.activityId, cursor: { dayId: column.dayId, trackId: column.trackId } }
   }
   return null

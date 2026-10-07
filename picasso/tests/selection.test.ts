@@ -340,3 +340,42 @@ test('a planning with no column at all leaves the keyboard nowhere, and says so'
   assert.equal(store.selection.cursor, null)
   assert.equal(store.walk('right'), false)
 })
+
+test('right does not creep backwards in time: an activity that ENDS where the walk starts is not covering it', () => {
+  // Found at the keyboard, not by reasoning. Decision 43 says ←/→ take the
+  // activity nearest in time "ties to the earlier", and read literally that
+  // walked diagonally backwards across the afternoon: from a 15:30 goûter →
+  // landed on a rodéo that had run 13:30–15:30, then on something earlier
+  // still. Two things were wrong. An activity ending at 15:30 was read as
+  // COVERING 15:30 — intervals are half-open everywhere else in the model —
+  // and once several boxes are all nominally zero minutes away, "the earlier
+  // one" picks the one furthest back rather than the one at the same time.
+  let doc = camp(2, ['Lynx', 'Grizzlis', 'Pinsons'])
+  const [day1] = doc.days.map((d) => d.id)
+  const [lynx, grizzlis, pinsons] = doc.tracks.map((t) => t.id)
+  const id: Record<string, string> = {}
+  const put = (what: string, activity: Parameters<typeof place>[1]) => {
+    const [next, added] = place(doc, activity)
+    doc = next
+    id[what] = added
+  }
+  put('gouter', { dayId: day1, trackId: lynx, start: '15:30', end: '16:00', label: 'Goûter' })
+  // the trap: it ends exactly when the goûter begins, and it is long
+  put('rodeo', { dayId: day1, trackId: grizzlis, start: '13:30', end: '15:30', label: 'Grand jeu de l’Ouest' })
+  put('atelier', { dayId: day1, trackId: grizzlis, start: '15:30', end: '16:30', label: 'Atelier cuir' })
+  put('sieste', { dayId: day1, trackId: pinsons, start: '14:00', end: '15:00', label: 'Temps calme' })
+  put('veillee', { dayId: day1, trackId: pinsons, start: '20:00', end: '21:00', label: 'Veillée' })
+
+  const store = editing(doc)
+  store.clickBoard({ activityId: id.gouter, column: columnOf(doc, day1, lynx) })
+
+  // the one at the same time, not the long one that stopped there
+  store.walk('right')
+  assert.deepEqual(store.selection.ids, [id.atelier], 'the arrows must hold their time position')
+
+  // and the earlier activity still wins when it is genuinely the nearest:
+  // from 15:30 the Pinsons' 14:00–15:00 is half an hour away, the 20:00
+  // veillée four and a half
+  store.walk('right')
+  assert.deepEqual(store.selection.ids, [id.sieste], 'nearest still means nearest')
+})

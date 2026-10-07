@@ -259,6 +259,28 @@ export interface Viewport {
   bottom: number
 }
 
+/**
+ * How far the board is scrolled, and how far it COULD be — the second pair
+ * measured once, at the grab, like every other measurement a gesture takes.
+ *
+ * Measuring the furthest it could be again, each frame, is wrong, and wrong
+ * in a way that only shows up at the end of a long camp: the clone that
+ * follows the hand is a transformed descendant of the scroller, and a
+ * transformed box counts towards the scrollable overflow area. Drag that
+ * clone downwards and the board's own scrollable height grows under it,
+ * faster than the scroll can eat — so the board scrolls for ever past its
+ * last Day, and snaps back the moment the clone is taken away at the drop.
+ * Julien saw exactly that. The limits belong to the grab, not to the frame.
+ */
+export interface ScrollRoom {
+  /** Where it is scrolled to now: this one does change, every frame. */
+  left: number
+  top: number
+  /** The furthest it could be scrolled, as measured at the grab. */
+  maxLeft: number
+  maxTop: number
+}
+
 /** How near an edge the pointer has to be for the board to start coming to
  *  meet it, in pixels. Tuned by hand at the prototype. */
 export const AUTOSCROLL_EDGE_PX = 40
@@ -282,9 +304,23 @@ function speed(at: number, low: number, high: number): number {
  *
  * Both axes, independently, so a drag into a corner travels diagonally.
  */
-export function autoscrollBy(viewport: Viewport, at: { clientX: number; clientY: number }): { dx: number; dy: number } {
+export function autoscrollBy(
+  viewport: Viewport,
+  at: { clientX: number; clientY: number },
+  room: ScrollRoom,
+): { dx: number; dy: number } {
   return {
-    dx: speed(at.clientX, viewport.left, viewport.right),
-    dy: speed(at.clientY, viewport.top, viewport.bottom),
+    dx: within(speed(at.clientX, viewport.left, viewport.right), room.left, room.maxLeft),
+    dy: within(speed(at.clientY, viewport.top, viewport.bottom), room.top, room.maxTop),
   }
+}
+
+/** A step cut down to the room actually left: never past the content's end,
+ *  never back before its start. Zero is returned as a plain zero and never as
+ *  `-0`, which compares equal to it but is not it, and would show up as a
+ *  difference in anything comparing two of these objects. */
+const within = (by: number, at: number, max: number): number => {
+  const room = by < 0 ? Math.max(0, at) : Math.max(0, max - at)
+  const step = Math.min(Math.abs(by), room)
+  return step === 0 ? 0 : by < 0 ? -step : step
 }

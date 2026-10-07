@@ -15,6 +15,7 @@ import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
+import type { ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
@@ -162,11 +163,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
     store.clickBoard({ activityId, column: where?.column ?? null })
     if (box === null || activityId === null) return
     if (!store.beginGesture('move', activityId, metrics, pointIn(metrics, event))) return
+    const scrolling = scroller()
     grab = {
       node: box, metrics, cols, pointerId: event.pointerId,
       pointer: { clientX: event.clientX, clientY: event.clientY },
       mods: { copy: event.ctrlKey },
       scrolling: null,
+      // no scroller yet means nothing to scroll, which is a limit of zero
+      maxLeft: scrolling === null ? 0 : Math.max(0, scrolling.scrollWidth - scrolling.clientWidth),
+      maxTop: scrolling === null ? 0 : Math.max(0, scrolling.scrollHeight - scrolling.clientHeight),
     }
     // the pointer belongs to this box now, so a hand that leaves the board —
     // or the window — keeps being heard
@@ -310,6 +315,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
    * `follow()` re-states the same pointer position rather than adding to
    * it: the activity must not creep while the leader holds still.
    */
+  /** Where the board is scrolled now, against the limits taken at the grab. */
+  const roomOf = (scrolling: Element, held: Grab): ScrollRoom => ({
+    left: scrolling.scrollLeft, top: scrolling.scrollTop,
+    maxLeft: held.maxLeft, maxTop: held.maxTop,
+  })
+
   function keepUp(): void {
     if (grab === null || grab.scrolling !== null) return
     const tick = () => {
@@ -318,7 +329,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       if (held === null || scrolling === null) return
       held.scrolling = null
       const box = scrolling.getBoundingClientRect()
-      const by = autoscrollBy(box, held.pointer)
+      const by = autoscrollBy(box, held.pointer, roomOf(scrolling, held))
       if (by.dx === 0 && by.dy === 0) return
       scrolling.scrollBy(by.dx, by.dy)
       // the hand has not moved; the grid has
@@ -327,7 +338,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     }
     const scrolling = scroller()
     if (scrolling === null) return
-    const by = autoscrollBy(scrolling.getBoundingClientRect(), grab.pointer)
+    const by = autoscrollBy(scrolling.getBoundingClientRect(), grab.pointer, roomOf(scrolling, grab))
     if (by.dx === 0 && by.dy === 0) return
     grab.scrolling = requestAnimationFrame(tick)
   }
@@ -372,6 +383,29 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  mode is a new geometry and so a new board; a changed selection is a
    *  class on boxes that are already there — see `markSelection` for why
    *  that distinction is worth making rather than always repainting. */
+  /**
+   * Bring the selected activity into view, if the board has carried it off
+   * the edge of the window.
+   *
+   * A camp is far wider than a screen and the grid is taller than most
+   * windows, so an arrow can perfectly well select — or `D`+arrow MOVE —
+   * something nobody can see, which is editing blind: Julien found it at
+   * once. `nearest` is what makes this safe to call on every change rather
+   * than only on the keyboard's: a box already on screen is already nearest,
+   * so a click, which lands on something visible by definition, scrolls
+   * nothing.
+   *
+   * Never during a gesture. The hand is the authority on where the board is
+   * then, and `keepUp` is already moving it.
+   */
+  function reveal(): void {
+    if (grab !== null) return
+    const id = store.selection.ids[0]
+    if (id === undefined) return
+    const box = board.querySelector(`.board-box[data-activity-id="${CSS.escape(id)}"]`)
+    if (box instanceof HTMLElement) box.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
   function render(): void {
     // Nothing repaints between the grab and the drop: the element being
     // dragged holds the pointer capture, and replacing it would kill the
@@ -379,6 +413,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // that could ask for one; this is the belt beside that brace.
     if (grab !== null || (store.doc === painted.doc && store.mode === painted.mode)) {
       markSelection(board, store.selection.ids)
+      reveal()
       return
     }
     painted = { doc: store.doc, mode: store.mode }
@@ -395,6 +430,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     board = next
     const now = next.querySelector('.board')
     if (now) { now.scrollLeft = left; now.scrollTop = top }
+    // after the scroll is carried over, so that what the reader was looking
+    // at is the starting point and only a selection off-screen moves it
+    reveal()
   }
 
   /** Say whether there is work the file does not have yet. */
@@ -474,6 +512,12 @@ interface Grab {
   mods: Modifiers
   /** The frame request of the scroll in progress, or null. */
   scrolling: number | null
+  /** The furthest the board could be scrolled, read at the grab. Re-reading
+   *  it per frame is what let the board scroll for ever past its last Day:
+   *  the clone travelling downwards inflates the scrollable area it would be
+   *  measured against (see `ScrollRoom`). */
+  maxLeft: number
+  maxTop: number
 }
 
 /** The planning currently on screen and the way to write it back. ONE

@@ -34,36 +34,41 @@ import { SHOW, camp, place } from './board-fixtures.ts'
 /** A board's window: a thousand pixels of a camp that is much wider. */
 const WINDOW = { left: 100, top: 50, right: 1100, bottom: 650 }
 
+/** A board with far more camp around it than the window shows, scrolled into
+ *  the middle of it: room to spare in every direction, so the ramp is free to
+ *  ask for whatever it likes and these tests are about the ramp alone. */
+const OPEN = { left: 5_000, top: 5_000, maxLeft: 10_000, maxTop: 10_000 }
+
 test('a pointer in the middle of the board scrolls nothing', () => {
-  assert.deepEqual(autoscrollBy(WINDOW, { clientX: 600, clientY: 300 }), { dx: 0, dy: 0 })
+  assert.deepEqual(autoscrollBy(WINDOW, { clientX: 600, clientY: 300 }, OPEN), { dx: 0, dy: 0 })
   // and the edge zone is exactly where it says it is: one pixel inside it
   // moves, the boundary itself does not
-  assert.equal(autoscrollBy(WINDOW, { clientX: WINDOW.left + AUTOSCROLL_EDGE_PX, clientY: 300 }).dx, 0)
-  assert.ok(autoscrollBy(WINDOW, { clientX: WINDOW.left + AUTOSCROLL_EDGE_PX - 1, clientY: 300 }).dx < 0)
+  assert.equal(autoscrollBy(WINDOW, { clientX: WINDOW.left + AUTOSCROLL_EDGE_PX, clientY: 300 }, OPEN).dx, 0)
+  assert.ok(autoscrollBy(WINDOW, { clientX: WINDOW.left + AUTOSCROLL_EDGE_PX - 1, clientY: 300 }, OPEN).dx < 0)
 })
 
 test('the speed grows with how far into the edge the pointer is, and is capped', () => {
   const depths = [1, 5, 10, 20, 39]
-  const speeds = depths.map((d) => autoscrollBy(WINDOW, { clientX: WINDOW.right - AUTOSCROLL_EDGE_PX + d, clientY: 300 }).dx)
+  const speeds = depths.map((d) => autoscrollBy(WINDOW, { clientX: WINDOW.right - AUTOSCROLL_EDGE_PX + d, clientY: 300 }, OPEN).dx)
   for (let i = 1; i < speeds.length; i += 1) {
     assert.ok(speeds[i] > speeds[i - 1], 'pushing further in must scroll faster')
   }
   // past the board's own edge the hand can push arbitrarily far; the board
   // stays readable
   for (const beyond of [0, 200, 5000]) {
-    const { dx } = autoscrollBy(WINDOW, { clientX: WINDOW.right + beyond, clientY: 300 })
+    const { dx } = autoscrollBy(WINDOW, { clientX: WINDOW.right + beyond, clientY: 300 }, OPEN)
     assert.ok(dx > 0 && dx <= AUTOSCROLL_MAX_PX, `${beyond}px past the edge scrolled ${dx}px`)
   }
 })
 
 test('both edges of both axes, and a corner travels diagonally', () => {
-  assert.ok(autoscrollBy(WINDOW, { clientX: WINDOW.left + 2, clientY: 300 }).dx < 0, 'left scrolls back')
-  assert.ok(autoscrollBy(WINDOW, { clientX: WINDOW.right - 2, clientY: 300 }).dx > 0, 'right scrolls on')
+  assert.ok(autoscrollBy(WINDOW, { clientX: WINDOW.left + 2, clientY: 300 }, OPEN).dx < 0, 'left scrolls back')
+  assert.ok(autoscrollBy(WINDOW, { clientX: WINDOW.right - 2, clientY: 300 }, OPEN).dx > 0, 'right scrolls on')
   // the grid is taller than most windows too: a drag from the morning to the
   // evening needs the same help as one from Tuesday to Saturday
-  assert.ok(autoscrollBy(WINDOW, { clientX: 600, clientY: WINDOW.top + 2 }).dy < 0, 'up scrolls back')
-  assert.ok(autoscrollBy(WINDOW, { clientX: 600, clientY: WINDOW.bottom - 2 }).dy > 0, 'down scrolls on')
-  const corner = autoscrollBy(WINDOW, { clientX: WINDOW.right - 1, clientY: WINDOW.bottom - 1 })
+  assert.ok(autoscrollBy(WINDOW, { clientX: 600, clientY: WINDOW.top + 2 }, OPEN).dy < 0, 'up scrolls back')
+  assert.ok(autoscrollBy(WINDOW, { clientX: 600, clientY: WINDOW.bottom - 2 }, OPEN).dy > 0, 'down scrolls on')
+  const corner = autoscrollBy(WINDOW, { clientX: WINDOW.right - 1, clientY: WINDOW.bottom - 1 }, OPEN)
   assert.ok(corner.dx > 0 && corner.dy > 0, 'a corner scrolls on both axes at once')
 })
 
@@ -189,4 +194,34 @@ test('the board’s measurements are not among the things a scroll changes', () 
   // columns wide, so this is the second Day's first timeline
   assert.ok(landed)
   assert.equal(landed.dayId, layoutBoard(store.doc, SHOW).columns[3].dayId)
+})
+
+test('the board stops at the end of the camp instead of scrolling for ever', () => {
+  // The clone that follows the hand is a transformed descendant of the
+  // scroller, and a transformed box counts towards the scrollable overflow
+  // area: dragged downwards it makes the board taller than the camp, so a
+  // limit re-measured each frame keeps receding and the board scrolls for
+  // ever past its last Day — which is what Julien saw. The limits are the
+  // grab's, and a step is cut down to the room actually left.
+  const hard = { clientX: WINDOW.right - 1, clientY: WINDOW.bottom - 1 }
+
+  // 20px short of the end, and the ramp wants its full 18: it gets 18, then 2
+  assert.equal(autoscrollBy(WINDOW, hard, { left: 0, top: 0, maxLeft: 20, maxTop: 20 }).dx, 18)
+  assert.equal(autoscrollBy(WINDOW, hard, { left: 18, top: 18, maxLeft: 20, maxTop: 20 }).dx, 2)
+
+  // at the end: nothing, on either axis, however hard the hand pushes
+  const stuck = autoscrollBy(WINDOW, hard, { left: 20, top: 20, maxLeft: 20, maxTop: 20 })
+  assert.deepEqual(stuck, { dx: 0, dy: 0 }, 'the last Day is the last Day')
+
+  // and a board with nowhere to go never moves, even from a corner
+  assert.deepEqual(
+    autoscrollBy(WINDOW, hard, { left: 0, top: 0, maxLeft: 0, maxTop: 0 }),
+    { dx: 0, dy: 0 }, 'a camp that fits the window does not scroll')
+
+  // the same at the near edges, which clamp against zero rather than the max
+  const back = { clientX: WINDOW.left + 1, clientY: WINDOW.top + 1 }
+  assert.deepEqual(
+    autoscrollBy(WINDOW, back, { left: 0, top: 0, maxLeft: 500, maxTop: 500 }),
+    { dx: 0, dy: 0 }, 'Monday 07:00 is as far back as it goes')
+  assert.equal(autoscrollBy(WINDOW, back, { left: 5, top: 5, maxLeft: 500, maxTop: 500 }).dx, -5)
 })

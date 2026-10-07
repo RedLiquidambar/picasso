@@ -1136,3 +1136,60 @@ refactoring bien intentionné défera :
 
 **Portée :** `picasso/src/board/hit.ts` (`BoxRect`), `picasso/src/mode.ts`
 (`ModeMemory`), `picasso/src/main.ts` (qui fournit les deux).
+
+### 2026-10-07 — ←/→ : à égalité, l'activité qui COMMENCE le plus près
+
+**Décision :** ← et → prennent dans la colonne voisine la boîte dont le span
+est le plus proche dans le temps du début de l'activité de départ ; **à
+égalité, celle qui commence le plus près**, et non la plus ancienne. Les
+intervalles sont semi-ouverts comme partout ailleurs dans le modèle : une
+activité qui se **termine** à 15:30 n'occupe pas 15:30 et ne la couvre donc
+pas.
+**Pourquoi :** l'égalité à zéro n'est pas le cas rare, c'est le cas courant —
+toute activité qui touche l'instant de départ en est à zéro minute, comme
+toute activité qui le couvre, si longue soit-elle. Départager par « la plus
+ancienne » choisissait alors la plus reculée plutôt que celle à la même
+heure : depuis un goûter de 15:30, → tombait sur un grand jeu de 13:30–15:30,
+puis sur plus tôt encore. La sélection descendait en diagonale à travers
+l'après-midi. Les flèches doivent atteindre « l'activité à la même heure sur
+la Track voisine » ; c'est donc la proximité des débuts qui tranche, et la
+plus ancienne ne gagne que si elle est réellement la plus proche.
+**Ce que ça renverse :** la décision 43 du journal de conception
+(`.scratch/picasso-editing-foundation/notes.md`), « chevauchement d'abord, à
+égalité la plus ancienne ». Elle avait été implémentée à la lettre ; c'est la
+règle qui était fausse, constatée au clavier et pas au raisonnement.
+**Portée :** `picasso/src/board/navigate.ts` (`distanceTo`, `nearer`),
+`picasso/tests/selection.test.ts` (le test de non-régression échoue avec
+l'ancienne règle).
+
+### 2026-10-07 — Le défilement pendant un glisser est borné par les limites relevées à la prise
+
+**Décision :** jusqu'où le tableau peut défiler fait partie de ce qu'on mesure
+**une fois**, à la prise, au même titre que ses origines. Chaque pas du
+défilement automatique est rogné à la place qui reste.
+**Pourquoi :** le clone qui suit la main est un descendant **transformé** du
+conteneur défilant, et une boîte transformée compte dans la zone de
+débordement défilable. Tiré vers le bas, il rend le tableau plus haut que le
+camp, plus vite que le défilement ne l'absorbe : une limite remesurée à chaque
+image recule indéfiniment, le tableau défile sans fin au-delà de son dernier
+Jour, et revient d'un coup à sa vraie fin quand le lâcher retire le clone.
+C'est le même principe que la décision précédente sur les mesures : ce qui est
+relevé à la prise reste valable pour toute la durée du geste, et le remesurer
+en cours de route est précisément ce qui donne une mauvaise réponse.
+**Portée :** `picasso/src/drag.ts` (`ScrollRoom`, `autoscrollBy`, `within`),
+`picasso/src/main.ts` (`maxLeft`/`maxTop` de `Grab`, `roomOf`),
+`picasso/tests/autoscroll.test.ts`.
+
+### 2026-10-07 — La sélection est ramenée à l'écran quand elle en sort
+
+**Décision :** après tout changement qui n'est pas un geste en cours, la boîte
+sélectionnée est ramenée dans la vue au plus court (`nearest`).
+**Pourquoi :** un camp est bien plus large qu'un écran et la grille plus haute
+que la plupart des fenêtres. Une flèche peut donc sélectionner — et `D`+flèche
+**déplacer** — une activité que personne ne voit : on édite à l'aveugle. Appelé
+sur tout changement plutôt que sur les seules touches, parce qu'une boîte déjà
+visible est déjà « au plus près » : un clic, qui porte par définition sur
+quelque chose de visible, ne fait rien défiler. Jamais pendant un geste : la
+main fait alors autorité sur la position du tableau.
+**Portée :** `picasso/src/main.ts` (`reveal`, appelé des deux branches de
+`render`).
