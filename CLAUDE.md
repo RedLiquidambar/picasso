@@ -11,23 +11,38 @@ activity timetable that's normally done in Excel — in the form of a
 single self-contained HTML file, in the spirit of the
 [Bento](https://github.com/nyblnet/bento) project this repo comes from.
 
-**This repo doesn't contain an application yet.** It contains:
+**The app exists.** A `picasso.html` built from this repo opens a real
+timetable, reads and validates the planning it carries, and writes
+itself back to disk. What it does *not* do yet is let you change
+anything: the board is read-only.
 
+- `picasso/` — the app. `src/model/` is the `picasso/planning` document
+  model (types, mutations, validation) — pure, and compiled without DOM
+  libs so that stays true. `src/board/` computes the board's geometry as
+  plain data (`layoutBoard`, in minutes and column indices) and paints it
+  as HTML. `dev/` builds a sample camp and serves it for development
+  (`npm run dev`). `tests/` covers both, black-box.
 - `kernel/` — the app-agnostic technical base carried over from Bento
   almost as-is (see *What was kept* below). TypeScript code, no
   dependencies, no build step.
 - `server/sync-worker/` — the Cloudflare Worker relay for end-to-end
   encrypted live collaboration.
-- `docs/` — the target architecture, the invariants to respect, and
-  drafts of the document model. Some documents describe code that
-  doesn't exist yet (`format.md`, `agents.md`) — that's intentional and
-  flagged in each.
+- `docs/` — the format as the code produces it, the invariants to
+  respect, the decision log, and the target architecture. Where a
+  document still describes something unbuilt, it says so.
 
-**The next step** is to create `picasso/`: the document model
-(timetable grid, activities, library), the rendering, the drag-and-drop
-editor, phone mode, PDF export. None of that was written in this
-session — deliberately, at Julien's request, to keep this pass strictly
-to cleanup and documentation.
+**The next step is the editor** — and after it, phone mode, PDF export,
+live collaboration, and a "start a new planning from this one" template
+flow. Nothing in the app can be edited yet, so that is where the scope
+list (below) continues.
+
+Two questions are open and worth settling *before* the first editing
+feature rather than during it: where edit state lives (`main.ts` holds a
+deliberate non-store today, and says so in a comment; `architecture.md`
+§4 names a `store.ts` that doesn't exist), and where the **inverse** of
+`layoutBoard` belongs — editing needs pixel → day/track/time, snapped to
+the grid step, and every editing feature will otherwise grow its own
+copy.
 
 ## What was kept from Bento, and why
 
@@ -92,16 +107,18 @@ presentation) was removed.
   decisions unrelated to Picasso. `DECISIONS.md` was emptied and kept as
   a blank template (a log to fill in as this project goes).
 
-### What's left to do before coding `picasso/`
+### Kernel leftovers, still true
 
-- ~~**Rename `kernel/`'s internal identifiers**~~ — **done 2026-09-09**
-  (`#picasso-doc`, `picasso-*` storage keys, `picasso/enc`, …): the full
-  name list is in `docs/DECISIONS.md`. Two leftovers logged there: the
-  relay host stays `sync.bento.page` until Picasso deploys its own, and
-  the update-signing key in `kernel/src/update.ts` is still Bento's — a
-  Picasso keypair must be generated before any first release.
-- **Define the real document model** — `docs/format.md` is just a
-  starting draft, to be challenged before implementing it.
+- The relay host in `server/sync-worker/` stays `sync.bento.page` until
+  Picasso deploys its own.
+- **The update-signing key in `kernel/src/update.ts` is still Bento's.**
+  A Picasso keypair must be generated before any first release, or a
+  distributed Picasso file would accept a manifest signed by Bento. See
+  `docs/DECISIONS.md` (2026-09-09) and `docs/RELEASING.md`.
+- The kernel has no test runner of its own: `kernel/src/*.test.ts` is
+  reached by the app's runner and typechecked by `kernel/tsconfig.test.json`,
+  which points at the app's dependencies for node's types. A deliberate,
+  temporary layering inversion — `.scratch/kernel-save-findings/issues/03`.
 
 ## Product philosophy (don't deviate without noting it in DECISIONS.md)
 
@@ -123,15 +140,19 @@ presentation) was removed.
 - **Log non-trivial decisions** in `docs/DECISIONS.md` — especially ones
   that could surprise a later resumption of work (format naming
   choices, phone-mode UX tradeoffs, etc.).
-- **`kernel/` is a shared zone**: if `picasso/` one day exists alongside
-  another variant (e.g. a separately packaged "phone mode" version),
-  changes in `kernel/` must stay backward-compatible with everything
-  that imports it. See [docs/PARALLEL-WORK.md](docs/PARALLEL-WORK.md).
-- **Verify before saying it's done**: once `picasso/` exists, the bar
-  is: the typecheck passes, the single-file build succeeds, the feature
-  was tried in a real browser (not just read in the code), and — for
-  any change in `kernel/src/sync/` — the CRDT convergence sieve still
-  runs green (to be reintroduced, see `docs/RELEASING.md`).
+- **`kernel/` is a shared zone**: changes there must stay
+  backward-compatible with everything that imports it — `picasso/` today,
+  and any future variant (a separately packaged "phone mode", say).
+  Serialise kernel work rather than parallelising it, and a kernel need
+  found while working on the app is its own small change, merged on its
+  own, not folded into the app's branch. See
+  [docs/PARALLEL-WORK.md](docs/PARALLEL-WORK.md).
+- **Verify before saying it's done**: `npm run typecheck` passes (four
+  projects), `npm test` passes, `npm run build` succeeds, and the
+  feature was tried in a real browser — `npm run dev` serves the sample
+  camp and reloads on change. Reading the code is not trying it. For any
+  change in `kernel/src/sync/`, the CRDT convergence sieve must also run
+  green (to be reintroduced, see `docs/RELEASING.md`).
 - **Invent every name in example data** — sample camps, tests, docs,
   screenshots: people, initials, places, coaches. The Excel picassos at
   the repo root belong to real camps with real leaders; shape examples on
@@ -153,16 +174,34 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 
 ## Where to read next
 
-1. [docs/PLATFORM.md](docs/PLATFORM.md) — the file format invariants.
-2. [docs/architecture.md](docs/architecture.md) — how the file will be
-   built, and the techniques carried over from Bento (saving, PDF/print
-   export, drag-and-drop/resize editor).
-3. [docs/format.md](docs/format.md) — draft of the schedule's JSON
-   model.
-4. [docs/collab-design.md](docs/collab-design.md) — the design of live
-   collaboration (already implemented in `kernel/src/sync/`).
-5. [docs/security.md](docs/security.md) — the security posture
-   inherited from the collaboration engine and password-based
-   encryption.
-6. [AGENTS.md](AGENTS.md) — a short, tool-agnostic contract for any AI
+1. [CONTEXT.md](CONTEXT.md) — the domain glossary. Day, Track, Activity,
+   common activity, Category, Header field, Day leader, Responsible,
+   Team, Phone mode. Use these words; the entries say which synonyms to
+   avoid and why.
+2. [docs/PLATFORM.md](docs/PLATFORM.md) — the file format invariants.
+   Breaking one doesn't break the build, it bricks files already on
+   someone's disk.
+3. [docs/DECISIONS.md](docs/DECISIONS.md) — append-only log, most
+   recently the 2026-09-26 reshape of the document model (tracks at
+   planning level, derived dates, numbering strategies, header fields)
+   and its four reversals.
+4. [docs/format.md](docs/format.md) — the format as the code produces
+   it, with a generated example a test keeps honest.
+5. [docs/adr/](docs/adr/) — architecture decisions. Currently: why the
+   board is HTML and not canvas.
+6. [docs/architecture.md](docs/architecture.md) — how the file is built,
+   and the techniques carried over from Bento (saving, PDF/print export,
+   drag-and-drop/resize editor).
+7. [docs/collab-design.md](docs/collab-design.md) — the design of live
+   collaboration (implemented in `kernel/src/sync/`, not yet wired to
+   the app).
+8. [docs/security.md](docs/security.md) — the security posture inherited
+   from the collaboration engine and password-based encryption.
+9. [AGENTS.md](AGENTS.md) — a short, tool-agnostic contract for any AI
    agent working here.
+
+Past work, with the reasoning that produced it, is in `.scratch/`: the
+document-model and board-render trees are finished (their specs and
+tickets are worth reading before reopening a decision they settled), and
+`picasso-board-render/notes.md` is the 42-point log of the design session
+behind both.
