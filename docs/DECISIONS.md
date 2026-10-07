@@ -1183,7 +1183,13 @@ en cours de route est précisément ce qui donne une mauvaise réponse.
 ### 2026-10-07 — La sélection est ramenée à l'écran quand elle en sort
 
 **Décision :** après tout changement qui n'est pas un geste en cours, la boîte
-sélectionnée est ramenée dans la vue au plus court (`nearest`).
+sélectionnée est ramenée dans la vue au plus court (`nearest`), **l'axe des
+heures et l'en-tête déduits** : ils sont `sticky` et se posent sur les bords
+haut et gauche du conteneur, si bien qu'une boîte amenée à ras de ces bords
+arrive dessous et ne montre plus que sa bordure — vers le bas et la droite
+rien ne gêne, vers le haut et la gauche l'erreur valait exactement la largeur
+de l'axe et la hauteur de l'en-tête. C'est dit en `scroll-margin`, le mot du
+navigateur pour « le bord utile de cette boîte n'est pas son vrai bord ».
 **Pourquoi :** un camp est bien plus large qu'un écran et la grille plus haute
 que la plupart des fenêtres. Une flèche peut donc sélectionner — et `D`+flèche
 **déplacer** — une activité que personne ne voit : on édite à l'aveugle. Appelé

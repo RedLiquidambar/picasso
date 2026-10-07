@@ -403,7 +403,20 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const id = store.selection.ids[0]
     if (id === undefined) return
     const box = board.querySelector(`.board-box[data-activity-id="${CSS.escape(id)}"]`)
-    if (box instanceof HTMLElement) box.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (!(box instanceof HTMLElement)) return
+    // The time axis and the header are STICKY: they sit over the scroller's
+    // own top and left edges, so a box brought flush against those edges
+    // arrives underneath them and only its border shows. Going down or right
+    // there is nothing in the way and `nearest` was already right; going up
+    // or left it was off by exactly the width of the axis and the height of
+    // the header. `scroll-margin` is the browser's own word for "this box's
+    // useful edge is not its real edge", which keeps the arithmetic — and
+    // "already visible means do nothing" — where it belongs.
+    const head = board.querySelector('.board-head')
+    const axis = board.querySelector('.board-axis')
+    box.style.scrollMarginTop = `${head === null ? 0 : head.getBoundingClientRect().height}px`
+    box.style.scrollMarginLeft = `${axis === null ? 0 : axis.getBoundingClientRect().width}px`
+    box.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
   function render(): void {
