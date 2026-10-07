@@ -69,3 +69,12 @@ tray/android/*/build/
 # purpose: ~/.zshrc picks the personal gh account by directory, and /tmp gets
 # reaped — seven worktrees were lost from it in one day.
 .worktrees/
+
+# The reference picassos at the repo root are REAL camps with real leaders'
+# names (CLAUDE.md says so, and that is why example data must be invented).
+# `origin` is still nyblnet/bento — a PUBLIC repo — so one `git add -A` and a
+# push would publish them, which is exactly the shape of the two accidents
+# narrated above. Matched by extension, anywhere, with LibreOffice's lock
+# files beside them. Shape examples on their structure; never commit them.
+*.xlsx
+.~lock.*#
