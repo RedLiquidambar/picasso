@@ -33,7 +33,7 @@
 import { minutesOf } from './board/clock.ts'
 import { landActivity, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
-import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
+import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { PlanningDoc } from './model.ts'
 
 /** What the hand is doing. `'resize-start' | 'resize-end' | 'span'` join it
@@ -62,7 +62,6 @@ export interface Gesture {
   /** The column it was drawn in at the grab — a band's Day's first — and
    *  how many columns it covered. The step sideways is measured from here. */
   fromColumn: number
-  fromSpan: number
   /** True once the hand has travelled far enough for this to be a drag
    *  rather than a click. Sticky: coming back under the threshold does not
    *  turn a drag back into a click. */
@@ -124,7 +123,6 @@ export function beginGesture(
       end: activity.end,
     },
     fromColumn: box.column,
-    fromSpan: box.span,
     moved: false,
   }
 }
@@ -187,10 +185,7 @@ function targetOf(
       const { colWidth, pxPerMinute } = gesture.metrics
       const startMinutes = snapToStep(doc, minutesOf(gesture.before.start) + delta.dy / pxPerMinute)
       if (gesture.before.trackId === null) {
-        const dayWidth = colWidth * Math.max(1, gesture.fromSpan)
-        const at = layout.days.findIndex((d) => d.dayId === gesture.before.dayId)
-        const step = Math.round(delta.dx / dayWidth)
-        const dayId = dayWithColumns(layout, at + step, step)
+        const dayId = dayAcross(layout, gesture.before.dayId, delta.dx, colWidth)
         return landActivity(doc, layout, gesture.activityId, { startMinutes, ...(dayId === null ? {} : { dayId }) })
       }
       const column = gesture.fromColumn + Math.round(delta.dx / colWidth)
@@ -199,17 +194,34 @@ function targetOf(
   }
 }
 
-/** The Day at `index`, clamped to the board — and, if that one shows no
- *  column, the nearest one back the way the hand came. Null when no Day
- *  shows anything, which is a board with nothing on it. */
-function dayWithColumns(layout: BoardLayout, index: number, direction: number): string | null {
-  const back = direction >= 0 ? -1 : 1
-  let at = Math.min(Math.max(index, 0), layout.days.length - 1)
-  while (at >= 0 && at < layout.days.length) {
-    if (layout.days[at].columnCount > 0) return layout.days[at].dayId
-    at += back
+/**
+ * The Day a band lands on, for a hand that has carried it `dx` from the Day
+ * it was grabbed on. Null when no Day shows a column at all, which is a
+ * board with nothing on it.
+ *
+ * Days are NOT all the same width: one that hides a Track is narrower than
+ * its neighbours. So the distance travelled cannot be divided by "the width
+ * of a Day" — doing that measured every Day crossed with the GRABBED Day's
+ * ruler, and a drag across Days of differing widths drifted further out with
+ * each one it passed. What travels with the hand is the band's centre, so
+ * the Day it lands on is the one whose own centre is nearest to where that
+ * centre has arrived. With Days of equal width that is exactly what rounding
+ * gave; with unequal ones it is the answer rounding was approximating.
+ *
+ * A Day showing no column is not a candidate: a band there would be drawn
+ * nowhere. It also has no width, so it never displaces the Days after it.
+ */
+function dayAcross(layout: BoardLayout, fromDayId: string, dx: number, colWidth: number): string | null {
+  const centre = (day: BoardDay): number => (day.firstColumn + day.columnCount / 2) * colWidth
+  const from = layout.days.find((d) => d.dayId === fromDayId)
+  if (from === undefined) return null
+  const landed = centre(from) + dx
+  let best: BoardDay | null = null
+  for (const day of layout.days) {
+    if (day.columnCount === 0) continue
+    if (best === null || Math.abs(centre(day) - landed) < Math.abs(centre(best) - landed)) best = day
   }
-  return null
+  return best === null ? null : best.dayId
 }
 
 /** The landing as a rectangle to draw a dashed line around: its first

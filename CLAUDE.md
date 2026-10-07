@@ -26,7 +26,11 @@ there is.
   it as HTML. `src/store.ts` owns the editor's state and `src/drag.ts`
   the gesture, both pure; `src/main.ts` is the shell and the board's DOM
   adapter. `dev/` builds a sample camp and serves it for development
-  (`npm run dev`). `tests/` covers all of it, black-box.
+  (`npm run dev`). `tests/` covers the pure parts black-box — the model,
+  the board's geometry, the store and the gesture. The DOM adapter in
+  `main.ts` has no test seam, deliberately: there is no jsdom in the
+  runner, and what it does is translate a store's description into nodes.
+  It is checked in a browser instead.
 - `kernel/` — the app-agnostic technical base carried over from Bento
   almost as-is (see *What was kept* below). TypeScript code, no
   dependencies, no build step.

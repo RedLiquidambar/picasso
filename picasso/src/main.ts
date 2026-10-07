@@ -202,6 +202,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // The system taking the pointer back is not a drop. Neither is losing the
   // window — that one is caught beside the held keys, further down.
   view.addEventListener('pointercancel', () => { abandon() })
+  // Capture can also be revoked WITHOUT a `pointercancel` — the element
+  // leaving the document, the browser deciding the gesture is no longer
+  // ours. The hand is then no longer heard and the drag cannot be finished,
+  // so it is abandoned rather than left half-held. A normal drop reaches
+  // here too, since releasing the capture is what ends it, but `letGo` has
+  // already cleared the gesture by then and `abandon` finds nothing to do.
+  view.addEventListener('lostpointercapture', () => { abandon() })
 
   /** What the store says should be on screen: a clone at the free offset,
    *  and a dashed outline where it would land. Those two, and nothing
@@ -280,8 +287,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
     grab.clone?.remove()
     grab.outline?.remove()
     grab.node.classList.remove('board-box-dragging', 'board-box-carried')
-    try { grab.node.releasePointerCapture(grab.pointerId) } catch { /* already released */ }
+    // cleared BEFORE the capture is released, not after: releasing it is
+    // what fires `lostpointercapture`, and that listener abandons whatever
+    // gesture it finds. Leaving this one in hand there would turn every
+    // normal drop into an abandoned drag.
+    const { node, pointerId } = grab
     grab = null
+    try { node.releasePointerCapture(pointerId) } catch { /* already released */ }
     readout.textContent = ''
   }
 

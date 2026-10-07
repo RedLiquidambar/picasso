@@ -351,3 +351,24 @@ test('a drop that changes nothing changes nothing at all', () => {
   assert.equal(store.canUndo, false)
   assert.equal(store.dirty, false)
 })
+
+test('a band crossing Days of different widths does not drift', () => {
+  // Days are not all the same width: Day 2 hides a timeline, so it is two
+  // columns where Days 1 and 3 are three. Dividing the distance travelled by
+  // "the width of a Day" measured every Day crossed with the GRABBED Day's
+  // ruler, and the error compounded with each one passed.
+  //
+  // 448px is four columns. From Day 1 that is past Day 2 entirely — Day 1 is
+  // three columns wide and Day 2 only two — so the hand is over Day 3. The
+  // old arithmetic made it 448/336, rounded to one Day, and stopped short.
+  const { doc, id, days, tracks } = fixture()
+  const store = holding(doc, id.repas, columnOf(doc, days.day1, tracks.grizzlis))
+  store.pointerAt({ x: 4 * METRICS.colWidth, y: 0 }, NO_MODS)
+  assert.equal(store.preview?.landing.dayId, days.day3, 'four columns from Day 1 is Day 3, not Day 2')
+  assert.equal(store.preview?.outline.span, 3, 'and it takes Day 3’s width')
+
+  // the near side still works: half a Day is not yet a Day
+  const back = holding(doc, id.repas, columnOf(doc, days.day1, tracks.grizzlis))
+  back.pointerAt({ x: METRICS.colWidth, y: 0 }, NO_MODS)
+  assert.equal(back.preview?.landing.dayId, days.day1, 'one column is less than half a Day')
+})

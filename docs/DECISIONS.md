@@ -1199,3 +1199,40 @@ quelque chose de visible, ne fait rien défiler. Jamais pendant un geste : la
 main fait alors autorité sur la position du tableau.
 **Portée :** `picasso/src/main.ts` (`reveal`, appelé des deux branches de
 `render`).
+
+### 2026-10-07 — Un Jour n'a pas la largeur du Jour d'à côté : une bande se mesure en centres
+
+**Décision :** le Jour où atterrit une activité commune tirée à la main est
+celui dont le **centre** est le plus proche de l'endroit où le centre de la
+bande est arrivé — et non le résultat d'une division de la distance parcourue
+par « la largeur d'un Jour ».
+**Pourquoi :** les Jours n'ont pas tous la même largeur, un Jour qui masque une
+Track étant plus étroit que ses voisins. Diviser par une largeur unique
+revenait à mesurer tous les Jours traversés avec la règle du Jour **de
+départ**, et l'erreur s'accumulait à chaque Jour franchi : depuis un Jour de
+trois colonnes, quatre colonnes vers la droite tombaient sur le Jour 2 alors
+que la main était déjà au-dessus du Jour 3. Ce qui se déplace avec la main,
+c'est le centre de la bande ; à largeurs égales la règle des centres donne
+exactement ce que donnait l'arrondi, à largeurs inégales elle donne ce que
+l'arrondi approchait. Un Jour sans colonne n'est pas candidat (une bande n'y
+serait dessinée nulle part) et, n'ayant pas de largeur, ne décale pas les
+suivants.
+**Portée :** `picasso/src/drag.ts` (`dayAcross`, qui remplace
+`dayWithColumns` ; le champ `fromSpan` du geste disparaît avec elle),
+`picasso/tests/drag.test.ts`.
+
+### 2026-10-07 — `lostpointercapture` abandonne le geste, et `letGo` vide la prise avant de relâcher
+
+**Décision :** la perte de la capture du pointeur annule le geste, comme
+`pointercancel`, Échap et la perte de focus. `letGo` met la prise à `null`
+**avant** de relâcher la capture.
+**Pourquoi :** la capture peut être révoquée sans qu'aucun `pointercancel` ne
+soit envoyé — l'élément quitte le document, le navigateur décide que le geste
+n'est plus le nôtre. La main n'est alors plus entendue et le glisser ne peut
+plus être terminé : le laisser à moitié tenu est pire que l'abandonner. Un
+lâcher normal passe aussi par là, puisque relâcher la capture est ce qui le
+termine ; l'ordre dans `letGo` fait que l'écouteur n'y trouve plus rien à
+abandonner, et cette garantie tient à l'ordre du code et non à celui de la
+file d'événements. Les deux documents décrivaient déjà cet écouteur ; il
+n'existait pas.
+**Portée :** `picasso/src/main.ts` (l'écouteur, l'ordre dans `letGo`).
