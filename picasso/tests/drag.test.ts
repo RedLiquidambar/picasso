@@ -74,8 +74,22 @@ const placeOf = (doc: PlanningDoc, id: string): string => {
 function holding(doc: PlanningDoc, id: string, column: number): EditorStore {
   const store = createStore(doc, 'edit')
   store.clickBoard({ activityId: id, column })
-  assert.equal(store.beginGesture('move', id, METRICS, { x: 0, y: 0 }), true, 'the gesture did not start')
+  assert.equal(store.beginGesture({ kind: 'move', ids: [id] }, METRICS, { x: 0, y: 0 }), true, 'the gesture did not start')
   return store
+}
+
+/** The single landing of the move in flight.
+ *
+ *  A move's preview carries a LIST of landings, one per activity in hand
+ *  (notes 85) — and nothing puts more than one in it until a block can be
+ *  dragged. This is that one, with the narrowing a union asks for done in
+ *  one place rather than at every assertion. */
+function carried(store: EditorStore) {
+  const shown = store.preview
+  assert.ok(shown?.kind === 'move', 'no move is in flight')
+  const [only] = shown.landings
+  assert.ok(only, 'a move with nothing in hand')
+  return only
 }
 
 /** Drag the held activity by `dx, dy` pixels and let go — in three points,
@@ -122,7 +136,7 @@ test('a movement under eight pixels is a click: nothing moves, nothing is undoab
   store.pointerAt({ x: 3, y: 4 }, NO_MODS)
   assert.equal(store.preview?.crossedThreshold, false, 'the adapter must show nothing yet')
   // and what it would land on, were it asked, is where it already is
-  assert.equal(store.preview?.landing.start, '09:00')
+  assert.equal(carried(store).landing.start, '09:00')
   store.commitGesture()
   assert.equal(store.doc, before, 'a tremor rescheduled an activity')
   assert.equal(store.canUndo, false)
@@ -190,12 +204,12 @@ test('a common activity moves from Day to Day, and takes the width of the Day it
   // its horizontal step is the width of a DAY — three columns here — not of
   // a column: dragging it one column over is not yet another Day
   store.pointerAt({ x: METRICS.colWidth, y: 0 }, NO_MODS)
-  assert.equal(store.preview?.landing.dayId, days.day1, 'one column is less than half a Day')
+  assert.equal(carried(store).landing.dayId, days.day1, 'one column is less than half a Day')
   store.pointerAt({ x: 3 * METRICS.colWidth, y: 0 }, NO_MODS)
-  assert.equal(store.preview?.landing.dayId, days.day2)
+  assert.equal(carried(store).landing.dayId, days.day2)
   // Day 2 hides a timeline, so the outline is two columns wide, not three
-  assert.equal(store.preview?.outline.span, 2, 'a band takes the width of the Day it lands on')
-  assert.equal(store.preview?.outline.column, columnOf(doc, days.day2, tracks.lynx))
+  assert.equal(carried(store).outline.span, 2, 'a band takes the width of the Day it lands on')
+  assert.equal(carried(store).outline.column, columnOf(doc, days.day2, tracks.lynx))
   store.commitGesture()
   const after = activityOf(store.doc, id.repas)
   assert.equal(after.dayId, days.day2)
@@ -209,14 +223,15 @@ test('the clone follows the hand freely while the outline shows the snapped land
   // 29 pixels down is 24 minutes: the hand is between two steps…
   store.pointerAt({ x: 17, y: 29 }, NO_MODS)
   const shown = store.preview
-  assert.ok(shown)
+  assert.ok(shown?.kind === 'move')
   // …the clone is exactly where the hand is, unsnapped…
   assert.deepEqual(shown.freeOffset, { dx: 17, dy: 29 })
   // …and the outline is on the grid, at the half-hour
-  assert.equal(shown.landing.start, '09:30')
-  assert.equal(shown.outline.offsetMinutes, 150, 'minutes from the top of the grid, 07:00 to 09:30')
-  assert.equal(shown.outline.heightMinutes, 90)
-  assert.equal(shown.outline.span, 1)
+  const landed = carried(store)
+  assert.equal(landed.landing.start, '09:30')
+  assert.equal(landed.outline.offsetMinutes, 150, 'minutes from the top of the grid, 07:00 to 09:30')
+  assert.equal(landed.outline.heightMinutes, 90)
+  assert.equal(landed.outline.span, 1)
 })
 
 test('the same point twice describes the same thing, so a scrolling board does not make it creep', () => {
@@ -319,13 +334,13 @@ test('a gesture in flight owns the board: nothing else may change what is drawn'
   assert.deepEqual(store.selection.ids, [id.atelier])
   assert.equal(store.doc, drawn)
   // …and a second gesture cannot start on top of the first
-  assert.equal(store.beginGesture('move', id.repas, METRICS, { x: 0, y: 0 }), false)
+  assert.equal(store.beginGesture({ kind: 'move', ids: [id.repas] }, METRICS, { x: 0, y: 0 }), false)
 })
 
 test('nothing can be taken hold of in show mode', () => {
   const { doc, id, days, tracks } = fixture()
   const store = createStore(doc, 'show')
-  assert.equal(store.beginGesture('move', id.atelier, METRICS, { x: 0, y: 0 }), false)
+  assert.equal(store.beginGesture({ kind: 'move', ids: [id.atelier] }, METRICS, { x: 0, y: 0 }), false)
   assert.equal(store.preview, null)
   // nor can an activity the board draws nowhere: Day 2 hides the Grizzlis,
   // so an activity on that timeline has no box to grab
@@ -335,7 +350,41 @@ test('nothing can be taken hold of in show mode', () => {
   })
   hidden = next
   const editing = createStore(hidden, 'edit')
-  assert.equal(editing.beginGesture('move', offscreen, METRICS, { x: 0, y: 0 }), false)
+  assert.equal(editing.beginGesture({ kind: 'move', ids: [offscreen] }, METRICS, { x: 0, y: 0 }), false)
+})
+
+test('a gesture of a kind nothing answers for yet is refused at the grab', () => {
+  // The four kinds below are each their own ticket. Until one is written its
+  // gesture must not START, and that is not a nicety: the adapter takes the
+  // pointer capture and calls `preventDefault` the moment a grab succeeds,
+  // so a gesture that begins and then describes nothing would leave the box
+  // stuck to the hand and the grid inert until the button came back up.
+  //
+  // `holdOf` makes this worth pinning: it returns an empty hand — a SUCCESS
+  // — for a create and a lasso, because neither takes hold of an activity.
+  // The refusal is the only thing standing between that and a live gesture
+  // with nothing to say.
+  const { doc, id, days, tracks } = fixture()
+  const column = columnOf(doc, days.day1, tracks.lynx)
+  const spot = { column, dayId: days.day1, trackId: tracks.lynx, minutes: 9 * 60 }
+  for (const subject of [
+    { kind: 'resize-start', id: id.atelier },
+    { kind: 'resize-end', id: id.atelier },
+    { kind: 'span', id: id.atelier },
+    { kind: 'create', spot },
+    { kind: 'lasso' },
+  ] as const) {
+    const store = createStore(doc, 'edit')
+    store.clickBoard({ activityId: id.atelier, column })
+    assert.equal(
+      store.beginGesture(subject, METRICS, { x: 0, y: 0 }),
+      false,
+      `a ${subject.kind} gesture started`,
+    )
+    assert.equal(store.preview, null)
+    // and the board is untouched: no gesture means the keyboard still works
+    assert.equal(store.moveSelection('down'), true, `a ${subject.kind} grab left the editor held`)
+  }
 })
 
 test('a drop that changes nothing changes nothing at all', () => {
@@ -345,11 +394,36 @@ test('a drop that changes nothing changes nothing at all', () => {
   // column: it lands exactly where it was
   store.pointerAt({ x: 9, y: 2 }, NO_MODS)
   assert.equal(store.preview?.crossedThreshold, true)
-  assert.equal(store.preview?.landing.start, '09:00')
+  assert.equal(carried(store).landing.start, '09:00')
   store.commitGesture()
   assert.equal(store.doc, doc, 'picking an activity up and putting it back is not an edit')
   assert.equal(store.canUndo, false)
   assert.equal(store.dirty, false)
+})
+
+test('the head ends up on what was dragged, never on what happened to be selected', () => {
+  // A gesture may begin on an activity the selection does not contain: the
+  // store's API allows it, and "a press outside the selection collapses to
+  // what was pressed" is how a block will be dragged. A head left on the
+  // old selection would be a ring on one activity and a walk from another —
+  // the next arrow would step from somewhere the reader cannot see.
+  const { doc, id, days, tracks } = fixture()
+  const store = createStore(doc, 'edit')
+  store.clickBoard({ activityId: id.veillee, column: columnOf(doc, days.day1, tracks.pinsons) })
+  assert.equal(store.selection.headId, id.veillee)
+
+  // nothing clicks the workshop: the gesture simply takes hold of it
+  assert.equal(store.beginGesture({ kind: 'move', ids: [id.atelier] }, METRICS, { x: 0, y: 0 }), true)
+  store.pointerAt({ x: 0, y: 4 * STEP_PX }, NO_MODS)
+  store.commitGesture()
+
+  assert.deepEqual(store.selection.ids, [id.atelier])
+  assert.equal(store.selection.headId, id.atelier, 'the head stayed on an activity nobody dragged')
+  assert.equal(store.selection.anchorId, id.atelier)
+  // and the arrows walk from it: the Day's own next activity, not the
+  // evening's neighbour
+  store.walk('down')
+  assert.deepEqual(store.selection.ids, [id.repas], 'the walk started from the old selection')
 })
 
 test('a band crossing Days of different widths does not drift', () => {
@@ -364,11 +438,11 @@ test('a band crossing Days of different widths does not drift', () => {
   const { doc, id, days, tracks } = fixture()
   const store = holding(doc, id.repas, columnOf(doc, days.day1, tracks.grizzlis))
   store.pointerAt({ x: 4 * METRICS.colWidth, y: 0 }, NO_MODS)
-  assert.equal(store.preview?.landing.dayId, days.day3, 'four columns from Day 1 is Day 3, not Day 2')
-  assert.equal(store.preview?.outline.span, 3, 'and it takes Day 3’s width')
+  assert.equal(carried(store).landing.dayId, days.day3, 'four columns from Day 1 is Day 3, not Day 2')
+  assert.equal(carried(store).outline.span, 3, 'and it takes Day 3’s width')
 
   // the near side still works: half a Day is not yet a Day
   const back = holding(doc, id.repas, columnOf(doc, days.day1, tracks.grizzlis))
   back.pointerAt({ x: METRICS.colWidth, y: 0 }, NO_MODS)
-  assert.equal(back.preview?.landing.dayId, days.day1, 'one column is less than half a Day')
+  assert.equal(carried(back).landing.dayId, days.day1, 'one column is less than half a Day')
 })

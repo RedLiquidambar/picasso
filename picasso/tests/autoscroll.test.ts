@@ -27,9 +27,23 @@ import assert from 'node:assert/strict'
 
 import { AUTOSCROLL_EDGE_PX, AUTOSCROLL_MAX_PX, autoscrollBy } from '../src/drag.ts'
 import { createStore } from '../src/store.ts'
-import type { BoardMetrics } from '../src/store.ts'
+import type { BoardMetrics, EditorStore } from '../src/store.ts'
 import { layoutBoard } from '../src/board/layout.ts'
 import { SHOW, camp, place } from './board-fixtures.ts'
+
+/** The single landing of the move in flight.
+ *
+ *  A move's preview carries a LIST of landings, one per activity in hand
+ *  (notes 85) — and nothing puts more than one in it until a block can be
+ *  dragged. This is that one, with the narrowing a union asks for done in
+ *  one place rather than at every assertion. */
+function carried(store: EditorStore) {
+  const shown = store.preview
+  assert.ok(shown?.kind === 'move', 'no move is in flight')
+  const [only] = shown.landings
+  assert.ok(only, 'a move with nothing in hand')
+  return only
+}
 
 /** A board's window: a thousand pixels of a camp that is much wider. */
 const WINDOW = { left: 100, top: 50, right: 1100, bottom: 650 }
@@ -99,14 +113,14 @@ test('the preview keeps following while the board scrolls under a stationary poi
   const { doc, id, days, tracks } = fixture()
   const store = createStore(doc, 'edit')
   store.clickBoard({ activityId: id, column: 0 })
-  store.beginGesture('move', id, METRICS, { x: 0, y: 0 })
+  store.beginGesture({ kind: 'move', ids: [id] }, METRICS, { x: 0, y: 0 })
 
   const landings: string[] = []
   // ten frames at the fastest step the board allows
   for (let frame = 1; frame <= 10; frame += 1) {
     const scrolled = frame * AUTOSCROLL_MAX_PX
     store.pointerAt({ x: scrolled, y: 0 }, { copy: false })
-    landings.push(store.preview?.landing.trackId ?? 'common')
+    landings.push(carried(store).landing.trackId ?? 'common')
   }
   // the landing really did walk across the board, column by column, with the
   // hand perfectly still
@@ -114,7 +128,7 @@ test('the preview keeps following while the board scrolls under a stationary poi
   assert.equal(landings[3], tracks[1], '72 pixels of scroll is most of a column')
   assert.equal(landings.at(-1), tracks[2], '180 pixels is a column and a half, which is nearer the second')
   assert.ok(new Set(landings).size > 1, 'the preview never moved, so the reader was told nothing')
-  assert.equal(store.preview?.landing.dayId, days[0])
+  assert.equal(carried(store).landing.dayId, days[0])
 })
 
 test('feeding the gesture the same position twice says the same thing twice', () => {
@@ -125,7 +139,7 @@ test('feeding the gesture the same position twice says the same thing twice', ()
   const { doc, id } = fixture()
   const store = createStore(doc, 'edit')
   store.clickBoard({ activityId: id, column: 0 })
-  store.beginGesture('move', id, METRICS, { x: 0, y: 0 })
+  store.beginGesture({ kind: 'move', ids: [id] }, METRICS, { x: 0, y: 0 })
 
   store.pointerAt({ x: 170, y: 53 }, { copy: false })
   const once = JSON.stringify(store.preview)
@@ -135,7 +149,7 @@ test('feeding the gesture the same position twice says the same thing twice', ()
   // and what is written is what the outline last said, to the minute and to
   // the column: holding still at the edge leaves the activity where the
   // reader was shown it would go
-  const promised = store.preview?.landing
+  const promised = carried(store).landing
   assert.ok(promised)
   store.commitGesture()
   const landed = store.doc.activities.find((a) => a.id === id)
@@ -156,13 +170,13 @@ test('the gesture is told where the pointer is, never how far it has come', () =
 
   const atOnce = createStore(doc, 'edit')
   atOnce.clickBoard({ activityId: id, column: 0 })
-  atOnce.beginGesture('move', id, METRICS, { x: 0, y: 0 })
+  atOnce.beginGesture({ kind: 'move', ids: [id] }, METRICS, { x: 0, y: 0 })
   atOnce.pointerAt(target, { copy: false })
   atOnce.commitGesture()
 
   const frameByFrame = createStore(doc, 'edit')
   frameByFrame.clickBoard({ activityId: id, column: 0 })
-  frameByFrame.beginGesture('move', id, METRICS, { x: 0, y: 0 })
+  frameByFrame.beginGesture({ kind: 'move', ids: [id] }, METRICS, { x: 0, y: 0 })
   for (let i = 1; i <= 100; i += 1) {
     frameByFrame.pointerAt({ x: (target.x * i) / 100, y: (target.y * i) / 100 }, { copy: false })
   }
@@ -182,7 +196,7 @@ test('the board’s measurements are not among the things a scroll changes', () 
   store.clickBoard({ activityId: id, column: 0 })
   // a metrics object that would be noticed if it were read again
   const metrics: BoardMetrics = { ...METRICS }
-  store.beginGesture('move', id, metrics, { x: 0, y: 0 })
+  store.beginGesture({ kind: 'move', ids: [id] }, metrics, { x: 0, y: 0 })
   Object.freeze(metrics)
   for (let frame = 1; frame <= 20; frame += 1) {
     store.pointerAt({ x: frame * AUTOSCROLL_MAX_PX, y: 0 }, { copy: false })

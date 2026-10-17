@@ -3,10 +3,10 @@
 // of what would happen if the hand let go now.
 //
 // Pure and DOM-free, like the store that drives it. Everything interesting
-// about a drag — the threshold between a click and a drag, the clamp at the
-// grid's last hour, a band stepping Day-wise, a modifier flipping half way
-// through — is then a node test instead of something only a hand can try
-// (notes 17).
+// about a gesture — the threshold between a click and a drag, the clamp at
+// the grid's last hour, a band stepping Day-wise, a modifier flipping half
+// way through — is then a node test instead of something only a hand can
+// try (notes 17).
 //
 // Three rules, all three learned at the prototype and all three load-bearing:
 //
@@ -26,68 +26,152 @@
 //    sticky, and the outline carries the honesty the snapping was supposed
 //    to carry (notes 22, reversed by 74).
 //
-// Shaped for what comes next: `GestureKind` has one value today and the
-// resize and whole-day-extend slices add cases to `targetOf` rather than
-// restructure anything.
+// A gesture is about a SUBJECT, and that is what lets five gestures share
+// one machine (notes 85): a move is about SEVERAL activities, an edge is
+// about one, a create is about a place on the grid where no activity exists
+// yet, and a lasso is about no activity at all. Written as three entry
+// points instead, each would carry its own copy of the threshold, the
+// once-per-gesture metrics and autoscroll's idempotent re-entry, and the
+// copies would drift apart.
+//
+// Only `'move'` is answered for today. Each kind below belongs to its own
+// ticket, and turning one on is a case added here and a kind added to
+// `ANSWERED` — never a restructuring.
 
 import { minutesOf } from './board/clock.ts'
 import { landActivity, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
-import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
+import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
 import type { PlanningDoc } from './model.ts'
 
-/** What the hand is doing. `'resize-start' | 'resize-end' | 'span'` join it
- *  with their own slices; the machine is shaped so that they add a case. */
-export type GestureKind = 'move'
+/**
+ * What a gesture is ABOUT.
+ *
+ * `'span'` is the whole-day extend, named for what it changes rather than
+ * for the edge it is dragged from: both side edges do the same thing, and
+ * one of them does it in reverse. `'create'` carries the spot the hand
+ * pressed on — the one absolute position a create needs (notes 100), after
+ * which it is deltas like everything else. A lasso carries nothing at all:
+ * its rectangle is the grab and the current point.
+ */
+export type GestureSubject =
+  | { kind: 'move'; ids: readonly string[] }
+  | { kind: 'resize-start' | 'resize-end' | 'span'; id: string }
+  | { kind: 'create'; spot: BoardSpot }
+  | { kind: 'lasso' }
+
+/** What the hand is doing: the subject's own tag, so that the two can never
+ *  name different sets. */
+export type GestureKind = GestureSubject['kind']
 
 /** Read LIVE on every point, because it may flip half way through a drag —
  *  Ctrl, never Alt: on Linux the window manager takes Alt-drag before the
- *  page ever sees it (notes 20, reversed at the prototype). Carried here;
- *  copying itself is a later slice. */
+ *  page ever sees it (notes 20, reversed at the prototype). It means
+ *  something for a move and nothing for an edge: there is no such thing as
+ *  resizing a copy. */
 export interface Modifiers {
   copy: boolean
+}
+
+/** One activity in hand: where it was at the grab, and the column it was
+ *  drawn in. A move holds several, an edge gesture holds one, a create and
+ *  a lasso hold none. */
+export interface Held {
+  activityId: string
+  /** The placement at the grab: what an abandoned gesture goes back to —
+   *  which costs nothing, since an abandoned gesture wrote nothing. */
+  before: Landing
+  /** The column it was drawn in at the grab — a band's Day's first. The
+   *  step sideways is measured from here. */
+  fromColumn: number
 }
 
 /** One gesture in flight. A value the store replaces, like everything else
  *  it holds — nothing here is written into. */
 export interface Gesture {
-  kind: GestureKind
-  activityId: string
+  subject: GestureSubject
   metrics: BoardMetrics
   /** Where the pointer was at the grab, in the board's content space. */
   from: BoardPoint
-  /** The activity's placement at the grab: what an abandoned drag goes back
-   *  to — which costs nothing, since an abandoned drag wrote nothing. */
-  before: Landing
-  /** The column it was drawn in at the grab — a band's Day's first — and
-   *  how many columns it covered. The step sideways is measured from here. */
-  fromColumn: number
+  held: readonly Held[]
   /** True once the hand has travelled far enough for this to be a drag
    *  rather than a click. Sticky: coming back under the threshold does not
    *  turn a drag back into a click. */
   moved: boolean
 }
 
-/** What the adapter paints, and the whole of what it knows. */
-export interface GesturePreview {
-  activityId: string
-  kind: GestureKind
-  /** False below the threshold: the adapter shows nothing at all yet. */
-  crossedThreshold: boolean
-  /** Raw, unsnapped, in pixels: the clone that follows the hand. */
-  freeOffset: { dx: number; dy: number }
-  /** Where it would land if the hand let go now — snapped and clamped. */
-  landing: Landing
-  /** The same landing as a rectangle to outline, in the board's own units:
-   *  columns across, minutes down. */
-  outline: {
-    column: number
-    span: number
-    offsetMinutes: number
-    heightMinutes: number
-  }
-  copy: boolean
+/** A landing as a rectangle to draw a dashed line around, in the board's
+ *  own units: columns across, minutes down. */
+export interface Outline {
+  column: number
+  span: number
+  offsetMinutes: number
+  heightMinutes: number
 }
+
+/** Where one activity in hand would land, and the outline that says so. */
+export interface PreviewLanding {
+  activityId: string
+  landing: Landing
+  outline: Outline
+}
+
+/** The rectangle a lasso has swept, in the board's content space. */
+export interface LassoRect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/**
+ * What the adapter paints, and the whole of what it knows — a union on the
+ * subject's tag.
+ *
+ * All five share the threshold and nothing else, because that is all they
+ * genuinely have in common: a move drags a clone and an edge does not, a
+ * create has no activity to clone, and a lasso paints a rectangle rather
+ * than a landing. Sharing more would mean a field that means nothing for
+ * three of the five, which is the shape where a reader has to work out
+ * which fields this kind honours.
+ */
+export type GesturePreview =
+  | {
+      kind: 'move'
+      crossedThreshold: boolean
+      /** Raw, unsnapped, in pixels: the clone that follows the hand. */
+      freeOffset: { dx: number; dy: number }
+      /** One per activity in hand — one today, and not only because no
+       *  adapter outlines several yet: a block also needs the rigid group
+       *  clamp (notes 24), and nothing here has it. Several ids in a move
+       *  would be clamped one at a time, which is exactly the silent
+       *  deformation that clamp exists to prevent. Ticket 08 writes both. */
+      landings: readonly PreviewLanding[]
+      copy: boolean
+    }
+  | {
+      kind: 'resize-start' | 'resize-end' | 'span'
+      crossedThreshold: boolean
+      /** Exactly one: an edge belongs to a single activity, and a group is
+       *  never resized (notes 11). */
+      landings: readonly PreviewLanding[]
+    }
+  | {
+      kind: 'create'
+      crossedThreshold: boolean
+      /** Where the new activity would be. There is no clone and no free
+       *  offset: nothing exists yet to follow the hand. */
+      landing: Landing
+      outline: Outline
+    }
+  | {
+      kind: 'lasso'
+      crossedThreshold: boolean
+      rect: LassoRect
+      /** What it would take hold of, so that the store can ring them and
+       *  the adapter needs to know nothing about what it swept. */
+      ids: readonly string[]
+    }
 
 /**
  * Eight CSS pixels decide a click from a drag — confirmed by hand at the
@@ -98,24 +182,51 @@ export interface GesturePreview {
  */
 export const DRAG_THRESHOLD_PX = 8
 
-/** Where a gesture on `activityId` starts, or null when the board draws no
- *  box for it — nothing that cannot be seen can be grabbed. */
+/** Where a gesture on `subject` starts, or null when it cannot start at
+ *  all: a kind not yet answered for, or an activity the board draws no box
+ *  for — nothing that cannot be seen can be grabbed. */
 export function beginGesture(
   doc: PlanningDoc,
   layout: BoardLayout,
-  kind: GestureKind,
-  activityId: string,
+  subject: GestureSubject,
   metrics: BoardMetrics,
   at: BoardPoint,
 ): Gesture | null {
+  if (ANSWERS[subject.kind] === undefined) return null
+  const held = holdOf(doc, layout, subject)
+  if (held === null) return null
+  return { subject, metrics, from: at, held, moved: false }
+}
+
+/** The activities a subject takes hold of, or null when one it names is not
+ *  on the board. A move of nothing is not a move; a create and a lasso hold
+ *  nothing and that is not the same as failing. */
+function holdOf(doc: PlanningDoc, layout: BoardLayout, subject: GestureSubject): readonly Held[] | null {
+  switch (subject.kind) {
+    case 'move': {
+      const held = subject.ids.map((id) => holdOne(doc, layout, id)).filter(isHeld)
+      return held.length === subject.ids.length && held.length > 0 ? held : null
+    }
+    case 'resize-start':
+    case 'resize-end':
+    case 'span': {
+      const one = holdOne(doc, layout, subject.id)
+      return one === null ? null : [one]
+    }
+    case 'create':
+    case 'lasso':
+      return []
+  }
+}
+
+const isHeld = (held: Held | null): held is Held => held !== null
+
+function holdOne(doc: PlanningDoc, layout: BoardLayout, activityId: string): Held | null {
   const activity = doc.activities.find((a) => a.id === activityId)
   const box = layout.boxes.find((b) => b.activityId === activityId)
   if (activity === undefined || box === undefined) return null
   return {
-    kind,
     activityId,
-    metrics,
-    from: at,
     before: {
       dayId: activity.dayId,
       trackId: activity.trackId ?? null,
@@ -123,7 +234,6 @@ export function beginGesture(
       end: activity.end,
     },
     fromColumn: box.column,
-    moved: false,
   }
 }
 
@@ -132,6 +242,10 @@ export function beginGesture(
  * it. Idempotent: the same point twice describes the same thing, which is
  * what lets an autoscrolling board re-run it every frame with an unchanged
  * pointer (notes 71) without the activity creeping.
+ *
+ * The preview is null for a kind nothing answers for — which `beginGesture`
+ * has already refused, so in practice it is null only for a gesture that was
+ * never allowed to start.
  */
 export function gestureAt(
   doc: PlanningDoc,
@@ -139,34 +253,72 @@ export function gestureAt(
   gesture: Gesture,
   at: BoardPoint,
   mods: Modifiers,
-): { gesture: Gesture; preview: GesturePreview } {
+): { gesture: Gesture; preview: GesturePreview | null } {
   const dx = at.x - gesture.from.x
   const dy = at.y - gesture.from.y
   const moved = gesture.moved || Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX
   const next = moved === gesture.moved ? gesture : { ...gesture, moved }
-  // Below the threshold this is still a click: the landing is where the
-  // activity already is, so an adapter that painted it anyway would paint
-  // the truth.
-  const landing = moved
-    ? targetOf(doc, layout, next, { dx, dy }) ?? next.before
-    : next.before
+  const answer = ANSWERS[next.subject.kind]
   return {
     gesture: next,
-    preview: {
-      activityId: next.activityId,
-      kind: next.kind,
-      crossedThreshold: moved,
-      freeOffset: { dx, dy },
-      landing,
-      outline: outlineOf(layout, landing),
-      copy: mods.copy,
-    },
+    preview: answer === undefined ? null : answer(doc, layout, next, { dx, dy }, mods),
+  }
+}
+
+/** What one kind of gesture describes, given how far the hand has come. */
+type Answer = (
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+  mods: Modifiers,
+) => GesturePreview
+
+/**
+ * The kinds this machine answers for, and what each one says.
+ *
+ * ONE table, deliberately, and not a list of allowed kinds beside a switch
+ * that implements them: a gate the compiler cannot relate to its own
+ * implementation is a gate that goes stale, and the failure it produces is
+ * the worst one available. A kind let through with nothing to describe still
+ * STARTS a gesture — so the adapter takes the pointer capture and calls
+ * `preventDefault`, the box sticks to the hand, nothing is painted, and the
+ * drop is thrown away. Here, turning a kind on IS writing its answer, and
+ * there is nowhere left to forget.
+ *
+ * Each of the four missing ones is its own ticket: the vertical edges, the
+ * whole-day extend, create, the lasso.
+ */
+const ANSWERS: Partial<Record<GestureKind, Answer>> = { move: movePreview }
+
+/** A move: a clone at the hand's own raw offset, and where each activity in
+ *  hand would land. */
+function movePreview(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+  mods: Modifiers,
+): GesturePreview {
+  return {
+    kind: 'move',
+    crossedThreshold: gesture.moved,
+    freeOffset: { dx: delta.dx, dy: delta.dy },
+    landings: gesture.held.map((held) => {
+      // Below the threshold this is still a click: the landing is where the
+      // activity already is, so an adapter that painted it anyway would
+      // paint the truth.
+      const landing = gesture.moved
+        ? moveTarget(doc, layout, gesture, held, delta) ?? held.before
+        : held.before
+      return { activityId: held.activityId, landing, outline: outlineOf(layout, landing) }
+    }),
+    copy: mods.copy,
   }
 }
 
 /**
- * Where the activity would land, from the DISTANCE TRAVELLED. One case
- * today; resizing and the whole-day extend add theirs beside it.
+ * Where one held activity would land, from the DISTANCE TRAVELLED.
  *
  * A common activity steps from Day to Day rather than column to column,
  * because it belongs to a whole Day and covers every Track of it — so its
@@ -174,24 +326,21 @@ export function gestureAt(
  * will not step onto a Day that shows no column at all: that is a Day where
  * nothing is drawn, and a band there would simply vanish.
  */
-function targetOf(
+function moveTarget(
   doc: PlanningDoc,
   layout: BoardLayout,
   gesture: Gesture,
+  held: Held,
   delta: { dx: number; dy: number },
 ): Landing | null {
-  switch (gesture.kind) {
-    case 'move': {
-      const { colWidth, pxPerMinute } = gesture.metrics
-      const startMinutes = snapToStep(doc, minutesOf(gesture.before.start) + delta.dy / pxPerMinute)
-      if (gesture.before.trackId === null) {
-        const dayId = dayAcross(layout, gesture.before.dayId, delta.dx, colWidth)
-        return landActivity(doc, layout, gesture.activityId, { startMinutes, ...(dayId === null ? {} : { dayId }) })
-      }
-      const column = gesture.fromColumn + Math.round(delta.dx / colWidth)
-      return landActivity(doc, layout, gesture.activityId, { startMinutes, column })
-    }
+  const { colWidth, pxPerMinute } = gesture.metrics
+  const startMinutes = snapToStep(doc, minutesOf(held.before.start) + delta.dy / pxPerMinute)
+  if (held.before.trackId === null) {
+    const dayId = dayAcross(layout, held.before.dayId, delta.dx, colWidth)
+    return landActivity(doc, layout, held.activityId, { startMinutes, ...(dayId === null ? {} : { dayId }) })
   }
+  const column = held.fromColumn + Math.round(delta.dx / colWidth)
+  return landActivity(doc, layout, held.activityId, { startMinutes, column })
 }
 
 /**
@@ -228,7 +377,7 @@ function dayAcross(layout: BoardLayout, fromDayId: string, dx: number, colWidth:
  *  column and how many it covers — a band takes the width of the Day it
  *  lands on, which may be narrower than the one it came from — and its
  *  minutes from the top of the grid. */
-function outlineOf(layout: BoardLayout, landing: Landing): GesturePreview['outline'] {
+function outlineOf(layout: BoardLayout, landing: Landing): Outline {
   const day = layout.days.find((d) => d.dayId === landing.dayId)
   const column = landing.trackId === null
     ? day?.firstColumn ?? 0

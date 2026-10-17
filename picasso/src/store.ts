@@ -34,7 +34,7 @@
 
 import { minutesOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
-import type { Gesture, GestureKind, GesturePreview, Modifiers } from './drag.ts'
+import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
 import { landActivity, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
@@ -45,7 +45,7 @@ import { moveActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
-export type { GestureKind, GesturePreview, Modifiers } from './drag.ts'
+export type { GestureKind, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
 // the gesture's own vocabulary, re-exported so that a caller of this store
 // imports from one place: what it is handed is what it hands back
 export type { BoardMetrics, BoardPoint } from './board/layout.ts'
@@ -64,6 +64,14 @@ export type { BoardMetrics, BoardPoint } from './board/layout.ts'
 export interface Selection {
   readonly ids: readonly string[]
   readonly cursor: BoardCursor | null
+  /** Where a range would start growing from: the last activity chosen by a
+   *  plain click or a walk. Null when nothing is selected. */
+  readonly anchorId: string | null
+  /** The activity last chosen — what a bare arrow collapses the selection
+   *  to, and what the cursor follows. `ids` stays the truth about what is
+   *  selected, because a set assembled one click at a time is not a range
+   *  (notes 106-108). */
+  readonly headId: string | null
 }
 
 /** What a press on the board found: the activity under the pointer, if any,
@@ -119,14 +127,23 @@ export interface EditorStore {
   undo(): boolean
   redo(): boolean
 
-  /** What the adapter should be showing: a clone at `freeOffset` and a
-   *  dashed outline at `outline`, and nothing else. Null when no gesture is
-   *  in flight. */
+  /** What the adapter should be showing — a union on the gesture's own kind,
+   *  so that a move's clone and a lasso's rectangle are not one set of
+   *  fields read two ways (notes 85). A move carries a landing per activity
+   *  in hand; the adapter paints a clone at `freeOffset` and an outline at
+   *  each landing's, and nothing else.
+   *
+   *  Null when no gesture is in flight — and also between the grab and the
+   *  first point, because a gesture that has not been told where the pointer
+   *  is has nothing yet to describe. */
   readonly preview: GesturePreview | null
-  /** Take hold of an activity. `metrics` is read off the board ONCE, here,
-   *  and `at` is a point in the board's content space. False when there is
-   *  nothing to take hold of. */
-  beginGesture(kind: GestureKind, activityId: string, metrics: BoardMetrics, at: BoardPoint): boolean
+  /** Take hold of whatever the gesture is about — several activities for a
+   *  move, one for an edge, a place on the grid for a create, nothing for a
+   *  lasso (notes 85). `metrics` is read off the board ONCE, here, and `at`
+   *  is a point in the board's content space. False when there is nothing to
+   *  take hold of, and for a kind the gesture machine does not answer for
+   *  yet. */
+  beginGesture(subject: GestureSubject, metrics: BoardMetrics, at: BoardPoint): boolean
   /** The pointer has moved — or the board has scrolled under a still hand,
    *  which is the same call with the same point. Never announces: nothing
    *  may repaint between the grab and the drop, because the element being
@@ -142,7 +159,7 @@ export interface EditorStore {
   cancelGesture(): void
 }
 
-const NOTHING: Selection = { ids: [], cursor: null }
+const NOTHING: Selection = { ids: [], cursor: null, anchorId: null, headId: null }
 
 /** One undoable state. Snapshots share structure — a mutation copies the
  *  lists it touches and nothing else — so a hundred of them cost about one
@@ -161,10 +178,18 @@ const UNDO_LIMIT = 100
  *  equals it, so the document stays honestly dirty. */
 const NEVER = -1
 
+/** An id kept only when it is one of `ids`. A head and an anchor both name
+ *  something SELECTED: a head outside the selection would send the next
+ *  arrow walking from an activity carrying no ring, and the ring would jump
+ *  to that activity's neighbour instead of stepping from what is selected. */
+const within = (id: string | null, ids: readonly string[]): string | null =>
+  id !== null && ids.includes(id) ? id : null
+
 /** True when two selections say the same thing, so that a click changing
  *  nothing doesn't repaint the board. */
 function same(a: Selection, b: Selection): boolean {
   if (a.ids.length !== b.ids.length || a.ids.some((id, i) => id !== b.ids[i])) return false
+  if (a.anchorId !== b.anchorId || a.headId !== b.headId) return false
   if (a.cursor === null || b.cursor === null) return a.cursor === b.cursor
   return a.cursor.dayId === b.cursor.dayId && a.cursor.trackId === b.cursor.trackId
 }
@@ -269,14 +294,20 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       currentMode = next
       // the cursor stays: it is where this reader's keyboard was, and
       // nothing about it is visible. What goes is the ring.
-      if (next === 'show') selection = { ids: [], cursor: selection.cursor }
+      if (next === 'show') selection = { ids: [], cursor: selection.cursor, anchorId: null, headId: null }
       announce()
     },
 
     markSaved(next) {
       current = next
       const alive = new Set(next.activities.map((a) => a.id))
-      selection = { ids: selection.ids.filter((id) => alive.has(id)), cursor: selection.cursor }
+      const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
+      selection = {
+        ids: selection.ids.filter((id) => alive.has(id)),
+        cursor: selection.cursor,
+        anchorId: kept(selection.anchorId),
+        headId: kept(selection.headId),
+      }
       // this is now what is on disk, so this is where clean is
       savedAt = past.length
       announce()
@@ -292,17 +323,24 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // hand-edited file. The cursor still moves — the reader did click
       // somewhere.
       const known = hit.activityId !== null && current.activities.some((a) => a.id === hit.activityId)
+      const picked = known && hit.activityId !== null ? hit.activityId : null
       select({
-        ids: known && hit.activityId !== null ? [hit.activityId] : [],
+        ids: picked === null ? [] : [picked],
         cursor: column === undefined
           ? selection.cursor
           : { dayId: column.dayId, trackId: column.trackId },
+        // a click is both at once: what a bare arrow would collapse back to,
+        // and where a range would start growing from (notes 106-108)
+        anchorId: picked,
+        headId: picked,
       })
     },
 
     walk(direction) {
       if (currentMode !== 'edit' || gesture !== null) return false
-      const [id] = selection.ids
+      // from the HEAD — the activity last chosen, which while only one is
+      // ever selected is that one (notes 106)
+      const id = selection.headId ?? selection.ids[0]
       const cursor = selection.cursor
       // nothing selected: the arrows belong to the board's scrollbar, as
       // they do in show mode. Guessing a starting point would select an
@@ -311,13 +349,22 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const step = walkBoard(board(), { activityId: id, cursor }, direction)
       // the key was ours either way: nothing that way means the selection
       // stays, not that the board scrolls instead (notes 43)
-      if (step !== null) select({ ids: [step.activityId], cursor: step.cursor })
+      if (step !== null) {
+        // the walk takes the head and the anchor with it: the arrow has
+        // chosen this activity, so it is where a range would start next
+        select({
+          ids: [step.activityId],
+          cursor: step.cursor,
+          anchorId: step.activityId,
+          headId: step.activityId,
+        })
+      }
       return true
     },
 
     moveSelection(direction) {
       if (currentMode !== 'edit' || gesture !== null) return false
-      const [id] = selection.ids
+      const id = selection.headId ?? selection.ids[0]
       if (id === undefined) return false
       const activity = current.activities.find((a) => a.id === id)
       if (activity === undefined) return false
@@ -337,7 +384,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // grid's edge, or at the board's, the key is taken and nothing is
       // pushed onto the undo stack (spec, story 16)
       if (samePlace(activity, moved)) return true
-      commit(next, { ids: [id], cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), moved) })
+      // a move changes where an activity IS, never what is selected: the
+      // head and the anchor stay on it
+      commit(next, {
+        ids: [id],
+        cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), moved),
+        anchorId: selection.anchorId ?? id,
+        headId: id,
+      })
       return true
     },
 
@@ -366,9 +420,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
-    beginGesture(kind, activityId, metrics, at) {
+    beginGesture(subject, metrics, at) {
       if (currentMode !== 'edit' || gesture !== null) return false
-      const started = beginGesture(current, board(), kind, activityId, metrics, at)
+      const started = beginGesture(current, board(), subject, metrics, at)
       if (started === null) return false
       gesture = started
       preview = null
@@ -392,17 +446,45 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // under the threshold it was a click, and a click was already handled
       // when the box was taken hold of
       if (!held.moved || shown === null) return
-      const landing = shown.landing
-      const activity = current.activities.find((a) => a.id === held.activityId)
-      if (activity === undefined) return
-      // picking an activity up and putting it back down is not an edit
-      // (spec, story 16)
-      if (samePlace(activity, landing)) return
-      const next = moveActivity(current, held.activityId, landing)
-      const moved = next.activities.find((a) => a.id === held.activityId)
-      if (moved === undefined) return
-      // one drag, one undo entry, however many points it took (notes 6)
-      commit(next, { ids: [held.activityId], cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), moved) })
+      // The other kinds arrive with their own tickets. Nothing reaches here
+      // for one of them today, because the machine refuses them at the grab
+      // rather than letting a gesture half-start.
+      if (shown.kind !== 'move') return
+      let next = current
+      let changed = false
+      for (const { activityId, landing } of shown.landings) {
+        const activity = next.activities.find((a) => a.id === activityId)
+        if (activity === undefined) continue
+        // picking an activity up and putting it back down is not an edit
+        // (spec, story 16)
+        if (samePlace(activity, landing)) continue
+        // Through the model's own mutation, always: it validates the
+        // resulting placement, and it is what keeps the id, the duration and
+        // every reference with the activity (spec, story 62).
+        next = moveActivity(next, activityId, landing)
+        changed = true
+      }
+      // a drop that put everything back where it already was is no edit at
+      // all, however many activities were in hand
+      if (!changed) return
+      const ids = shown.landings.map((landed) => landed.activityId)
+      // A gesture can begin on something the selection does not contain —
+      // the store's API allows it, and ticket 08's "a press outside the
+      // selection collapses to what was pressed" is exactly that. So the
+      // head is taken from what MOVED, never from what happened to be
+      // selected before the grab.
+      const headId = within(selection.headId, ids) ?? ids[0] ?? null
+      const head = headId === null ? undefined : next.activities.find((a) => a.id === headId)
+      // one gesture, one undo entry — however many points it took and
+      // however many activities it carried (notes 6)
+      commit(next, {
+        ids,
+        cursor: head === undefined
+          ? selection.cursor
+          : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
+        anchorId: within(selection.anchorId, ids) ?? headId,
+        headId,
+      })
     },
 
     cancelGesture() {

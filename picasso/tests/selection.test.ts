@@ -379,3 +379,85 @@ test('right does not creep backwards in time: an activity that ENDS where the wa
   store.walk('right')
   assert.deepEqual(store.selection.ids, [id.sieste], 'nearest still means nearest')
 })
+
+// ── The head and the anchor ──
+//
+// Added with the gesture's subject (spec:
+// .scratch/picasso-create-resize-select/, ticket 01). Nothing in the
+// interface puts more than one activity in the selection yet, so what is
+// asserted here is only that the two are MAINTAINED — a range to grow from
+// and a head to collapse to. Ticket 06 is where they start to matter.
+
+test('the selection remembers the activity last chosen, and where a range would start', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = editing(doc)
+  assert.equal(store.selection.headId, null, 'a planning opens with no head')
+  assert.equal(store.selection.anchorId, null)
+
+  store.clickBoard({ activityId: id.montage, column: columnOf(doc, days.day1, tracks.lynx) })
+  assert.equal(store.selection.headId, id.montage, 'a click is both the head and the anchor')
+  assert.equal(store.selection.anchorId, id.montage)
+
+  // a click on the grid lets go of everything, the head included: there is
+  // nothing left to collapse to and nothing left to grow a range from
+  store.clickBoard({ activityId: null, column: columnOf(doc, days.day1, tracks.grizzlis) })
+  assert.equal(store.selection.headId, null)
+  assert.equal(store.selection.anchorId, null)
+})
+
+test('an arrow moves the head, which with one activity selected is that activity', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = editing(doc)
+  store.clickBoard({ activityId: id.montage, column: columnOf(doc, days.day1, tracks.lynx) })
+  store.walk('down')
+  assert.deepEqual(store.selection.ids, [id.repas])
+  assert.equal(store.selection.headId, id.repas, 'the walk carries the head with it')
+  // and the anchor with it: a bare arrow is where a range would start from
+  // next, so leaving the anchor behind would grow a range nobody asked for
+  assert.equal(store.selection.anchorId, id.repas)
+})
+
+test('a move carries the head rather than leaving it on the activity’s old place', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = editing(doc)
+  store.clickBoard({ activityId: id.montage, column: columnOf(doc, days.day1, tracks.lynx) })
+  store.moveSelection('down')
+  assert.deepEqual(store.selection.ids, [id.montage])
+  assert.equal(store.selection.headId, id.montage, 'the activity moved; it is still the head')
+})
+
+test('going back to show mode lets go of the head and the anchor too', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = editing(doc)
+  store.clickBoard({ activityId: id.montage, column: columnOf(doc, days.day1, tracks.lynx) })
+  store.setMode('show')
+  assert.deepEqual(store.selection.ids, [])
+  assert.equal(store.selection.headId, null, 'show mode has nothing selected, so it has no head')
+  assert.equal(store.selection.anchorId, null)
+  // the cursor stays: it is where this reader's keyboard was, and nothing
+  // about it is visible
+  assert.deepEqual(store.selection.cursor, { dayId: days.day1, trackId: tracks.lynx })
+})
+
+test('an activity the document no longer has stops being the head', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = editing(doc)
+  store.clickBoard({ activityId: id.rangement, column: columnOf(doc, days.day3, tracks.lynx) })
+  store.markSaved(removeDay(store.doc, days.day3))
+  assert.deepEqual(store.selection.ids, [])
+  assert.equal(store.selection.headId, null, 'a head never names an activity that is gone')
+  assert.equal(store.selection.anchorId, null)
+})
+
+test('undo restores the head and the anchor with the rest of the selection', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = editing(doc)
+  store.clickBoard({ activityId: id.montage, column: columnOf(doc, days.day1, tracks.lynx) })
+  store.moveSelection('down')
+  store.clickBoard({ activityId: id.veillee, column: columnOf(doc, days.day1, tracks.pinsons) })
+  assert.equal(store.selection.headId, id.veillee)
+
+  store.undo()
+  assert.equal(store.selection.headId, id.montage, 'undo puts the reader back looking at what changed back')
+  assert.equal(store.selection.anchorId, id.montage)
+})

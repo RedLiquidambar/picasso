@@ -162,7 +162,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the ring moves on boxes already on screen.
     store.clickBoard({ activityId, column: where?.column ?? null })
     if (box === null || activityId === null) return
-    if (!store.beginGesture('move', activityId, metrics, pointIn(metrics, event))) return
+    if (!store.beginGesture({ kind: 'move', ids: [activityId] }, metrics, pointIn(metrics, event))) return
     const scrolling = scroller()
     grab = {
       node: box, metrics, cols, pointerId: event.pointerId,
@@ -215,22 +215,28 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  else. */
   function showPreview(): void {
     const shown = store.preview
-    if (grab === null || shown === null) return
+    // one kind of gesture reaches here today; the others paint their own
+    // previews with their own tickets
+    if (grab === null || shown === null || shown.kind !== 'move') return
     // under the threshold this is still a click, and a click shows nothing
     if (!shown.crossedThreshold) return
+    // one activity in hand today — a block arrives with its own ticket, and
+    // outlines each of its landings instead of this one
+    const [carried] = shown.landings
+    if (carried === undefined) return
     const { colWidth, pxPerMinute } = grab.metrics
     const clone = floating(grab)
     clone.style.transform = `translate(${shown.freeOffset.dx}px, ${shown.freeOffset.dy}px)`
     // the activity being carried is faint where it was, solid where it is
     grab.node.classList.add('board-box-carried')
     const edge = outlining(grab)
-    edge.style.left = `${shown.outline.column * colWidth}px`
-    edge.style.width = `${shown.outline.span * colWidth}px`
-    edge.style.top = `${shown.outline.offsetMinutes * pxPerMinute}px`
-    edge.style.height = `${shown.outline.heightMinutes * pxPerMinute}px`
+    edge.style.left = `${carried.outline.column * colWidth}px`
+    edge.style.width = `${carried.outline.span * colWidth}px`
+    edge.style.top = `${carried.outline.offsetMinutes * pxPerMinute}px`
+    edge.style.height = `${carried.outline.heightMinutes * pxPerMinute}px`
     // in words too: a drop at the far edge of a wide board is not always
     // something a reader can see
-    readout.textContent = describe(shown.landing)
+    readout.textContent = describe(carried.landing)
   }
 
   /** The clone that follows the hand, made at the first real movement

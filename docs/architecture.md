@@ -177,8 +177,10 @@ déjà tranché vit dans `.scratch/picasso-editing-foundation/`.
 Trois pièces, et la coupure entre elles est ce qui rend le geste testable
 sous node :
 
-1. **`drag.ts`**, pur : `beginGesture(doc, layout, kind, activityId,
-   metrics, at)` prend la boîte, puis chaque `gestureAt(…, at, mods)` rend
+1. **`drag.ts`**, pur : `beginGesture(doc, layout, subject, metrics, at)`
+   prend ce dont le geste parle — plusieurs activités pour un déplacement,
+   une seule pour un bord, un emplacement de la grille pour une création,
+   rien du tout pour un lasso —, puis chaque `gestureAt(…, at, mods)` rend
    le geste suivant et un `GesturePreview`. La cible vient de la **distance
    parcourue depuis la prise**, jamais de ce qui est sous le pointeur —
    c'est la seule lecture qui marche pour une activité commune, plus large
@@ -212,9 +214,14 @@ Les quatre contraintes qui ne se devinent pas :
 - **Huit pixels CSS** séparent un clic d'un glisser. Absolus, jamais mis à
   l'échelle du zoom : c'est une propriété de la main, pas de la grille.
 
-Un seul `GestureKind` existe, `'move'`. Toute interruption — Échap,
-`pointercancel`, `lostpointercapture`, perte de focus — annule et ne valide
-jamais ; rien n'avait été écrit.
+Six `GestureKind` existent — `'move'`, `'resize-start'`, `'resize-end'`,
+`'span'`, `'create'`, `'lasso'` — et un seul est honoré, `'move'` : les
+quatre autres gestes sont chacun leur propre tranche
+(`.scratch/picasso-create-resize-select/`). La table `ANSWERS` de `drag.ts`
+dit lesquels le sont, et c'est la même table qui les implémente : un genre
+qu'elle ignore est refusé à la prise, jamais commencé à moitié. Toute
+interruption — Échap, `pointercancel`, `lostpointercapture`, perte de
+focus — annule et ne valide jamais ; rien n'avait été écrit.
 
 ### Ce qui reste à écrire, et ce qui en est déjà tranché
 
