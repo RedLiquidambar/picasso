@@ -614,6 +614,19 @@ const ARROWS: Record<string, WalkDirection | undefined> = {
   ArrowRight: 'right',
 }
 
+/** Whether a key press means "delete what is selected".
+ *
+ *  Both spellings, because the one a reader reaches for depends on the
+ *  keyboard in front of them, and neither asks for a confirmation: undo is
+ *  the safety net (notes 52). The Ctrl, ⌘ and Alt spellings are left to
+ *  whoever already owns them — Alt+Backspace is the browser's Back, and
+ *  Ctrl+Backspace deletes a word in every text field — while Shift is not
+ *  refused: a hand that has just shift-clicked a range may well still be
+ *  holding it when it presses Delete. */
+const deleting = (event: KeyboardEvent): boolean =>
+  (event.key === 'Delete' || event.key === 'Backspace')
+  && !event.metaKey && !event.ctrlKey && !event.altKey
+
 const app = document.getElementById('app')
 // The shell always carries #app. If it is missing, the file has been damaged
 // in a way no panel can explain — and failing silently here would leave a
@@ -670,6 +683,14 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
       event.preventDefault()
       if (redoing) mounted.store.redo()
       else mounted.store.undo()
+      return
+    }
+
+    // Delete and Backspace remove the selection. A key repeat deletes again,
+    // the way a held Backspace eats one word after another: each press is
+    // its own undo entry, so a leaning finger is undone press by press.
+    if (deleting(event)) {
+      if (mounted.store.deleteSelection()) event.preventDefault()
       return
     }
 

@@ -60,6 +60,20 @@ function inColumn(layout: BoardLayout, column: number): BoardBox[] {
     .sort((a, b) => a.offset - b.offset || a.height - b.height || (a.activityId < b.activityId ? -1 : 1))
 }
 
+/**
+ * What one column reads from top to bottom, as activity ids — empty when
+ * the board no longer shows that column.
+ *
+ * The same path ↑ and ↓ step along, published because a delete has to know
+ * which activity sits above the one it is about to remove (notes 99), and a
+ * second walk written beside this one would be free to disagree with it
+ * about where a band belongs.
+ */
+export function columnPath(layout: BoardLayout, cursor: BoardCursor): string[] {
+  const at = columnOf(layout, cursor)
+  return at < 0 ? [] : inColumn(layout, at).map((box) => box.activityId)
+}
+
 /** How far `box` is, in minutes, from the moment `minutes`: 0 when it
  *  covers it — an overlap wins over anything merely close (notes 43).
  *

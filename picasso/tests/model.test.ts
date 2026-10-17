@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  addActivity, addCategory, addTrack, createPlanning, moveActivity, removeTrack,
+  addActivity, addCategory, addTrack, createPlanning, moveActivity, removeActivity, removeTrack,
   renameTrack, resizeActivity, setActivityCategory, touchModified, updateCategory,
 } from '../src/model.ts'
 import { dateOfDay, hideTrack, insertDay, removeDay, setStartDate, showTrack, visibleTracks } from '../src/model.ts'
@@ -353,6 +353,33 @@ test('resizeActivity changes start and/or end, nothing else', () => {
   assert.throws(() => resizeActivity(planning, 'nope', { end: '12:00' }), /no Activity/)
 })
 
+test('removeActivity takes a list and removes them in one pass', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30', label: 'Montage du camp',
+  })
+  planning = addActivity(planning, { dayId: monday.id, start: '12:00', end: '13:00', label: 'Repas de midi' })
+  planning = addActivity(planning, {
+    dayId: tuesday.id, trackId: tuesday.track2, start: '14:00', end: '16:00', label: 'Raid des crêtes',
+  })
+  const [montage, repas, raid] = planning.activities.map((a) => a.id)
+
+  assert.deepEqual(removeActivity(planning, [montage, raid]).activities.map((a) => a.label), ['Repas de midi'])
+  // an id the planning does not have is not an error: what a caller removes
+  // is a selection, and a selection can disagree with the document — refusing
+  // the whole list over one stale id would lose the rest
+  assert.deepEqual(removeActivity(planning, ['fantôme']).activities.map((a) => a.id), [montage, repas, raid])
+  assert.deepEqual(removeActivity(planning, [repas, 'fantôme']).activities.map((a) => a.id), [montage, raid])
+  assert.deepEqual(removeActivity(planning, []).activities.map((a) => a.id), [montage, repas, raid])
+
+  // and every id at once empties the board, touching nothing else: nothing in
+  // the document points at an activity, so there is nothing to tidy up after
+  const emptied = removeActivity(planning, [montage, repas, raid])
+  assert.deepEqual(emptied.activities, [])
+  assert.deepEqual({ ...emptied, activities: planning.activities }, planning)
+  assert.deepEqual(validatePlanning(emptied), { ok: true, problems: [] })
+})
+
 test('activity mutations never touch their input document', () => {
   const { doc, monday, tuesday } = twoDayCamp()
   const planning = addActivity(doc, {
@@ -363,6 +390,7 @@ test('activity mutations never touch their input document', () => {
   addActivity(planning, { dayId: monday.id, trackId: monday.track, start: '11:00', end: '12:00', label: 'X' })
   moveActivity(planning, id, { dayId: tuesday.id, trackId: tuesday.track1 })
   resizeActivity(planning, id, { start: '08:00' })
+  removeActivity(planning, [id])
   assert.deepEqual(planning, snapshot)
 })
 

@@ -39,9 +39,9 @@ import { landActivity, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
-import { walkBoard } from './board/navigate.ts'
+import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection } from './board/navigate.ts'
-import { moveActivity } from './model.ts'
+import { moveActivity, removeActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -122,6 +122,17 @@ export interface EditorStore {
    *  lands where it already was is no entry at all. True when the editor
    *  took the key, clamped at the board's edge included. */
   moveSelection(direction: WalkDirection): boolean
+  /** `Delete` or `Backspace`: what is selected leaves the planning, however
+   *  many activities that is, as ONE undo entry (notes 6). Nothing is asked
+   *  first — undo is the safety net (notes 52).
+   *
+   *  Afterwards the selection is the previous activity in the cursor's
+   *  column, the next one when there is no previous, and nothing at all when
+   *  the column has nothing left; the cursor stays where it was in every one
+   *  of those cases, so an arrow still has somewhere to walk from (notes 99).
+   *  True when the editor took the key — false in show mode, mid-gesture,
+   *  and with nothing selected the document knows about. */
+  deleteSelection(): boolean
   /** Step back through this session's edits, and forward again. True when
    *  there was something to do. */
   undo(): boolean
@@ -275,6 +286,42 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     return column === undefined ? selection.cursor : { dayId: column.dayId, trackId: column.trackId }
   }
 
+  /**
+   * What stays selected once `removed` is gone: the previous activity in the
+   * cursor's column, falling back to the next, falling back to nothing at
+   * all (notes 99). Previous before next, because `Delete` pressed twice
+   * prunes a Track UPWARD where `N` fills one downward.
+   *
+   * `layout` is the board as it still is, the doomed activities drawn on it,
+   * and the order read is `columnPath`'s — the order ↑ and ↓ themselves
+   * step along, rather than a second opinion about where a band sits.
+   *
+   * "The neighbour of the lowest member" is read here as the neighbour of
+   * whichever doomed activity comes FIRST in that order, the survivor then
+   * sought above it and below it past the rest of the doomed. For a block
+   * cleared off a Track — the case this exists for — that is the activity
+   * above the whole block whichever end you call lowest; for a scattered
+   * selection it leaves the ring above the topmost of them rather than
+   * between two holes.
+   */
+  function neighbourOf(layout: BoardLayout, removed: readonly string[]): string | null {
+    const cursor = selection.cursor
+    // no cursor, no column, no path: there is nothing to keep, and nothing
+    // that could be walked from afterwards anyway
+    if (cursor === null) return null
+    const path = columnPath(layout, cursor)
+    const doomed = new Set(removed)
+    const first = path.findIndex((id) => doomed.has(id))
+    // nothing being deleted is drawn in the cursor's column — an activity on
+    // a Track its Day hides, a selection assembled elsewhere. Picking a
+    // neighbour out of a column the deletion never touched would ring an
+    // activity nobody was looking at.
+    if (first < 0) return null
+    for (let i = first - 1; i >= 0; i -= 1) if (!doomed.has(path[i])) return path[i]
+    for (let i = first + 1; i < path.length; i += 1) if (!doomed.has(path[i])) return path[i]
+    return null
+  }
+
   return {
     get doc() { return current },
     get mode() { return currentMode },
@@ -392,6 +439,30 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         anchorId: selection.anchorId ?? id,
         headId: id,
       })
+      return true
+    },
+
+    deleteSelection() {
+      if (currentMode !== 'edit' || gesture !== null) return false
+      // the document is the authority on what exists: an id the planning no
+      // longer has — a hand-edited file, a document replaced under the
+      // selection — is not an activity to delete, and a selection holding
+      // nothing else is not a key the editor took
+      const doomed = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
+      if (doomed.length === 0) return false
+      // Read from the board the reader is LOOKING at, before the removal:
+      // the activities about to go are still drawn there and still on the
+      // column's path, which is what makes "the one above them" a question
+      // with an answer.
+      const neighbour = neighbourOf(board(), doomed)
+      const next = removeActivity(current, doomed)
+      // one press, one undo entry, however many activities left with it
+      // (notes 6) — and the cursor is carried over untouched either way,
+      // which is the whole promise of 99: a delete never costs the keyboard
+      // its place
+      commit(next, neighbour === null
+        ? { ids: [], cursor: selection.cursor, anchorId: null, headId: null }
+        : { ids: [neighbour], cursor: selection.cursor, anchorId: neighbour, headId: neighbour })
       return true
     },
 
