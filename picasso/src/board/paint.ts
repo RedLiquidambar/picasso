@@ -209,12 +209,19 @@ function paintBox(box: BoardBox, selected: ReadonlySet<string>): HTMLElement {
 
   const title = el('div', 'board-box-title')
   if (box.number !== null) title.append(el('span', 'board-box-number', box.number), ' ')
-  title.append(box.label)
+  // An unnamed activity — one just created, before anything has named it —
+  // shows NOTHING, not a placeholder word: a translated one would put
+  // "Activité" in a French reader's file and "New activity" in an English
+  // one, and the interface's language never enters the document format
+  // (PLATFORM.md §3, notes 89). So the empty label is what the document
+  // carries, and this is the one branch it costs.
+  if (box.label !== '') title.append(box.label)
   node.append(title)
   const who = [box.responsible, box.team].filter((x) => x !== null).join(' · ')
   if (who !== '') node.append(el('div', 'board-box-who', who))
   // a short box clips its text; the whole of it is one hover away
-  node.title = [box.number, box.label].filter((x) => x !== null).join(' ') + (who === '' ? '' : `\n${who}`)
+  node.title = [box.number, box.label].filter((x) => x !== null && x !== '').join(' ')
+    + (who === '' ? '' : `\n${who}`)
   return node
 }
 

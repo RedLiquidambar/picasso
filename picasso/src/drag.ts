@@ -34,12 +34,12 @@
 // once-per-gesture metrics and autoscroll's idempotent re-entry, and the
 // copies would drift apart.
 //
-// Only `'move'` is answered for today. Each kind below belongs to its own
-// ticket, and turning one on is a case added here and a kind added to
-// `ANSWERED` — never a restructuring.
+// `'move'` and `'create'` are answered for today. Each remaining kind below
+// belongs to its own ticket, and turning one on is a case added here and a
+// kind added to `ANSWERS` — never a restructuring.
 
 import { minutesOf } from './board/clock.ts'
-import { landActivity, snapToStep } from './board/landing.ts'
+import { landActivity, landBetween, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
 import type { PlanningDoc } from './model.ts'
@@ -286,10 +286,10 @@ type Answer = (
  * drop is thrown away. Here, turning a kind on IS writing its answer, and
  * there is nowhere left to forget.
  *
- * Each of the four missing ones is its own ticket: the vertical edges, the
- * whole-day extend, create, the lasso.
+ * Each of the missing ones is its own ticket: the vertical edges, the
+ * whole-day extend, the lasso.
  */
-const ANSWERS: Partial<Record<GestureKind, Answer>> = { move: movePreview }
+const ANSWERS: Partial<Record<GestureKind, Answer>> = { move: movePreview, create: createPreview }
 
 /** A move: a clone at the hand's own raw offset, and where each activity in
  *  hand would land. */
@@ -371,6 +371,66 @@ function dayAcross(layout: BoardLayout, fromDayId: string, dx: number, colWidth:
     if (best === null || Math.abs(centre(day) - landed) < Math.abs(centre(best) - landed)) best = day
   }
   return best === null ? null : best.dayId
+}
+
+/**
+ * A create: the span the hand has pulled out of empty grid, on the column
+ * it PRESSED on.
+ *
+ * The column is the press's and the release's is never read (notes 100): a
+ * hand pulling downward over three hundred pixels drifts sideways whether it
+ * means to or not, and reading the release would silently put the new
+ * activity on the patrol next door. So the only absolute position a create
+ * needs is the spot it started on, carried by the subject, after which this
+ * is deltas like every other gesture (notes 69).
+ *
+ * The one exception, and the only place a create reads the horizontal axis
+ * at all: a drag that has reached across its Day makes a common activity
+ * instead of a Track one (notes 103). It chooses between two shapes of the
+ * same create; it never chooses a different Track.
+ */
+function createPreview(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+): GesturePreview {
+  // the table is keyed by the subject's own tag, so a create is what this
+  // always has in hand; the test is what lets the compiler see the spot
+  const spot = gesture.subject.kind === 'create' ? gesture.subject.spot : null
+  const from = spot?.minutes ?? minutesOf(layout.startTime)
+  const span = landBetween(doc, from, from + delta.dy / gesture.metrics.pxPerMinute)
+  const across = spot !== null
+    && spansDay(layout, spot.dayId, gesture.from.x, gesture.from.x + delta.dx, gesture.metrics.colWidth)
+  const landing: Landing = {
+    dayId: spot?.dayId ?? layout.days[0]?.dayId ?? '',
+    // across the whole Day = a common activity, which has no Track at all
+    trackId: across ? null : spot?.trackId ?? null,
+    ...span,
+  }
+  return { kind: 'create', crossedThreshold: gesture.moved, landing, outline: outlineOf(layout, landing) }
+}
+
+/**
+ * True when a drag from `fromX` to `toX` has reached the CENTRES of both the
+ * first and the last column its Day shows.
+ *
+ * Centres, not edges: it reuses the rule the board already settled for what
+ * a band covers, and edge-to-edge would ask the hand to reach a boundary it
+ * cannot see.
+ *
+ * A Day showing ONE column never answers true (notes 103). There the whole
+ * Day's width *is* that one column, so every create on it would be common —
+ * and worse, a band and a Track activity are drawn identically on such a
+ * Day, so the gesture's effect could not be seen. The create lands on the
+ * Track, and the side handle or `E`+→ promotes it visibly later.
+ */
+function spansDay(layout: BoardLayout, dayId: string, fromX: number, toX: number, colWidth: number): boolean {
+  const day = layout.days.find((d) => d.dayId === dayId)
+  if (day === undefined || day.columnCount < 2) return false
+  const first = (day.firstColumn + 0.5) * colWidth
+  const last = (day.firstColumn + day.columnCount - 0.5) * colWidth
+  return Math.min(fromX, toX) <= first && Math.max(fromX, toX) >= last
 }
 
 /** The landing as a rectangle to draw a dashed line around: its first

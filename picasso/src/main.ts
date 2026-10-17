@@ -15,7 +15,7 @@ import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
-import type { ScrollRoom } from './drag.ts'
+import type { Outline, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
@@ -147,7 +147,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // this slice does not have
     if (event.button !== 0) return
     const at = event.target instanceof Element ? event.target : null
-    const cols = at?.closest('.board-cols')
+    const cols = at?.closest<HTMLElement>('.board-cols')
     // the header band, the time axis, the blocks, the bar: not the grid
     if (!cols || !at) return
     // Measured ONCE, here, and carried for the life of the gesture: every
@@ -161,11 +161,34 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // keyboard in the column it was taken hold of IN. It repaints nothing —
     // the ring moves on boxes already on screen.
     store.clickBoard({ activityId, column: where?.column ?? null })
-    if (box === null || activityId === null) return
+    if (box === null || activityId === null) {
+      // Empty grid: a drag here PULLS A NEW ACTIVITY out of it, on the
+      // column pressed on and nowhere else (notes 100). A press that never
+      // travels stays what it already is — the deselection above (notes 29).
+      if (where !== null && store.beginGesture({ kind: 'create', spot: where }, metrics, pointIn(metrics, event))) {
+        hold(cols, metrics, cols, event)
+      }
+      return
+    }
     if (!store.beginGesture({ kind: 'move', ids: [activityId] }, metrics, pointIn(metrics, event))) return
+    hold(box, metrics, cols, event)
+  })
+
+  /**
+   * Take the pointer, and everything else a gesture in flight needs from the
+   * DOM: the capture, the board's scroll limits as they are at the grab, and
+   * the pointer's position for the first `follow()`.
+   *
+   * One copy for every kind of gesture, deliberately (spec, story 83): what
+   * differs between them is which node holds the capture — a move holds it
+   * on the box, a create on the grid itself, because nothing exists yet to
+   * hold it on — and everything after that is the same, down to every ending
+   * passing through `letGo`.
+   */
+  function hold(node: HTMLElement, metrics: BoardMetrics, cols: Element, event: PointerEvent): void {
     const scrolling = scroller()
     grab = {
-      node: box, metrics, cols, pointerId: event.pointerId,
+      node, metrics, cols, pointerId: event.pointerId,
       pointer: { clientX: event.clientX, clientY: event.clientY },
       mods: { copy: event.ctrlKey },
       scrolling: null,
@@ -173,13 +196,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
       maxLeft: scrolling === null ? 0 : Math.max(0, scrolling.scrollWidth - scrolling.clientWidth),
       maxTop: scrolling === null ? 0 : Math.max(0, scrolling.scrollHeight - scrolling.clientHeight),
     }
-    // the pointer belongs to this box now, so a hand that leaves the board —
+    // the pointer belongs to this node now, so a hand that leaves the board —
     // or the window — keeps being heard
-    try { box.setPointerCapture(event.pointerId) } catch { /* a synthetic pointer */ }
-    box.classList.add('board-box-dragging')
+    try { node.setPointerCapture(event.pointerId) } catch { /* a synthetic pointer */ }
+    node.classList.add('board-box-dragging')
     // no text selection, no image drag, no scroll gesture competing with this
     event.preventDefault()
-  })
+  }
 
   view.addEventListener('pointermove', (event) => {
     if (grab === null) return
@@ -215,11 +238,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  else. */
   function showPreview(): void {
     const shown = store.preview
-    // one kind of gesture reaches here today; the others paint their own
-    // previews with their own tickets
-    if (grab === null || shown === null || shown.kind !== 'move') return
+    if (grab === null || shown === null) return
     // under the threshold this is still a click, and a click shows nothing
     if (!shown.crossedThreshold) return
+    // a create has no box to clone: what it shows is the outline of the
+    // activity it would make, which is the whole of it
+    if (shown.kind === 'create') { showCreating(grab, shown.outline, shown.landing); return }
+    // the remaining kinds paint their own previews with their own tickets
+    if (shown.kind !== 'move') return
     // one activity in hand today — a block arrives with its own ticket, and
     // outlines each of its landings instead of this one
     const [carried] = shown.landings
@@ -237,6 +263,24 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // in words too: a drop at the far edge of a wide board is not always
     // something a reader can see
     readout.textContent = describe(carried.landing)
+  }
+
+  /**
+   * A create in flight: a dashed outline where the new activity would be,
+   * and its span in words. That is the whole of it — there is no clone and
+   * no box going faint, because nothing exists yet to follow the hand or to
+   * be left behind.
+   */
+  function showCreating(held: Grab, outline: Outline, landing: Landing): void {
+    const { colWidth, pxPerMinute } = held.metrics
+    const edge = outlining(held)
+    edge.style.left = `${outline.column * colWidth}px`
+    edge.style.width = `${outline.span * colWidth}px`
+    edge.style.top = `${outline.offsetMinutes * pxPerMinute}px`
+    edge.style.height = `${outline.heightMinutes * pxPerMinute}px`
+    // in words too: on a board as wide as a camp, "all day" versus "one
+    // patrol" is not always something a reader can see
+    readout.textContent = describe(landing)
   }
 
   /** The clone that follows the hand, made at the first real movement
@@ -670,6 +714,14 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
       event.preventDefault()
       if (redoing) mounted.store.redo()
       else mounted.store.undo()
+      return
+    }
+
+    // `N` puts a new activity after the selected one, and is a PLAIN press
+    // rather than a held letter: it takes no arrow, so there is nothing for
+    // holding it to mean — and autorepeat would fill a Track by accident.
+    if (key === 'n' && !chord && !event.altKey && !event.shiftKey) {
+      if (!event.repeat && mounted.store.createAfterSelection()) event.preventDefault()
       return
     }
 

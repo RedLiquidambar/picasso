@@ -354,24 +354,23 @@ test('nothing can be taken hold of in show mode', () => {
 })
 
 test('a gesture of a kind nothing answers for yet is refused at the grab', () => {
-  // The four kinds below are each their own ticket. Until one is written its
+  // The kinds below are each their own ticket. Until one is written its
   // gesture must not START, and that is not a nicety: the adapter takes the
   // pointer capture and calls `preventDefault` the moment a grab succeeds,
   // so a gesture that begins and then describes nothing would leave the box
   // stuck to the hand and the grid inert until the button came back up.
   //
   // `holdOf` makes this worth pinning: it returns an empty hand — a SUCCESS
-  // — for a create and a lasso, because neither takes hold of an activity.
-  // The refusal is the only thing standing between that and a live gesture
-  // with nothing to say.
+  // — for a lasso, because it takes hold of no activity at all. The refusal
+  // is the only thing standing between that and a live gesture with nothing
+  // to say. (A create is answered for since ticket 05; what it does with an
+  // empty hand is `tests/create.test.ts`.)
   const { doc, id, days, tracks } = fixture()
   const column = columnOf(doc, days.day1, tracks.lynx)
-  const spot = { column, dayId: days.day1, trackId: tracks.lynx, minutes: 9 * 60 }
   for (const subject of [
     { kind: 'resize-start', id: id.atelier },
     { kind: 'resize-end', id: id.atelier },
     { kind: 'span', id: id.atelier },
-    { kind: 'create', spot },
     { kind: 'lasso' },
   ] as const) {
     const store = createStore(doc, 'edit')

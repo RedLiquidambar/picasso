@@ -233,7 +233,7 @@ rien.
 | `dayId` | Le Jour. Une activité ne quitte **jamais** son Jour : un raid qui passe minuit est saisi en deux activités, une par Jour. |
 | `trackId` | Optionnel. Une Track du camp — n'importe laquelle, même masquée ce Jour-là : l'activité est gardée, simplement pas affichée. **Absent = activité commune**, qui concerne tout le Jour (repas, réveil) et se dessine sur toute sa largeur. |
 | `start`, `end` | `"HH:MM"` ; `end` strictement après `start`, et `"24:00"` est une fin valide. Deux activités d'une même Track peuvent se chevaucher (activités parallèles ou au choix). |
-| `label` | Le texte libre **seulement** — jamais le numéro calculé. Un numéro que Picasso ne sait pas calculer (« AdA 11.101 ») s'écrit dans le `label` lui-même, ce qui fait qu'aucun changement de Catégorie ne perd de texte. |
+| `label` | Le texte libre **seulement** — jamais le numéro calculé. Un numéro que Picasso ne sait pas calculer (« AdA 11.101 ») s'écrit dans le `label` lui-même, ce qui fait qu'aucun changement de Catégorie ne perd de texte. **Peut être vide** : une activité qu'on vient de créer n'a pas encore de nom, et c'est bien le nom vide qui est écrit — pas un texte de remplacement traduit, qui ferait entrer « Activité » dans le fichier d'un lecteur français et « New activity » dans celui d'un anglophone (PLATFORM.md §3). Un lecteur n'affiche alors **rien** à la place : la boîte est là, sans texte. |
 | `categoryId` | Optionnel : la Catégorie (couleur et numérotation). |
 | `responsibleId` | Optionnel : qui **mène** l'activité — une personne ou une équipe de responsables. |
 | `teamId` | Optionnel : quelle Team **fait** l'activité (la vaisselle de dimanche aux Lynx). |

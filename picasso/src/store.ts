@@ -35,13 +35,13 @@
 import { minutesOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
 import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
-import { landActivity, stepFrom } from './board/landing.ts'
+import { landActivity, landBetween, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection } from './board/navigate.ts'
-import { moveActivity } from './model.ts'
+import { addActivity, moveActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -122,6 +122,16 @@ export interface EditorStore {
    *  lands where it already was is no entry at all. True when the editor
    *  took the key, clamped at the board's edge included. */
   moveSelection(direction: WalkDirection): boolean
+  /** `N`: a one-hour activity right after the selected one, on its Track —
+   *  which is how a Track is filled from morning to evening without the
+   *  mouse (notes 49). With several selected it follows the LAST-ENDING of
+   *  them, so the key means one thing however much is selected (notes 104);
+   *  with nothing selected it does nothing at all, because guessing a Day,
+   *  a Track and an hour from an empty selection would put activities where
+   *  nobody asked. It arrives bare and selected, cursor on its column, so
+   *  that `N` twice in a row chains down the Track (notes 90, 105). True
+   *  when something was created. */
+  createAfterSelection(): boolean
   /** Step back through this session's edits, and forward again. True when
    *  there was something to do. */
   undo(): boolean
@@ -172,6 +182,11 @@ interface Snapshot {
 /** How far back undo reaches. A cap costs one line and removes the
  *  question; a camp's afternoon of edits never approaches it. */
 const UNDO_LIMIT = 100
+
+/** How long an activity created from the keyboard is. An hour is the unit a
+ *  camp's programme is written in, and the drag is there for anything else:
+ *  `N` is for filling a Track quickly, not for being precise. */
+const NEW_ACTIVITY_MINUTES = 60
 
 /** A save point that can no longer be returned to: its branch was undone
  *  away, or it fell off the end of the capped stack. No stack length ever
@@ -395,6 +410,30 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
+    createAfterSelection() {
+      if (currentMode !== 'edit' || gesture !== null) return false
+      const after = lastEnding(selection.ids)
+      // nothing selected is not a place: a Day, a Track and an hour guessed
+      // from an empty selection would put an activity where nobody asked
+      // (notes 49)
+      if (after === undefined) return false
+      const from = minutesOf(after.end)
+      // the same two-point landing the drag uses, with its points an hour
+      // apart — which is what keeps the pointer and the key from ever
+      // disagreeing about where the grid ends (notes 91)
+      const span = landBetween(current, from, from + NEW_ACTIVITY_MINUTES)
+      // at the grid's last line there is no "after" left to put anything in:
+      // the wall has nothing left to shorten, and a span that does not reach
+      // past the activity it follows would be stacked ON it rather than
+      // after it (notes 19, 23)
+      if (minutesOf(span.end) <= from) return false
+      // its Track, whatever that is: a band's successor is a band, because
+      // `N` places an activity after another one and a common activity's
+      // "after" is still the whole Day
+      createAt({ dayId: after.dayId, trackId: after.trackId ?? null, ...span })
+      return true
+    },
+
     undo() {
       // show mode is inert for the keyboard too (spec, story 50): what it
       // promises is that nothing can be changed while reading, and undo
@@ -446,6 +485,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // under the threshold it was a click, and a click was already handled
       // when the box was taken hold of
       if (!held.moved || shown === null) return
+      // a drag pulled out of empty grid: one new activity, where the
+      // gesture says, and nothing else to put back
+      if (shown.kind === 'create') { createAt(shown.landing); return }
       // The other kinds arrive with their own tickets. Nothing reaches here
       // for one of them today, because the machine refuses them at the grab
       // rather than letting a gesture half-start.
@@ -494,6 +536,62 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // nothing to put back and nothing to announce: a gesture writes only
       // when it is let go of
     },
+  }
+
+  /**
+   * One new activity at `landing`, selected, with the cursor on its column —
+   * as one undo entry, from both the drag and `N`.
+   *
+   * It arrives BARE: no name, no Category, no Responsible, no Team (notes
+   * 105). Inheriting the followed activity's Category is tempting and is the
+   * one that would bite — `N` after a meal would produce a meal-coloured box,
+   * and until the inline editor exists a box's colour is the only thing it
+   * says, so it must not say something false.
+   *
+   * The empty name is stored as an EMPTY LABEL, and the painter draws nothing
+   * for it: a translated placeholder would put "Activité" in a French
+   * reader's file and "New activity" in an English one, and the interface's
+   * language never enters the document format (`PLATFORM.md` §3, notes 89).
+   *
+   * Through the model's own mutation, like every other edit here: it mints
+   * the id, and it validates the placement rather than trusting a gesture
+   * (spec, story 62).
+   */
+  function createAt(landing: Landing): void {
+    const next = addActivity(current, {
+      dayId: landing.dayId,
+      // a common activity has NO trackId key, which is how the model spells it
+      ...(landing.trackId === null ? {} : { trackId: landing.trackId }),
+      start: landing.start,
+      end: landing.end,
+      label: '',
+    })
+    // the one the model just appended — it minted the id, and asking for
+    // "the activity that was not there before" is what keeps an
+    // id-injection seam out of the model (notes 86)
+    const added = next.activities[next.activities.length - 1]
+    // selected, cursor on its column: what lets `N` twice in a row chain
+    // down a Track, and what makes Delete the immediate undo of a mistaken
+    // create (notes 90)
+    commit(next, {
+      ids: [added.id],
+      cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), added),
+      anchorId: added.id,
+      headId: added.id,
+    })
+  }
+
+  /** The last-ENDING of the selected activities, which is the one `N`
+   *  follows: with one selected it is that one, and with several the key
+   *  still means one thing (notes 104). Ties go to the one the document
+   *  lists first — arbitrary, but the same answer every time. */
+  function lastEnding(ids: readonly string[]): Activity | undefined {
+    let latest: Activity | undefined
+    for (const activity of current.activities) {
+      if (!ids.includes(activity.id)) continue
+      if (latest === undefined || minutesOf(activity.end) > minutesOf(latest.end)) latest = activity
+    }
+    return latest
   }
 
   /**
