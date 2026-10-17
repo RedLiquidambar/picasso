@@ -35,13 +35,13 @@
 import { minutesOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
 import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
-import { landActivity, stepFrom } from './board/landing.ts'
+import { landActivity, landEdge, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection } from './board/navigate.ts'
-import { moveActivity } from './model.ts'
+import { moveActivity, resizeActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -122,6 +122,15 @@ export interface EditorStore {
    *  lands where it already was is no entry at all. True when the editor
    *  took the key, clamped at the board's edge included. */
   moveSelection(direction: WalkDirection): boolean
+  /** `E` held with an arrow: move one EDGE of the selected activity one step
+   *  of the planning's own grid — the end for a bare ↑/↓, the start with
+   *  Shift (notes 46). The other edge does not move, the moving one stops one
+   *  slot short of it, and the grid's hours clamp it as they clamp
+   *  everything else. Inert while several activities are selected: a key may
+   *  not pick one of them arbitrarily, nor drop a selection somebody
+   *  assembled (notes 11, 104). True when the editor took the key, clamped at
+   *  the grid's hours included. */
+  resizeSelection(edge: 'start' | 'end', direction: 'up' | 'down'): boolean
   /** Step back through this session's edits, and forward again. True when
    *  there was something to do. */
   undo(): boolean
@@ -395,6 +404,31 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
+    resizeSelection(edge, direction) {
+      if (currentMode !== 'edit' || gesture !== null) return false
+      // One activity or nothing: a group is never resized, and quietly
+      // collapsing a selection a leader built one click at a time is not
+      // something a key may do (notes 11, 104).
+      if (selection.ids.length > 1) return false
+      const id = selection.headId ?? selection.ids[0]
+      if (id === undefined) return false
+      const activity = current.activities.find((a) => a.id === id)
+      if (activity === undefined) return false
+      const was = minutesOf(edge === 'start' ? activity.start : activity.end)
+      // The key STEPS where a pointer rounds, which is why the stepping is
+      // here and the clamping is in `landEdge` — shared with the drag, so
+      // that the two can never disagree about the floor or the walls
+      // (notes 91, 102).
+      const landing = landEdge(current, id, edge, stepFrom(current, was, direction === 'down' ? 1 : -1))
+      if (landing === null) return true
+      // the key was ours either way: at the floor and at the grid's last hour
+      // nothing moves and nothing is pushed onto the undo stack, and the
+      // arrow still belongs to the editor rather than to the scrollbar
+      // (notes 43)
+      resize(id, landing)
+      return true
+    },
+
     undo() {
       // show mode is inert for the keyboard too (spec, story 50): what it
       // promises is that nothing can be changed while reading, and undo
@@ -446,6 +480,15 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // under the threshold it was a click, and a click was already handled
       // when the box was taken hold of
       if (!held.moved || shown === null) return
+      // An edge let go of: one activity, one landing, and the fixed edge
+      // already untouched by the arithmetic that produced it. It lands
+      // through the same `resize` as `E` does, which is the other half of
+      // what keeps the hand and the key agreeing (notes 102).
+      if (shown.kind === 'resize-start' || shown.kind === 'resize-end') {
+        const [only] = shown.landings
+        if (only !== undefined) resize(only.activityId, only.landing)
+        return
+      }
       // The other kinds arrive with their own tickets. Nothing reaches here
       // for one of them today, because the machine refuses them at the grab
       // rather than letting a gesture half-start.
@@ -494,6 +537,29 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // nothing to put back and nothing to announce: a gesture writes only
       // when it is let go of
     },
+  }
+
+  /**
+   * Hand `landing` to the model as a resize, as one undoable step — and as
+   * no step at all when it changes nothing: an edge put back where it
+   * already was is not an edit, at the floor, at the grid's hours, or
+   * anywhere else (spec, story 16).
+   *
+   * Through `resizeActivity` rather than `moveActivity`: it is the model's
+   * own name for this change, and it validates the span it produces (spec,
+   * story 62). What is selected does not change — a resize is about one
+   * activity's hours and says nothing about which column the keyboard is in
+   * — so the cursor stays where the press or the walk left it.
+   */
+  function resize(activityId: string, landing: Landing): void {
+    const activity = current.activities.find((a) => a.id === activityId)
+    if (activity === undefined || samePlace(activity, landing)) return
+    commit(resizeActivity(current, activityId, { start: landing.start, end: landing.end }), {
+      ids: [activityId],
+      cursor: selection.cursor,
+      anchorId: selection.anchorId ?? activityId,
+      headId: activityId,
+    })
   }
 
   /**
