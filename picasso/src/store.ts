@@ -39,7 +39,7 @@ import { landActivity, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
-import { walkBoard } from './board/navigate.ts'
+import { walkBoard, walkColumn } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection } from './board/navigate.ts'
 import { moveActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
@@ -53,9 +53,10 @@ export type { BoardMetrics, BoardPoint } from './board/layout.ts'
 /**
  * What the reader has picked out, and where their keyboard is.
  *
- * `ids` is a LIST from day one even though nothing in the interface puts
- * more than one activity in it yet: multi-selection is then a change to the
- * interface and not to this store (notes 10). `cursor` is the column the
+ * `ids` was a LIST from day one, before anything in the interface put more
+ * than one activity in it: multi-selection was then a change to the
+ * interface and not to this store (notes 10) — which is what Ctrl-click,
+ * Shift-click and Shift+arrow turned out to be. `cursor` is the column the
  * arrows walk — null until something has been clicked, and on a planning
  * showing no column at all there is nowhere for it to be.
  *
@@ -82,6 +83,18 @@ export interface Selection {
 export interface BoardHit {
   activityId: string | null
   column: number | null
+  /** Ctrl or ⌘ was held: add this activity to the selection, or take it back
+   *  out if it was already in it (notes 12). ⌘ as well as Ctrl because the
+   *  reflex belongs to the platform, not to the app.
+   *
+   *  Optional, both of these: a caller with no modifiers to report — a test,
+   *  a path that is not a pointer at all — spells a plain click by saying
+   *  nothing. */
+  add?: boolean
+  /** Shift was held: take everything between the anchor and this activity
+   *  (notes 13). Read only when `add` is not also set, because a key that
+   *  says two things at once says neither. */
+  range?: boolean
 }
 
 /** The editor's state, and the whole of what the shell may do to it. */
@@ -111,11 +124,25 @@ export interface EditorStore {
    *  the undo stack, because nothing about the planning changed. */
   markSaved(doc: PlanningDoc): void
   /** A click on the board: select what was under it (nothing = deselect),
-   *  and put the keyboard in the column it landed in. Inert in show mode. */
+   *  and put the keyboard in the column it landed in. Inert in show mode.
+   *
+   *  With `add`, the activity joins the selection or leaves it; with
+   *  `range`, everything between the anchor and it is taken — down one Track
+   *  column, common activities excluded, because a range is meant to be a
+   *  coherent block (notes 12, 13). A range that cannot be read that way —
+   *  another column, a band, no anchor yet — is a plain click, and the plain
+   *  click sets the anchor: silence would read as broken, and inventing an
+   *  anchor the leader never set is worse (notes 14). */
   clickBoard(hit: BoardHit): void
-  /** One bare arrow. True when the editor took the key — which is the
-   *  shell's cue to keep the board from scrolling instead. */
-  walk(direction: WalkDirection): boolean
+  /** One arrow. A bare one collapses the selection to the head and walks
+   *  from there; with `extend` — Shift held — ↑ and ↓ instead move the head
+   *  along the column and the selection is the anchor's run to it, so
+   *  shrinking a range deselects (notes 106, 107). ←/→ ignore `extend`: a
+   *  range is vertical and within one column (notes 109).
+   *
+   *  True when the editor took the key — which is the shell's cue to keep
+   *  the board from scrolling instead. */
+  walk(direction: WalkDirection, extend?: boolean): boolean
   /** `D` held with an arrow: move the selected activity one step of the
    *  planning's own grid, or one column — into the neighbouring Day where
    *  that is the next column. One press is one undo entry, and a move that
@@ -275,6 +302,40 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     return column === undefined ? selection.cursor : { dayId: column.dayId, trackId: column.trackId }
   }
 
+  /** True of a common activity — one that covers every Track of its Day and
+   *  therefore sits on none of them. A range is a coherent vertical block on
+   *  one Track, so a band is never part of one (notes 13). False for an id
+   *  the document does not know: that is no activity at all, rather than one
+   *  without a Track. */
+  function common(id: string): boolean {
+    const activity = current.activities.find((a) => a.id === id)
+    return activity !== undefined && activity.trackId === undefined
+  }
+
+  /** Everything a column's path holds between two of its positions, both
+   *  ends included and the bands dropped: what a range covers. In the
+   *  board's own top-to-bottom order rather than the order the two ends were
+   *  named in, so that a range built downwards and the same range built
+   *  upwards are one selection. */
+  function between(path: readonly string[], from: number, to: number): string[] {
+    return path.slice(Math.min(from, to), Math.max(from, to) + 1).filter((id) => !common(id))
+  }
+
+  /** The run from the anchor to `to` down the column `cursor` names — or
+   *  null when the click cannot be read as a range at all, which makes it a
+   *  plain click (notes 14): nothing anchored yet, an anchor the clicked
+   *  column does not show, or either end a common activity. The CLICKED
+   *  column is the authority, which is what makes a shift-click in another
+   *  column a plain click without a test for it. */
+  function rangeTo(layout: BoardLayout, cursor: BoardCursor | null, to: string): string[] | null {
+    const anchor = selection.anchorId
+    if (cursor === null || anchor === null || common(anchor) || common(to)) return null
+    const path = walkColumn(layout, cursor)
+    const from = path.indexOf(anchor)
+    const at = path.indexOf(to)
+    return from < 0 || at < 0 ? null : between(path, from, at)
+  }
+
   return {
     get doc() { return current },
     get mode() { return currentMode },
@@ -318,47 +379,126 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // honoured by a repaint, and the repaint would replace the element
       // holding the pointer capture (notes 68).
       if (currentMode !== 'edit' || gesture !== null) return
-      const column = hit.column === null ? undefined : board().columns[hit.column]
+      const layout = board()
+      const column = hit.column === null ? undefined : layout.columns[hit.column]
       // an id the document doesn't know is not a selection: a stale box, a
       // hand-edited file. The cursor still moves — the reader did click
       // somewhere.
       const known = hit.activityId !== null && current.activities.some((a) => a.id === hit.activityId)
       const picked = known && hit.activityId !== null ? hit.activityId : null
-      select({
-        ids: picked === null ? [] : [picked],
-        cursor: column === undefined
-          ? selection.cursor
-          : { dayId: column.dayId, trackId: column.trackId },
-        // a click is both at once: what a bare arrow would collapse back to,
-        // and where a range would start growing from (notes 106-108)
-        anchorId: picked,
-        headId: picked,
-      })
+      const cursor = column === undefined
+        ? selection.cursor
+        : { dayId: column.dayId, trackId: column.trackId }
+
+      if (picked === null) {
+        // A modified click that found no activity is a MISS, not a letting
+        // go of everything: Ctrl and Shift each say something about one
+        // activity, and there is none here, so a hand landing an inch beside
+        // a box keeps the set it was assembling. A plain click on the grid
+        // still lets go, as it always has.
+        select(hit.add === true || hit.range === true
+          ? { ids: selection.ids, cursor, anchorId: selection.anchorId, headId: selection.headId }
+          : { ids: [], cursor, anchorId: null, headId: null })
+        return
+      }
+
+      if (hit.add === true) {
+        // Ctrl (or ⌘) adds one activity, and takes one back out (notes 12).
+        // Taken out, it takes the head and the anchor with it where they
+        // named it: neither may name something unselected, or the next arrow
+        // would walk from an activity carrying no ring.
+        const leaving = selection.ids.includes(picked)
+        const ids = leaving ? selection.ids.filter((id) => id !== picked) : [...selection.ids, picked]
+        select({
+          ids,
+          cursor,
+          anchorId: leaving ? within(selection.anchorId, ids) : picked,
+          headId: leaving ? within(selection.headId, ids) : picked,
+        })
+        return
+      }
+
+      // Shift takes the whole run from the anchor, and the anchor stays where
+      // it was so that a second shift-click re-reads the range from the same
+      // end. A click that is no range at all is the plain one below.
+      const ranged = hit.range === true ? rangeTo(layout, cursor, picked) : null
+      select(ranged === null
+        ? {
+            ids: [picked],
+            cursor,
+            // a click is both at once: what a bare arrow would collapse back to,
+            // and where a range would start growing from (notes 106-108)
+            anchorId: picked,
+            headId: picked,
+          }
+        : { ids: ranged, cursor, anchorId: selection.anchorId, headId: picked })
     },
 
-    walk(direction) {
+    walk(direction, extend = false) {
       if (currentMode !== 'edit' || gesture !== null) return false
       // from the HEAD — the activity last chosen, which while only one is
-      // ever selected is that one (notes 106)
+      // selected is that one (notes 106)
       const id = selection.headId ?? selection.ids[0]
       const cursor = selection.cursor
       // nothing selected: the arrows belong to the board's scrollbar, as
       // they do in show mode. Guessing a starting point would select an
       // activity nobody asked about.
       if (id === undefined || cursor === null) return false
-      const step = walkBoard(board(), { activityId: id, cursor }, direction)
-      // the key was ours either way: nothing that way means the selection
-      // stays, not that the board scrolls instead (notes 43)
-      if (step !== null) {
-        // the walk takes the head and the anchor with it: the arrow has
-        // chosen this activity, so it is where a range would start next
-        select({
-          ids: [step.activityId],
-          cursor: step.cursor,
-          anchorId: step.activityId,
-          headId: step.activityId,
-        })
+      const layout = board()
+
+      // Shift with ↑ or ↓ moves the HEAD along the column and the selection
+      // is the anchor's run to wherever it now is — which is why ↓↓↑ leaves
+      // two selected and not three: the third press brings the head back and
+      // the activity it left behind leaves the selection (notes 107). ←/→
+      // are a plain ←/→ whatever Shift says, a range being vertical and
+      // within one column (notes 109).
+      if (extend && (direction === 'up' || direction === 'down')) {
+        const path = walkColumn(layout, cursor)
+        const at = path.indexOf(id)
+        // the head is drawn nowhere on this column — a Track hidden under
+        // it, a cursor moved away by a click on the grid: the cursor is the
+        // authority on where the walk happens, and it says nowhere
+        if (at < 0) return true
+        const step = direction === 'down' ? 1 : -1
+        // a band is ON the walk (notes 44) and out of every range (notes
+        // 13), so the head steps PAST one to the next activity of the Track
+        let next = at + step
+        while (path[next] !== undefined && common(path[next])) next += step
+        const landed = path[next]
+        // the column ends here: the range stays as it is, and the key was
+        // still ours
+        if (landed === undefined) return true
+        // an anchor no range can start from — on another column, or the band
+        // the head has just stepped off — is replaced by where the head now
+        // is. A range of one is the only honest reading of a range whose
+        // other end is not on the board.
+        const anchor = selection.anchorId
+        const from = anchor === null || common(anchor) ? -1 : path.indexOf(anchor)
+        select(from < 0
+          ? { ids: [landed], cursor, anchorId: landed, headId: landed }
+          : { ids: between(path, from, next), cursor, anchorId: anchor, headId: landed })
+        return true
       }
+
+      const step = walkBoard(layout, { activityId: id, cursor }, direction)
+      // the key was ours either way: nothing that way means the selection
+      // stays where it is, not that the board scrolls instead (notes 43)
+      if (step === null) {
+        // and a bare arrow still collapses what is selected to the head,
+        // even at the board's edge: the key says "this one activity, one
+        // step along", and the half of that which can be honoured is
+        // (notes 106)
+        select({ ids: [id], cursor, anchorId: id, headId: id })
+        return true
+      }
+      // the walk takes the head and the anchor with it: the arrow has
+      // chosen this activity, so it is where a range would start next
+      select({
+        ids: [step.activityId],
+        cursor: step.cursor,
+        anchorId: step.activityId,
+        headId: step.activityId,
+      })
       return true
     },
 
@@ -385,11 +525,15 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // pushed onto the undo stack (spec, story 16)
       if (samePlace(activity, moved)) return true
       // a move changes where an activity IS, never what is selected: the
-      // head and the anchor stay on it
+      // head and the anchor stay on it. The anchor is READ BACK through
+      // `within`, as `commitGesture` reads it: this collapses the selection
+      // to the one activity moved, so an anchor left on another member of a
+      // range would name something no longer selected, and the next
+      // shift-click would grow a range from an activity carrying no ring.
       commit(next, {
         ids: [id],
         cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), moved),
-        anchorId: selection.anchorId ?? id,
+        anchorId: within(selection.anchorId, [id]) ?? id,
         headId: id,
       })
       return true

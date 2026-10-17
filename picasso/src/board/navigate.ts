@@ -135,3 +135,18 @@ export function walkBoard(layout: BoardLayout, from: WalkStep, direction: WalkDi
   }
   return null
 }
+
+/**
+ * What one column reads from top to bottom, as activity identifiers: the
+ * same path `walkBoard` steps along for ↑ and ↓, bands included, in the
+ * same order. Empty when the board no longer shows that column.
+ *
+ * Exposed because a range selected by shift is the same path read as a
+ * whole rather than one step at a time (notes 13, 107) — and a second walk
+ * written beside this one would be a second answer to "what is below this
+ * activity", free to disagree with the arrows.
+ */
+export function walkColumn(layout: BoardLayout, cursor: BoardCursor): readonly string[] {
+  const at = columnOf(layout, cursor)
+  return at < 0 ? [] : inColumn(layout, at).map((box) => box.activityId)
+}

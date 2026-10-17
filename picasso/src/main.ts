@@ -160,7 +160,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // The click first: a grab selects what it takes hold of, and puts the
     // keyboard in the column it was taken hold of IN. It repaints nothing —
     // the ring moves on boxes already on screen.
-    store.clickBoard({ activityId, column: where?.column ?? null })
+    store.clickBoard({ activityId, column: where?.column ?? null, ...selectingWith(event) })
     if (box === null || activityId === null) return
     if (!store.beginGesture({ kind: 'move', ids: [activityId] }, metrics, pointIn(metrics, event))) return
     const scrolling = scroller()
@@ -599,6 +599,19 @@ function problemPanel(problems: ValidationProblem[]): HTMLElement {
   return panel
 }
 
+/** What a press's modifiers say about the SELECTION: Ctrl — or ⌘, because
+ *  the reflex belongs to the platform and a Mac's is ⌘ — adds the activity
+ *  to it or takes it back out, and Shift takes the run from the anchor
+ *  (notes 12, 13). Both at once is read as the Ctrl one by the store, a key
+ *  that says two things saying neither.
+ *
+ *  A function rather than two fields spelled at the call site: the pointer
+ *  handler is the busiest few lines in this file, and the next gesture to
+ *  need the same reading will need it spelled the same way. */
+function selectingWith(event: PointerEvent): { add: boolean; range: boolean } {
+  return { add: event.ctrlKey || event.metaKey, range: event.shiftKey }
+}
+
 /** The letters held down right now. Held, not pressed as a prefix, so a key
  *  repeat keeps moving (notes 42) — and letters rather than modifiers because
  *  every natural modifier-plus-arrow is already taken: Alt+arrow is the
@@ -679,14 +692,18 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     // which never sends the keyup that would have cleared it.
     if (key === 'd') { held.add(key); return }
 
-    // The arrows then either walk the selection or move what is selected.
+    // The arrows then either walk the selection or move what is selected —
+    // and with Shift held, ↑ and ↓ extend the range instead (notes 107).
+    // Shift is not a second spelling of `D`: the two together would be two
+    // instructions at once, so that chord stays the board's.
     const direction = ARROWS[event.key]
-    if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.shiftKey && held.has('d')) return
     // Only when the editor took it: in show mode, or with nothing selected,
     // the arrows are the board's own scrollbars and must stay that way.
     const taken = held.has('d')
       ? mounted.store.moveSelection(direction)
-      : mounted.store.walk(direction)
+      : mounted.store.walk(direction, event.shiftKey)
     if (taken) event.preventDefault()
   })
 
