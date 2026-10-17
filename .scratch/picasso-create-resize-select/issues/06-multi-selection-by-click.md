@@ -1,6 +1,6 @@
 # 06: Selecting several by click and by key
 
-**Status:** done
+**Status:** done except the browser pass
 
 **Blocked by:** 01
 

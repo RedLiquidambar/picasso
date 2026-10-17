@@ -365,9 +365,17 @@ no activity; `'lasso'` carries a pixel rectangle and the ids it would take.
 
 ### The landing arithmetic (91)
 
-`board/landing.ts` gains three entries beside `landActivity`, all pure, all
-DOM-free, all clamping and none snapping — the caller has already chosen
-between stepping and rounding, exactly as today:
+`board/landing.ts` gains three entries beside `landActivity`, all pure and
+all DOM-free. Two of them clamp without snapping, the caller having already
+chosen between stepping and rounding exactly as today — but the third does
+snap, and the rule's own reason is why. *(Corrected 2026-10-17, at the merge:
+this paragraph originally said all three clamp and none snap.)* A caller
+chooses between stepping and rounding only when the value it offers came from
+somewhere — a key steps from a time the activity already has, a pointer
+rounds a position. A create's two points came from nowhere: both are free
+positions a hand left, so there is no second right answer to leave to the
+caller, and leaving the snap out would mean writing it twice, in the drag's
+answer and in `N`.
 
 - a **fixed-edge** landing: one edge moves, the other does not, and the
   moving one stops one slot short of it and at the grid's hours (95). It

@@ -1,6 +1,6 @@
 # 02: Delete, and the cursor that survives it
 
-**Status:** in-review
+**Status:** done except the browser pass
 
 **Blocked by:** 01
 

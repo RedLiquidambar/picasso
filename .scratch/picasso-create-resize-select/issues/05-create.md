@@ -1,6 +1,6 @@
 # 05: Create an activity
 
-**Status:** implemented, browser pass outstanding
+**Status:** done except the browser pass
 
 **Blocked by:** 01
 

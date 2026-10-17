@@ -27,6 +27,15 @@ A press on an **edge handle** is not this: it collapses to its own activity
 and resizes, because a handle is unambiguous about which activity it is
 about. Ticket 03 already built that.
 
+**One case notes 94 does not cover, found while merging ticket 06:** a
+Ctrl-press that *removes* an activity from the selection. The adapter toggles
+the selection and then begins a move of the pressed activity regardless, so
+Ctrl-clicking a selected activity and then moving the hand drags the very
+activity just deselected. Notes 94 settles the adding case and says nothing
+about this one. Decide it here: the straightforward reading is that a Ctrl-press
+which removes begins no gesture at all — the hand said "not this one", and
+dragging it next would be the opposite.
+
 A copy carries label, Category, Responsible and Team and gets a **fresh
 id**, so it is a new activity and not an alias, and the copies land
 selected (notes 20, 90). The modifier is read **live**, so the leader can
@@ -43,6 +52,8 @@ created (notes 6).
       board's first or last column
 - [ ] A press outside the selection collapses to that activity; inside keeps
       the selection; Ctrl-press adds and then drags
+- [ ] A Ctrl-press that REMOVES an activity from the selection begins no
+      gesture, so the hand cannot drag what it just deselected
 - [ ] Ctrl-drag copies, of one activity and of a block; the clone is what is
       created and the originals do not move
 - [ ] Copies carry label, Category, Responsible and Team, get fresh ids, and

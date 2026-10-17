@@ -1,6 +1,6 @@
 # 03: Resize on the top and bottom edges
 
-**Status:** done
+**Status:** done except the browser pass
 
 **Blocked by:** 01
 
