@@ -61,15 +61,18 @@ function inColumn(layout: BoardLayout, column: number): BoardBox[] {
 }
 
 /**
- * What one column reads from top to bottom, as activity ids — empty when
- * the board no longer shows that column.
+ * What one column reads from top to bottom, as activity identifiers: the
+ * same path `walkBoard` steps along for ↑ and ↓, bands included, in the same
+ * order. Empty when the board no longer shows that column.
  *
- * The same path ↑ and ↓ step along, published because a delete has to know
- * which activity sits above the one it is about to remove (notes 99), and a
- * second walk written beside this one would be free to disagree with it
- * about where a band belongs.
+ * Published because two features need the path read WHOLE rather than one
+ * step at a time: a delete has to know which activity sits above the one it
+ * is about to remove (notes 99), and a range selected by shift is this path
+ * between two ends (notes 13, 107). A second walk written beside this one
+ * would be a second answer to "what is below this activity", free to
+ * disagree with the arrows about where a band belongs.
  */
-export function columnPath(layout: BoardLayout, cursor: BoardCursor): string[] {
+export function columnPath(layout: BoardLayout, cursor: BoardCursor): readonly string[] {
   const at = columnOf(layout, cursor)
   return at < 0 ? [] : inColumn(layout, at).map((box) => box.activityId)
 }
@@ -149,3 +152,4 @@ export function walkBoard(layout: BoardLayout, from: WalkStep, direction: WalkDi
   }
   return null
 }
+
