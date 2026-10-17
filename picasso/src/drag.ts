@@ -34,12 +34,11 @@
 // once-per-gesture metrics and autoscroll's idempotent re-entry, and the
 // copies would drift apart.
 //
-// Only `'move'` is answered for today. Each kind below belongs to its own
-// ticket, and turning one on is a case added here and a kind added to
-// `ANSWERED` — never a restructuring.
+// Each kind below belongs to its own ticket, and turning one on is an entry
+// added to the `ANSWERS` table here — never a restructuring.
 
 import { minutesOf } from './board/clock.ts'
-import { landActivity, snapToStep } from './board/landing.ts'
+import { landActivity, landEdge, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
 import type { PlanningDoc } from './model.ts'
@@ -286,10 +285,59 @@ type Answer = (
  * drop is thrown away. Here, turning a kind on IS writing its answer, and
  * there is nowhere left to forget.
  *
- * Each of the four missing ones is its own ticket: the vertical edges, the
- * whole-day extend, create, the lasso.
+ * Each of the three missing ones is its own ticket: the whole-day extend,
+ * create, the lasso.
  */
-const ANSWERS: Partial<Record<GestureKind, Answer>> = { move: movePreview }
+const ANSWERS: Partial<Record<GestureKind, Answer>> = {
+  move: movePreview,
+  // The two vertical edges are ONE answer, given which edge it is about:
+  // the arithmetic is the same and only the edge that moves differs, and
+  // the kind is where that is already written down. `'span'` is not here —
+  // it shares the preview's shape and none of this arithmetic, and it
+  // arrives with its own ticket.
+  'resize-start': (doc, layout, gesture, delta) => edgePreview(doc, layout, gesture, delta, 'start'),
+  'resize-end': (doc, layout, gesture, delta) => edgePreview(doc, layout, gesture, delta, 'end'),
+}
+
+/**
+ * A resize: the one activity in hand, with `edge` where the hand has carried
+ * it and the other edge exactly where it was.
+ *
+ * Only the vertical travel is read. An edge moves in time and in nothing
+ * else — a hand that drifts sideways while pulling a workshop's end down is
+ * not asking for another Track — and `landEdge` is what keeps the floor and
+ * the walls the same here as under `E` (notes 91).
+ *
+ * There is no clone and no free offset: what follows the hand is the box's
+ * own border, which is already on screen. The outline carries the snapped
+ * answer, as it does for a move.
+ */
+function edgePreview(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+  edge: 'start' | 'end',
+): GesturePreview {
+  const kind = edge === 'start' ? 'resize-start' : 'resize-end'
+  const [held] = gesture.held
+  // an edge gesture holds exactly one activity, or it was never allowed to
+  // start: `holdOf` takes hold of the activity the subject names or fails
+  if (held === undefined) return { kind, crossedThreshold: gesture.moved, landings: [] }
+  const was = minutesOf(edge === 'start' ? held.before.start : held.before.end)
+  // Below the threshold this is still a click, and the landing is the
+  // activity as it stands — which is what makes a press on a handle that
+  // never travels a plain selection and nothing else (notes 93).
+  const landing = gesture.moved
+    ? landEdge(doc, held.activityId, edge, snapToStep(doc, was + delta.dy / gesture.metrics.pxPerMinute))
+      ?? held.before
+    : held.before
+  return {
+    kind,
+    crossedThreshold: gesture.moved,
+    landings: [{ activityId: held.activityId, landing, outline: outlineOf(layout, landing) }],
+  }
+}
 
 /** A move: a clone at the hand's own raw offset, and where each activity in
  *  hand would land. */

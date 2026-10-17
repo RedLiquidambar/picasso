@@ -405,7 +405,9 @@ body {
   height: calc(var(--height) - 2 * var(--gutter));
   min-width: 0;
   padding: 2px 4px 1px;
-  overflow: hidden;
+  /* NOT overflow: hidden — the edge handles overflow this box by three
+     pixels, and a box that clipped itself would clip them away with the
+     words (notes 78). The text is clipped by .board-box-content instead. */
   border-radius: 3px;
   /* depth, lightly: the hairline edge, a lit top rim, a shadow just under */
   box-shadow:
@@ -431,13 +433,23 @@ body {
   color: var(--fg);
 }
 
+/* What the box no longer does for itself: a short box's text is cut off
+   here, inside the handles rather than across them. */
+.board-box-content {
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .board-box-number { font-weight: 700; }
 
 /* A band (a common activity) lies across its Day; a timeline's box that
    meets one sits ON it, drawn later, inset so the band shows around it
    and lifted by a shadow — nothing is ever hidden underneath. */
-.board-box-band > * {
-  /* its name moved past a timeline box sitting on its first columns */
+.board-box-band > .board-box-content {
+  /* its name moved past a timeline box sitting on its first columns. The
+     content element and not every child: the handles are children too, and
+     a handle shifted off its own edge is a handle nobody can grab. */
   margin-left: calc(100% * var(--label-shift, 0));
 }
 
@@ -466,6 +478,46 @@ body {
 .board-editing .board-box { cursor: grab; }
 .board-box-dragging { cursor: grabbing; }
 .board-box-carried { opacity: 0.3; }
+/* a resize keeps its own cursor while the pointer is captured: the box is
+   not being carried anywhere, one of its edges is being moved */
+.board-box-sizing { cursor: ns-resize; }
+
+/* ── The edge handles ──
+   Four per box in edit mode, overflowing it by 3px on their own side,
+   because a hand aiming at an edge it can see lands a pixel or two OUTSIDE
+   the box (notes 78). Invisible in every state: the cursor is the whole
+   announcement, and a mark on a selected box would compete with the ring
+   and the glow (notes 101).
+
+   The thickness is 3px of overflow plus a little of the box itself, capped
+   so that a one-slot activity — 18px tall at the default step — keeps 40%
+   of its height and half its width as a body to grab and drag by. */
+.board-handle {
+  position: absolute;
+  z-index: 1;
+}
+
+.board-handle-top,
+.board-handle-bottom {
+  left: -3px;
+  right: -3px;
+  height: calc(3px + min(12px, 30%));
+  cursor: ns-resize;
+}
+
+.board-handle-top { top: -3px; }
+.board-handle-bottom { bottom: -3px; }
+
+.board-handle-left,
+.board-handle-right {
+  top: -3px;
+  bottom: -3px;
+  width: calc(3px + min(14px, 25%));
+  cursor: ew-resize;
+}
+
+.board-handle-left { left: -3px; }
+.board-handle-right { right: -3px; }
 
 .board-box-float {
   position: absolute !important;

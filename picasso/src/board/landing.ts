@@ -9,7 +9,8 @@
 //    never on wherever a hand or a key left it;
 //  · the grid's hours are a wall, not a trap (notes 23): what would pass the
 //    last hour stops at the last hour WITH ITS DURATION INTACT, and the same
-//    at the first;
+//    at the first — except for a single EDGE, which has no duration to keep:
+//    it stops at the hour and leaves the other edge alone (notes 95);
 //  · a column is a column of the BOARD, so a Track its Day hides is not one
 //    — nothing can be dropped where it would then be invisible (notes 27).
 //
@@ -119,4 +120,51 @@ export function landActivity(
 
   const start = clampStart(doc, want.startMinutes ?? minutesOf(activity.start), duration)
   return { dayId, trackId, start: timeOf(start), end: timeOf(start + duration) }
+}
+
+/**
+ * Where ONE EDGE of `activityId` lands when a gesture asks for `minutes`:
+ * the other edge stays exactly where it is, and the moving one stops one
+ * slot short of it (notes 95). Null when the document has no such activity.
+ *
+ * So a resize never flips. Dragging the end up past the start clamps at one
+ * slot instead of swapping the two, because a gesture that turned inside out
+ * under the hand would make `E`+↑ mean "shorten" until it suddenly meant
+ * "lengthen upward", and nothing on screen says which of the two it is about
+ * to be.
+ *
+ * The grid's hours are a wall here as everywhere, but the clamp is VISIBLE
+ * rather than duration-preserving: where a move slides a whole activity back
+ * inside the grid with its length intact, a resize stops the edge it was
+ * given at the last hour and leaves the other where it was. The floor wins
+ * over the wall, so an activity already reaching past the grid's last hour —
+ * a hand-edited file, which the board reports rather than refuses — keeps a
+ * slot to be seen by.
+ *
+ * It does NOT snap, for the same reason `landActivity` does not: a key steps
+ * and a pointer rounds, and whichever is asking has already chosen.
+ */
+export function landEdge(
+  doc: PlanningDoc,
+  activityId: string,
+  edge: 'start' | 'end',
+  minutes: number,
+): Landing | null {
+  const activity = doc.activities.find((a) => a.id === activityId)
+  if (activity === undefined) return null
+  const slot = stepOf(doc)
+  const { top, bottom } = boundsOf(doc)
+  const where = { dayId: activity.dayId, trackId: activity.trackId ?? null }
+  if (edge === 'end') {
+    // one slot below the start, and never past the grid's last line unless
+    // that line is itself above the floor
+    const floor = minutesOf(activity.start) + slot
+    const end = Math.min(Math.max(minutes, floor), Math.max(floor, bottom))
+    return { ...where, start: activity.start, end: timeOf(end) }
+  }
+  // one slot above the end, and never before the grid's first line unless
+  // that line is itself below the ceiling
+  const ceiling = minutesOf(activity.end) - slot
+  const start = Math.max(Math.min(minutes, ceiling), Math.min(ceiling, top))
+  return { ...where, start: timeOf(start), end: activity.end }
 }

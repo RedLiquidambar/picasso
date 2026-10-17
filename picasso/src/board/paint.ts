@@ -116,7 +116,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
     cols.append(col)
   }
   const selected = new Set(view.selected ?? [])
-  for (const box of layout.boxes) cols.append(paintBox(box, selected))
+  for (const box of layout.boxes) cols.append(paintBox(box, selected, view.mode === 'edit'))
   body.append(axis, cols)
   board.append(head, body)
 
@@ -183,7 +183,7 @@ function paintNotice(layout: BoardLayout): HTMLElement | null {
  *  Where it goes is `boxRect`'s answer, not this function's; what is left
  *  here is the stylesheet's own vocabulary — CSS counts its grid lines from
  *  1, and its columns carry a 1px rule the first lane has to clear. */
-function paintBox(box: BoardBox, selected: ReadonlySet<string>): HTMLElement {
+function paintBox(box: BoardBox, selected: ReadonlySet<string>, editing: boolean): HTMLElement {
   const rect = boxRect(box, PX_PER_MINUTE)
   const node = el('div', box.ink === null ? 'board-box board-box-plain' : `board-box board-ink-${box.ink}`)
   // what did I grab, when the editor asks: a DOM question, answered by the
@@ -207,15 +207,55 @@ function paintBox(box: BoardBox, selected: ReadonlySet<string>): HTMLElement {
   if (box.color === 'transparent') node.classList.add('board-box-text')
   else if (box.color !== null) node.style.background = box.color
 
+  // The text goes in an element of its OWN, which is what clips it. The box
+  // cannot: its edge handles overflow it by three pixels, and a box clipping
+  // itself would clip them away with the words (notes 78).
+  const content = el('div', 'board-box-content')
   const title = el('div', 'board-box-title')
   if (box.number !== null) title.append(el('span', 'board-box-number', box.number), ' ')
   title.append(box.label)
-  node.append(title)
+  content.append(title)
   const who = [box.responsible, box.team].filter((x) => x !== null).join(' · ')
-  if (who !== '') node.append(el('div', 'board-box-who', who))
+  if (who !== '') content.append(el('div', 'board-box-who', who))
+  node.append(content)
+  if (editing) paintHandles(node)
   // a short box clips its text; the whole of it is one hover away
   node.title = [box.number, box.label].filter((x) => x !== null).join(' ') + (who === '' ? '' : `\n${who}`)
   return node
+}
+
+/**
+ * The four edges of a box, as elements.
+ *
+ * ELEMENTS, and not regions computed from the box's rectangle: aiming at an
+ * edge a reader can see misses it by a pixel or two OUTWARD, so arithmetic
+ * handles turned the resize into a deselection every few tries — tried by
+ * hand at the foundation's prototype and rejected there (notes 78). These
+ * overflow their box by three pixels, which is where that hand actually
+ * lands, and the stylesheet keeps them thin enough that a one-slot activity
+ * still has a body left to grab by.
+ *
+ * Invisible in every state, deliberately. What announces them is the resize
+ * cursor, which costs nothing and is already a convention; a permanent mark
+ * on a selected box would compete with the ring and the glow (notes 101).
+ *
+ * Present on EVERY box in edit mode rather than created on selection: the
+ * press that selects an activity has to be able to grab its edge in the same
+ * motion (notes 87).
+ *
+ * The sides come last, so they win the corners: a side handle keeps its whole
+ * height that way, which is what a one-slot activity has little enough of,
+ * while the top and bottom give up fourteen pixels at each end of a column's
+ * width and do not miss them.
+ */
+function paintHandles(node: HTMLElement): void {
+  for (const edge of ['top', 'bottom', 'left', 'right']) {
+    const handle = el('div', `board-handle board-handle-${edge}`)
+    // which edge, when the editor asks — the same DOM question as
+    // `data-activity-id` above, answered the same way
+    handle.dataset.handle = edge
+    node.append(handle)
+  }
 }
 
 /**

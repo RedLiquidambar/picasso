@@ -15,12 +15,12 @@ import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
-import type { ScrollRoom } from './drag.ts'
+import type { PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { Landing } from './board/landing.ts'
-import type { EditorStore, Modifiers, WalkDirection } from './store.ts'
+import type { EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
@@ -162,7 +162,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the ring moves on boxes already on screen.
     store.clickBoard({ activityId, column: where?.column ?? null, ...selectingWith(event) })
     if (box === null || activityId === null) return
-    if (!store.beginGesture({ kind: 'move', ids: [activityId] }, metrics, pointIn(metrics, event))) return
+    // The side of a box means resize, anywhere else means move (notes 87).
+    // The click above has already selected it, so a handle press that never
+    // travels is a plain selection and nothing more (notes 93) — and one on
+    // a box that was not selected starts the resize in the same motion.
+    const subject = subjectOf(at, activityId)
+    if (!store.beginGesture(subject, metrics, pointIn(metrics, event))) return
     const scrolling = scroller()
     grab = {
       node: box, metrics, cols, pointerId: event.pointerId,
@@ -176,7 +181,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the pointer belongs to this box now, so a hand that leaves the board —
     // or the window — keeps being heard
     try { box.setPointerCapture(event.pointerId) } catch { /* a synthetic pointer */ }
-    box.classList.add('board-box-dragging')
+    // a carried box and a box being resized are not doing the same thing,
+    // and the cursor has to keep saying which
+    box.classList.add(subject.kind === 'move' ? 'board-box-dragging' : 'board-box-sizing')
     // no text selection, no image drag, no scroll gesture competing with this
     event.preventDefault()
   })
@@ -210,33 +217,50 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // already cleared the gesture by then and `abandon` finds nothing to do.
   view.addEventListener('lostpointercapture', () => { abandon() })
 
-  /** What the store says should be on screen: a clone at the free offset,
-   *  and a dashed outline where it would land. Those two, and nothing
+  /** What the store says should be on screen: a dashed outline where the
+   *  gesture would land, and — for a move, which is the only gesture
+   *  carrying anything — a clone at the free offset. Those two, and nothing
    *  else. */
   function showPreview(): void {
     const shown = store.preview
-    // one kind of gesture reaches here today; the others paint their own
-    // previews with their own tickets
-    if (grab === null || shown === null || shown.kind !== 'move') return
+    // the kinds that reach here are the ones with an answer; the others
+    // paint their own previews with their own tickets
+    if (grab === null || shown === null) return
     // under the threshold this is still a click, and a click shows nothing
     if (!shown.crossedThreshold) return
+    // A resize is its own picture: an outline at the hours the edge would
+    // leave, and no clone at all — what follows the hand is the box's own
+    // border, which is already on screen (notes 85).
+    if (shown.kind === 'resize-start' || shown.kind === 'resize-end') {
+      showLanding(grab, shown.landings[0])
+      return
+    }
+    if (shown.kind !== 'move') return
     // one activity in hand today — a block arrives with its own ticket, and
     // outlines each of its landings instead of this one
     const [carried] = shown.landings
     if (carried === undefined) return
-    const { colWidth, pxPerMinute } = grab.metrics
     const clone = floating(grab)
     clone.style.transform = `translate(${shown.freeOffset.dx}px, ${shown.freeOffset.dy}px)`
     // the activity being carried is faint where it was, solid where it is
     grab.node.classList.add('board-box-carried')
-    const edge = outlining(grab)
-    edge.style.left = `${carried.outline.column * colWidth}px`
-    edge.style.width = `${carried.outline.span * colWidth}px`
-    edge.style.top = `${carried.outline.offsetMinutes * pxPerMinute}px`
-    edge.style.height = `${carried.outline.heightMinutes * pxPerMinute}px`
-    // in words too: a drop at the far edge of a wide board is not always
-    // something a reader can see
-    readout.textContent = describe(carried.landing)
+    showLanding(grab, carried)
+  }
+
+  /** Where a gesture says it would land: the dashed rectangle, in pixels off
+   *  the board's own content origin, and the same thing in words — a landing
+   *  at the far edge of a wide board is not always something a reader can
+   *  see. One function, because every gesture that lands somewhere says so
+   *  the same way. */
+  function showLanding(held: Grab, landed: PreviewLanding | undefined): void {
+    if (landed === undefined) return
+    const { colWidth, pxPerMinute } = held.metrics
+    const edge = outlining(held)
+    edge.style.left = `${landed.outline.column * colWidth}px`
+    edge.style.width = `${landed.outline.span * colWidth}px`
+    edge.style.top = `${landed.outline.offsetMinutes * pxPerMinute}px`
+    edge.style.height = `${landed.outline.heightMinutes * pxPerMinute}px`
+    readout.textContent = describe(landed.landing)
   }
 
   /** The clone that follows the hand, made at the first real movement
@@ -292,7 +316,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab.scrolling !== null) cancelAnimationFrame(grab.scrolling)
     grab.clone?.remove()
     grab.outline?.remove()
-    grab.node.classList.remove('board-box-dragging', 'board-box-carried')
+    grab.node.classList.remove('board-box-dragging', 'board-box-carried', 'board-box-sizing')
     // cleared BEFORE the capture is released, not after: releasing it is
     // what fires `lostpointercapture`, and that listener abandons whatever
     // gesture it finds. Leaving this one in hand there would turn every
@@ -523,6 +547,27 @@ const OUTCOME: Record<SaveOutcome, () => string> = {
   cancelled: () => t('Save cancelled — nothing was written'),
 }
 
+/** Which gesture each handle begins. Both sides answer `'span'` — the
+ *  whole-day extend is one gesture whichever side it is dragged from
+ *  (notes 85) — and until its own ticket answers for it the gesture is
+ *  refused at the grab, which leaves the press the plain selection it
+ *  already was. */
+const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'span' | undefined> = {
+  top: 'resize-start',
+  bottom: 'resize-end',
+  left: 'span',
+  right: 'span',
+}
+
+/** What a press on a box is ABOUT: a handle names an edge, anything else is
+ *  the box itself. A DOM question answered by the DOM, like
+ *  `data-activity-id` — the handles are elements precisely so that this is a
+ *  lookup and not arithmetic over a rectangle a hand can miss (notes 78). */
+function subjectOf(at: Element, activityId: string): GestureSubject {
+  const kind = HANDLE_SUBJECTS[at.closest<HTMLElement>('.board-handle')?.dataset.handle ?? '']
+  return kind === undefined ? { kind: 'move', ids: [activityId] } : { kind, id: activityId }
+}
+
 /** The DOM half of a gesture: the box the hand is on, what was measured off
  *  the board when it took hold, and the two nodes the preview is painted
  *  with. The arithmetic half is the store's (`drag.ts`); what is here is
@@ -707,17 +752,30 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
       return
     }
 
-    // `D` is held, never pressed as a prefix: holding it and pressing an
-    // arrow four times means four steps (notes 41, 42). It is remembered on
-    // the way down and forgotten on the way up, or on losing the window —
-    // which never sends the keyup that would have cleared it.
-    if (key === 'd') { held.add(key); return }
+    // `D` moves an activity and `E` resizes it, both HELD rather than
+    // pressed as a prefix: holding one and pressing an arrow four times
+    // means four steps (notes 41, 42). They are remembered on the way down
+    // and forgotten on the way up, or on losing the window — which never
+    // sends the keyup that would have cleared them.
+    if (key === 'd' || key === 'e') { held.add(key); return }
 
-    // The arrows then either walk the selection or move what is selected —
-    // and with Shift held, ↑ and ↓ extend the range instead (notes 107).
-    // Shift is not a second spelling of `D`: the two together would be two
-    // instructions at once, so that chord stays the board's.
+    // The arrows then walk the selection, move what is selected, or resize
+    // it. Shift means three different things here, and which one it is
+    // depends on what is held — so the three are sorted in one place rather
+    // than guessed at three:
+    //
+    //  · under `E`, Shift names the OTHER edge (notes 46) — the start
+    //    instead of the end;
+    //  · under nothing, Shift extends the range (notes 107);
+    //  · under `D`, Shift means nothing at all, and the chord stays the
+    //    board's: `D`+Shift+arrow would be two instructions at once.
     const direction = ARROWS[event.key]
+    // `E` first, because it is the one that owns Shift outright.
+    if (held.has('e') && (direction === 'up' || direction === 'down')
+      && !(event.metaKey || event.ctrlKey || event.altKey)) {
+      if (mounted.store.resizeSelection(event.shiftKey ? 'start' : 'end', direction)) event.preventDefault()
+      return
+    }
     if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey) return
     if (event.shiftKey && held.has('d')) return
     // Only when the editor took it: in show mode, or with nothing selected,

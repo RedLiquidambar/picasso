@@ -354,7 +354,7 @@ test('nothing can be taken hold of in show mode', () => {
 })
 
 test('a gesture of a kind nothing answers for yet is refused at the grab', () => {
-  // The four kinds below are each their own ticket. Until one is written its
+  // The kinds below are each their own ticket. Until one is written its
   // gesture must not START, and that is not a nicety: the adapter takes the
   // pointer capture and calls `preventDefault` the moment a grab succeeds,
   // so a gesture that begins and then describes nothing would leave the box
@@ -368,8 +368,6 @@ test('a gesture of a kind nothing answers for yet is refused at the grab', () =>
   const column = columnOf(doc, days.day1, tracks.lynx)
   const spot = { column, dayId: days.day1, trackId: tracks.lynx, minutes: 9 * 60 }
   for (const subject of [
-    { kind: 'resize-start', id: id.atelier },
-    { kind: 'resize-end', id: id.atelier },
     { kind: 'span', id: id.atelier },
     { kind: 'create', spot },
     { kind: 'lasso' },
