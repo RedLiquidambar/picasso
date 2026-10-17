@@ -314,6 +314,25 @@ export function resizeActivity(
   })
 }
 
+/**
+ * Remove Activities — a singular name over a plural argument, this repo's
+ * convention for an operation that applies to several objects (notes 86).
+ * One pass, because the alternative is a loop in the caller building a list
+ * for a loop in here, for a removal that one `filter` already says.
+ *
+ * There is no referential work to do: nothing in the document holds an
+ * activity's id — not the view block, not the Library, not a header field —
+ * so this is a splice, and the planning it returns is valid wherever the one
+ * it was given was. An id the document does not have is not an error either:
+ * what a caller deletes is a selection, which is one more thing that can
+ * disagree with the document, and refusing the whole list over one stale id
+ * would lose the activities the leader did mean to delete.
+ */
+export function removeActivity(doc: PlanningDoc, activityIds: readonly string[]): PlanningDoc {
+  const removed = new Set(activityIds)
+  return { ...doc, activities: doc.activities.filter((a) => !removed.has(a.id)) }
+}
+
 /** Add a reusable preset to the document's embedded Library. */
 export function addLibraryEntry(
   doc: PlanningDoc,
