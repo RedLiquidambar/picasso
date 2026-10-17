@@ -1,6 +1,6 @@
 # 01: A gesture carries a subject
 
-**Status:** ready-for-agent
+**Status:** done except the browser pass — see the last box
 
 **Blocked by:** None (can start immediately)
 
@@ -42,19 +42,57 @@ Only `'move'` is implemented by this ticket; the other three are cases the
 machine can be given and that it rejects or ignores until their own ticket
 fills them in.
 
-- [ ] `beginGesture` takes a subject rather than a kind and an activity id
-- [ ] The preview is a union on the same tag, sharing only the threshold
+- [x] `beginGesture` takes a subject rather than a kind and an activity id
+- [x] The preview is a union on the same tag, sharing only the threshold
       flag and the kind; `'move'` carries a list of landings and outlines,
       one per member, even though nothing yet puts more than one id in a
       move
-- [ ] `Selection` gains `anchorId` and `headId`, both maintained by the
+- [x] `Selection` gains `anchorId` and `headId`, both maintained by the
       existing click and walk paths, and both restored by undo with the
       rest of the selection (notes 108)
-- [ ] A bare arrow collapses a selection to `headId` — which with one
+- [x] A bare arrow collapses a selection to `headId` — which with one
       activity selected is what it already does, so nothing visible changes
-- [ ] The existing drag, editing, selection and mode suites pass, with
+- [x] The existing drag, editing, selection and mode suites pass, with
       changes only where a call's shape changed
-- [ ] `npm run typecheck` (four projects), `npm test` and `npm run build`
+- [x] `npm run typecheck` (four projects), `npm test` and `npm run build`
       pass
 - [ ] Moving an activity by pointer and by `D`+arrow was tried in a browser
       and behaves exactly as before
+
+## Comments
+
+**2026-10-17 — implemented, one box left.** Commit `0348583`, on branch
+`editor/create-resize-select`. `npm run typecheck` (four projects), `npm test`
+(300 pass) and `npm run build` are green, and no assertion about a document
+changed in the existing suites — only call shapes and the preview's shape,
+which is this ticket's own test for whether the prefactor broke anything.
+
+Two departures from the ticket as written, both from the review:
+
+- **The gate and the implementation are ONE table**, `ANSWERS` in `drag.ts`,
+  rather than a list of answered kinds beside a switch. Spelling the kinds
+  out in a switch would NOT have given what the ticket promised: a later
+  ticket adding its kind to the list and a `case` returning null would still
+  typecheck, and the failure is a box that takes the pointer capture, sticks
+  to the hand, paints nothing and throws the drop away. With one table,
+  turning a kind on *is* writing its answer. A test pins the refusal, which
+  matters because `holdOf` returns an empty hand — a success — for a create
+  and a lasso.
+- **A head is kept only when it names something selected.** A gesture may
+  begin on an activity the selection does not contain, which is exactly how
+  ticket 08 will drag a block after a press outside the selection; without
+  the guard the drop left the ring on one activity and the next arrow walked
+  from another. Regression test included, and checked to fail without the
+  fix.
+
+`architecture.md` §5 was corrected here rather than left to ticket 09: it
+documented the old signature and "un seul `GestureKind`", and ticket 09 is
+blocked by every other ticket, so the doc would have been wrong for the whole
+branch.
+
+**Outstanding:** the browser pass. No browser was available in the session
+that wrote this, so the pointer drag and `D`+arrow have not been tried by
+hand. `npm run dev` serves the sample camp; the ticket is not done until
+someone has dragged an activity, dragged the meal band across Days, walked
+the arrows through the band, pressed `D`+arrow, undone it, and pressed Escape
+mid-drag.
