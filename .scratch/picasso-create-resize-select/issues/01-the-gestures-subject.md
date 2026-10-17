@@ -1,6 +1,6 @@
 # 01: A gesture carries a subject
 
-**Status:** done except the browser pass — see the last box
+**Status:** done
 
 **Blocked by:** None (can start immediately)
 
@@ -56,7 +56,7 @@ fills them in.
       changes only where a call's shape changed
 - [x] `npm run typecheck` (four projects), `npm test` and `npm run build`
       pass
-- [ ] Moving an activity by pointer and by `D`+arrow was tried in a browser
+- [x] Moving an activity by pointer and by `D`+arrow was tried in a browser
       and behaves exactly as before
 
 ## Comments
@@ -90,7 +90,10 @@ documented the old signature and "un seul `GestureKind`", and ticket 09 is
 blocked by every other ticket, so the doc would have been wrong for the whole
 branch.
 
-**Outstanding:** the browser pass. No browser was available in the session
+**2026-10-17 — browser pass done.** Julien: « it works, drag and keyboard are fine. »
+The paragraph below is kept for the record of how the ticket was left.
+
+**Was outstanding:** the browser pass. No browser was available in the session
 that wrote this, so the pointer drag and `D`+arrow have not been tried by
 hand. `npm run dev` serves the sample camp; the ticket is not done until
 someone has dragged an activity, dragged the meal band across Days, walked
