@@ -168,3 +168,40 @@ export function landEdge(
   const start = Math.max(Math.min(minutes, ceiling), Math.min(ceiling, top))
   return { ...where, start: timeOf(start), end: activity.end }
 }
+
+/**
+ * The span between two free minute values: a create-drag's press and
+ * wherever the hand has got to (notes 91).
+ *
+ * Four rules, in this order, and the order is the whole of it:
+ *
+ *  · **ordered**, so that pulling upward and pulling downward give the same
+ *    activity — a hand starts at whichever end of the span it likes (notes
+ *    29);
+ *  · **on the planning's own step**, both ends, so a new activity lines up
+ *    with the ones already there. This one snaps where `landActivity`
+ *    deliberately does not, and for a reason that does not apply there:
+ *    both of these points are free positions a pointer left, never a step
+ *    from a time something already has, so there is no second right answer
+ *    for a caller to choose between;
+ *  · **one slot at least**, applied after the fact rather than by refusing a
+ *    short drag: at a coarse zoom a small hand movement must not become a
+ *    three-minute activity (notes 19);
+ *  · **the grid's end SHORTENS it** rather than refusing it or carrying it
+ *    back up — the end of the day is a wall, not a trap (notes 23). Where
+ *    the wall leaves less than one slot the start comes up to meet it, so
+ *    the span is one slot against the wall; the minimum duration wins over
+ *    the wall, exactly as it does in `clampStart` above.
+ *
+ * `N` uses it too, with its two points one hour apart, which is what keeps
+ * the pointer and the key from ever disagreeing about where the grid ends.
+ */
+export function landBetween(doc: PlanningDoc, from: number, to: number): { start: TimeOfDay; end: TimeOfDay } {
+  const step = stepOf(doc)
+  const { top, bottom } = boundsOf(doc)
+  const first = snapToStep(doc, Math.min(from, to))
+  const last = snapToStep(doc, Math.max(from, to))
+  const start = Math.min(Math.max(first, top), Math.max(top, bottom - step))
+  const end = Math.max(Math.min(last, bottom), start + step)
+  return { start: timeOf(start), end: timeOf(end) }
+}

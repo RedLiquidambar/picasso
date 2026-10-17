@@ -361,15 +361,14 @@ test('a gesture of a kind nothing answers for yet is refused at the grab', () =>
   // stuck to the hand and the grid inert until the button came back up.
   //
   // `holdOf` makes this worth pinning: it returns an empty hand — a SUCCESS
-  // — for a create and a lasso, because neither takes hold of an activity.
-  // The refusal is the only thing standing between that and a live gesture
-  // with nothing to say.
+  // — for a lasso, because it takes hold of no activity at all. The refusal
+  // is the only thing standing between that and a live gesture with nothing
+  // to say. (A create is answered for since ticket 05; what it does with an
+  // empty hand is `tests/create.test.ts`.)
   const { doc, id, days, tracks } = fixture()
   const column = columnOf(doc, days.day1, tracks.lynx)
-  const spot = { column, dayId: days.day1, trackId: tracks.lynx, minutes: 9 * 60 }
   for (const subject of [
     { kind: 'span', id: id.atelier },
-    { kind: 'create', spot },
     { kind: 'lasso' },
   ] as const) {
     const store = createStore(doc, 'edit')
