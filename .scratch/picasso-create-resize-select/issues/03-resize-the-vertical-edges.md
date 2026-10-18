@@ -1,6 +1,6 @@
 # 03: Resize on the top and bottom edges
 
-**Status:** done except the browser pass
+**Status:** done
 
 **Blocked by:** 01
 
@@ -63,7 +63,7 @@ what keeps them from disagreeing (notes 91).
       columns, gridlines, header rows and boxes — the handles are painter
       work and change no geometry (notes 35)
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Resizing a one-slot activity, a long one and a common activity, from
+- [x] Resizing a one-slot activity, a long one and a common activity, from
       both edges, was tried in a browser — including the case that failed at
       the prototype: aiming at the bottom edge and missing it slightly
       downward
@@ -133,3 +133,5 @@ trying, with `npm run dev`:
 - `E`+↓/↑ and `E`+Shift+↑/↓, held, with the key repeating;
 - that a short box's name still reads as it did before the text moved into an
   inner element.
+
+**2026-10-18 — browser pass done by Julien**, by hand, everything on this ticket tried and working.

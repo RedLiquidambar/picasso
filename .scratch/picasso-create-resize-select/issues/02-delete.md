@@ -1,6 +1,6 @@
 # 02: Delete, and the cursor that survives it
 
-**Status:** done except the browser pass
+**Status:** done
 
 **Blocked by:** 01
 
@@ -35,7 +35,7 @@ building a list for a loop inside the mutation (notes 86).
       id, an empty list, and every id in the document
 - [x] Delete does nothing in show mode
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Pruning a Track with repeated `Delete`, and clearing three selected
+- [x] Pruning a Track with repeated `Delete`, and clearing three selected
       activities at once, were tried in a browser
 
 ## Comments
@@ -82,3 +82,5 @@ handler is on `window` and has no "the reader is typing" guard. Harmless
 today — the shell has no text input — but the ticket that lands inline
 editing (06) must stop Backspace from reaching `deleteSelection` while a
 label is being edited, or renaming an activity will delete it.
+
+**2026-10-18 — browser pass done by Julien**, by hand, everything on this ticket tried and working.

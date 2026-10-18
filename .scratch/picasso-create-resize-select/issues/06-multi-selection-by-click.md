@@ -1,6 +1,6 @@
 # 06: Selecting several by click and by key
 
-**Status:** done except the browser pass
+**Status:** done
 
 **Blocked by:** 01
 
@@ -52,7 +52,7 @@ it is alone — nothing new to design (notes 15).
       and head included (notes 7)
 - [x] Multi-selection is inert in show mode
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Building a selection by ctrl-click, by shift-click, and by
+- [x] Building a selection by ctrl-click, by shift-click, and by
       shift+arrow, then collapsing it with a bare arrow, was tried in a
       browser
 
@@ -116,3 +116,5 @@ Shift+arrow does not leave the browser selecting the board's text. One wart
 to look at while there: a ctrl-click that *removes* an activity still begins
 a drag of it if the hand then moves — press-through is ticket 08 (notes 94),
 which does not cover that case.
+
+**2026-10-18 — browser pass done by Julien**, by hand, everything on this ticket tried and working.

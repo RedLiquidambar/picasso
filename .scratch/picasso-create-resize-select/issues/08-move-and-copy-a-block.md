@@ -1,6 +1,6 @@
 # 08: Moving and copying a block
 
-**Status:** done except the browser pass
+**Status:** done
 
 **Blocked by:** 01, 06
 
@@ -66,7 +66,7 @@ created (notes 6).
 - [x] A block containing a common activity moves correctly, Day-wise where
       the band is concerned (notes 72)
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Moving and Ctrl-copying a block of three across Tracks and into
+- [x] Moving and Ctrl-copying a block of three across Tracks and into
       another Day, and a block clamping at the grid's end, were tried in a
       browser
 
@@ -157,3 +157,5 @@ impossible. Reversed:
 - **A Ctrl-press on an edge handle is unchanged**: it toggles at once, and
   one that removed the activity begins no resize. Ctrl means nothing to a
   resize, so there is nothing to defer.
+
+**2026-10-18 — browser pass done by Julien**, by hand, everything on this ticket tried and working.

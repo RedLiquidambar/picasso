@@ -1,6 +1,6 @@
 # 04: Extend to the whole Day, and back
 
-**Status:** done except the browser pass
+**Status:** done
 
 **Blocked by:** 01, 03
 
@@ -52,7 +52,7 @@ only hint, and ticket 03 already built it.
 - [x] Hidden Tracks are never a demote target (notes 27)
 - [x] One undo entry per flip; a flip that changes nothing is no entry
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Promoting and demoting by both edges and both keys, on a Day that
+- [x] Promoting and demoting by both edges and both keys, on a Day that
       hides a Track and on one that does not, was tried in a browser
 
 ## Comments
@@ -96,3 +96,5 @@ decided, from the code and the session that wrote it:
 
 Still to try by hand: both edges, both keys, on a Day that hides a Track and
 one that does not.
+
+**2026-10-18 — browser pass done by Julien**, by hand, everything on this ticket tried and working.

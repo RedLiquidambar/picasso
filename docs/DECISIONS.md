@@ -1653,3 +1653,16 @@ passe navigateur » ; la case de chacun dit ce qui reste à essayer à la main.
 Les tests couvrent tout ce que le store décrit, aucun ne couvre ce que fait
 l'adaptateur.
 **Portée :** à lire en premier par la prochaine tranche.
+
+### 2026-10-18 — La dette de vérification de la tranche est soldée
+
+**Décision :** les passes navigateur des tickets 02 à 08 ont été faites à la
+main par Julien le 2026-10-18 : tout ce que ces tickets énumèrent a été essayé
+et fonctionne.
+**Pourquoi :** l'entrée « Ce qui n'est PAS fait », écrite le même jour, listait
+cette vérification comme une dette ; elle ne l'est plus, et une entrée du
+journal ne s'édite pas. Le reste de cette entrée — les lacunes assumées —
+tient toujours.
+**Portée :** `.scratch/picasso-create-resize-select/issues/` (statuts et cases),
+`CLAUDE.md`. Un changement de l'adaptateur (`main.ts`) demande toujours la même
+vérification : il n'a pas de couture de test.

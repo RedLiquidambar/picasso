@@ -1,6 +1,6 @@
 # 07: The lasso
 
-**Status:** done except the browser pass
+**Status:** done
 
 **Blocked by:** 01, 06
 
@@ -47,7 +47,7 @@ rather than a browser one (notes 92).
 - [x] A shift-drag below the 8-pixel threshold does nothing
 - [x] The rectangle-to-ids step is tested through the gesture, not directly
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Lassoing across Tracks, across Days, over a band, and off the board's
+- [x] Lassoing across Tracks, across Days, over a band, and off the board's
       edge so it autoscrolls, were tried in a browser
 
 ## Comments
@@ -111,3 +111,5 @@ adds to the selection exactly as one begun on the grid does. Ctrl with Shift
 is still Ctrl. A Shift-press on an edge handle is a lasso too: a hand that
 goes on to travel was never asking for a resize. Supersedes "A Shift-press on
 a BOX is still the range click" above. (`main.ts`: `sweeping`, `deferred`.)
+
+**2026-10-18 — browser pass done by Julien**, by hand, everything on this ticket tried and working.

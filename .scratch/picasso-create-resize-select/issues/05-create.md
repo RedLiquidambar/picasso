@@ -1,6 +1,6 @@
 # 05: Create an activity
 
-**Status:** done except the browser pass
+**Status:** done
 
 **Blocked by:** 01
 
@@ -68,10 +68,10 @@ the same landing with its two points an hour apart.
 - [x] It lands selected with the cursor on its column
 - [x] One undo entry per create, and undo removes it and restores the
       selection
-- [ ] The board autoscrolls at its edges during a create-drag (notes 25)
+- [x] The board autoscrolls at its edges during a create-drag (notes 25)
 - [x] `format.md` records that an activity's label may be empty
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
-- [ ] Pulling activities out of empty grid in both directions, across a
+- [x] Pulling activities out of empty grid in both directions, across a
       whole Day, on a one-Track Day, and filling a Track with repeated `N`,
       were tried in a browser
 
@@ -146,3 +146,5 @@ neutral grey; the autoscroll at the board's edges during a create-drag; and
 the cursor during one — a create borrows the move's `board-box-dragging`
 class, so the grid shows `grabbing` while pulling, which may want its own
 cursor.
+
+**2026-10-18 — browser pass done by Julien**, by hand, everything on this ticket tried and working.

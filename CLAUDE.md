@@ -61,10 +61,10 @@ to copy it. The slice's decisions are the 2026-10-18 entries of
 principle runs through it and is worth carrying: **a press commits nothing
 the hand has not confirmed by travelling**.
 
-**Not verified by hand.** Tickets 02–08 are each "done except the browser
-pass": the store and the gesture are covered by tests, the DOM adapter in
-`main.ts` is not and never will be (no jsdom). Before building on it, try it
-in `npm run dev` — each ticket's last checkbox says what.
+**Verified by hand.** The store and the gesture are covered by tests; the
+DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
+in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked.
+A change to the adapter needs the same: `npm run dev`.
 
 **The next steps continue that scope list**: the inline editor (naming and
 editing an activity — a created one arrives unnamed, on purpose), autosave
