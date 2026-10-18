@@ -130,6 +130,12 @@ export interface EditorStore {
    *  activities that no longer exist. Not an edit: it pushes nothing onto
    *  the undo stack, because nothing about the planning changed. */
   markSaved(doc: PlanningDoc): void
+  /** Take `doc` — a recovered state or an older version — as the planning,
+   *  as ONE undoable step on top of what is there, so that a restore made by
+   *  mistake is a Ctrl+Z and not a loss. Unlike an edit it is allowed in show
+   *  mode: the shell restores first and switches to edit mode after. Leaves
+   *  the planning dirty: it is not on disk until saved. */
+  restoreDoc(doc: PlanningDoc): void
   /** A click on the board: select what was under it (nothing = deselect),
    *  and put the keyboard in the column it landed in. Inert in show mode.
    *
@@ -496,6 +502,18 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // this is now what is on disk, so this is where clean is
       savedAt = past.length
       announce()
+    },
+
+    restoreDoc(next) {
+      if (gesture !== null) return
+      const alive = new Set(next.activities.map((a) => a.id))
+      const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
+      commit(next, {
+        ids: selection.ids.filter((id) => alive.has(id)),
+        cursor: selection.cursor,
+        anchorId: kept(selection.anchorId),
+        headId: kept(selection.headId),
+      })
     },
 
     clickBoard(hit) {

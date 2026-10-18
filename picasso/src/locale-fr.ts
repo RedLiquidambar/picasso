@@ -38,6 +38,12 @@ export const FR: Record<string, string> = {
   'Copy': 'Copie',
   '{n} activities': '{n} activités',
   'Unsaved changes': 'Modifications non enregistrées',
+  'Unsaved changes — backed up in this browser':
+    'Modifications non enregistrées — copie conservée dans ce navigateur',
+  'Unsaved changes from {time} were recovered':
+    'Des modifications non enregistrées du {time} ont été retrouvées',
+  'Restore': 'Restaurer',
+  'Discard': 'Écarter',
 
   'Save': 'Enregistrer',
   'Download a copy': 'Télécharger une copie',

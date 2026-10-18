@@ -132,6 +132,25 @@ body {
   font-size: 0.9rem;
 }
 
+.picasso-recovery {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.picasso-recovery button {
+  font: inherit;
+  padding: 0.3rem 0.9rem;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
 .picasso-save:disabled {
   color: var(--muted);
   cursor: not-allowed;

@@ -9,8 +9,11 @@ import { appConfig, configureApp } from '../../kernel/src/app.ts'
 import { capturePristine, readEmbeddedDoc } from '../../kernel/src/save.ts'
 import { lsGet, lsSet } from '../../kernel/src/storage.ts'
 import { startTheme } from '../../kernel/src/theme.ts'
+import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } from '../../kernel/src/autosave.ts'
 
 import { UNTITLED, planningFrom } from './boot.ts'
+import { createHistory } from './history.ts'
+import type { Offer } from './history.ts'
 import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
@@ -53,6 +56,22 @@ startTheme()
  *  and cannot take the app down with it, which is the whole reason this goes
  *  through it rather than through `localStorage` (kernel/src/storage.ts). */
 const modeMemory = { get: lsGet, set: lsSet }
+
+/** The history over this browser: IndexedDB for storage, the real clock, and
+ *  SHA-256 for the content hashes. Where WebCrypto is missing the hash
+ *  rejects, every write is dropped by the history's own queue, and the bar
+ *  never claims a backup (`backedUp` stays unclaimed). */
+const browserHistory = () => createHistory({
+  storage: { list: listVersions, put: putVersion, remove: deleteVersions, clear: clearVersions },
+  clock: {
+    now: () => Date.now(),
+    later: (fn, ms) => { const timer = setTimeout(fn, ms); return () => clearTimeout(timer) },
+  },
+  hash: async (text) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  },
+})
 
 function el(tag: string, className: string, text?: string): HTMLElement {
   const node = document.createElement(tag)
@@ -118,6 +137,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // here: the preference records what the reader chose, it does not drive the
   // screen from under them.
   const store = createStore(doc, openingMode(modeMemory, doc.docId))
+  const history = browserHistory()
   // the geometry on screen, which `paint()` fills in before it is ever read
   let layout: BoardLayout
   let board = paint()
@@ -132,7 +152,28 @@ function planningView(doc: PlanningDoc): HTMLElement {
   sayWhichMode()
 
   mounted = { store, save: run, abandon, keyed }
-  store.subscribe(() => { sayWhichMode(); sayIfUnsaved(); render() })
+  // What the history was last told, so that a selection click — which the
+  // store announces too — does not push the pause back and rewrite nothing.
+  let told = { doc: store.doc, dirty: store.dirty }
+  /** True while a recovery is on offer: nothing is written then, because the
+   *  offer IS the newest entry and the next write would replace it. */
+  let offered: Offer | null = null
+  store.subscribe(() => {
+    sayWhichMode(); sayIfUnsaved(); render()
+    if (offered === null && (told.doc !== store.doc || told.dirty !== store.dirty)) {
+      told = { doc: store.doc, dirty: store.dirty }
+      history.changed(store.doc, store.dirty)
+    }
+  })
+  history.subscribe(sayIfUnsaved)
+  // Hiding the page is the last moment anything can be written: a closed tab
+  // or a switched-away phone browser may never come back.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void history.flush()
+  })
+  window.addEventListener('pagehide', () => { void history.flush() })
+  void pruneOld()
+  history.open(store.doc).then((offer) => { if (offer !== null) showOffer(offer) }).catch(() => { /* no history: the file still works */ })
 
   button.addEventListener('click', () => { void run() })
   toggle.addEventListener('click', () => {
@@ -657,9 +698,50 @@ function planningView(doc: PlanningDoc): HTMLElement {
     reveal()
   }
 
-  /** Say whether there is work the file does not have yet. */
+  /** Say whether there is work the file does not have yet — and, when this
+   *  browser really holds a copy of it, that too. Never the second without
+   *  the first having actually been stored. */
   function sayIfUnsaved(): void {
     unsaved.hidden = !store.dirty
+    unsaved.textContent = history.backedUp === true
+      ? t('Unsaved changes — backed up in this browser')
+      : t('Unsaved changes')
+  }
+
+  /** Work from an earlier session was found that started from exactly this
+   *  file. The file stays on screen, read-only, until the reader chooses: an
+   *  edit made meanwhile would be written over the offer by the next pause. */
+  function showOffer(found: Offer): void {
+    offered = found
+    const before = store.mode
+    store.setMode('show')
+    toggle.disabled = true
+    const banner = el('div', 'picasso-recovery')
+    banner.setAttribute('role', 'alert')
+    banner.append(el('span', 'picasso-recovery-text', t('Unsaved changes from {time} were recovered', {
+      time: new Date(found.entry.at).toLocaleString(),
+    })))
+    const restore = document.createElement('button')
+    restore.textContent = t('Restore')
+    const discard = document.createElement('button')
+    discard.textContent = t('Discard')
+    banner.append(restore, discard)
+    view.insertBefore(banner, board)
+    const close = (): void => { banner.remove(); toggle.disabled = false; offered = null }
+    restore.addEventListener('click', () => {
+      const recovered = history.restore(found.entry)
+      close()
+      // Restoring is an edit: the recovered work lands unsaved, as one step
+      // Ctrl+Z takes back, in edit mode whatever the file opened in.
+      store.restoreDoc(recovered)
+      store.setMode('edit')
+      rememberMode(modeMemory, store.doc.docId, store.mode)
+    })
+    discard.addEventListener('click', () => {
+      close()
+      store.setMode(before)
+      void history.discard(store.doc)
+    })
   }
 
   /** Say which mode is current, in the accessibility tree and in the markup
@@ -688,7 +770,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
       // that this is where "clean" is. Not on a cancel: nothing was written,
       // and telling a reader their work is safe when it is not is the one
       // lie this app must never tell.
-      if (result.outcome !== 'cancelled') store.markSaved(result.doc)
+      if (result.outcome !== 'cancelled') {
+        store.markSaved(result.doc)
+        told = { doc: store.doc, dirty: store.dirty }
+        await history.saved(result.doc)
+      }
       status.textContent = OUTCOME[result.outcome]()
     } catch (err) {
       status.textContent = t('Could not save: {error}', { error: String(err) })
