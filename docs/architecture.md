@@ -100,15 +100,20 @@ board/layout.ts   — la géométrie du Board, en données : partagée par
 board/clock.ts    — `minutesOf` / `timeOf`, les deux seules conversions
                     entre "HH:MM" et les minutes
 board/hit.ts      — la géométrie dans les deux sens : `boxRect` (une boîte
-                    → un rectangle) et `hitBoard` (un point → une colonne
-                    et une heure)
+                    → un rectangle), `hitBoard` (un point → une colonne
+                    et une heure) et `hitRect` (un rectangle → les
+                    activités qu'il touche, pour le lasso)
 board/landing.ts  — où une activité se pose : l'aimantation au pas du
-                    planning et le bornage aux heures de la grille
+                    planning et le bornage aux heures de la grille, pour
+                    un bloc (`landGroup`), un bord (`landEdge`), un
+                    intervalle (`landBetween`), le jour entier
+                    (`landWholeDay`) et le retour sur une Track
+                    (`landOnTrack`)
 board/navigate.ts — marcher le board aux flèches
 board/paint.ts    — le Board à l'écran (une surface parmi d'autres)
 ```
 
-Ce que chacun des quatre nouveaux possède, et ce qu'il ne possède pas :
+Ce que chacun des quatre modules possède, et ce qu'il ne possède pas :
 
 - **`store.ts`** tient le document, le mode, la sélection et son curseur de
   colonne, la pile d'annulation, l'état « modifié » et **le geste en vol**.
@@ -123,14 +128,23 @@ Ce que chacun des quatre nouveaux possède, et ce qu'il ne possède pas :
   minutes pour le contour, le posage aimanté). Il porte le seuil de 8 px
   entre un clic et un glisser, et la vitesse du défilement de bord — jamais
   la boucle, qui appartient à l'adaptateur.
-- **`board/hit.ts`** écrit les deux directions **côte à côte**, parce que
+- **`board/hit.ts`** écrit les directions **côte à côte**, parce que
   deux copies d'une géométrie qui doivent s'accorder ne restent pas
   accordées. `boxRect` répond en colonnes en travers et en pixels en
-  hauteur ; `hitBoard` est interrogé en pixels et répond par une colonne.
-  Il n'**aimante pas** : voir [DECISIONS.md](DECISIONS.md) (2026-10-07).
+  hauteur ; `hitBoard` est interrogé en pixels et répond par une colonne ;
+  `hitRect` lit un rectangle comme la liste des boîtes qu'il touche, contre
+  le rectangle même de `boxRect` — le lasso et l'écran s'accordent par
+  construction. Il n'**aimante pas** : voir [DECISIONS.md](DECISIONS.md)
+  (2026-10-07).
 - **`board/landing.ts`** est l'unique endroit où une heure s'aimante et où
   les bords de la grille deviennent des murs — donc la seule arithmétique
-  que le clavier et le pointeur partagent *entièrement*.
+  que le clavier et le pointeur partagent *entièrement*. `landGroup` pose un
+  bloc d'un seul tenant (le bloc s'arrête dès qu'un membre touche un mur) et
+  sert aussi à une activité seule ; `landEdge` fixe un bord et laisse l'autre
+  à un pas près ; `landBetween` est l'intervalle d'une création ;
+  `landWholeDay` et `landOnTrack` sont les deux sens de l'extension. Le
+  pointeur arrondit et le clavier avance d'un pas, mais ni l'un ni l'autre
+  ne borne : cela, ce sont ces fonctions.
 
 Il n'y a **pas** de répertoire `editor/` : l'adaptateur du board tient dans
 `main.ts`, et il n'y a encore qu'un contrôle de chrome (la bascule de mode).
@@ -166,11 +180,14 @@ ne glisse pas entre deux — et un fichier qui promet d'être autonome ne
 s'alourdit pas de deux dépendances pour un système de poignées qu'on
 réécrit en dix lignes.
 
-Ce qui est écrit à ce jour : **déplacer une activité** à la souris et au
-clavier, dans le temps, d'un Track à l'autre et d'un Jour à l'autre. Pas le
-redimensionnement, pas la création, pas la copie, pas la multi-sélection,
-pas les menus contextuels — chacun est une tranche à lui, et ce qui en est
-déjà tranché vit dans `.scratch/picasso-editing-foundation/`.
+Ce qui est écrit à ce jour : **déplacer** une activité ou un bloc, à la
+souris et au clavier, dans le temps, d'une Track et d'un Jour à l'autre ; les
+**copier** (Ctrl ou `C` tenu) ; **redimensionner** sur les bords haut et bas ;
+**étendre** à tout le Jour et revenir ; **créer** (un glisser sur la grille
+vide, ou `N`) ; **supprimer** ; et **sélectionner** à l'unité, en plage, au
+Ctrl-clic et au lasso. Pas encore : l'éditeur en ligne, le presse-papiers, les
+menus contextuels, la bibliothèque, l'auto-sauvegarde — chacun est une tranche
+à lui, et ce qui en est déjà tranché vit dans `.scratch/`.
 
 ### Le geste tel qu'il est construit
 
@@ -216,44 +233,50 @@ Les quatre contraintes qui ne se devinent pas :
   l'échelle du zoom : c'est une propriété de la main, pas de la grille.
 
 Six `GestureKind` existent — `'move'`, `'resize-start'`, `'resize-end'`,
-`'span'`, `'create'`, `'lasso'` — et un seul est honoré, `'move'` : les
-quatre autres gestes sont chacun leur propre tranche
-(`.scratch/picasso-create-resize-select/`). La table `ANSWERS` de `drag.ts`
-dit lesquels le sont, et c'est la même table qui les implémente : un genre
-qu'elle ignore est refusé à la prise, jamais commencé à moitié. Toute
-interruption — Échap, `pointercancel`, `lostpointercapture`, perte de
-focus — annule et ne valide jamais ; rien n'avait été écrit.
+`'span'`, `'create'`, `'lasso'` — et **les six sont honorés**. Chacun a son
+sujet (`GestureSubject`, une union) et son aperçu (`GesturePreview`, une union
+sur la même étiquette) :
+
+| Sujet | Tient | L'aperçu montre | Le lâcher |
+|---|---|---|---|
+| `move` | un bloc d'activités (la saisie d'abord) | un clone libre par membre, un contour aimanté par atterrissage ; `copy` | déplace le bloc, ou crée les copies |
+| `resize-start/end` | une activité | un contour aux heures du bord | `resizeActivity` |
+| `span` (+ `side`) | une activité | un contour sur la colonne ou sur tout le Jour | bascule Track ↔ jour entier |
+| `create` | rien (un emplacement pressé) | un contour de l'activité à naître | `addActivity`, nue et sélectionnée |
+| `lasso` | rien | un rectangle, et ce qu'il prendrait | change la sélection, **aucune** annulation |
+
+La table `ANSWERS` de `drag.ts` dit lesquels sont honorés, et c'est la même
+table qui les implémente : un genre qu'elle ignorerait serait refusé à la
+prise, jamais commencé à moitié. Toute interruption — Échap, `pointercancel`,
+`lostpointercapture`, perte de focus — annule et ne valide jamais ; rien
+n'avait été écrit.
+
+**Le toucher, ou ce que l'adaptateur décide avant le geste.** Un toucher sur
+une poignée commence un redimensionnement ou une extension ; sur le corps
+d'une boîte, un déplacement du bloc où elle se trouve ; sur la grille vide,
+une création ; avec Maj, **n'importe où**, un lasso. Un toucher n'engage rien
+que la main n'ait confirmé : le basculement de Ctrl et le clic de plage de Maj
+sont **tenus** (`Grab.deferred`) et faits au relâchement si la main n'a pas
+franchi le seuil. Le modificateur de copie (Ctrl, ⌘ ou `C` tenu) est lu en
+direct, et une dernière fois au lâcher.
+
+**Ce qui n'a pas de couture de test** : tout ce que fait `main.ts` — la
+capture, les clones et contours, le défilement, les rangs de la sélection
+posés en direct pendant un lasso. L'arithmétique est entière dans des modules
+purs ; l'adaptateur se vérifie dans un navigateur.
 
 ### Ce qui reste à écrire, et ce qui en est déjà tranché
 
-Ces points **ne sont pas câblés**. Ils restent le plan à suivre, et ce qui
-en est vrai l'est resté à travers le renversement ci-dessus :
+Ces points **ne sont pas câblés** :
 
-- **Le redimensionnement se fait sur les bords HAUT et BAS seulement.** Une
-  activité change son heure de début ou de fin, jamais sa largeur : celle-ci
-  est fixée par sa colonne. Le glisser de déplacement, lui, ne change jamais
-  la durée — ce qui est déjà le cas.
-- **L'aimantation est au pas de la grille, pas au pixel et pas aux bords des
-  autres activités.** C'est déjà vrai du déplacement (`snapToStep` sur
-  `grid.slotMinutes`) et ce sera la même fonction pour le redimensionnement.
-  Le pas d'aimantation est celui du planning ; la densité des lignes
-  dessinées sera un réglage d'affichage séparé, local au lecteur.
-- **Les poignées de bord doivent être plus grandes qu'elles n'en ont l'air
-  et dépasser du rectangle.** Seul échec franc du prototype : viser le bord
-  visible d'une boîte le manque d'un pixel ou deux *vers l'extérieur*, et le
-  geste devient « clic sur grille vide », c'est-à-dire une désélection. Des
-  éléments de poignée réels débordant de 3 px, d'épaisseur
-  `3px + min(12px, 30%)` verticalement, et des curseurs `ns-resize` pour que
-  le geste s'annonce au survol. Conséquence pour le peintre : une boîte
-  d'activité ne pourra pas utiliser `overflow: hidden` — le texte sera rogné
-  par un élément intérieur.
-- **L'extension au jour entier est un glisser sur le bord gauche ou droit**,
-  avec un basculement binaire à 0,3 de colonne (confirmé à la main). Il n'y
-  a pas de « couvre 2 Tracks sur 3 » : une Activité a un `trackId` ou n'en a
-  pas. Tirer le bord d'une bande vers l'intérieur la rétrograde sur le Track
-  **sous le pointeur** — le seul endroit du geste où la position absolue est
-  la bonne question. Livré avec le redimensionnement, dont il partage la
-  logique de poignées.
+- **Les indices de dépôt, le Jour fantôme et le marqueur de Track masquée**
+  (« affordances du mode édition ») : créer un *Jour* est un changement de
+  mise en page, pas un geste.
+- **L'éditeur en ligne**, le presse-papiers, les menus contextuels (l'extension
+  au jour entier n'a aujourd'hui pour indice que le curseur `ew-resize`).
+- **L'aperçu ne montre pas la demi-largeur des couloirs** quand un dépôt
+  tombe dans un intervalle occupé (lacune assumée, voir
+  [DECISIONS.md](DECISIONS.md), 2026-10-18).
 - **La bibliothèque de modèles d'activités** (glisser une activité type d'un
   panneau vers la grille) reste à trancher à l'implémentation : un
   glisser-déposer HTML5 classique, ou un second geste de `drag.ts` dont la

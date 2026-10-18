@@ -1,4 +1,4 @@
-Status: resolved — spec and tickets written 2026-10-11 (spec.md, issues/)
+Status: built 2026-10-18 — tickets 01–09 done; the browser passes of 02–08 are still owed (each ticket's last checkbox). Decisions 81–139 here; the entries a later session should read are the 2026-10-18 ones in docs/DECISIONS.md.
 
 # Create, delete, resize, extend, select — decisions
 

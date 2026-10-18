@@ -13,10 +13,12 @@ single self-contained HTML file, in the spirit of the
 
 **The app exists, and it edits.** A `picasso.html` built from this repo
 opens a real timetable, reads and validates the planning it carries,
-lets you move an activity around the board, and writes itself back to
-disk. A file still opens read-only unless *this* machine last left *that*
-document in edit mode, and moving an activity is so far the *only* edit
-there is.
+lets you build and rearrange the planning on the board, and writes itself
+back to disk. A file still opens read-only unless *this* machine last left
+*that* document in edit mode. In edit mode you can create, delete, move,
+copy, resize and select activities — the whole of what the pointer and the
+keyboard can do with the board's own boxes — but not yet name them (see
+*next steps*).
 
 - `picasso/` — the app. `src/model/` is the `picasso/planning` document
   model (types, mutations, validation) — pure, and compiled without DOM
@@ -47,15 +49,32 @@ a keyboard move (`D`+arrow); a pointer drag between times, Tracks and
 Days, with a free clone and a snapped outline; autoscroll at the board's
 edges; undo/redo; dirty state and a `beforeunload` guard.
 
-**The next steps continue that scope list**: autosave and crash
-recovery, then resizing on the vertical edges plus the whole-day
-extension, creation, deletion with multi-selection, copy, inline
-editing, the clipboard, context menus, the activity library — and after
-those, phone mode, PDF export, live collaboration, and a "start a new
-planning from this one" template flow. `.scratch/picasso-editing-foundation/`
-has the 80-decision log and its "Decided now, built later" table: most of
-the above is already *designed* there, which is what a slice should read
-before re-deciding it.
+**The second slice is in** (branch `editor/create-resize-select`,
+2026-10-18): delete, with the cursor that survives it; resizing on the
+top and bottom edges; the whole-day extend (a side edge flips an activity
+between a Track and the whole Day); create, by dragging out of empty grid or
+`N`; selection of several by Ctrl-click, Shift-click and Shift-arrow; the
+lasso (Shift-drag, from anywhere); moving a block, and Ctrl- or `C`-dragging
+to copy it. The slice's decisions are the 2026-10-18 entries of
+`docs/DECISIONS.md`; the log behind them is
+`.scratch/picasso-create-resize-select/notes.md` (decisions 81–139). One
+principle runs through it and is worth carrying: **a press commits nothing
+the hand has not confirmed by travelling**.
+
+**Not verified by hand.** Tickets 02–08 are each "done except the browser
+pass": the store and the gesture are covered by tests, the DOM adapter in
+`main.ts` is not and never will be (no jsdom). Before building on it, try it
+in `npm run dev` — each ticket's last checkbox says what.
+
+**The next steps continue that scope list**: the inline editor (naming and
+editing an activity — a created one arrives unnamed, on purpose), autosave
+and crash recovery, the clipboard, context menus (also the only discoverable
+way to the whole-day extend), the activity library — and after those, phone
+mode, PDF export, live collaboration, and a "start a new planning from this
+one" template flow. `.scratch/picasso-editing-foundation/` and
+`.scratch/picasso-create-resize-select/` have the decision logs and their
+"Decided now, built later" tables: most of the above is already *designed*
+there, which is what a slice should read before re-deciding it.
 
 The two questions this file used to flag as open are **settled** and
 recorded in `docs/DECISIONS.md` (2026-10-07): edit state lives in
@@ -202,11 +221,14 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
    Breaking one doesn't break the build, it bricks files already on
    someone's disk.
 3. [docs/DECISIONS.md](docs/DECISIONS.md) — append-only log, most
-   recently the 2026-10-07 editing-foundation entries (hand-rolled
-   gestures instead of Moveable + Selecto, the snapshot store, dirty as
-   a stack position, the graded mode invariant, held letters over
-   modifiers, the free-clone preview, the non-snapping inverse
-   geometry), before them the 2026-09-26 reshape of the document model
+   recently the 2026-10-18 entries of the second editing slice (a
+   gesture's subject, the block that moves as one, the lasso, the copy,
+   *the hand decides, not the press*, and the list of what is
+   deliberately not done), before them the 2026-10-07 editing-foundation
+   entries (hand-rolled gestures instead of Moveable + Selecto, the
+   snapshot store, dirty as a stack position, the graded mode invariant,
+   held letters over modifiers, the free-clone preview, the non-snapping
+   inverse geometry), before them the 2026-09-26 reshape of the document model
    (tracks at planning level, derived dates, numbering strategies,
    header fields) and its four reversals.
 4. [docs/format.md](docs/format.md) — the format as the code produces
@@ -226,9 +248,12 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
    agent working here.
 
 Past work, with the reasoning that produced it, is in `.scratch/`: the
-document-model, board-render and editing-foundation trees are finished
+document-model, board-render, editing-foundation and create-resize-select
+trees are finished
 (their specs and tickets are worth reading before reopening a decision
 they settled), `picasso-board-render/notes.md` is the 42-point log of the
 design session behind the first two, and
 `picasso-editing-foundation/notes.md` the 80-point log behind the editor —
-including what the throwaway prototype in the same tree taught by hand.
+including what the throwaway prototype in the same tree taught by hand —
+and `picasso-create-resize-select/notes.md` decisions 81–139, the second
+slice's.

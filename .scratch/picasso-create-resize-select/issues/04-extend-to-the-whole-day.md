@@ -54,3 +54,45 @@ only hint, and ticket 03 already built it.
 - [x] `npm run typecheck`, `npm test` and `npm run build` pass
 - [ ] Promoting and demoting by both edges and both keys, on a Day that
       hides a Track and on one that does not, was tried in a browser
+
+## Comments
+
+**2026-10-18 — implemented, browser pass outstanding; comments written late,
+at ticket 09.** This ticket recorded nothing when it was built (commit
+`6aef736` has only a subject), which `notes.md` flags as a hole. What it
+decided, from the code and the session that wrote it:
+
+- **The subject carries the side.** `{ kind: 'span'; id; side: 'left' | 'right' }`:
+  "outward" is leftward from the left edge and rightward from the right, so
+  the gesture cannot be answered without knowing which was grabbed.
+- **The threshold is `SPAN_FLIP_COLUMNS = 0.3`, measured on the horizontal
+  travel since the grab in column widths** (`gesture.metrics.colWidth`), and
+  only once the 8-pixel drag threshold is crossed. At or past it, not above.
+  Below it the landing is the activity as it stands.
+- **A pull the wrong way for the activity decides nothing**: inward on a Track
+  activity, outward on a common one. There is no state between a Track and the
+  Day, so the wrong-way pull has no meaning to be honest about.
+- **A demote's column is `floor((grab.x + dx) / colWidth)`**, the absolute
+  position under the pointer, then clamped to the activity's own Day in
+  `landOnTrack` — so a release outside the Day's columns, before the board or
+  after it, lands on that Day's nearest visible Track.
+- **`landWholeDay` and `landOnTrack` are two small functions in `landing.ts`**,
+  not a mode of `landEdge`: neither moves a time, and `landOnTrack` serves the
+  pointer (a `column`) and the key (a `trackId`) with `column` winning, as it
+  does for `landGroup`.
+- **`E`+→/← go through `spanSelection(direction)`** and `span()`, the same
+  function the drop uses, so the two cannot disagree. The key is taken even
+  when it changes nothing (promoting a band, demoting a Track activity), and
+  does nothing — returns false — with several selected, as every `E` does.
+- **Shift with → or ← under `E` is not taken**, and a sideways `E` the editor
+  declines falls through to the board's column walk rather than being
+  swallowed. Found in review: the first build returned for every arrow while
+  `E` was held.
+- **The cursor follows the activity** (`cursorAfter`): a demote leaves it on
+  the Track landed on, a promote keeps the reader's own Track, so `E`+→ then
+  `E`+← is an exact round trip. The test for this is `span.test.ts`.
+- **A flip that changes nothing is no undo entry**, whichever path.
+- **Ctrl is ignored**: the span preview reads no modifier.
+
+Still to try by hand: both edges, both keys, on a Day that hides a Track and
+one that does not.

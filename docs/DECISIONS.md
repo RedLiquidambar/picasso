@@ -1236,3 +1236,420 @@ abandonner, et cette garantie tient à l'ordre du code et non à celui de la
 file d'événements. Les deux documents décrivaient déjà cet écouteur ; il
 n'existait pas.
 **Portée :** `picasso/src/main.ts` (l'écouteur, l'ordre dans `letGo`).
+
+### 2026-10-18 — La tranche « créer, supprimer, redimensionner, étendre, sélectionner » : ce qui est tranché, et où le chercher
+
+**Décision :** la tranche est écrite (branche `editor/create-resize-select`,
+neuf tickets, `.scratch/picasso-create-resize-select/`). Les entrées qui
+suivent, toutes de cette date, consignent ce qu'elle a tranché et qu'une
+session ultérieure pourrait défaire de bonne foi. Les numéros entre
+parenthèses renvoient à `notes.md` de cette tranche (81–139) ou, en dessous
+de 81, à celui de la fondation.
+**Pourquoi :** la fondation avait livré son journal en dernier ticket ; cette
+tranche a pris en route une quarantaine de décisions que ses tickets
+n'avaient pas prévues, et certaines étaient dans un fil de commentaires de
+ticket, une seule (le ticket 04) nulle part. Une décision introuvable est une
+décision qu'on reprend autrement.
+**Portée :** lecture seule — c'est un sommaire. Chaque entrée dit ce qu'elle
+renverse quand elle renverse quelque chose.
+
+### 2026-10-18 — Un geste a un SUJET, et l'aperçu est une union sur la même étiquette
+
+**Décision :** `beginGesture(doc, layout, subject, metrics, at)` prend un
+`GestureSubject` — `{ kind: 'move'; ids }`, `'resize-start' | 'resize-end'`
+avec un `id`, `'span'` avec un `id` **et un `side`**, `'create'` avec le
+`spot` pressé, `'lasso'` sans rien — et `GesturePreview` est une union sur la
+même étiquette. Il y a un seul geste en vol, un seul `pointerAt`, un seul
+`commitGesture`, un seul `cancelGesture`. La table `ANSWERS` de `drag.ts` est
+**à la fois** la barrière et l'implémentation : activer un genre, c'est écrire
+sa réponse (110).
+**Pourquoi :** trois des cinq gestes n'ont pas d'activité à la prise
+(création, lasso) ou en ont plusieurs (un bloc). Trois points d'entrée
+auraient recopié trois fois le seuil, les métriques lues une fois et la
+ré-entrée du défilement ; `activityId: string | null` plus un `ids` optionnel
+oblige chaque lecteur à deviner quels champs ce genre-ci honore. Quant à la
+table unique : une liste de genres permis à côté d'un `switch` qui les
+implémente vieillit sans que le compilateur le voie, et l'échec est le pire
+possible — le genre laissé passer *commence* un geste (la capture du pointeur
+est prise, `preventDefault` appelé), la boîte colle à la main, rien n'est
+peint, le lâcher est jeté. Trouvé en revue ; la première version avait les
+deux séparés.
+**Portée :** `picasso/src/drag.ts`, `picasso/src/store.ts`. Une tête et une
+ancre ne sont gardées que tant qu'elles nomment quelque chose de sélectionné
+(111), parce qu'un geste peut commencer sur une activité que la sélection ne
+contient pas.
+
+### 2026-10-18 — Une activité sans nom stocke `label: ''`, et le peintre ne dessine rien
+
+**Décision :** une activité qu'on vient de créer est écrite avec le libellé
+vide. Le peintre n'affiche **rien** à la place : la boîte est là, sans texte.
+**Pourquoi :** un libellé de remplacement traduit mettrait « Activité » dans
+le fichier d'un lecteur français et « New activity » dans celui d'un
+anglophone ; or la langue de l'interface n'entre jamais dans le format
+(`PLATFORM.md` §3). Le validateur autorisait déjà la chaîne vide ; cela coûte
+une branche dans le peintre et une ligne dans `format.md`. Provisoire dans
+l'esprit : dès que l'éditeur en ligne existe, une activité créée est nommée
+dans la seconde, et le libellé vide est ce à partir de quoi on la nomme (89,
+82).
+**Portée :** `picasso/src/board/paint.ts`, `docs/format.md` (colonne `label`).
+
+### 2026-10-18 — Le toucher qui sélectionne saisit : le côté redimensionne, ailleurs déplace — d'un seul geste
+
+**Décision :** presser le bord d'une activité qui n'était pas sélectionnée la
+sélectionne **et** commence le geste si la main continue : un mouvement, pas
+deux. Le côté d'une boîte veut dire redimensionner, partout ailleurs
+déplacer (87). Un toucher de poignée qui ne franchit jamais les 8 px est un
+simple clic : il sélectionne et ne fait rien d'autre (93). Échap abandonne le
+**geste**, jamais la sélection : le toucher avait sélectionné.
+**Pourquoi :** c'est ce que faisait le prototype, et ce pour quoi la géométrie
+des poignées (78) a été mesurée. Remettre la sélection d'avant sur Échap la
+ferait tantôt disparaître, tantôt non, selon que la boîte était déjà
+sélectionnée — ce que personne ne peut prédire en plein glisser.
+**Portée :** `picasso/src/main.ts` (le gestionnaire `pointerdown`),
+`picasso/src/store.ts`.
+
+### 2026-10-18 — Les poignées sont des éléments, ne se voient jamais, et les côtés gagnent les coins
+
+**Décision :** quatre poignées par boîte en mode édition, **éléments réels**
+débordant de 3 px, d'épaisseur `3px + min(12px, 30%)` en haut et en bas et
+`3px + min(14px, 25%)` sur les côtés, **invisibles dans tous les états** :
+elles servent au test de survol et au curseur (`ns-resize`, `ew-resize`), qui
+est la vraie annonce (101). La boîte ne rogne plus son propre contenu — un
+élément intérieur le fait — donc le texte est rogné à la boîte de contenu et
+non plus à celle de remplissage (122). Les côtés sont peints **en dernier** et
+gagnent les coins (116).
+**Pourquoi :** viser le bord visible manque d'un pixel ou deux *vers
+l'extérieur* ; des poignées calculées depuis le rectangle faisaient d'un
+redimensionnement une désélection (78). Une marque permanente sur la boîte
+sélectionnée concurrencerait l'anneau et la lueur sur lesquels la fondation a
+passé une révision (15). Côtés en dernier, parce que pour une activité d'un
+seul pas (18 px) ils gardent toute leur hauteur au lieu de 7 px sur 18 ; le
+prix, 14 px à chaque bout d'une poignée haute ou basse large d'une colonne,
+est pris là où le prototype n'avait jamais échoué (au milieu d'un bord, pas
+dans un coin). Une boîte qu'on redimensionne montre `ns-resize`, non
+`grabbing` : elle n'est portée nulle part (121).
+**Portée :** `picasso/src/board/paint.ts` (`paintHandles`),
+`picasso/src/style.css`.
+
+### 2026-10-18 — Un redimensionnement ne se retourne jamais, et le mur est visible
+
+**Décision :** un bord bouge, l'autre est fixe, et celui qui bouge s'arrête
+**un pas** avant lui — jamais zéro, jamais inversé (23, 95). Les heures de la
+grille sont un mur, et ici l'arrêt se *voit* : la fin s'arrête à la dernière
+heure et le début ne bouge pas, là où un déplacement glisse l'activité entière
+en gardant sa durée. Le plancher d'un pas l'emporte sur le mur : une activité
+qui dépasse déjà la dernière heure (fichier écrit à la main) garde un pas à
+voir. `landEdge` rend un `Landing` complet (118), passe par `resizeActivity`
+(117) et laisse le curseur où il était (120) ; `E`+↑/↓ prennent `'up' |
+'down'`, non un `WalkDirection` (119).
+**Pourquoi :** un retournement ferait que `E`+↑ veut dire « raccourcir »
+jusqu'au moment où il veut brusquement dire « allonger vers le haut ». Le
+clavier avance d'un pas là où le pointeur arrondit, d'où l'arithmétique du
+mur ici et celle de l'arrondi chez l'appelant (91, 102) : la souris et `E`
+produisent le même document, et un test le prouve.
+**Portée :** `picasso/src/board/landing.ts` (`landEdge`),
+`picasso/src/store.ts` (`resizeSelection`).
+
+### 2026-10-18 — L'extension au jour entier lit le VOYAGE, bascule à 0,3 de colonne et rétrograde sous le pointeur
+
+**Décision :** tirer un bord latéral vers l'extérieur rend l'activité
+commune sur tout son Jour ; tirer le bord d'une bande vers l'intérieur la
+remet sur **la Track sous le pointeur**, en direct. Il n'y a pas d'entre-deux
+(28). La lecture est le **voyage depuis la prise, en largeurs de colonne**
+(`SPAN_FLIP_COLUMNS = 0.3`, `drag.ts`), comme tout geste (69, 96) ; en deçà,
+l'aperçu est l'activité inchangée — le geste est honnête sur le fait de ne pas
+avoir décidé. Choix de ce ticket (04, qui ne s'était pas consigné) :
+- le sujet `'span'` porte le **côté** saisi : « vers l'extérieur » est vers la
+  gauche depuis le bord gauche et vers la droite depuis le bord droit ;
+- un tirage **dans le mauvais sens pour l'activité** — vers l'intérieur sur
+  une activité de Track, vers l'extérieur sur une bande — ne décide rien ;
+- la colonne de la rétrogradation est `floor((prise.x + dx) / colWidth)`,
+  **serrée aux colonnes du Jour de l'activité** (`landOnTrack`) : relâché hors
+  du Jour, elle tombe sur la Track visible la plus proche, car le Jour est
+  fixé par l'activité et seule la Track est choisie ;
+- une Track masquée n'est jamais une cible (27) — c'est une colonne du board
+  qu'on choisit, pas un identifiant ;
+- une activité promue prend la largeur du Jour où elle est, plus étroite sur
+  un Jour qui masque une Track (79) ;
+- un basculement qui ne change rien n'est pas une entrée d'annulation ; le
+  pointeur et `E` passent par la même fonction du store (`span`).
+**Pourquoi :** c'est le deuxième endroit où la position absolue est la bonne
+question (le premier est la colonne pressée d'une création) : le chef choisit
+*quelle patrouille* reçoit l'activité. Partout ailleurs la cible vient du
+voyage, ce qui permet de saisir la poignée n'importe où.
+**Portée :** `picasso/src/drag.ts` (`spanPreview`),
+`picasso/src/board/landing.ts` (`landWholeDay`, `landOnTrack`),
+`picasso/src/store.ts` (`spanSelection`, `span`).
+
+### 2026-10-18 — `E`+← n'a pas de mémoire à elle : le curseur de colonne EST « la Track où l'on était »
+
+**Décision :** `E`+← rétrograde sur `cursor.trackId` ; si le Jour de
+l'activité ne montre pas cette Track, sur la première Track visible du Jour.
+`E`+→ promeut. Aucun champ « dernière Track » n'est ajouté (97). La
+rétrogradation au pointeur pose le curseur sur la Track d'arrivée, et une
+promotion le laisse sur la Track du lecteur, si bien que `E`+→ puis `E`+←
+revient là où le clic avait eu lieu.
+**Pourquoi :** 47 (« la Track où elle était ») et 44b (le curseur de colonne)
+disaient la même chose deux fois ; un clic sur une bande sous 2B laisse le
+curseur sur 2B, et `E`+← la remet sur 2B. Une seule mémoire plutôt que deux
+qui dérivent. `E` ne fait rien quand plusieurs activités sont sélectionnées :
+une touche ne choisit pas arbitrairement l'une d'elles, ni ne replie une
+sélection qu'on a assemblée (11, 104). Quand `E` est tenue, ←/→ retombent sur
+la marche du board si l'éditeur ne prend pas la touche : une touche refusée
+reste au board.
+**Portée :** `picasso/src/store.ts`, `picasso/src/main.ts` (gestionnaire de
+touches).
+
+### 2026-10-18 — Créer : la colonne est celle du toucher, pleine largeur aux CENTRES, et rien n'est hérité
+
+**Décision :** un glisser sur la grille vide tire une activité neuve sur la
+colonne **pressée** et nulle part ailleurs (100) ; le lâcher n'est jamais lu
+pour la colonne. La seule lecture horizontale est le basculement binaire :
+un glisser qui a atteint les **centres** de la première et de la dernière
+colonne visibles du Jour crée une activité **commune** (103). Un Jour à une
+seule Track n'en crée jamais par glisser. Une activité créée n'hérite de
+rien — ni Catégorie, ni Responsable, ni Équipe, par aucun chemin (105) — et
+arrive nue, **sélectionnée**, avec le curseur sur sa colonne (90).
+Les cas limites, tranchés au ticket 05 :
+- `landBetween` aimante, là où `landActivity` et `landEdge` ne le font pas
+  (123) ; la fin de la grille **raccourcit** une création, au pas près, jamais
+  ne la refuse (124, 19) ;
+- `N` **est** refusée si ce qu'elle suit finit sur la dernière ligne (125) ;
+  `N` après une commune fait une commune (126) ;
+- une création pleine largeur doit partir d'une colonne de bord du Jour — la
+  conséquence de l'intervalle ancré au toucher, pas un choix (127).
+**Pourquoi :** une main qui tire vers le bas sur trois cents pixels dérive de
+côté sans le vouloir, et lire le lâcher mettrait l'activité chez la patrouille
+voisine. Les centres reprennent la règle qui dit ce qu'une bande couvre ;
+bord à bord demanderait d'atteindre une frontière qu'on ne voit pas. Sur un
+Jour à une Track, une bande et une activité de Track se dessinent à
+l'identique : un geste dont l'effet ne se voit pas est la plainte de 59.
+Hériter la Catégorie de l'activité suivie est tentant et c'est ce qui
+mordrait : `N` après un repas ferait une boîte couleur repas, alors que tant
+que l'éditeur en ligne n'existe pas la couleur est tout ce qu'elle dit — elle
+ne doit pas dire quelque chose de faux. À revoir quand `N` saura nommer.
+**Portée :** `picasso/src/drag.ts` (`createPreview`, `spansDay`),
+`picasso/src/board/landing.ts` (`landBetween`), `picasso/src/store.ts`
+(`createAt`, `createAfterSelection`).
+
+### 2026-10-18 — Supprimer : le voisin d'avant reste sélectionné, et un Suppr n'ôte jamais le curseur
+
+**Décision :** `removeActivity(doc, ids)` — nom singulier, argument pluriel,
+une seule passe (86) ; une suppression multiple est **une** entrée d'annulation
+(6). Après, la sélection est l'activité **précédente** dans la colonne du
+curseur, à défaut la suivante, et le curseur reste (99). Le « voisin du plus
+bas » est le voisin du **plus haut** des supprimés dans l'ordre de marche
+(112) ; si aucun supprimé n'est dans la colonne du curseur, la sélection se
+vide (113). `Suppr` et `Retour arrière` suppriment tous deux, sans demander
+(52) ; les graphies Ctrl, ⌘ et Alt sont refusées (Alt+Retour arrière est
+« page précédente », Ctrl+Retour arrière efface un mot), Maj ne l'est pas, et
+la répétition de touche est permise : chaque répétition est une entrée (115).
+`deleteSelection` rend faux quand il n'y avait rien à supprimer, pour que
+le shell ne fasse pas `preventDefault` (114).
+**Ce que ça renverse (amendement de Julien après coup, 136) :** « le curseur
+reste » ne tenait pas sa promesse quand la colonne se vidait : sans rien de
+sélectionné les flèches appartiennent au board (règle de la fondation), donc
+le curseur survivait sans que rien puisse en partir. Une suppression qui vide
+sa colonne se replie désormais sur **la colonne la plus proche à gauche qui a
+encore quelque chose** — par la marche ← du board elle-même, pour que
+suppression et flèche ne divergent jamais —, et le survivant apporte sa
+colonne ; rien à gauche, le curseur part aussi. À gauche et non à droite parce
+qu'on élague une Track vers la gauche comme vers le haut.
+**Pourquoi :** supprimer ne doit pas coûter le clavier : cliquer de nouveau
+une activité pour continuer est exactement le flux pour lequel la tranche
+existe. L'annulation est le filet.
+**Portée :** `picasso/src/model/mutations.ts` (`removeActivity`),
+`picasso/src/store.ts` (`deleteSelection`, `neighbourOf`).
+
+### 2026-10-18 — La sélection porte une tête et une ancre, et chaque geste de sélection dit ce qu'il laisse
+
+**Décision :** `Selection` porte `ids`, `cursor`, `anchorId` (où une plage
+commence : le dernier clic simple ou la dernière marche) et `headId` (la
+dernière activité choisie : ce vers quoi une flèche nue replie, ce que
+Maj+↑/↓ déplace) (106–108). `ids` reste la vérité : un ensemble assemblé au
+Ctrl-clic n'est pas une plage.
+- Une **plage** (Maj-clic) est verticale, dans la colonne cliquée, **bandes
+  exclues** (13) ; une plage impossible — autre colonne, bande, pas d'ancre —
+  est un clic simple et pose l'ancre (14, 132). `ids` y est dans l'ordre du
+  board, si bien qu'une plage montée et la même descendue sont une seule
+  sélection (133) ; en ordre de clic pour un ensemble au Ctrl-clic.
+- Maj+↑/↓ déplace la **tête** : `Maj+↓↓↑` laisse deux sélectionnées (107).
+  Maj+←/→ est une ←/→ simple (109). Maj+↓ enjambe une bande (109) et, depuis
+  une bande, descend d'un cran en ne sélectionnant qu'une activité (134).
+- Une flèche nue replie une multi-sélection sur la tête, **même sans nulle
+  part où aller** : la moitié honorable est honorée (131).
+- Un clic modifié qui ne trouve aucune activité est un **raté** et garde la
+  sélection (128) ; Ctrl+Maj est lu comme Ctrl (129) ; ôter la tête au
+  Ctrl-clic laisse tête et ancre sans nom, et une flèche part alors de
+  `ids[0]` (130).
+- `D`+Maj+flèche est laissé au navigateur : Maj n'est pas une seconde
+  graphie de `D` (135).
+**Pourquoi :** la sélection est locale au lecteur et ne devient jamais une
+donnée du document (10) — ce qui est aussi la raison pour laquelle aucun geste
+de sélection ne pousse d'entrée d'annulation.
+**Portée :** `picasso/src/store.ts` (`clickBoard`, `walk`, `rangeTo`),
+`picasso/src/board/navigate.ts`.
+
+### 2026-10-18 — Le lasso prend ce qu'il TOUCHE, s'ajoute, inclut les bandes, et ne pousse pas d'annulation
+
+**Décision :** `hitRect` (`board/hit.ts`) transforme un rectangle de l'espace
+du contenu en la liste des activités dont les boîtes le touchent, **à l'égal
+de** ce que dessine le peintre ; il se teste sous node, par le geste (92).
+Le lasso prend ce qu'il **touche** (un bord commun compte), **s'ajoute** à la
+sélection, inclut les **bandes** qu'il croise, et son lâcher ne pousse
+**aucune** entrée d'annulation (92b, 10). La tête est la touchée la plus
+proche du point de lâcher (distance au rectangle de la boîte, zéro à
+l'intérieur) ; le curseur est la colonne du lâcher ; l'ancre est conservée si
+elle est encore sélectionnée, sinon la tête. Un lasso qui ne touche rien ne
+change **rien**, curseur compris. Les anneaux se posent en direct pendant le
+balayage (des classes sur des boîtes déjà là : pas de repeint, la capture
+survit) et `letGo` les remet à ce que dit le store, si bien qu'Échap ne laisse
+rien. Les activités sur une Track masquée ne peuvent pas être lassotées : ce ne
+sont pas des boîtes du layout.
+**Pourquoi :** l'inclusion stricte échoue précisément sur les activités pour
+lesquelles un lasso existe — les longues, qu'on ne peut pas entourer sur un
+board défilé. Additif parce que c'est Maj, et que « ces trois-là, puis
+Maj-lasso ces deux-là » serait sinon impossible. Les bandes dedans, parce que
+l'exclusion de 13 concerne une *plage*, bloc vertical cohérent, quand un
+lasso est spatial et qu'une bande qu'il croise est spatialement là. La
+géométrie compare au rectangle de `boxRect` sans la gouttière que la feuille
+de style rogne : y lire du CSS mettrait du CSS dans de la géométrie pure.
+**Portée :** `picasso/src/board/hit.ts` (`hitRect`, `nearestBox`),
+`picasso/src/drag.ts` (`lassoPreview`), `picasso/src/store.ts` (`lassoed`).
+
+### 2026-10-18 — Un bloc se déplace d'un tenant : `landGroup` remplace `landActivity`, et le bloc s'arrête tout entier
+
+**Décision :** `landGroup` (`board/landing.ts`) est l'arithmétique de pose
+d'un bloc d'activités — **et celle d'une seule**, un bloc d'une activité —,
+servie à l'identique par le pointeur et par `D`+flèche. Elle **remplace**
+`landActivity` et `clampStart` au lieu de s'ajouter à eux (24, 91). Chaque
+membre bouge du même temps et, sur une Track, du même nombre de colonnes ; si
+un membre franchissait la dernière heure ou la dernière colonne du board,
+**tout le bloc s'arrête**. Un bloc plus haut que la grille garde sa forme et
+se place en haut.
+- Le décalage de temps est celui de **la boîte saisie** (`snapToStep` de son
+  début plus le voyage), appliqué à tous : une minute hors-pas d'un membre
+  garde sa place relative. Pour une seule activité, c'est exactement
+  l'arithmétique d'avant.
+- Un bloc qui contient une **bande** fait avancer ses activités de Track par
+  colonnes et sa bande par Jours, chacune par sa règle (72) : elles peuvent se
+  séparer (déplacé d'une colonne, la bande reste). Seules les membres de Track
+  bornent les colonnes ; le temps borne tout le monde. Un bloc qui traverse un
+  Jour garde sa forme **en colonnes**, non en Tracks, et une Track masquée est
+  sautée puisqu'elle n'est pas une colonne.
+- `D`+flèche porte **toute la sélection**, menée par la tête, la laisse
+  sélectionnée, avec tête et ancre où elles étaient. Elle repliait avant sur
+  la tête.
+- Appuyer **dans** une sélection la garde pour le glisser ; un clic qui ne
+  bouge jamais la replie, à la relâche, sur l'activité pressée (94) — sinon un
+  clic simple sur un membre, que le ticket 06 fait replier, ne le ferait plus.
+**Pourquoi :** une seule arithmétique pour une et pour plusieurs, c'est ce qui
+empêche le pointeur et le clavier de se contredire sur l'endroit où finit la
+grille, et un clamp membre par membre déformerait le bloc en silence — la
+pire modification qu'on puisse faire sans l'avoir demandée.
+**Portée :** `picasso/src/board/landing.ts`, `picasso/src/drag.ts`
+(`movePreview`), `picasso/src/store.ts` (`moveSelection`). Deux tests de
+`multi-selection.test.ts` énonçaient le comportement d'avant (« un
+déplacement de groupe est le ticket 08 ») et ont été réécrits.
+
+### 2026-10-18 — Ctrl-glisser copie : l'original reste plein, le clone EST la copie
+
+**Décision :** déposer avec Ctrl tenu **crée** des copies à la place des
+atterrissages, et les originaux ne bougent pas (20, 75). `copyActivity`
+(modèle) copie tout ce que porte l'activité — libellé, Catégorie,
+Responsable, Équipe, et ce qu'elle portera plus tard — sous un **identifiant
+neuf**, ajoutée en queue, avec le placement validé comme pour un déplacement.
+Les copies arrivent **sélectionnées**, tête sur la copie de la tête, ancre
+avec elle, curseur sur sa colonne (90) ; les originaux ne le sont plus. Le
+tout est **une** entrée d'annulation, qui rend la sélection d'avant. Une copie
+déposée exactement sur son original ne fait rien, et si c'est vrai de tous les
+membres ce n'est pas une édition.
+- Le modificateur est lu **en direct** : le lâcher décide, il peut changer en
+  plein glisser sans que la main bouge (`keyed` rejoue l'aperçu), et le
+  `pointerup` ré-énonce le dernier point avec son propre `ctrlKey`. ⌘ compte
+  comme Ctrl ; une touche `C` tenue **est** Ctrl pour le glisser. Ctrl ne
+  veut rien dire pendant un redimensionnement ou une extension (ils ne le
+  lisent pas).
+- Pendant qu'on copie, l'original reste à pleine force (`board-box-carried`
+  basculée, non ajoutée) et la ligne d'état dit « Copie » et combien ; elle le
+  dit aussi pour un bloc.
+**Pourquoi :** la première construction du prototype déplaçait l'original et
+laissait la copie derrière, ce qui se lisait exactement à l'envers. Empiler
+une copie identique sur son original n'est jamais ce qu'a voulu une main qui
+est partie et revenue. Copier champ par champ à la main aurait perdu le
+prochain champ ajouté à une activité.
+**Portée :** `picasso/src/model/mutations.ts` (`copyActivity`),
+`picasso/src/store.ts` (`copied`), `picasso/src/main.ts` (`copying`,
+`COPY_KEYS`, `keyed`).
+
+### 2026-10-18 — La main décide, pas le toucher : Ctrl, Maj et `C` attendent de savoir si la main voyage
+
+**Décision :** un toucher ne décide rien de la sélection là où la main peut
+encore en faire un glisser. Un **Ctrl-toucher** sur le corps d'une boîte est
+un basculement (la main reste) *ou* une copie par glisser (elle voyage) ; un
+**Maj-toucher**, *n'importe où*, y compris sur une activité, est un clic de
+plage (la main reste) *ou* un lasso (elle voyage). Le clic est **tenu** par
+l'adaptateur (`Grab.deferred`) et fait au relâchement si la main n'a jamais
+franchi le seuil. Un Ctrl-glisser depuis une activité **sélectionnée** copie
+toute la sélection ; depuis une **non sélectionnée**, il copie celle-là
+seule, et la copie arrivant sélectionnée lâche la sélection d'avant. Ctrl+Maj
+reste Ctrl (129). Un Ctrl-toucher sur une **poignée** ne change pas : il
+bascule tout de suite, et celui qui a ôté l'activité ne commence pas de
+redimensionnement — Ctrl ne veut rien dire pour un redimensionnement.
+**Ce que ça renverse :** (1) la règle du ticket 08 dans sa première
+construction, « un Ctrl-toucher qui *ôte* une activité ne commence aucun
+geste », qui rendait impossible de copier par glisser une activité déjà
+sélectionnée ; (2) la lecture de 12 et 92b selon laquelle un Maj-toucher sur
+une boîte est un clic de plage et le lasso est réservé à la grille vide ;
+(3) l'« exception » de 94, où Ctrl sur une non sélectionnée l'*ajoutait*
+avant de glisser le bloc agrandi. Décidé par Julien après avoir essayé : on
+distingue un clic d'un glisser, et on s'attend à ce que Ctrl-glisser depuis
+une activité non sélectionnée la sélectionne seule et la copie.
+**Pourquoi :** Ctrl est à la fois le modificateur de sélection et celui de
+copie ; décider au toucher force un choix que seule la main sait faire. La
+règle est la même partout : *le toucher n'engage rien que la main n'ait
+confirmé en voyageant*.
+**Portée :** `picasso/src/main.ts` (le gestionnaire `pointerdown`,
+`deferred`, `copying`), `.scratch/picasso-create-resize-select/notes.md`
+(137–139).
+
+### 2026-10-18 — L'aperçu ne montre toujours pas la demi-largeur des couloirs : lacune connue
+
+**Décision :** l'aperçu reste un contour unique par atterrissage. Déposer
+dans un intervalle déjà occupé divise la largeur des deux boîtes pour tout le
+paquet qui se chevauche — une activité que le chef n'a pas touchée change de
+largeur — et le chef ne le découvre qu'au dépôt (73, 88).
+**Pourquoi :** le montrer demanderait de rejouer `layoutBoard` sur le
+document hypothétique à chaque mouvement de pointeur et de contourer des
+boîtes que le geste ne déplace pas. Le contour a été choisi (74) comme un
+*indice* honnête de l'endroit où la chose se pose, non comme un rendu du
+résultat, et Julien trouve le comportement actuel commode à l'usage. Peu cher
+à revoir, précisément parce que l'aperçu est une description et non du
+balisage.
+**Portée :** `picasso/src/drag.ts`.
+
+### 2026-10-18 — Ce qui n'est PAS fait, écrit pour que ce ne soit pas redécouvert comme un bug
+
+**Décision :** quatre lacunes assumées, plus une dette de vérification.
+- **L'extension au jour entier n'a pas d'indice** (83) : tant que le menu
+  contextuel n'existe pas, le curseur `ew-resize` sur la poignée latérale en
+  est la seule trace. Pas de menu dans cette tranche (83, 58) : un menu
+  réservé à la grille, greffé ici, est ce contre quoi 54 met en garde.
+- **`N` sème des boîtes sans nom** (82, 89) : tant que l'éditeur en ligne
+  n'existe pas, les nommer se fait dans le fichier Excel — ou à la tranche
+  suivante.
+- **L'aperçu ne montre pas la demi-largeur des couloirs** (73, 88), voir
+  l'entrée ci-dessus.
+- **`main.ts` grossit** : l'adaptateur n'a volontairement pas de couture de
+  test, l'arithmétique est toute dans des modules purs et testés, et la
+  vérification de l'adaptateur est le navigateur. Il est la limite de ce qu'on
+  sait de cette tranche.
+- **Créer un *Jour* n'est pas là** (84) : le Jour fantôme gris de 34 est un
+  changement de mise en page sous l'invariant d'ajout seul de 35, pas un
+  geste ; il rejoindra le marqueur de Track masquée et les indices de dépôt
+  dans une tranche d'« affordances du mode édition ».
+**Dette de vérification :** les tickets 02 à 08 sont tous « faits sauf la
+passe navigateur » ; la case de chacun dit ce qui reste à essayer à la main.
+Les tests couvrent tout ce que le store décrit, aucun ne couvre ce que fait
+l'adaptateur.
+**Portée :** à lire en premier par la prochaine tranche.

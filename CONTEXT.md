@@ -110,6 +110,42 @@ leaders (which does list its members), and distinct from a Track, whose
 label may also name a patrol.
 _Avoid_: Patrol, group, sector, responsible
 
+**Band**:
+How a common activity is DRAWN: once, across every column its Day shows, with
+the timeline activities sitting inset on top of it. A band is not a separate
+kind of thing — it is an Activity with no Track — but it behaves differently
+in the editor: it steps Day to Day and not column to column, it is left out of
+a shift-click range (a range is a vertical block on one Track), and a lasso
+that crosses it takes it.
+_Avoid_: Banner, strip (the board's header band above the grid is a different
+thing)
+
+**Selection**:
+What the reader has picked out on the board: a list of activities, the **head**
+(the last one chosen — what a bare arrow collapses to) and the **anchor** (where
+a range would start growing from), plus the **cursor**, the column the keyboard
+is in. Entirely the reader's: it is never document data, is lost on leaving
+edit mode, and changing it is never an undo entry. A selection of several is
+acted on as a block.
+_Avoid_: Focus, highlight (the ring and glow are how a selection is drawn, not
+what it is)
+
+**Gesture**:
+One drag from press to release — a move, a copy, a resize, a whole-day extend,
+a create or a lasso. It is about a **subject** (several activities, one, a
+spot on the grid, or nothing) and is described, at every point, by a preview
+the board paints without repainting. It writes nothing until it is let go of,
+so abandoning one costs nothing. The hand decides what a press was: a press
+that never travels is a click.
+_Avoid_: Drag (that is only the commonest gesture), action, operation
+
+**Handle**:
+One of the four invisible elements overflowing an activity's box by three
+pixels, which take hold of its edge: top and bottom move when it starts and
+ends, left and right flip it between a Track and the whole Day. Never drawn —
+the cursor is the announcement.
+_Avoid_: Grip, resize box, anchor (that is a Selection's)
+
 **Phone mode**:
 A touch-oriented display adaptation of the same document — not a separate
 document state or a per-activity flag. For its first version it is view-only;
