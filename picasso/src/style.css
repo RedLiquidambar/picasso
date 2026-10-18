@@ -132,6 +132,84 @@ body {
   font-size: 0.9rem;
 }
 
+.picasso-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.picasso-body > :not(.picasso-history) {
+  flex: 1;
+  min-width: 0;
+}
+
+.picasso-history {
+  flex: none;
+  width: 18rem;
+  overflow: auto;
+  padding: 0.75rem 1rem;
+  border-right: 1px solid var(--line);
+}
+
+.picasso-history[hidden] {
+  display: none;
+}
+
+.picasso-history-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.picasso-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.picasso-history-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.picasso-history-button,
+.picasso-history-row button,
+.picasso-history-erase,
+.picasso-dialog button {
+  font: inherit;
+  padding: 0.3rem 0.9rem;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.picasso-history-erase {
+  display: block;
+  width: 100%;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.picasso-dialog {
+  max-width: 28rem;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.picasso-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 .picasso-recovery {
   display: flex;
   align-items: center;

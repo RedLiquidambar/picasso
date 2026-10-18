@@ -85,6 +85,13 @@ export interface History {
   saved(doc: PlanningDoc): Promise<void>
   /** Take an entry back as the planning, and carry on writing into it. */
   restore(entry: HistoryEntry): PlanningDoc
+  /** Take an older entry back as new work — unlike `restore`, it does not
+   *  carry on writing into that entry: an old version stays what it was. */
+  take(entry: HistoryEntry): PlanningDoc
+  /** Every entry of this planning, newest first. */
+  list(): Promise<HistoryEntry[]>
+  /** Delete this planning's history from this computer, and nothing else's. */
+  erase(): Promise<void>
   /** Refuse an offer: the file as it is becomes the newest entry, so the
    *  offer does not come back, and the refused work stays where it was. */
   discard(file: PlanningDoc): Promise<void>
@@ -92,6 +99,8 @@ export interface History {
   idle(): Promise<void>
   /** Whether the last write really stored; null before any was tried. */
   readonly backedUp: boolean | null
+  /** Called after a write, an erase, or any other change to what `list` and
+   *  `backedUp` would say. */
   subscribe(listener: () => void): () => void
 }
 
@@ -207,8 +216,7 @@ export function createHistory(deps: HistoryDeps): History {
     return queue
   }
 
-  function say(stored: boolean): void {
-    if (backedUp === stored) return
+  function say(stored: boolean | null): void {
     backedUp = stored
     for (const listener of [...listeners]) listener()
   }
@@ -225,13 +233,15 @@ export function createHistory(deps: HistoryDeps): History {
     if (gone.length > 0) await storage.remove(gone)
   }
 
-  /** Add an entry unless the newest already says the same thing. */
-  async function append(doc: PlanningDoc, hash: string, fileHash: string): Promise<number | null> {
+  /** Add an entry unless the newest already says the same thing. `added` is
+   *  false for that case, and its id is then the NEWEST's — an entry that is
+   *  somebody's version, not a head to rewrite. */
+  async function append(doc: PlanningDoc, hash: string, fileHash: string): Promise<{ id: number | null; added: boolean }> {
     const [newest] = await storage.list(docId)
-    if (newest !== undefined && newest.hash === hash) return newest.id ?? null
+    if (newest !== undefined && newest.hash === hash) return { id: newest.id ?? null, added: false }
     const id = await storage.put(await entryFor(doc, hash, fileHash))
     await trim()
-    return id
+    return { id, added: true }
   }
 
   async function write(): Promise<void> {
@@ -245,7 +255,7 @@ export function createHistory(deps: HistoryDeps): History {
       if (headId !== undefined) {
         say((await storage.put({ ...(await entryFor(work.doc, hash, base)), id: headId })) !== null)
       } else if (touched) {
-        say((await append(work.doc, hash, base)) !== null)
+        say((await append(work.doc, hash, base)).id !== null)
       }
       headId = undefined
       touched = false
@@ -259,9 +269,11 @@ export function createHistory(deps: HistoryDeps): History {
       if (clock.now() - headStartedAt >= FREEZE) headId = undefined
       return
     }
-    const id = await append(work.doc, hash, base)
+    const { id, added } = await append(work.doc, hash, base)
     say(id !== null)
-    if (id !== null) { headId = id; headStartedAt = clock.now() }
+    // only an entry this write made is a head to go on rewriting: a state
+    // that was already the newest is a version, and stays what it was
+    if (added && id !== null) { headId = id; headStartedAt = clock.now() }
   }
 
   function schedule(): void {
@@ -297,7 +309,7 @@ export function createHistory(deps: HistoryDeps): History {
       // notice is for unsaved work only: an entry that equals its own base
       // was a saved state, and nothing was shadowed by the file moving on.
       const stored = await append(file, base, base)
-      say(stored !== null)
+      say(stored.id !== null)
       return newest.hash === newest.base ? null : { kind: 'changed-elsewhere' }
     },
 
@@ -329,7 +341,7 @@ export function createHistory(deps: HistoryDeps): History {
         if (headId !== undefined) {
           say((await storage.put({ ...(await entryFor(doc, hash, hash)), id: headId })) !== null)
         } else {
-          say((await append(doc, hash, hash)) !== null)
+          say((await append(doc, hash, hash)).id !== null)
         }
         headId = undefined
         touched = false
@@ -343,10 +355,31 @@ export function createHistory(deps: HistoryDeps): History {
       return JSON.parse(entry.json) as PlanningDoc
     },
 
+    take(entry) {
+      headId = undefined
+      touched = true
+      return JSON.parse(entry.json) as PlanningDoc
+    },
+
+    list() { return storage.list(docId) },
+
+    erase() {
+      cancelPause?.()
+      cancelPause = null
+      pending = null
+      return enqueue(async () => {
+        await storage.clear(docId)
+        headId = undefined
+        touched = false
+        // nothing is backed up any more, and the bar must stop saying so
+        say(null)
+      })
+    },
+
     discard(file) {
       return enqueue(async () => {
         const hash = await hashOf(file)
-        say((await append(file, hash, hash)) !== null)
+        say((await append(file, hash, hash)).id !== null)
         headId = undefined
         touched = false
       })

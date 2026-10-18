@@ -17,7 +17,7 @@ catalogue.
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** done, browser pass pending
 
 - [ ] Controller test: erase removes everything for that identity and only
       that identity; the list is empty afterwards

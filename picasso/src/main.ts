@@ -131,7 +131,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
   toggle.className = 'picasso-mode'
   toggle.textContent = t('Edit mode')
 
-  bar.append(readout, unsaved, toggle, button, status)
+  // The history, one button away: its panel opens beside the board rather than
+  // over it, so a version can be read against the planning it would replace.
+  const historyButton = document.createElement('button')
+  historyButton.className = 'picasso-history-button'
+  historyButton.textContent = t('History')
+  historyButton.setAttribute('aria-expanded', 'false')
+
+  bar.append(readout, unsaved, toggle, historyButton, button, status)
 
   // Show unless this machine last left THIS document in edit mode. Read once,
   // here: the preference records what the reader chose, it does not drive the
@@ -148,7 +155,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The gesture's DOM half: what is being dragged, and what was measured
    *  off the board when it was taken hold of. Null between gestures. */
   let grab: Grab | null = null
-  view.append(bar, board)
+  // The board and the history panel side by side. The board is replaced on
+  // every repaint, so it is the board — not this row — that must be found
+  // again by `board.replaceWith`, which works wherever it sits.
+  const body = el('div', 'picasso-body')
+  const panel = el('aside', 'picasso-history')
+  panel.hidden = true
+  panel.setAttribute('aria-label', t('History'))
+  body.append(panel, board)
+  view.append(bar, body)
   sayWhichMode()
 
   mounted = { store, save: run, abandon, keyed }
@@ -165,7 +180,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
       history.changed(store.doc, store.dirty)
     }
   })
-  history.subscribe(sayIfUnsaved)
+  history.subscribe(() => { sayIfUnsaved(); if (!panel.hidden) void fillPanel() })
+  historyButton.addEventListener('click', () => {
+    panel.hidden = !panel.hidden
+    historyButton.setAttribute('aria-expanded', String(!panel.hidden))
+    if (!panel.hidden) void fillPanel()
+  })
   // Hiding the page is the last moment anything can be written: a closed tab
   // or a switched-away phone browser may never come back.
   document.addEventListener('visibilitychange', () => {
@@ -711,6 +731,65 @@ function planningView(doc: PlanningDoc): HTMLElement {
       : t('Unsaved changes')
   }
 
+  /** The panel: this planning's versions, newest first, each with the moment
+   *  it was made and a Restore, and below them the way out. Rebuilt whole —
+   *  twenty rows at most — rather than patched. */
+  async function fillPanel(): Promise<void> {
+    const versions = await history.list()
+    const list = el('ol', 'picasso-history-list')
+    for (const version of versions) {
+      const row = el('li', 'picasso-history-row')
+      row.append(el('time', 'picasso-history-time', new Date(version.at).toLocaleString()))
+      const restore = document.createElement('button')
+      restore.textContent = t('Restore')
+      // while a recovery is on offer the board is locked, and so is this
+      restore.disabled = offered !== null
+      restore.addEventListener('click', () => {
+        // a version comes back as new, unsaved work, one step Ctrl+Z takes
+        // back — in edit mode, as the banner's Restore does
+        store.restoreDoc(history.take(version))
+        store.setMode('edit')
+        rememberMode(modeMemory, store.doc.docId, store.mode)
+      })
+      row.append(restore)
+      list.append(row)
+    }
+    const erase = document.createElement('button')
+    erase.className = 'picasso-history-erase'
+    erase.textContent = t('Erase history and personal data from this computer')
+    erase.title = t('Deletes every saved version and unsaved-work backup of this planning kept in this browser. The planning file itself is not touched.')
+    erase.addEventListener('click', confirmErase)
+    panel.replaceChildren(
+      versions.length === 0
+        ? el('p', 'picasso-history-empty', t('No history yet. It is kept on this computer only, never in the file.'))
+        : list,
+      erase,
+    )
+  }
+
+  /** Erasing is not undoable and the history holds the names of real people,
+   *  so it asks — in words that say what goes, where, and what stays. */
+  function confirmErase(): void {
+    const dialog = document.createElement('dialog')
+    dialog.className = 'picasso-dialog'
+    dialog.append(
+      el('h2', 'picasso-dialog-title', t('Erase history and personal data?')),
+      el('p', 'picasso-dialog-text', t('This deletes every saved version and unsaved-work backup of this planning from this computer, including the names of people in past versions. The planning file itself is not touched. This cannot be undone.')),
+    )
+    const cancel = document.createElement('button')
+    cancel.textContent = t('Cancel')
+    const confirm = document.createElement('button')
+    confirm.textContent = t('Erase')
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(cancel, confirm)
+    dialog.append(actions)
+    cancel.addEventListener('click', () => { dialog.close() })
+    confirm.addEventListener('click', () => { dialog.close(); void history.erase() })
+    dialog.addEventListener('close', () => { dialog.remove() })
+    view.append(dialog)
+    dialog.showModal()
+  }
+
   /** Unsaved work from an earlier session was left behind, and the file has
    *  been saved by someone else since. Nothing to choose — the work is in the
    *  history — so this is said once, and dismissed. It does not lock the
@@ -724,7 +803,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     dismiss.textContent = t('Dismiss')
     dismiss.addEventListener('click', () => { notice.remove() })
     notice.append(dismiss)
-    view.insertBefore(notice, board)
+    view.insertBefore(notice, body)
   }
 
   /** Work from an earlier session was found that started from exactly this
@@ -745,7 +824,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const discard = document.createElement('button')
     discard.textContent = t('Discard')
     banner.append(restore, discard)
-    view.insertBefore(banner, board)
+    view.insertBefore(banner, body)
     const close = (): void => { banner.remove(); toggle.disabled = false; offered = null }
     restore.addEventListener('click', () => {
       const recovered = history.restore(found)

@@ -45,6 +45,17 @@ export const FR: Record<string, string> = {
   'This file was changed elsewhere since your last session — your earlier work is in the history':
     'Ce fichier a été modifié ailleurs depuis votre dernière session — votre travail précédent est dans l’historique',
   'Dismiss': 'Fermer',
+  'History': 'Historique',
+  'Erase history and personal data from this computer': 'Effacer l’historique et les données personnelles de cet ordinateur',
+  'Deletes every saved version and unsaved-work backup of this planning kept in this browser. The planning file itself is not touched.':
+    'Supprime toutes les versions et sauvegardes de travail non enregistré de ce planning conservées dans ce navigateur. Le fichier du planning n’est pas touché.',
+  'No history yet. It is kept on this computer only, never in the file.':
+    'Pas encore d’historique. Il est conservé sur cet ordinateur seulement, jamais dans le fichier.',
+  'Erase history and personal data?': 'Effacer l’historique et les données personnelles ?',
+  'This deletes every saved version and unsaved-work backup of this planning from this computer, including the names of people in past versions. The planning file itself is not touched. This cannot be undone.':
+    'Cela supprime de cet ordinateur toutes les versions et sauvegardes de travail non enregistré de ce planning, y compris les noms des personnes figurant dans les versions passées. Le fichier du planning n’est pas touché. Cette action est irréversible.',
+  'Cancel': 'Annuler',
+  'Erase': 'Effacer',
   'Restore': 'Restaurer',
   'Discard': 'Écarter',
 

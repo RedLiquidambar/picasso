@@ -415,6 +415,71 @@ test('what is older than the longest reach is dropped when the file is opened', 
   assert.equal(b.rows.size, 0)
 })
 
+// ── The panel ──────────────────────────────────────────────────────────────
+
+test('the history lists what was kept, newest first', async () => {
+  const b = browser()
+  const history = b.session()
+  await history.open(file())
+  await saveAt(b, history, local(10, 1, 9), 1)
+  await saveAt(b, history, local(10, 1, 12), 2)
+
+  assert.deepEqual((await history.list()).map(stamp), ['10/1 12h', '10/1 9h'])
+})
+
+test('taking an old version back never rewrites that version', async () => {
+  const b = browser()
+  const history = b.session()
+  await history.open(file())
+  await saveAt(b, history, local(10, 1, 9), 1)
+  const [old] = await history.list()
+  const oldLabel = JSON.parse(old.json).activities[0].label
+
+  // the reader restores the version that is already the newest, then edits on
+  const taken = history.take(old)
+  history.changed(taken, true)
+  b.advance(3_000)
+  await history.idle()
+  history.changed(edited(taken, 'Autre chose'), true)
+  b.advance(3_000)
+  await history.idle()
+
+  const kept = await history.list()
+  assert.equal(kept.length, 2)
+  assert.equal(JSON.parse(kept[kept.length - 1].json).activities[0].label, oldLabel)
+})
+
+test('erasing removes this planning’s history and no other planning’s', async () => {
+  const b = browser()
+  const mine = b.session()
+  await mine.open(file())
+  await saveAt(b, mine, local(10, 1, 9), 1)
+  mine.changed(edited(file(), 'Veillée'), true)
+  await mine.flush()
+
+  const other = camp(1, ['Éclaireurs'])
+  const theirs = b.session()
+  await theirs.open(other)
+  await theirs.saved(touchModified(edited(other, 'Raid'), '2026-10-18T09:30:00.000Z'))
+
+  await mine.erase()
+  assert.deepEqual(await mine.list(), [])
+  assert.equal((await theirs.list()).length, 1)
+})
+
+test('after erasing, the next edit starts a history again', async () => {
+  const b = browser()
+  const history = b.session()
+  await history.open(file())
+  history.changed(edited(file(), 'Veillée'), true)
+  await history.flush()
+  await history.erase()
+
+  history.changed(edited(file(), 'Veillée 2'), true)
+  await history.flush()
+  assert.equal((await history.list()).length, 1)
+})
+
 test('restoring into the store is one undoable step, and leaves the planning unsaved', () => {
   const onDisk = file()
   const store = createStore(onDisk, 'show')
