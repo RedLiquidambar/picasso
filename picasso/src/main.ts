@@ -21,7 +21,7 @@ import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { BoardRect } from './board/hit.ts'
 import type { Landing } from './board/landing.ts'
-import type { EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
+import type { BoardHit, EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
@@ -164,37 +164,70 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // drag it must not collapse the block to the one under the hand (notes
     // 94), where an edge handle is unambiguous about which activity it means.
     const subject = box === null || activityId === null ? null : subjectOf(at, activityId)
-    // The click first: a grab selects what it takes hold of, and puts the
-    // keyboard in the column it was taken hold of IN. It repaints nothing —
-    // the ring moves on boxes already on screen.
-    store.clickBoard({ activityId, column: where?.column ?? null, ...picking, keep: subject?.kind === 'move' })
+    // Shift sweeps a rectangle WHEREVER the press lands, on an activity too
+    // (notes 12, amended): a hand that goes on to travel was never asking for
+    // a range click. Ctrl with Shift is read as Ctrl, as everywhere (notes
+    // 129).
+    const sweeping = picking.range && !picking.add
+    // The press itself decides nothing about the selection where the hand
+    // might still turn it into a drag. A Ctrl-press on a box's body is either
+    // a toggle (the hand stays) or a copy-drag (it travels), and a Shift-press
+    // on a box either a range click or a lasso — so the click is HELD, and
+    // made on release if the hand never crossed the threshold.
+    const deferred: BoardHit | null = box === null || activityId === null ? null
+      : sweeping ? { activityId, column: where?.column ?? null, range: true }
+        : picking.add && subject?.kind === 'move' ? { activityId, column: where?.column ?? null, add: true }
+          : null
+    // The click first, where nothing is deferred: a grab selects what it
+    // takes hold of, and puts the keyboard in the column it was taken hold
+    // of IN. It repaints nothing — the ring moves on boxes already on screen.
+    if (deferred === null) {
+      store.clickBoard({ activityId, column: where?.column ?? null, ...picking, keep: subject?.kind === 'move' })
+    }
+    const finish = (started: boolean): void => {
+      // a gesture that could not begin leaves the press the plain click it
+      // was, made now rather than never
+      if (!started && deferred !== null) store.clickBoard(deferred)
+    }
+    if (sweeping) {
+      const started = store.beginGesture({ kind: 'lasso' }, metrics, pointIn(metrics, event))
+      if (started) {
+        hold(cols, metrics, cols, event, 'board-sweeping')
+        if (grab !== null) grab.deferred = deferred
+      }
+      finish(started)
+      return
+    }
     if (box === null || activityId === null || subject === null) {
       // Empty grid: a drag here PULLS A NEW ACTIVITY out of it, on the
-      // column pressed on and nowhere else (notes 100) — and with Shift
-      // SWEEPS a rectangle instead, taking what it touches (notes 12). A
-      // press that never travels stays what it already is: the deselection
-      // above, or with Shift the miss that keeps the selection (notes 29).
-      // Ctrl with Shift is read as Ctrl, as everywhere (notes 129).
-      const sweeping = event.shiftKey && !event.ctrlKey && !event.metaKey
-      const started: GestureSubject | null = sweeping
-        ? { kind: 'lasso' }
-        : where === null ? null : { kind: 'create', spot: where }
-      if (started !== null && store.beginGesture(started, metrics, pointIn(metrics, event))) {
-        hold(cols, metrics, cols, event, sweeping ? 'board-sweeping' : 'board-box-dragging')
+      // column pressed on and nowhere else (notes 100). A press that never
+      // travels stays what it already is: the deselection above (notes 29).
+      if (where !== null && store.beginGesture({ kind: 'create', spot: where }, metrics, pointIn(metrics, event))) {
+        hold(cols, metrics, cols, event, 'board-box-dragging')
       }
       return
     }
-    // A Ctrl-press that TOOK the activity out of the selection says "not this
-    // one"; dragging it next would be the opposite of what the hand said.
-    if (picking.add && !store.selection.ids.includes(activityId)) return
+    // A Ctrl-press on an edge handle is a plain handle press: Ctrl means
+    // nothing to a resize. It toggles at once, and one that took the
+    // activity out of the selection says "not this one" — resizing it next
+    // would be the opposite of what the hand said.
+    if (deferred === null && picking.add && !store.selection.ids.includes(activityId)) return
     // The side of a box means resize, anywhere else means move (notes 87).
     // The click above has already selected it, so a handle press that never
     // travels is a plain selection and nothing more (notes 93) — and one on
     // a box that was not selected starts the resize in the same motion. A
-    // move takes the whole selection it is in, the pressed one first.
-    const grabbed = subject.kind === 'move' ? { kind: 'move' as const, ids: blockOf(store.selection.ids, activityId) } : subject
-    if (!store.beginGesture(grabbed, metrics, pointIn(metrics, event))) return
-    hold(box, metrics, cols, event, grabbed.kind === 'move' ? 'board-box-dragging' : 'board-box-sizing')
+    // move takes the whole selection it is in, the pressed one first; one
+    // pressed with Ctrl on an unselected activity takes only that one, the
+    // earlier selection being let go of by the copy that lands selected.
+    const grabbed = subject.kind === 'move'
+      ? { kind: 'move' as const, ids: blockOf(store.selection.ids, activityId) }
+      : subject
+    const started = store.beginGesture(grabbed, metrics, pointIn(metrics, event))
+    if (started) {
+      hold(box, metrics, cols, event, grabbed.kind === 'move' ? 'board-box-dragging' : 'board-box-sizing')
+      if (grab !== null) grab.deferred = deferred
+    }
+    finish(started)
   })
 
   /**
@@ -218,9 +251,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   ): void {
     const scrolling = scroller()
     grab = {
-      node, metrics, cols, pointerId: event.pointerId, clones: new Map(), outlines: [],
+      node, metrics, cols, pointerId: event.pointerId, deferred: null, clones: new Map(), outlines: [],
       pointer: { clientX: event.clientX, clientY: event.clientY },
-      mods: { copy: event.ctrlKey },
+      mods: { copy: copying(event) },
       scrolling: null,
       // no scroller yet means nothing to scroll, which is a limit of zero
       maxLeft: scrolling === null ? 0 : Math.max(0, scrolling.scrollWidth - scrolling.clientWidth),
@@ -242,7 +275,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // `copy` is read LIVE, because it may flip half way through a drag
     // (Ctrl, never Alt — notes 20). This slice carries it and copies nothing.
     grab.pointer = { clientX: event.clientX, clientY: event.clientY }
-    grab.mods = { copy: event.ctrlKey }
+    grab.mods = { copy: copying(event) }
     follow()
     keepUp()
   })
@@ -251,11 +284,16 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab === null) return
     // Ctrl as it is AT THE DROP is the one that counts (notes 20), and it may
     // have changed since the last movement without the hand moving at all.
-    store.pointerAt(pointIn(grab.metrics, grab.pointer), { copy: event.ctrlKey })
+    store.pointerAt(pointIn(grab.metrics, grab.pointer), { copy: copying(event) })
+    // a hand that never travelled made a click, and the click it was waiting
+    // to make is made now (see `deferred`)
+    const travelled = store.preview?.crossedThreshold === true
+    const waiting = grab.deferred
     // the DOM first, the document second: the commit repaints, and tearing
     // down afterwards would be tearing down nodes that are already gone
     letGo()
     store.commitGesture()
+    if (waiting !== null && !travelled) store.clickBoard(waiting)
   })
 
   // The system taking the pointer back is not a drop. Neither is losing the
@@ -451,8 +489,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  with it (notes 20). It means something for a move and nothing for an
    *  edge or an extend — which do not read it. */
   function keyed(event: KeyboardEvent): void {
-    if (grab === null || event.key !== 'Control') return
-    grab.mods = { copy: event.ctrlKey }
+    if (grab === null || !COPY_KEYS.has(event.key.toLowerCase())) return
+    grab.mods = { copy: copying(event) }
     follow()
   }
 
@@ -714,6 +752,9 @@ interface Grab {
   cols: Element
   pointerId: number
   /** The clones that follow the hand, one per activity carried, by id. */
+  /** The click this press is waiting to make if the hand never travels: a
+   *  Ctrl-press's toggle, a Shift-press's range. Null when it already made it. */
+  deferred: BoardHit | null
   clones: Map<string, HTMLElement>
   /** The dashed outlines, one per landing — one for most gestures, several
    *  for a block — or the lasso's rectangle. */
@@ -798,6 +839,17 @@ function selectingWith(event: PointerEvent): { add: boolean; range: boolean } {
   return { add: event.ctrlKey || event.metaKey, range: event.shiftKey }
 }
 
+/** The keys that mean "copy" while a drag is in flight, lowercased: Ctrl (⌘ on
+ *  a Mac) and a held `C`, which does exactly what Ctrl does for a hand that
+ *  would rather not hold a chord while dragging. */
+const COPY_KEYS = new Set(['control', 'meta', 'c'])
+
+/** Whether a copy is being asked for, as of `event`: a modifier on it or a
+ *  held `C`. Read from the event for the modifiers and from `held` for the
+ *  letter, which an event does not carry. */
+const copying = (event: { ctrlKey: boolean; metaKey: boolean }): boolean =>
+  event.ctrlKey || event.metaKey || held.has('c')
+
 /** The letters held down right now. Held, not pressed as a prefix, so a key
  *  repeat keeps moving (notes 42) — and letters rather than modifiers because
  *  every natural modifier-plus-arrow is already taken: Alt+arrow is the
@@ -850,6 +902,9 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
 
   window.addEventListener('keydown', (event) => {
     if (!mounted) return
+    // a bare `C` is held like `D` and `E`: remembered before the drag in
+    // flight, if any, is told, so it reads the key it was just told about
+    if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.metaKey && !event.altKey) held.add('c')
     mounted.keyed(event)
 
     // ⌘S / Ctrl+S saves the PLANNING, not the browser's copy of the page —

@@ -156,30 +156,49 @@ test('a press inside a selection keeps it, and a press that never travels collap
   assert.equal(store.canUndo, false)
 })
 
-test('a press outside the selection collapses to what was pressed, and Ctrl adds it', () => {
-  const { doc, id, days, tracks } = fixture()
-  const castors = columnOf(doc, days.day1, tracks.castors)
-  const outside = selecting(doc, [id.atelier, id.jeu])
-  outside.clickBoard({ activityId: id.veillee, column: castors, keep: true })
-  assert.deepEqual(outside.selection.ids, [id.veillee], 'collapsed to the pressed one')
-
-  const adding = selecting(doc, [id.atelier, id.jeu])
-  adding.clickBoard({ activityId: id.veillee, column: castors, add: true, keep: true })
-  assert.deepEqual([...adding.selection.ids].sort(), [id.atelier, id.jeu, id.veillee].sort(), 'the enlarged block')
-  adding.beginGesture({ kind: 'move', ids: [id.veillee, id.atelier, id.jeu] }, METRICS, { x: 0, y: 0 })
-  adding.pointerAt({ x: 0, y: -HOUR_PX }, NO_COPY)
-  adding.commitGesture()
-  assert.deepEqual(adding.selection.ids.length, 3, 'and the enlarged block is what moved')
-  assert.deepEqual(placed(adding.doc, id.veillee).slice(2), ['20:00', '21:30'])
-})
-
-test('a Ctrl-press that removes an activity leaves it out of the selection the adapter drags', () => {
-  // The adapter then begins NO gesture for it — it checks that the pressed
-  // activity is still selected — so the hand cannot drag what it just let go.
+test('a press outside the selection collapses to what was pressed', () => {
   const { doc, id, days, tracks } = fixture()
   const store = selecting(doc, [id.atelier, id.jeu])
-  store.clickBoard({ activityId: id.jeu, column: columnOf(doc, days.day1, tracks.hiboux), add: true, keep: true })
-  assert.deepEqual(store.selection.ids, [id.atelier])
+  store.clickBoard({ activityId: id.veillee, column: columnOf(doc, days.day1, tracks.castors), keep: true })
+  assert.deepEqual(store.selection.ids, [id.veillee], 'collapsed to the pressed one')
+})
+
+test('a Ctrl-click that never travels still toggles, made on release by the adapter', () => {
+  // The adapter HOLDS a Ctrl-press on a box's body until it knows whether the
+  // hand will travel (a copy-drag) or not (a toggle), and on release without
+  // travel makes exactly this click. The store's half is the toggle itself.
+  const { doc, id, days, tracks } = fixture()
+  const store = selecting(doc, [id.atelier, id.jeu])
+  const hiboux = columnOf(doc, days.day1, tracks.hiboux)
+  store.clickBoard({ activityId: id.jeu, column: hiboux, add: true })
+  assert.deepEqual(store.selection.ids, [id.atelier], 'taken out')
+  store.clickBoard({ activityId: id.jeu, column: hiboux, add: true })
+  assert.deepEqual([...store.selection.ids].sort(), [id.atelier, id.jeu].sort(), 'and back in')
+})
+
+test('Ctrl-dragging a SELECTED activity copies the whole selection it is in', () => {
+  const { doc, id } = fixture()
+  const store = selecting(doc, [id.atelier, id.jeu])
+  // the adapter hands over the selection, the pressed one first, and the
+  // selection is untouched by the press
+  drag(store, id.atelier, 0, 4 * HOUR_PX, COPY)
+  const fresh = store.doc.activities.filter((a) => !doc.activities.some((o) => o.id === a.id))
+  assert.equal(fresh.length, 2)
+  assert.deepEqual([...store.selection.ids].sort(), fresh.map((a) => a.id).sort(), 'the copies are selected')
+  assert.ok(doc.activities.every((a) => JSON.stringify(activityOf(store.doc, a.id)) === JSON.stringify(a)))
+})
+
+test('Ctrl-dragging an UNSELECTED activity copies just it, and lets go of the earlier selection', () => {
+  const { doc, id } = fixture()
+  const store = selecting(doc, [id.atelier, id.jeu])
+  // the adapter's block for an activity outside the selection is just itself
+  assert.equal(store.beginGesture({ kind: 'move', ids: [id.veillee] }, METRICS, { x: 0, y: 0 }), true)
+  store.pointerAt({ x: 0, y: -HOUR_PX }, COPY)
+  store.commitGesture()
+  const fresh = store.doc.activities.filter((a) => !doc.activities.some((o) => o.id === a.id))
+  assert.equal(fresh.length, 1)
+  assert.deepEqual(store.selection.ids, [fresh[0].id], 'only the copy is selected')
+  assert.equal(placed(store.doc, id.veillee)[2], '21:00', 'and the original has not moved')
 })
 
 test('Ctrl-drag of one activity makes a copy and leaves the original exactly where it was', () => {

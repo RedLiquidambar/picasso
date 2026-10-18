@@ -138,3 +138,22 @@ Still to try by hand in a browser: moving and Ctrl-copying a block of three
 across Tracks and into another Day; a block clamping at the grid's end; the
 Ctrl press and release mid-drag; one that mixes a band; and that a click on
 a member of a block collapses on release, not on press.
+
+**2026-10-18 — amended by Julien after trying it: the hand decides, not the
+press.** The first build toggled a Ctrl-press at once and began no gesture
+when it removed an activity, which made copying a SELECTED activity
+impossible. Reversed:
+
+- **A Ctrl-press on a box's body is held.** Release without travel makes the
+  toggle (add or remove) as before. A drag is a copy-drag: from a SELECTED
+  activity it copies the whole selection it is in; from an UNSELECTED one it
+  copies just that activity, and the copies landing selected is what lets go
+  of the earlier selection. This supersedes "A Ctrl-press that REMOVES an
+  activity begins no gesture".
+- **A held `C` is the same modifier as Ctrl** for the drag (`COPY_KEYS`,
+  `copying()` in `main.ts`), live like Ctrl, flipped by pressing or
+  releasing it mid-drag. `C` + click is a plain click: the toggle belongs to
+  Ctrl. ⌘ counts as Ctrl.
+- **A Ctrl-press on an edge handle is unchanged**: it toggles at once, and
+  one that removed the activity begins no resize. Ctrl means nothing to a
+  resize, so there is nothing to defer.

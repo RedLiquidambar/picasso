@@ -100,3 +100,14 @@ Things the ticket left open, decided here:
 Still to try by hand in a browser: Tracks, Days, a band, and off the edge so
 it autoscrolls; and that the live rings and the tint read well in the dark
 theme.
+
+**2026-10-18 — amended by Julien after trying it: Shift sweeps a lasso
+wherever the press lands.** The first build took a Shift-press on an
+activity for a range click and reserved the lasso for empty grid. Now a
+Shift-press anywhere begins a lasso, and on a box the range click is HELD:
+made on release if the hand never crossed the 8-pixel threshold, dropped if
+it did. The press changes nothing meanwhile, so a lasso begun on an activity
+adds to the selection exactly as one begun on the grid does. Ctrl with Shift
+is still Ctrl. A Shift-press on an edge handle is a lasso too: a hand that
+goes on to travel was never asking for a resize. Supersedes "A Shift-press on
+a BOX is still the range click" above. (`main.ts`: `sweeping`, `deferred`.)

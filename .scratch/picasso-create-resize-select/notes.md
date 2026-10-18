@@ -514,3 +514,16 @@ not in the repo. It has been asked for; until it arrives, read the diff of
 before its session ends, and a session that shares the main checkout cannot
 be merged on its own terms. One branch, one worktree, one subject
 (PARALLEL-WORK.md §2).
+
+### Decided by Julien after trying 07 and 08, amending 12, 94 and 92b
+
+137. **The press decides nothing the hand can still decide.** A Ctrl-press
+     on a box is a toggle if the hand stays and a copy-drag if it travels; a
+     Shift-press anywhere is a range click if the hand stays and a lasso if
+     it travels. The click is held and made on release. Ticket 08's rule
+     that a Ctrl-press which removes begins no gesture is withdrawn: it made
+     copying a selected activity impossible.
+138. **Ctrl-drag from an unselected activity copies just that one**, and the
+     earlier selection is let go of because the copy lands selected. From a
+     selected one it copies the whole selection.
+139. **A held `C` is Ctrl for a drag**, live. `C` + click is a plain click.
