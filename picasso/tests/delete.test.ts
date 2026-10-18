@@ -127,9 +127,12 @@ test('Delete pressed again and again prunes the column upward, never asking for 
   assert.deepEqual(walked, [id.veillee, id.jeu, id.repas, id.atelier, id.montage, 'nothing'],
     'each press stepped one place up the column')
   assert.deepEqual(labels(store.doc), ['Corvée de bois', 'Marche au col'], 'the column is empty, the rest untouched')
-  // the arrows must still have somewhere to walk from, which is the whole
-  // reason the cursor is not the selection (notes 99)
-  assert.deepEqual(store.selection.cursor, { dayId: days.day1, trackId: tracks.hiboux })
+  // Hiboux is the FIRST column of the planning, so there is no previous one
+  // to fall back to and the cursor goes with the last activity (notes 99,
+  // amended 2026-10-18). What is left of the camp is to the RIGHT of the
+  // hand, and the rule deliberately does not go looking that way: a delete
+  // walks a Track leftward the way it walks it upward.
+  assert.equal(store.selection.cursor, null, 'a cursor with nothing to its left points nowhere')
   assert.equal(store.selection.headId, null, 'with nothing ringed, nothing is the head either')
   assert.equal(store.deleteSelection(), false, 'an empty selection is not a key the editor takes')
 })

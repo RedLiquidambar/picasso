@@ -124,32 +124,54 @@ test('deleting several selected activities is one undo entry, and one neighbour'
     'undo put the reader back looking at what came back')
 })
 
-test('a delete that empties the column keeps the cursor — which no arrow can yet use', () => {
-  // Two settled rules meet here and disagree, and this test records the
-  // state of that rather than deciding it.
-  //
-  // The delete rule (notes 99, and Julien's own words at the grilling): the
-  // cursor survives a delete so the keyboard does not have to go back to the
-  // mouse. The foundation's rule, pinned by two tests in
-  // `selection.test.ts`: with nothing selected the arrows belong to the
-  // board's scrollbar, "cursor or no cursor", because guessing a starting
-  // point would select an activity nobody asked about.
-  //
-  // They only collide when a delete empties the cursor's own column: in
-  // every other case the delete leaves a neighbour selected and the arrows
-  // work. Here the cursor is kept and nothing can start from it, so the
-  // keyboard does need the mouse again — which is the outcome the delete
-  // rule exists to prevent.
+test('a delete that empties a column falls back to the previous one that has something', () => {
+  // The third step of 99, added once the first two proved not to keep its
+  // promise: a column emptied of everything left the cursor pointing at it
+  // with nothing selected, and nothing selected means the arrows belong to
+  // the board — so the keyboard needed the mouse again, which is exactly
+  // what the rule exists to prevent.
+  const { doc, id, day, tracks } = fixture()
+  // Écureuils is the right-hand column and holds one activity, so deleting
+  // it empties that column outright
+  const store = selecting(doc, [id.potager], columnOf(doc, day, tracks.ecureuils))
+
+  assert.equal(store.deleteSelection(), true)
+  // what ← would have landed on: vaisselle covers 09:00, where potager
+  // started, and an overlap wins over anything merely near (notes 43)
+  assert.deepEqual(store.selection.ids, [id.vaisselle])
+  assert.deepEqual(store.selection.cursor, { dayId: day, trackId: tracks.bouvreuils },
+    'the survivor brings its own column with it')
+  // and the keyboard carries on from there, which is the whole point
+  assert.equal(store.walk('down'), true)
+  assert.deepEqual(store.selection.ids, [id.grimpe])
+})
+
+test('a delete with nothing to the left of it drops the cursor, and that is honest', () => {
+  // Bouvreuils is the FIRST column of the planning: empty it and there is
+  // no previous column to fall back to. The cursor goes, because there is
+  // nowhere for the keyboard to be — and it saying so is better than it
+  // pointing at a column it cannot start from.
   const { doc, id, day, tracks } = fixture()
   const column = columnOf(doc, day, tracks.bouvreuils)
   const store = selecting(doc, [id.toilette, id.vaisselle, id.grimpe, id.veillee], column)
 
   assert.equal(store.deleteSelection(), true)
-  assert.deepEqual(store.selection.ids, [], 'nothing is left in that column to select')
-  // kept, as the delete rule promises
-  assert.deepEqual(store.selection.cursor, { dayId: day, trackId: tracks.bouvreuils })
-  // and unusable, as the foundation's rule requires. Whichever way this is
-  // settled, this assertion is the one that changes.
-  assert.equal(store.walk('right'), false)
   assert.deepEqual(store.selection.ids, [])
+  assert.equal(store.selection.cursor, null)
+  assert.equal(store.walk('right'), false, 'the arrows are the board’s while nothing is selected')
+  // and undo brings back the planning AND where the keyboard was
+  assert.equal(store.undo(), true)
+  assert.equal(store.doc.activities.length, 5)
+  assert.deepEqual(store.selection.cursor, { dayId: day, trackId: tracks.bouvreuils })
+})
+
+test('a delete in a column that still has something does not go looking left', () => {
+  // the first two steps of 99 are unchanged: the fallback is a third step,
+  // not a replacement
+  const { doc, id, day, tracks } = fixture()
+  const column = columnOf(doc, day, tracks.bouvreuils)
+  const store = selecting(doc, [id.vaisselle], column)
+  assert.equal(store.deleteSelection(), true)
+  assert.deepEqual(store.selection.ids, [id.toilette], 'the activity above it, in its own column')
+  assert.deepEqual(store.selection.cursor, { dayId: day, trackId: tracks.bouvreuils })
 })

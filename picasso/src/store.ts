@@ -40,7 +40,7 @@ import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { columnPath, walkBoard } from './board/navigate.ts'
-import type { BoardCursor, WalkDirection } from './board/navigate.ts'
+import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { addActivity, moveActivity, removeActivity, resizeActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -347,10 +347,25 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 
   /**
-   * What stays selected once `removed` is gone: the previous activity in the
-   * cursor's column, falling back to the next, falling back to nothing at
-   * all (notes 99). Previous before next, because `Delete` pressed twice
-   * prunes a Track UPWARD where `N` fills one downward.
+   * What stays selected once `removed` is gone, and where the keyboard is
+   * left: the previous activity in the cursor's column, falling back to the
+   * next in it, falling back to the nearest column on the LEFT that still
+   * has something, falling back to nothing at all (notes 99, amended
+   * 2026-10-18). Previous before next, because `Delete` pressed twice prunes
+   * a Track UPWARD where `N` fills one downward.
+   *
+   * The third step is what keeps 99's promise when the second cannot: a
+   * delete that empties its own column used to keep the cursor and leave
+   * nothing selected, and the arrows belong to the board while nothing is
+   * selected — so the cursor survived with nothing able to start from it,
+   * and the keyboard needed the mouse again, which is the one outcome the
+   * rule exists to prevent. Going left rather than right because a Track is
+   * pruned leftward the way it is pruned upward, and because what is left of
+   * a camp being emptied is behind the hand, not in front of it.
+   *
+   * Null means the board has nothing to the left either — the first column
+   * of the planning, or a camp cleared out — and then the cursor goes with
+   * it. That is honest: there is nowhere for the keyboard to be.
    *
    * `layout` is the board as it still is, the doomed activities drawn on it,
    * and the order read is `columnPath`'s — the order ↑ and ↓ themselves
@@ -364,7 +379,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * selection it leaves the ring above the topmost of them rather than
    * between two holes.
    */
-  function neighbourOf(layout: BoardLayout, removed: readonly string[]): string | null {
+  function neighbourOf(layout: BoardLayout, removed: readonly string[]): WalkStep | null {
     const cursor = selection.cursor
     // no cursor, no column, no path: there is nothing to keep, and nothing
     // that could be walked from afterwards anyway
@@ -377,9 +392,25 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     // neighbour out of a column the deletion never touched would ring an
     // activity nobody was looking at.
     if (first < 0) return null
-    for (let i = first - 1; i >= 0; i -= 1) if (!doomed.has(path[i])) return path[i]
-    for (let i = first + 1; i < path.length; i += 1) if (!doomed.has(path[i])) return path[i]
-    return null
+    for (let i = first - 1; i >= 0; i -= 1) {
+      if (!doomed.has(path[i])) return { activityId: path[i], cursor }
+    }
+    for (let i = first + 1; i < path.length; i += 1) {
+      if (!doomed.has(path[i])) return { activityId: path[i], cursor }
+    }
+    // The column is going empty. What ← would have landed on from the
+    // topmost of the doomed is exactly the answer: nearest in time,
+    // overlapping first, empty columns skipped and the previous Day entered
+    // where the Day runs out (notes 43). Walking it rather than writing it
+    // again is what keeps the delete and the arrow agreeing about which
+    // column is "the previous one with something in it".
+    let step = walkBoard(layout, { activityId: path[first], cursor }, 'left')
+    // and past any of the doomed it lands on, which a scattered selection
+    // can put in the way
+    while (step !== null && doomed.has(step.activityId)) {
+      step = walkBoard(layout, step, 'left')
+    }
+    return step
   }
 
   /** True of a common activity — one that covers every Track of its Day and
@@ -633,13 +664,20 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // with an answer.
       const neighbour = neighbourOf(board(), doomed)
       const next = removeActivity(current, doomed)
-      // one press, one undo entry, however many activities left with it
-      // (notes 6) — and the cursor is carried over untouched either way,
-      // which is the whole promise of 99: a delete never costs the keyboard
-      // its place
+      // One press, one undo entry, however many activities left with it
+      // (notes 6). The survivor brings its own column with it, because the
+      // one it was found in may not be the one the cursor was in — and when
+      // there is no survivor anywhere to the left, the cursor goes too:
+      // keeping it would leave the keyboard pointing at a column it cannot
+      // start from (notes 99).
       commit(next, neighbour === null
-        ? { ids: [], cursor: selection.cursor, anchorId: null, headId: null }
-        : { ids: [neighbour], cursor: selection.cursor, anchorId: neighbour, headId: neighbour })
+        ? { ids: [], cursor: null, anchorId: null, headId: null }
+        : {
+            ids: [neighbour.activityId],
+            cursor: neighbour.cursor,
+            anchorId: neighbour.activityId,
+            headId: neighbour.activityId,
+          })
       return true
     },
 
