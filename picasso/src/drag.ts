@@ -34,12 +34,12 @@
 // once-per-gesture metrics and autoscroll's idempotent re-entry, and the
 // copies would drift apart.
 //
-// A move, a create, the two vertical edges and the whole-day extend are
-// answered for today. The remaining kind belongs to its own ticket, and
-// turning it on is an entry added to the `ANSWERS` table here — never a
-// restructuring.
+// Every kind is answered for today. Each was turned on by an entry added to
+// the `ANSWERS` table here — never a restructuring.
 
 import { minutesOf } from './board/clock.ts'
+import { hitRect } from './board/hit.ts'
+import type { BoardRect } from './board/hit.ts'
 import { landActivity, landBetween, landEdge, landOnTrack, landWholeDay, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
@@ -120,12 +120,7 @@ export interface PreviewLanding {
 }
 
 /** The rectangle a lasso has swept, in the board's content space. */
-export interface LassoRect {
-  left: number
-  top: number
-  right: number
-  bottom: number
-}
+export type LassoRect = BoardRect
 
 /**
  * What the adapter paints, and the whole of what it knows — a union on the
@@ -171,6 +166,8 @@ export type GesturePreview =
       kind: 'lasso'
       crossedThreshold: boolean
       rect: LassoRect
+      /** Where the hand is: the release point, if it lets go now. */
+      to: BoardPoint
       /** What it would take hold of, so that the store can ring them and
        *  the adapter needs to know nothing about what it swept. */
       ids: readonly string[]
@@ -289,7 +286,6 @@ type Answer = (
  * drop is thrown away. Here, turning a kind on IS writing its answer, and
  * there is nowhere left to forget.
  *
- * The one missing is its own ticket: the lasso.
  */
 const ANSWERS: Partial<Record<GestureKind, Answer>> = {
   move: movePreview,
@@ -302,6 +298,32 @@ const ANSWERS: Partial<Record<GestureKind, Answer>> = {
   'resize-start': (doc, layout, gesture, delta) => edgePreview(doc, layout, gesture, delta, 'start'),
   'resize-end': (doc, layout, gesture, delta) => edgePreview(doc, layout, gesture, delta, 'end'),
   span: spanPreview,
+  lasso: lassoPreview,
+}
+
+/**
+ * A lasso: the rectangle between the grab and the hand, and the activities
+ * it touches — none below the threshold, where this is still a click and a
+ * click selects nothing (notes 92).
+ *
+ * Nothing here reads a modifier: that it is shift's is the adapter's
+ * business, and this is the same arithmetic however it was asked for.
+ */
+function lassoPreview(
+  _doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+): GesturePreview {
+  const to = { x: gesture.from.x + delta.dx, y: gesture.from.y + delta.dy }
+  const rect = {
+    left: Math.min(gesture.from.x, to.x),
+    top: Math.min(gesture.from.y, to.y),
+    right: Math.max(gesture.from.x, to.x),
+    bottom: Math.max(gesture.from.y, to.y),
+  }
+  const ids = gesture.moved ? hitRect(layout, gesture.metrics, rect) : []
+  return { kind: 'lasso', crossedThreshold: gesture.moved, rect, to, ids }
 }
 
 /** How far, in column widths, the hand must travel along the axis before the

@@ -353,36 +353,6 @@ test('nothing can be taken hold of in show mode', () => {
   assert.equal(editing.beginGesture({ kind: 'move', ids: [offscreen] }, METRICS, { x: 0, y: 0 }), false)
 })
 
-test('a gesture of a kind nothing answers for yet is refused at the grab', () => {
-  // The kinds below are each their own ticket. Until one is written its
-  // gesture must not START, and that is not a nicety: the adapter takes the
-  // pointer capture and calls `preventDefault` the moment a grab succeeds,
-  // so a gesture that begins and then describes nothing would leave the box
-  // stuck to the hand and the grid inert until the button came back up.
-  //
-  // `holdOf` makes this worth pinning: it returns an empty hand — a SUCCESS
-  // — for a lasso, because it takes hold of no activity at all. The refusal
-  // is the only thing standing between that and a live gesture with nothing
-  // to say. (A create is answered for since ticket 05; what it does with an
-  // empty hand is `tests/create.test.ts`.)
-  const { doc, id, days, tracks } = fixture()
-  const column = columnOf(doc, days.day1, tracks.lynx)
-  for (const subject of [
-    { kind: 'lasso' },
-  ] as const) {
-    const store = createStore(doc, 'edit')
-    store.clickBoard({ activityId: id.atelier, column })
-    assert.equal(
-      store.beginGesture(subject, METRICS, { x: 0, y: 0 }),
-      false,
-      `a ${subject.kind} gesture started`,
-    )
-    assert.equal(store.preview, null)
-    // and the board is untouched: no gesture means the keyboard still works
-    assert.equal(store.moveSelection('down'), true, `a ${subject.kind} grab left the editor held`)
-  }
-})
-
 test('a drop that changes nothing changes nothing at all', () => {
   const { doc, id, days, tracks } = fixture()
   const store = holding(doc, id.atelier, columnOf(doc, days.day1, tracks.lynx))

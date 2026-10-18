@@ -1,6 +1,6 @@
 # 07: The lasso
 
-**Status:** ready-for-agent
+**Status:** done except the browser pass
 
 **Blocked by:** 01, 06
 
@@ -34,18 +34,69 @@ It compares against the same box rectangle the painter draws from, so the
 lasso and what is on screen agree by construction — and it is a node test
 rather than a browser one (notes 92).
 
-- [ ] Shift-drag draws a rectangle and selects what it touches
-- [ ] The selection is added to, not replaced
-- [ ] Common activities the rectangle crosses are selected
-- [ ] Touching counts: a box the rectangle only clips at one corner is in
-- [ ] The head is the activity nearest the release point; the cursor is the
+- [x] Shift-drag draws a rectangle and selects what it touches
+- [x] The selection is added to, not replaced
+- [x] Common activities the rectangle crosses are selected
+- [x] Touching counts: a box the rectangle only clips at one corner is in
+- [x] The head is the activity nearest the release point; the cursor is the
       column released in
-- [ ] A lasso pushes no undo entry
-- [ ] The board autoscrolls at its edges during a lasso, and the rectangle
+- [x] A lasso pushes no undo entry
+- [x] The board autoscrolls at its edges during a lasso, and the rectangle
       keeps growing while the hand is still (notes 71)
-- [ ] A lasso that touches nothing leaves the selection as it was
-- [ ] A shift-drag below the 8-pixel threshold does nothing
-- [ ] The rectangle-to-ids step is tested through the gesture, not directly
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass
+- [x] A lasso that touches nothing leaves the selection as it was
+- [x] A shift-drag below the 8-pixel threshold does nothing
+- [x] The rectangle-to-ids step is tested through the gesture, not directly
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass
 - [ ] Lassoing across Tracks, across Days, over a band, and off the board's
       edge so it autoscrolls, were tried in a browser
+
+## Comments
+
+**2026-10-18 — implemented, browser pass outstanding.** Built on
+`editor/create-resize-select` after ticket 04. `npm run typecheck`, `npm
+test` and `npm run build` are green. `tests/lasso.test.ts` is the new suite.
+The one existing test changed is `drag.test.ts`'s "a gesture of a kind
+nothing answers for yet is refused at the grab": the lasso was the last kind
+in it, so with nothing left to refuse the test is gone, not edited.
+
+Where the build is: `hitRect` and `nearestBox` in `board/hit.ts` (the
+inverse geometry, beside `hitBoard`); `lassoPreview` in `drag.ts`, one
+entry in `ANSWERS`; `lassoed` in `store.ts`; in `main.ts` a Shift-press on
+empty grid begins a `'lasso'` subject instead of a create, and `showSweeping`
+paints it.
+
+Things the ticket left open, decided here:
+
+- **Touching includes sharing an edge.** `hitRect` compares with `<=`, so a
+  box whose edge lies exactly on the rectangle's is in. No hand can aim at
+  an exact pixel, so this costs nothing, and it keeps "touches" meaning one
+  thing.
+- **The box rectangle is `boxRect`'s, without the stylesheet's gutter.** The
+  painter trims a few pixels off every side of it; the lasso does not.
+  Reading the gutter would put CSS arithmetic into pure geometry, and a
+  lasso that grabs a box by its gutter is not a lasso that misbehaves.
+- **The head is the nearest of what the lasso TOUCHED, not of the whole
+  selection**, by distance to the box's rectangle (zero inside it). A head
+  must be selected, and the activity the leader just swept toward is the one
+  they were looking at.
+- **The anchor is kept when it is still selected, and is the head otherwise**
+  — so Shift+↓ after a first lasso grows a range from somewhere real.
+- **Shift alone sweeps; Ctrl with Shift does not.** Ctrl+Shift on empty grid
+  stays the create drag it was, because a key saying two things says neither
+  and Ctrl wins (notes 129). A Shift-press on a BOX is still the range click.
+- **A lasso that touches nothing changes nothing, the cursor included.** The
+  press itself already moved the cursor (a modified click on empty grid is a
+  miss that keeps the selection, notes 128); the release does not move it
+  again.
+- **The rings are live, the selection is not.** While sweeping, the adapter
+  toggles the selection class on boxes already on screen
+  (`markSelection`), so the leader sees what they are about to take; the
+  store selects only on release. No repaint, so the pointer capture survives
+  (notes 68). `letGo` restores the rings to the store's, which is what makes
+  Escape leave nothing behind.
+- **Hidden-Track activities cannot be lassoed**, being boxes the layout does
+  not draw.
+
+Still to try by hand in a browser: Tracks, Days, a band, and off the edge so
+it autoscrolls; and that the live rings and the tint read well in the dark
+theme.

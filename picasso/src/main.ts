@@ -19,6 +19,7 @@ import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
+import type { BoardRect } from './board/hit.ts'
 import type { Landing } from './board/landing.ts'
 import type { EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
@@ -163,10 +164,17 @@ function planningView(doc: PlanningDoc): HTMLElement {
     store.clickBoard({ activityId, column: where?.column ?? null, ...selectingWith(event) })
     if (box === null || activityId === null) {
       // Empty grid: a drag here PULLS A NEW ACTIVITY out of it, on the
-      // column pressed on and nowhere else (notes 100). A press that never
-      // travels stays what it already is — the deselection above (notes 29).
-      if (where !== null && store.beginGesture({ kind: 'create', spot: where }, metrics, pointIn(metrics, event))) {
-        hold(cols, metrics, cols, event, 'board-box-dragging')
+      // column pressed on and nowhere else (notes 100) — and with Shift
+      // SWEEPS a rectangle instead, taking what it touches (notes 12). A
+      // press that never travels stays what it already is: the deselection
+      // above, or with Shift the miss that keeps the selection (notes 29).
+      // Ctrl with Shift is read as Ctrl, as everywhere (notes 129).
+      const sweeping = event.shiftKey && !event.ctrlKey && !event.metaKey
+      const subject: GestureSubject | null = sweeping
+        ? { kind: 'lasso' }
+        : where === null ? null : { kind: 'create', spot: where }
+      if (subject !== null && store.beginGesture(subject, metrics, pointIn(metrics, event))) {
+        hold(cols, metrics, cols, event, sweeping ? 'board-sweeping' : 'board-box-dragging')
       }
       return
     }
@@ -267,6 +275,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // a create has no box to clone either: what it shows is the outline of
     // the activity it would make, which is the whole of it
     if (shown.kind === 'create') { showCreating(grab, shown.outline, shown.landing); return }
+    if (shown.kind === 'lasso') { showSweeping(grab, shown.rect, shown.ids); return }
     // the remaining kinds paint their own previews with their own tickets
     if (shown.kind !== 'move') return
     // one activity in hand today — a block arrives with its own ticket, and
@@ -312,6 +321,21 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // in words too: on a board as wide as a camp, "all day" versus "one
     // patrol" is not always something a reader can see
     readout.textContent = describe(landing)
+  }
+
+  /**
+   * A lasso in flight: the rectangle, and a ring on everything it would take
+   * hold of on top of what is already selected. Only classes on boxes that
+   * are already there — nothing repaints, so the pointer capture survives
+   * (notes 68) — and `letGo` puts them back to what the store says.
+   */
+  function showSweeping(held: Grab, rect: BoardRect, ids: readonly string[]): void {
+    const sweep = held.outline ?? (held.outline = held.cols.appendChild(el('div', 'board-lasso')))
+    sweep.style.left = `${rect.left}px`
+    sweep.style.top = `${rect.top}px`
+    sweep.style.width = `${rect.right - rect.left}px`
+    sweep.style.height = `${rect.bottom - rect.top}px`
+    markSelection(board, [...store.selection.ids, ...ids])
   }
 
   /** The clone that follows the hand, made at the first real movement
@@ -367,7 +391,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab.scrolling !== null) cancelAnimationFrame(grab.scrolling)
     grab.clone?.remove()
     grab.outline?.remove()
-    grab.node.classList.remove('board-box-dragging', 'board-box-carried', 'board-box-sizing')
+    grab.node.classList.remove('board-box-dragging', 'board-box-carried', 'board-box-sizing', 'board-sweeping')
     // cleared BEFORE the capture is released, not after: releasing it is
     // what fires `lostpointercapture`, and that listener abandons whatever
     // gesture it finds. Leaving this one in hand there would turn every
@@ -376,6 +400,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     grab = null
     try { node.releasePointerCapture(pointerId) } catch { /* already released */ }
     readout.textContent = ''
+    // a lasso rings what it WOULD take as it sweeps; an abandoned one must
+    // leave the rings as the store has them (a drop re-marks on its own)
+    markSelection(board, store.selection.ids)
   }
 
   /** Escape, a pointer the system took back, a window that lost focus: the

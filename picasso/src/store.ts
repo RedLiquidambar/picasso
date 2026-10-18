@@ -37,6 +37,7 @@ import { beginGesture, gestureAt } from './drag.ts'
 import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
 import { landActivity, landBetween, landEdge, landOnTrack, landWholeDay, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
+import { hitBoard, nearestBox } from './board/hit.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { columnPath, walkBoard } from './board/navigate.ts'
@@ -812,6 +813,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         if (only !== undefined) span(only.activityId, only.landing)
         return
       }
+      // A lasso let go of selects, and writes nothing: a selection is
+      // reader-local and never document data, so there is no undo entry to
+      // push (notes 10, 92).
+      if (shown.kind === 'lasso') { lassoed(held, shown.ids, shown.to); return }
       // a drag pulled out of empty grid: one new activity, where the
       // gesture says, and nothing else to put back
       if (shown.kind === 'create') { createAt(shown.landing); return }
@@ -885,6 +890,31 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       cursor: selection.cursor,
       anchorId: selection.anchorId ?? activityId,
       headId: activityId,
+    })
+  }
+
+  /**
+   * What a lasso let go of at `to` adds to the selection: everything it
+   * touched, on top of whatever was already selected (notes 92) — shift's
+   * drag is additive, or "these three, then those two" cannot be said.
+   *
+   * The head is the touched activity nearest the release point and the
+   * cursor is the column released in, so a bare arrow afterwards collapses
+   * to something the leader was just looking at (notes 106, 109). A lasso
+   * that touched nothing is no change at all — the cursor included.
+   */
+  function lassoed(held: Gesture, touched: readonly string[], to: BoardPoint): void {
+    if (touched.length === 0) return
+    const layout = board()
+    const head = nearestBox(layout, held.metrics, touched, to)
+    const spot = hitBoard(layout, held.metrics, to)
+    const column = spot === null ? undefined : layout.columns[spot.column]
+    const ids = [...selection.ids, ...touched.filter((id) => !selection.ids.includes(id))]
+    select({
+      ids,
+      cursor: column === undefined ? selection.cursor : { dayId: column.dayId, trackId: column.trackId },
+      anchorId: within(selection.anchorId, ids) ?? head,
+      headId: head,
     })
   }
 

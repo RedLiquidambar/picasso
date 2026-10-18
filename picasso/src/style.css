@@ -539,6 +539,18 @@ body {
   background: rgb(127 127 127 / 0.12);
 }
 
+/* The lasso: a shift-drag across empty grid takes what it touches. Dashed
+   like the landing outline but solid in its tint, so the two are never read
+   as one thing — this one decides nothing about where anything goes. */
+.board-sweeping { cursor: crosshair; }
+.board-lasso {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  border: 1px solid var(--selected);
+  background: color-mix(in srgb, var(--selected) 16%, transparent);
+}
+
 /* The selected activity, last so it wins over the depth shadows above —
    including a text-only Category's, which clears them.
 

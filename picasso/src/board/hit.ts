@@ -9,7 +9,8 @@
 // 30-33 of .scratch/picasso-editing-foundation/notes.md).
 //
 // Both directions now live here: `boxRect` draws a box, `hitBoard` reads a
-// point back as a column and a time. They are deliberately each other's
+// point back as a column and a time, and `hitRect` reads a whole rectangle
+// back as the activities it touches. They are deliberately each other's
 // shape — `boxRect` answers in COLUMNS across and pixels down, and
 // `hitBoard` is asked in pixels and answers with a column, because that is
 // the unit the grid itself is laid out in.
@@ -132,4 +133,77 @@ export function hitBoard(layout: BoardLayout, metrics: BoardMetrics, point: Boar
   const top = minutesOf(layout.startTime)
   const minutes = Math.min(Math.max(top + point.y / metrics.pxPerMinute, top), top + layout.spanMinutes)
   return { column: column.index, dayId: column.dayId, trackId: column.trackId, minutes }
+}
+
+/** A rectangle in the board's content space, as a lasso sweeps one out. */
+export interface BoardRect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/**
+ * A box as pixels in the board's content space — `boxRect`'s answer, with
+ * its columns turned into the surface's own column width. The very rectangle
+ * the painter draws from (less the few pixels of gutter its stylesheet trims
+ * off every side, which no hand can aim at), so that what a lasso touches and
+ * what is on screen agree by construction.
+ */
+function boundsOf(box: BoardBox, metrics: BoardMetrics): BoardRect {
+  const rect = boxRect(box, metrics.pxPerMinute)
+  const left = (rect.column + (rect.span * rect.lane) / rect.lanes) * metrics.colWidth
+  return {
+    left,
+    right: left + (rect.span / rect.lanes) * metrics.colWidth,
+    top: rect.top,
+    bottom: rect.top + rect.height,
+  }
+}
+
+/**
+ * The activities whose boxes `rect` TOUCHES, in the board's own order.
+ *
+ * Touches, not encloses (notes 92): enclosure fails on exactly the
+ * activities a lasso is for — the long ones nobody can get a rectangle
+ * around on a scrolled board. A rectangle that only clips a corner is in, a
+ * band it crosses is in (a lasso is spatial, and a band is spatially there),
+ * and a box sharing only an edge with it is in too.
+ *
+ * Being boxes of the LAYOUT, nothing here can name an activity the board
+ * does not draw: an activity on a Track its Day hides cannot be lassoed.
+ */
+export function hitRect(layout: BoardLayout, metrics: BoardMetrics, rect: BoardRect): string[] {
+  return layout.boxes
+    .filter((box) => {
+      const at = boundsOf(box, metrics)
+      return at.left <= rect.right && at.right >= rect.left && at.top <= rect.bottom && at.bottom >= rect.top
+    })
+    .map((box) => box.activityId)
+}
+
+/**
+ * Which of `ids` is drawn nearest to `point`: the distance to the box's
+ * rectangle, so that a point inside one is at distance zero. The first of two
+ * equally near, in the board's own order. Null when `ids` names nothing the
+ * board draws.
+ */
+export function nearestBox(
+  layout: BoardLayout,
+  metrics: BoardMetrics,
+  ids: readonly string[],
+  point: BoardPoint,
+): string | null {
+  let best: string | null = null
+  let bestDistance = Infinity
+  for (const box of layout.boxes) {
+    if (!ids.includes(box.activityId)) continue
+    const at = boundsOf(box, metrics)
+    const distance = Math.hypot(
+      Math.max(at.left - point.x, 0, point.x - at.right),
+      Math.max(at.top - point.y, 0, point.y - at.bottom),
+    )
+    if (distance < bestDistance) { best = box.activityId; bestDistance = distance }
+  }
+  return best
 }
