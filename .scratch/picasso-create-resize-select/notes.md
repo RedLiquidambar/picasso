@@ -339,3 +339,178 @@ Not yet done, and owed by the slice:
 - `docs/format.md`: an activity's label may be empty, and what that means,
 - `CONTEXT.md`: *selection*, *gesture*, *handle* and *band* may now deserve
   entries — the session added no new domain noun, but it leaned on four.
+
+## Decided while building (2026-10-17 / 18)
+
+Tickets 01–06 are built. Everything below is a choice the ticket did NOT
+settle and the implementation had to make anyway — gathered here because
+CLAUDE.md points a resuming session at this file, not at four ticket files'
+comment tails, and a decision nobody can find is a decision that gets made
+again differently. The full reasoning stays in each ticket's `## Comments`.
+
+Numbering continues from 109. Ticket 04's own list is missing — see the end.
+
+### From ticket 01, the gesture's subject
+
+110. **The gate and the implementation are ONE table.** `drag.ts`'s `ANSWERS`
+     maps each answered kind to the function that describes it, rather than a
+     list of allowed kinds beside a switch implementing them. A gate the
+     compiler cannot relate to its implementation goes stale, and the failure
+     it produces is the worst available: a kind let through with nothing to
+     describe still STARTS a gesture, so the adapter takes the pointer
+     capture and calls `preventDefault` — the box sticks to the hand, nothing
+     is painted, and the drop is thrown away. Turning a kind on is now
+     writing its answer, with nowhere left to forget. Found by review; the
+     first build had the two apart.
+111. **A head and an anchor are kept only while they name something
+     selected.** A gesture may begin on an activity the selection does not
+     contain — the store's API allows it, and ticket 08's "a press outside
+     the selection collapses to what was pressed" is exactly that. Without
+     the guard a drop left the ring on one activity while the next arrow
+     walked from another.
+
+### From ticket 02, delete
+
+112. **"The neighbour of the lowest member" means the neighbour of the
+     TOPMOST** — the doomed activity that comes first in the column's walk
+     order — with the survivor sought above it, then below it, past the rest
+     of the doomed. For a contiguous block, the case the rule exists for,
+     every reading agrees; they differ only for a scattered multi-selection,
+     where this one leaves the ring above the topmost rather than in a gap.
+113. **Nothing deleted in the cursor's column means nothing selected.** When
+     no removed activity is on the cursor's path — one on a Track its Day
+     hides, a cursor somewhere else — the selection empties rather than
+     ringing an activity in a column the deletion never touched.
+114. **`deleteSelection` returns false when there was nothing it could
+     delete**, so the shell does not `preventDefault`: an untaken key belongs
+     to the browser, exactly as for the arrows.
+115. **Ctrl, ⌘ and Alt spellings of Delete are refused; Shift is not, and key
+     repeat is allowed.** Alt+Backspace is the browser's Back and
+     Ctrl+Backspace a word deletion, so neither may mean this; Shift is let
+     through because a hand that has just shift-clicked a range may still be
+     holding it. A held Delete prunes a column the way a held Backspace eats
+     words, each repeat its own undo entry.
+
+### From ticket 03, resize
+
+116. **The side handles win the corners**, being painted last, so a corner
+     press is `ew-resize` and not `ns-resize`. Measured both ways: with the
+     sides last a one-slot activity keeps a side handle its whole height,
+     where the other order left it 7px of 18. The cost is 14px at each end of
+     a top or bottom handle a column wide — and the prototype's failure was
+     mid-edge, not in a corner, so the corner is where the cheaper loss
+     belongs.
+117. **A resize goes through `resizeActivity`**, the mutation the model
+     already had, rather than `moveActivity` with a start and an end: it is
+     the model's own name for this change and it validates the span.
+118. **`landEdge` returns a whole `Landing`**, Day and Track copied unchanged
+     from the activity, rather than a start and an end — which is what lets
+     the preview, `outlineOf` and `samePlace` be the same code for a resize
+     as for a move.
+119. **`resizeSelection` takes `'up' | 'down'`, not a `WalkDirection`.**
+     `E`+←/→ is the whole-day extend, its own gesture and not a narrower case
+     of this one.
+120. **A resize keeps the cursor where it was** and moves only the head: it
+     is about one activity's hours and says nothing about which column the
+     keyboard is in.
+121. **`.board-box-sizing`, not `board-box-dragging`, while an edge is
+     held** — the latter says `grabbing`, and a box being resized is not
+     being carried anywhere.
+122. **A box's text is clipped at its content box now**, not its padding box,
+     the clip having moved to an inner element so the handles can overflow
+     (notes 78). Three pixels vertically; only a two-line name in a short box
+     could notice.
+
+### From ticket 05, create
+
+123. **`landBetween` snaps, where `landActivity` and `landEdge` deliberately
+     do not.** The no-snapping rule exists so a caller can choose between
+     stepping and rounding — a key steps from a time something already has, a
+     pointer rounds a position. A create has nothing to choose with: both of
+     its points are free positions a hand left. Leaving the snap out would
+     have written `snapToStep` twice, in the drag's answer and in `N`. The
+     spec's sentence saying all three clamp and none snap was corrected at
+     the merge, not the code.
+124. **A create is never refused at the grid's end, only shortened** — one
+     slot tall against the wall. "Refused below one slot" is vacuous for the
+     drag: the minimum duration wins over the wall, as it already does in
+     `clampStart`, because a press that produces nothing cannot be told from
+     a misfire.
+125. **`N` IS refused when what it follows ends on the grid's last line** —
+     the one place the two create paths differ on purpose. `N` means *after*,
+     and a span not reaching past what it follows would be stacked on it.
+126. **`N` after a common activity makes another common activity.** "On its
+     Track" reads as "wherever it is", and a band's "after" is still the
+     whole Day; demoting the successor onto the cursor's Track would invent a
+     Track nobody named.
+127. **A band create must start on one of the Day's edge columns.** It
+     follows from spanning the centres rather than being chosen: the swept
+     interval is anchored at the press and extends one way, so a press in a
+     middle column can never contain both outer centres. Recorded so nobody
+     reports it as a bug.
+
+### From ticket 06, multi-selection
+
+128. **A modified click that finds no activity keeps the selection.** Ctrl
+     and Shift each speak about one activity and there is none, so a hand
+     landing beside a box is a miss, not a letting go. The cursor still
+     moves, and a PLAIN grid click still deselects.
+129. **Ctrl and Shift together are read as the Ctrl one.** A key saying two
+     things says neither; the one about a single activity wins.
+130. **A ctrl-click that removes the head leaves head and anchor naming
+     nothing**, and a bare arrow then walks from `ids[0]`, which carries the
+     ring. Walking was chosen over refusing.
+131. **A bare arrow collapses a multi-selection even with nowhere to go** —
+     at a column's end the honourable half is still honoured. Before this, a
+     dead-end arrow changed nothing at all.
+132. **A shift-click onto, or from, a band is a plain click** and resets the
+     anchor: bands are out of ranges (notes 13), and a range with a band for
+     an end is no range.
+133. **`ids` is in the board's own top-to-bottom order for a range** — so a
+     range built upward and the same range built downward are one selection —
+     and in click order for a ctrl-clicked set.
+134. **Shift+↓ from a band steps off it and selects one activity**, head and
+     anchor together; same fallback when the anchor is on another column. A
+     range of one is the only honest reading of a range whose other end is
+     not on the board.
+135. **`D`+Shift+arrow is left to the browser.** Shift is not a second
+     spelling of `D`, and the two together would be two instructions at once.
+
+### Decided by Julien after the build, amending 99
+
+136. **A delete that empties its column falls back to the nearest column on
+     the LEFT that still has something**, and the survivor brings its own
+     column with it; nothing to the left means the cursor goes too. 99's
+     first two steps did not keep its own promise — an emptied column kept
+     the cursor and selected nothing, and while nothing is selected the
+     arrows belong to the board, so the cursor survived with nothing able to
+     start from it and the hand went back to the mouse.
+
+     Settled this way rather than by teaching `walk` to start from a bare
+     cursor, which is what the implementation first tried: that would have
+     flipped a foundation rule two tests state deliberately ("nothing
+     selected leaves the arrows to the board, cursor or no cursor"). This
+     way the foundation's rule is untouched, because a delete now always
+     leaves something selected unless there is genuinely nowhere to be.
+
+     The fallback is `walkBoard`'s own ← rather than a second implementation
+     of "the previous column with something in it", so the delete and the
+     arrow cannot come to disagree. Leftward and not rightward because a
+     Track is pruned leftward the way it is pruned upward — with the
+     consequence, worth knowing, that a delete never looks right even when
+     the rest of the camp is over there.
+
+### Ticket 04's list is missing
+
+The whole-day extend was built by a different session, in the shared checkout
+rather than a worktree, and it recorded nothing: its ticket file has no
+`## Comments` section and commit `6aef736` has a subject line and no body. So
+whatever the 0.3-of-a-column threshold, the live demote, the release outside
+the Day and the corner presses (notes 116) had to decide for themselves is
+not in the repo. It has been asked for; until it arrives, read the diff of
+`6aef736` and treat its choices as undocumented rather than as settled.
+
+**The lesson, for 07 and 08:** a ticket's decisions belong in its own file
+before its session ends, and a session that shares the main checkout cannot
+be merged on its own terms. One branch, one worktree, one subject
+(PARALLEL-WORK.md §2).
