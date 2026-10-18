@@ -37,6 +37,8 @@ function fakeClock(start = Date.UTC(2026, 9, 18, 9, 0)) {
   }
   return {
     clock,
+    /** Move to an absolute moment, running what is scheduled on the way. */
+    to(moment: number) { this.advance(moment - now) },
     advance(ms: number) {
       const until = now + ms
       for (;;) {
@@ -327,6 +329,90 @@ test('a file that differs only by its modification stamp is still the same file'
 
   const restamped = touchModified(file(), '2026-10-19T08:00:00.000Z')
   offeredEntry(await b.session().open(restamped))
+})
+
+// ── Retention ──────────────────────────────────────────────────────────────
+// Local time throughout: "a day" is the leader's day, wherever they are.
+
+/** A local moment of the camp's autumn, the way a person says it. */
+const local = (month: number, day: number, hour: number): number => new Date(2026, month - 1, day, hour).getTime()
+
+/** When an entry was made, as a person would read it: "9/30 18h". */
+const stamp = (e: HistoryEntry): string => {
+  const d = new Date(e.at)
+  return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}h`
+}
+
+/** Save a different planning at `moment`: one more version, as a leader's
+ *  deliberate checkpoint. */
+async function saveAt(b: ReturnType<typeof browser>, history: ReturnType<ReturnType<typeof browser>['session']>, moment: number, n: number): Promise<void> {
+  b.to(moment)
+  await history.saved(touchModified(edited(file(), `Version ${n}`), new Date(moment).toISOString()))
+}
+
+test('the history keeps the 5 newest, the last state of each day for 12 days, and one per week for 3 weeks', async () => {
+  const b = browser()
+  const history = b.session()
+  await history.open(file())
+  // two months of a leader saving three times a day, from 1 August to 1 October
+  let n = 0
+  for (let day = 0; day <= 61; day++) {
+    for (const hour of [9, 12, 18]) await saveAt(b, history, new Date(2026, 7, 1 + day, hour).getTime(), n++)
+  }
+
+  const kept = (await b.storage.list(file().docId)).map(stamp)
+  assert.deepEqual(kept, [
+    // the five newest
+    '10/1 18h', '10/1 12h', '10/1 9h', '9/30 18h', '9/30 12h',
+    // then the last state of each older day, 30 September back to the 20th
+    '9/30 9h', ...[29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map((d) => `9/${d} 18h`),
+    // then one per week, three weeks: the Saturday, Sunday and Sunday that end them
+    '9/19 18h', '9/13 18h', '9/6 18h',
+  ])
+})
+
+test('days nobody edited leave no entries, and the newest of a day is the one that stays', async () => {
+  const b = browser()
+  const history = b.session()
+  await history.open(file())
+  await saveAt(b, history, local(9, 25, 9), 1)
+  await saveAt(b, history, local(9, 25, 17), 2)
+  await saveAt(b, history, local(9, 30, 10), 3)
+  await saveAt(b, history, local(10, 1, 10), 4)
+  await saveAt(b, history, local(10, 1, 11), 5)
+  await saveAt(b, history, local(10, 1, 12), 6)
+  await saveAt(b, history, local(10, 1, 13), 7)
+
+  // the five newest are 9/30 10h and the four of the 1st; 9/25 keeps its last
+  assert.deepEqual((await b.storage.list(file().docId)).map(stamp), [
+    '10/1 13h', '10/1 12h', '10/1 11h', '10/1 10h', '9/30 10h', '9/25 17h',
+  ])
+})
+
+test('history never holds more than twenty versions, however hard it is worked', async () => {
+  const b = browser()
+  const history = b.session()
+  await history.open(file())
+  let most = 0
+  for (let day = 0; day < 200; day++) {
+    for (const hour of [8, 10, 12, 14, 16, 18, 20]) {
+      await saveAt(b, history, new Date(2026, 3, 1 + day, hour).getTime(), day * 10 + hour)
+      most = Math.max(most, b.rows.size)
+    }
+  }
+  assert.ok(most <= 20, `held ${most}`)
+})
+
+test('what is older than the longest reach is dropped when the file is opened', async () => {
+  const b = browser()
+  const first = b.session()
+  await first.open(file())
+  await saveAt(b, first, local(8, 1, 9), 1)
+  assert.equal(b.rows.size, 1)
+
+  b.to(local(10, 1, 9))
+  await b.session().open(file())
+  assert.equal(b.rows.size, 0)
 })
 
 test('restoring into the store is one undoable step, and leaves the planning unsaved', () => {

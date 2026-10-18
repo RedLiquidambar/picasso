@@ -99,8 +99,12 @@ export interface History {
 const PAUSE = 2_000
 /** How long one head collects changes before it freezes. */
 const FREEZE = 10 * 60_000
-/** The most entries kept per document, until retention thins them by age. */
-const MAX_ENTRIES = 20
+/** How many of the newest entries are always kept, whatever their age. */
+const RECENT = 5
+/** How many calendar days, today included, keep their last state. */
+const DAYS = 12
+/** How many calendar weeks beyond those keep their last state. */
+const WEEKS = 3
 
 /** Text that is the same for the same planning however its keys happen to be
  *  ordered, and without the stamp saving rewrites. */
@@ -115,6 +119,65 @@ function canonical(doc: PlanningDoc): string {
   }
   const { modified: _modified, ...content } = doc
   return JSON.stringify(sorted(content))
+}
+
+const DAY_MS = 86_400_000
+
+/** The leader's calendar day, as a whole number: the same for every moment
+ *  between their midnights, wherever they are. Built from the local date's
+ *  parts so a shifted clock (summer time) cannot split or merge a day. */
+function dayOf(moment: number): number {
+  const date = new Date(moment)
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS)
+}
+
+/** The Monday-to-Sunday week a day falls in. Day 0 is a Thursday, so a week
+ *  begins three days before it. */
+const weekOf = (day: number): number => Math.floor((day + 3) / 7)
+
+/**
+ * Which entries of a document survive, `entries` being newest first.
+ *
+ * Recent work is dense and old work is coarse, because a state from last
+ * Tuesday is worth more than the tenth state of this afternoon:
+ *  · the RECENT newest are kept as they are — unless they are older than the
+ *    longest reach, which nothing outlives;
+ *  · of the older ones, the last of each calendar day, over the DAYS days
+ *    ending today;
+ *  · of those older still, the last of each week, over the WEEKS weeks that
+ *    precede the daily window;
+ *  · everything else goes. That is at most 5 + 12 + 3 = 20 entries and about
+ *    five weeks of reach.
+ * A day or week nobody edited has no entry; nothing is invented for it.
+ */
+function retain(entries: HistoryEntry[], now: number): HistoryEntry[] {
+  const today = dayOf(now)
+  const dailyFrom = today - (DAYS - 1)
+  // the newest week the weekly tier may use is the one holding the day just
+  // before the daily window; it and the WEEKS - 1 before it are in reach
+  const newestWeek = weekOf(dailyFrom - 1)
+  // the Monday of the oldest week in reach
+  const reachFrom = (newestWeek - (WEEKS - 1)) * 7 - 3
+  const lastDays = new Set<number>()
+  const lastWeeks = new Set<number>()
+  return entries.filter((entry, index) => {
+    const day = dayOf(entry.at)
+    if (day < reachFrom) return false
+    if (index < RECENT) return true
+    if (day >= dailyFrom) {
+      // newest first: the first entry met for a day is that day's last state
+      if (lastDays.has(day)) return false
+      lastDays.add(day)
+      return true
+    }
+    const week = weekOf(day)
+    if (week > newestWeek - WEEKS && week <= newestWeek) {
+      if (lastWeeks.has(week)) return false
+      lastWeeks.add(week)
+      return true
+    }
+    return false
+  })
 }
 
 export function createHistory(deps: HistoryDeps): History {
@@ -154,10 +217,12 @@ export function createHistory(deps: HistoryDeps): History {
     return { docId, at: clock.now(), title: doc.title, json: JSON.stringify(doc), hash, base: fileHash }
   }
 
-  /** Keep the newest MAX_ENTRIES. */
+  /** Let go of what retention no longer keeps. */
   async function trim(): Promise<void> {
     const all = await storage.list(docId)
-    if (all.length > MAX_ENTRIES) await storage.remove(all.slice(MAX_ENTRIES).map((e) => e.id!))
+    const kept = new Set(retain(all, clock.now()))
+    const gone = all.filter((entry) => !kept.has(entry)).map((entry) => entry.id!)
+    if (gone.length > 0) await storage.remove(gone)
   }
 
   /** Add an entry unless the newest already says the same thing. */
@@ -217,6 +282,9 @@ export function createHistory(deps: HistoryDeps): History {
       cancelPause = null
       pending = null
       docId = file.docId
+      // what has aged out since the last session goes now, not at the next
+      // write: a file only ever read would otherwise keep names for ever
+      await trim()
       base = await hashOf(file)
       headId = undefined
       touched = false

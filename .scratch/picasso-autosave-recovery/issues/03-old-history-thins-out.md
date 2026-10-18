@@ -9,7 +9,7 @@ policy, and a day or week with no edits simply has no entry.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Controller tests over long fake timelines yield exactly 5 newest + one
       per edited day for 12 days + one per week for 3 weeks, never more than
