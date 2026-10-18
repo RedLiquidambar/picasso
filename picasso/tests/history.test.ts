@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 
 import { createHistory } from '../src/history.ts'
-import type { HistoryClock, HistoryEntry, HistoryStorage } from '../src/history.ts'
+import type { HistoryClock, HistoryEntry, HistoryStorage, Opening } from '../src/history.ts'
 import { createStore } from '../src/store.ts'
 import { touchModified } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
@@ -83,10 +83,15 @@ function browser() {
   return { ...time, ...memory, session }
 }
 
-/** The planning as a file on disk holds it. */
-function file(): PlanningDoc {
-  const doc = camp(2, ['Louveteaux'])
-  return touchModified(doc, '2026-10-18T08:00:00.000Z')
+/** The planning as a file on disk holds it. One document for the whole file,
+ *  so that "the same file, saved by someone else" really is the same docId. */
+const FILE = touchModified(camp(2, ['Louveteaux']), '2026-10-18T08:00:00.000Z')
+const file = (): PlanningDoc => FILE
+
+/** The entry a banner would offer, failing when the opening offered none. */
+function offeredEntry(opening: Opening | null): HistoryEntry {
+  assert.equal(opening?.kind, 'offer')
+  return (opening as { kind: 'offer'; entry: HistoryEntry }).entry
 }
 
 /** One more activity: an edit, as the model makes one. */
@@ -105,9 +110,8 @@ test('work left unsaved when the page dies is offered back at the next opening',
   await first.idle()
 
   const second = b.session()
-  const offer = await second.open(onDisk)
-  assert.notEqual(offer, null)
-  assert.equal(second.restore(offer!.entry).activities[0].label, 'Montage des tentes')
+  const entry = offeredEntry(await second.open(onDisk))
+  assert.equal(second.restore(entry).activities[0].label, 'Montage des tentes')
 })
 
 test('a file saved before closing is not offered anything at the next opening', async () => {
@@ -226,7 +230,7 @@ test('discarding hides the offer for good, and keeps the rejected work', async (
   await first.idle()
 
   const second = b.session()
-  assert.notEqual(await second.open(onDisk), null)
+  offeredEntry(await second.open(onDisk))
   await second.discard(onDisk)
 
   assert.equal(b.rows.size, 2)
@@ -243,7 +247,7 @@ test('restoring continues the same entry instead of starting another', async () 
   await first.idle()
 
   const second = b.session()
-  const restored = second.restore((await second.open(onDisk))!.entry)
+  const restored = second.restore(offeredEntry(await second.open(onDisk)))
   second.changed(edited(restored, 'Randonnée'), true)
   b.advance(3_000)
   await second.idle()
@@ -266,6 +270,63 @@ test('a storage that fails is never claimed as a backup', async () => {
   b.advance(3_000)
   await first.idle()
   assert.equal(first.backedUp, false)
+})
+
+/** What a colleague saved to the shared folder in the meantime. */
+function colleaguesFile(): PlanningDoc {
+  return touchModified(edited(file(), 'Tournoi de balle'), '2026-10-19T08:00:00.000Z')
+}
+
+test('work started from an older file is not offered over a file saved elsewhere since', async () => {
+  const b = browser()
+  const first = b.session()
+  await first.open(file())
+  first.changed(edited(file(), 'Veillée'), true)
+  b.advance(3_000)
+  await first.idle()
+
+  const opening = await b.session().open(colleaguesFile())
+  assert.deepEqual(opening, { kind: 'changed-elsewhere' })
+})
+
+test('a file changed elsewhere keeps both states in the history, and says nothing the second time', async () => {
+  const b = browser()
+  const first = b.session()
+  await first.open(file())
+  first.changed(edited(file(), 'Veillée'), true)
+  b.advance(3_000)
+  await first.idle()
+
+  const second = b.session()
+  await second.open(colleaguesFile())
+  // the abandoned work, and the file as it now is
+  assert.equal(b.rows.size, 2)
+  const labels = [...b.rows.values()].map((e) => JSON.parse(e.json).activities[0].label).sort()
+  assert.deepEqual(labels, ['Tournoi de balle', 'Veillée'])
+
+  assert.equal(await b.session().open(colleaguesFile()), null)
+})
+
+test('a file changed elsewhere over saved work only says nothing, and still records the file', async () => {
+  const b = browser()
+  const first = b.session()
+  await first.open(file())
+  await first.saved(touchModified(edited(file(), 'Veillée'), '2026-10-18T09:30:00.000Z'))
+
+  assert.equal(await b.session().open(colleaguesFile()), null)
+  assert.equal(b.rows.size, 2)
+})
+
+test('a file that differs only by its modification stamp is still the same file', async () => {
+  const b = browser()
+  const first = b.session()
+  await first.open(file())
+  first.changed(edited(file(), 'Veillée'), true)
+  b.advance(3_000)
+  await first.idle()
+
+  const restamped = touchModified(file(), '2026-10-19T08:00:00.000Z')
+  offeredEntry(await b.session().open(restamped))
 })
 
 test('restoring into the store is one undoable step, and leaves the planning unsaved', () => {

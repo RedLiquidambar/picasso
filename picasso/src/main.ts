@@ -13,7 +13,7 @@ import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } fro
 
 import { UNTITLED, planningFrom } from './boot.ts'
 import { createHistory } from './history.ts'
-import type { Offer } from './history.ts'
+import type { HistoryEntry } from './history.ts'
 import { openingMode, rememberMode } from './mode.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
@@ -157,7 +157,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   let told = { doc: store.doc, dirty: store.dirty }
   /** True while a recovery is on offer: nothing is written then, because the
    *  offer IS the newest entry and the next write would replace it. */
-  let offered: Offer | null = null
+  let offered: HistoryEntry | null = null
   store.subscribe(() => {
     sayWhichMode(); sayIfUnsaved(); render()
     if (offered === null && (told.doc !== store.doc || told.dirty !== store.dirty)) {
@@ -173,7 +173,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
   })
   window.addEventListener('pagehide', () => { void history.flush() })
   void pruneOld()
-  history.open(store.doc).then((offer) => { if (offer !== null) showOffer(offer) }).catch(() => { /* no history: the file still works */ })
+  history.open(store.doc).then((opening) => {
+    if (opening?.kind === 'offer') showOffer(opening.entry)
+    else if (opening?.kind === 'changed-elsewhere') showChangedElsewhere()
+  }).catch(() => { /* no history: the file still works */ })
 
   button.addEventListener('click', () => { void run() })
   toggle.addEventListener('click', () => {
@@ -708,10 +711,26 @@ function planningView(doc: PlanningDoc): HTMLElement {
       : t('Unsaved changes')
   }
 
+  /** Unsaved work from an earlier session was left behind, and the file has
+   *  been saved by someone else since. Nothing to choose — the work is in the
+   *  history — so this is said once, and dismissed. It does not lock the
+   *  board: the file on screen is the current one. */
+  function showChangedElsewhere(): void {
+    const notice = el('div', 'picasso-recovery')
+    notice.setAttribute('role', 'status')
+    notice.append(el('span', 'picasso-recovery-text',
+      t('This file was changed elsewhere since your last session — your earlier work is in the history')))
+    const dismiss = document.createElement('button')
+    dismiss.textContent = t('Dismiss')
+    dismiss.addEventListener('click', () => { notice.remove() })
+    notice.append(dismiss)
+    view.insertBefore(notice, board)
+  }
+
   /** Work from an earlier session was found that started from exactly this
    *  file. The file stays on screen, read-only, until the reader chooses: an
    *  edit made meanwhile would be written over the offer by the next pause. */
-  function showOffer(found: Offer): void {
+  function showOffer(found: HistoryEntry): void {
     offered = found
     const before = store.mode
     store.setMode('show')
@@ -719,7 +738,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const banner = el('div', 'picasso-recovery')
     banner.setAttribute('role', 'alert')
     banner.append(el('span', 'picasso-recovery-text', t('Unsaved changes from {time} were recovered', {
-      time: new Date(found.entry.at).toLocaleString(),
+      time: new Date(found.at).toLocaleString(),
     })))
     const restore = document.createElement('button')
     restore.textContent = t('Restore')
@@ -729,7 +748,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     view.insertBefore(banner, board)
     const close = (): void => { banner.remove(); toggle.disabled = false; offered = null }
     restore.addEventListener('click', () => {
-      const recovered = history.restore(found.entry)
+      const recovered = history.restore(found)
       close()
       // Restoring is an edit: the recovered work lands unsaved, as one step
       // Ctrl+Z takes back, in edit mode whatever the file opened in.

@@ -42,6 +42,9 @@ export const FR: Record<string, string> = {
     'Modifications non enregistrées — copie conservée dans ce navigateur',
   'Unsaved changes from {time} were recovered':
     'Des modifications non enregistrées du {time} ont été retrouvées',
+  'This file was changed elsewhere since your last session — your earlier work is in the history':
+    'Ce fichier a été modifié ailleurs depuis votre dernière session — votre travail précédent est dans l’historique',
+  'Dismiss': 'Fermer',
   'Restore': 'Restaurer',
   'Discard': 'Écarter',
 

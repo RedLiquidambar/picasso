@@ -62,15 +62,20 @@ export interface HistoryDeps {
   hash(text: string): Promise<string>
 }
 
-/** Unsaved work found at the opening of a file. */
-export interface Offer {
-  entry: HistoryEntry
-}
+/** What the opening of a file found in its history, when it found something
+ *  worth saying. */
+export type Opening =
+  /** Unsaved work from an earlier session, started from exactly this file. */
+  | { kind: 'offer'; entry: HistoryEntry }
+  /** Unsaved work was left behind, but the file is no longer the one it
+   *  started from: someone saved it since. Nothing is offered — restoring
+   *  would erase their changes — and the work waits in the history. */
+  | { kind: 'changed-elsewhere' }
 
 export interface History {
   /** Start a session over the file just opened; say whether a previous
-   *  session left unsaved work that started from exactly this file. */
-  open(file: PlanningDoc): Promise<Offer | null>
+   *  session left unsaved work, and whether it can be offered back. */
+  open(file: PlanningDoc): Promise<Opening | null>
   /** The planning changed — or went back to clean. Written after a pause. */
   changed(doc: PlanningDoc, dirty: boolean): void
   /** Write what is waiting now rather than after the pause (the page is
@@ -216,8 +221,16 @@ export function createHistory(deps: HistoryDeps): History {
       headId = undefined
       touched = false
       const [newest] = await storage.list(docId)
-      if (newest === undefined || newest.hash === base || newest.base !== base) return null
-      return { entry: newest }
+      if (newest === undefined || newest.hash === base) return null
+      if (newest.base === base) return { kind: 'offer', entry: newest }
+      // The file is not the one the newest entry started from. The file as it
+      // now is becomes the newest entry, so that both states are in the
+      // history and this opening is not offered anything the next time. The
+      // notice is for unsaved work only: an entry that equals its own base
+      // was a saved state, and nothing was shadowed by the file moving on.
+      const stored = await append(file, base, base)
+      say(stored !== null)
+      return newest.hash === newest.base ? null : { kind: 'changed-elsewhere' }
     },
 
     changed(doc, dirty) {

@@ -28,7 +28,7 @@ nothing extra.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The kernel has one versions store, no recovery store or API, and the
       new constants; the app builds and typechecks against it
