@@ -1666,3 +1666,117 @@ tient toujours.
 **Portée :** `.scratch/picasso-create-resize-select/issues/` (statuts et cases),
 `CLAUDE.md`. Un changement de l'adaptateur (`main.ts`) demande toujours la même
 vérification : il n'a pas de couture de test.
+
+### 2026-10-18 — Une seule chronologie : la sauvegarde de secours *est* la dernière version
+
+**Décision :** il n'y a plus de magasin « récupération » à côté d'un magasin
+« versions » dans `kernel/src/autosave.ts` : une seule chronologie par `docId`,
+dont l'entrée la plus récente est la **tête vivante**. Tant que du travail n'est
+pas enregistré, elle est réécrite environ deux secondes après le dernier
+changement (et aussitôt quand la page se cache) ; elle se fige en version
+ordinaire à l'enregistrement, ou après dix minutes d'édition, et le changement
+suivant en ouvre une autre. Rien n'est écrit tant que le document est propre.
+**Pourquoi :** une sauvegarde de secours et une version sont la même chose ;
+deux magasins donnaient deux réponses à « qu'ai-je perdu ? » et obligeaient à
+décider laquelle croire. La tête vivante est ce qui fait qu'un plantage coûte
+des secondes et non un après-midi (notes 65 de la fondation), sans qu'une
+version par seconde ne remplisse l'historique.
+**Portée :** `picasso/src/history.ts` (le contrôleur, pur : stockage et horloge
+injectés), `kernel/src/autosave.ts`, `picasso/src/main.ts` (l'adaptateur :
+bandeau, panneau, minuteries).
+
+### 2026-10-18 — Le noyau est modifié directement : la règle de compatibilité est suspendue pour cette tranche
+
+**Décision :** `kernel/src/autosave.ts` a changé de forme sans couche de
+compatibilité, sans migration et sans politique injectée : le magasin
+« récupération » et son API ont disparu, `PRUNE_DAYS` passe à 35. `DB_VERSION`
+reste à 1.
+**Pourquoi :** la règle de `CLAUDE.md` (« les changements du noyau restent
+rétrocompatibles ») protège les fichiers déjà enregistrés dans le monde. Aucun
+fichier Picasso n'a encore été enregistré par une version distribuée : il n'y a
+rien à ne pas casser. Cette exception expire à la première distribution ;
+après elle, un changement de forme de la base IndexedDB demande une montée de
+`DB_VERSION` et une migration.
+**Portée :** `kernel/src/autosave.ts`.
+
+### 2026-10-18 — Ce qui décide d'offrir du travail non enregistré : une empreinte du contenu, pas une horloge ni une machine
+
+**Décision :** chaque entrée porte l'empreinte (SHA-256) de son propre
+contenu et celle du fichier d'où elle est partie (sa *base*), calculées sur le
+planning **sans** `modified`. À l'ouverture :
+- la plus récente entrée est partie exactement de ce fichier et en diffère →
+  bandeau Restaurer / Écarter ;
+- elle est égale au fichier → rien ;
+- elle est partie d'un **autre** fichier (quelqu'un l'a enregistré depuis) →
+  rien de destructeur : le fichier tel qu'il est devient l'entrée la plus
+  récente, de sorte que les deux états sont dans l'historique, et un avis
+  d'une ligne n'est affiché que si du travail non enregistré était laissé.
+**Pourquoi :** les dossiers partagés sont le cas courant, et offrir de
+restaurer un état local périmé par-dessus le fichier d'un collègue efface son
+travail sans bruit. Un horodatage ne dit pas si le fichier est celui d'où
+partaient mes modifications, et deux machines ne s'accordent pas sur l'heure ;
+`savePlanning` réestampille `modified` à chaque enregistrement. Un identifiant
+de machine ne le dit pas non plus : la même machine peut avoir enregistré un
+autre état. Seul le contenu répond à « ce fichier est-il celui d'où je suis
+parti ? ».
+**Portée :** `picasso/src/history.ts` (`open`).
+
+### 2026-10-18 — Écarter est une version, restaurer est un pas annulable
+
+**Décision :** *Écarter* ne supprime rien : le fichier tel qu'il est s'inscrit
+comme entrée la plus récente, ce qui fait taire le bandeau pour de bon, et le
+travail refusé reste dans l'historique. *Restaurer* — depuis le bandeau ou
+depuis le panneau — charge l'entrée comme **un seul pas annulable** au-dessus
+du document courant (Ctrl+Z revient), non enregistré, et passe en mode
+édition. Restaurer depuis le bandeau continue d'écrire dans la même entrée ;
+reprendre une *ancienne* version depuis le panneau n'écrit jamais dans elle :
+elle reste ce qu'elle était, y compris quand l'état repris est déjà le plus
+récent.
+**Pourquoi :** aucune des deux issues du bandeau ne doit pouvoir détruire
+quoi que ce soit, sans quoi le bandeau est une question piégée. Le cas « reprendre
+la version la plus récente puis éditer » aurait réécrit cette version sur
+place, la déduplication rendant l'identifiant de l'entrée plus récente comme
+s'il était celui d'une tête : un test l'a épinglé.
+**Portée :** `picasso/src/history.ts` (`restore`, `take`, `discard`),
+`picasso/src/store.ts` (`restoreDoc`).
+
+### 2026-10-18 — Une chronologie qui s'amincit : 5 récentes, 12 jours, 3 semaines
+
+**Décision :** après chaque insertion, une fonction pure garde les 5 entrées
+les plus récentes ; parmi les plus anciennes, le dernier état de chaque jour
+calendaire local sur 12 jours (aujourd'hui compris) ; parmi les encore plus
+anciennes, le dernier état de chaque semaine (lundi–dimanche) sur les 3
+semaines qui précèdent la fenêtre quotidienne. Au plus 20 entrées, environ
+cinq semaines de portée ; rien ne survit à cette portée, pas même parmi les 5
+plus récentes. Un jour ou une semaine sans édition n'a pas d'entrée. Une
+version est inscrite à chaque enregistrement réussi (jamais à une annulation
+de l'enregistrement) et au plus toutes les dix minutes d'édition continue ; le
+contenu identique à l'entrée la plus récente n'est jamais inscrit deux fois.
+**Pourquoi :** un état d'avant-hier vaut plus que le dixième état de cet
+après-midi. Les semaines sont comptées en semaines calendaires, non par
+« semaines éditées » ni par un seuil en jours, parce qu'une fenêtre qui
+tombe au milieu d'une semaine donnerait sinon quatre entrées hebdomadaires et
+ferait dépasser 20. L'élagage d'âge du noyau (35 jours) reste un filet.
+**Portée :** `picasso/src/history.ts` (`retain`, appelée à chaque écriture et
+à l'ouverture).
+
+### 2026-10-18 — L'historique reste sur cet ordinateur, jamais dans le fichier, et on peut l'effacer
+
+**Décision :** l'historique vit dans IndexedDB, par navigateur et par machine ;
+il n'est jamais écrit dans le fichier `.html`. Les copies d'un même fichier
+partagent un `docId` donc un historique — voulu, c'est ce qui les tient en
+phase ; un nouvel identifiant pour « enregistrer une copie » attend un flux
+d'enregistrement-sous. Un bouton du panneau (« Effacer l'historique et les
+données personnelles de cet ordinateur », avec info-bulle et fenêtre
+d'avertissement) supprime l'historique de ce planning, et lui seul. La barre
+n'affirme « copie conservée dans ce navigateur » que lorsque l'écriture a
+réellement abouti. Le panneau flotte au-dessus du planning, à gauche, et se
+ferme quand la souris le quitte ou par sa croix.
+**Pourquoi :** mettre l'historique dans le fichier le ferait grossir à chaque
+enregistrement et ferait voyager d'anciens plannings — avec les noms des chefs
+et des participants — avec un fichier qu'on partage. L'inconvénient assumé :
+sur un autre ordinateur ou navigateur l'historique est vide. Les documents
+chiffrés ne sont jamais instantanés en clair (règle héritée du noyau) ;
+l'historique de ceux-là reste hors de portée.
+**Portée :** `picasso/src/main.ts` (panneau, bouton, fenêtre),
+`picasso/src/history.ts` (`erase`, `list`).

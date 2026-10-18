@@ -11,7 +11,7 @@ actually shadowed, not on every foreign-file opening.
 
 **Blocked by:** 01
 
-**Status:** done, browser pass pending
+**Status:** done
 
 - [ ] Controller tests: file changed elsewhere after unsaved work offers no
       banner, freezes the stale head, records the file as newest, and reports

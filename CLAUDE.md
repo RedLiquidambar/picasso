@@ -61,14 +61,33 @@ to copy it. The slice's decisions are the 2026-10-18 entries of
 principle runs through it and is worth carrying: **a press commits nothing
 the hand has not confirmed by travelling**.
 
+**The third slice is in** (branch `editor/autosave-recovery`, 2026-10-18):
+autosave and recovery. A crash no longer costs an afternoon: while work is
+unsaved, the newest entry of a per-document history in IndexedDB — the *live
+head* — is rewritten two seconds after each change, and the next opening of
+the file offers it back (Restore / Discard) when it started from exactly that
+file; when someone else has saved the file since, nothing destructive is
+offered and the older work waits in the history. The history is one timeline,
+thinned by age (5 newest, one per day for 12 days, one per week for 3 weeks),
+never written into the file, browsable and restorable from a floating History
+panel, and erasable with a button that says what it erases. The decisions are
+the 2026-10-18 entries of `docs/DECISIONS.md` that open with « Une seule
+chronologie »; the spec and tickets are `.scratch/picasso-autosave-recovery/`.
+The kernel's `autosave.ts` was changed in shape on purpose, with no
+compatibility layer, because no Picasso file has been distributed yet — that
+exception expires at the first release.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
-in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked.
-A change to the adapter needs the same: `npm run dev`.
+in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
+and so did the third slice's banner, notice, panel and erase dialog (the same
+day). The history controller (`history.ts`) *is* tested, black-box, with a fake
+storage and clock. A change to the adapter needs the same browser pass:
+`npm run dev`.
 
 **The next steps continue that scope list**: the inline editor (naming and
-editing an activity — a created one arrives unnamed, on purpose), autosave
-and crash recovery, the clipboard, context menus (also the only discoverable
+editing an activity — a created one arrives unnamed, on purpose), the
+clipboard, context menus (also the only discoverable
 way to the whole-day extend), the activity library — and after those, phone
 mode, PDF export, live collaboration, and a "start a new planning from this
 one" template flow. `.scratch/picasso-editing-foundation/` and
@@ -96,7 +115,7 @@ presentation) was removed.
 | Kept | Role |
 |---|---|
 | `kernel/src/save.ts` | The modernized TiddlyWiki trick: the file rewrites itself with the updated document (File System Access API, falling back to download). This is the core of the "single file" promise. |
-| `kernel/src/autosave.ts` | Automatic save + version history in IndexedDB. |
+| `kernel/src/autosave.ts` | The local history in IndexedDB: one versions store per app; its newest entry doubles as the crash backup (wired, see the third slice above). |
 | `kernel/src/update.ts` | Signed update (ECDSA P-256): the file fetches a new version of itself on request, never automatically without the user's knowledge. |
 | `kernel/src/doc.ts` | The minimal envelope (`docId`, `title`) every document must carry. |
 | `kernel/src/app.ts` | Per-application identity (`configureApp`) — useful if Picasso ever has several separately packaged modes/variants. |
@@ -221,7 +240,10 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
    Breaking one doesn't break the build, it bricks files already on
    someone's disk.
 3. [docs/DECISIONS.md](docs/DECISIONS.md) — append-only log, most
-   recently the 2026-10-18 entries of the second editing slice (a
+   recently the 2026-10-18 entries of the third slice (one timeline instead
+   of a backup beside versions, the kernel exception, the content-hash rule,
+   restore and discard, the thinning, the history that stays on this
+   computer), before them those of the second editing slice (a
    gesture's subject, the block that moves as one, the lasso, the copy,
    *the hand decides, not the press*, and the list of what is
    deliberately not done), before them the 2026-10-07 editing-foundation

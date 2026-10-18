@@ -55,8 +55,13 @@ doit garder :
   téléchargement.
 - Le DOM injecté à l'exécution qui ne doit jamais être sauvegardé doit
   porter `data-picasso-transient`.
-- L'autosave (IndexedDB) garde le dernier instantané + un historique
-  plafonné, indexé par `docId`.
+- L'autosave (IndexedDB) garde **une seule chronologie** par `docId` : son
+  entrée la plus récente (la tête vivante, réécrite pendant qu'on édite) sert
+  de sauvegarde de secours, et les entrées plus anciennes sont amincies par
+  l'âge — 5 récentes, le dernier état de chacun des 12 derniers jours, une par
+  semaine sur 3 semaines, 20 au plus. L'historique reste sur la machine, jamais
+  dans le fichier, et ne concerne pas les plannings chiffrés. Voir
+  [DECISIONS.md](DECISIONS.md), 2026-10-18.
 - Un planning protégé par mot de passe peut utiliser la même enveloppe
   chiffrée (PBKDF2 → AES-GCM) que Bento — voir `kernel/src/save.ts`.
 

@@ -12,7 +12,7 @@ adjusted. A notes file for the slice records what the browser passes covered.
 
 **Blocked by:** 01, 02, 03, 04
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `docs/DECISIONS.md` has the dated entry, append-only
 - [ ] `docs/PLATFORM.md` §4 no longer describes a separate recovery snapshot
