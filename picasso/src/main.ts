@@ -181,10 +181,17 @@ function planningView(doc: PlanningDoc): HTMLElement {
     }
   })
   history.subscribe(() => { sayIfUnsaved(); if (!panel.hidden) void fillPanel() })
-  historyButton.addEventListener('click', () => {
-    panel.hidden = !panel.hidden
-    historyButton.setAttribute('aria-expanded', String(!panel.hidden))
-    if (!panel.hidden) void fillPanel()
+  function showPanel(open: boolean): void {
+    panel.hidden = !open
+    historyButton.setAttribute('aria-expanded', String(open))
+    if (open) void fillPanel()
+  }
+  historyButton.addEventListener('click', () => { showPanel(panel.hidden) })
+  // The panel floats over the planning, so it must get out of the way as soon
+  // as the pointer goes back to it. Only a mouse "leaves": a touch has no
+  // hover, and there the cross is the way out.
+  panel.addEventListener('pointerleave', (event) => {
+    if (event.pointerType === 'mouse') showPanel(false)
   })
   // Hiding the page is the last moment anything can be written: a closed tab
   // or a switched-away phone browser may never come back.
@@ -759,7 +766,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
     erase.textContent = t('Erase history and personal data from this computer')
     erase.title = t('Deletes every saved version and unsaved-work backup of this planning kept in this browser. The planning file itself is not touched.')
     erase.addEventListener('click', confirmErase)
+    const close = document.createElement('button')
+    close.className = 'picasso-history-close'
+    close.textContent = '×'
+    close.setAttribute('aria-label', t('Close'))
+    close.addEventListener('click', () => { showPanel(false) })
+    const header = el('div', 'picasso-history-header')
+    header.append(el('h2', 'picasso-history-title', t('History')), close)
     panel.replaceChildren(
+      header,
       versions.length === 0
         ? el('p', 'picasso-history-empty', t('No history yet. It is kept on this computer only, never in the file.'))
         : list,

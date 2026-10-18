@@ -136,6 +136,7 @@ body {
   flex: 1;
   min-height: 0;
   display: flex;
+  position: relative;
 }
 
 .picasso-body > :not(.picasso-history) {
@@ -143,12 +144,32 @@ body {
   min-width: 0;
 }
 
+/* Floats over the planning rather than taking room from it: the board keeps
+   its width, and the panel leaves when the pointer does. */
 .picasso-history {
-  flex: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
   width: 18rem;
   overflow: auto;
   padding: 0.75rem 1rem;
+  background: var(--bg);
   border-right: 1px solid var(--line);
+  box-shadow: 2px 0 12px rgba(0, 0, 0, 0.2);
+}
+
+.picasso-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.picasso-history-title {
+  margin: 0;
+  font-size: 1rem;
 }
 
 .picasso-history[hidden] {
@@ -177,6 +198,7 @@ body {
 }
 
 .picasso-history-button,
+.picasso-history-close,
 .picasso-history-row button,
 .picasso-history-erase,
 .picasso-dialog button {
