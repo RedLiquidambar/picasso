@@ -35,7 +35,7 @@
 import { minutesOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
 import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
-import { landActivity, landBetween, landEdge, stepFrom } from './board/landing.ts'
+import { landActivity, landBetween, landEdge, landOnTrack, landWholeDay, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
@@ -169,6 +169,15 @@ export interface EditorStore {
    *  assembled (notes 11, 104). True when the editor took the key, clamped at
    *  the grid's hours included. */
   resizeSelection(edge: 'start' | 'end', direction: 'up' | 'down'): boolean
+  /** `E` held with → or ←: promote the selected activity to the whole Day,
+   *  or demote it back onto a single Track (notes 47). Demoting lands on the
+   *  column cursor's Track — the one the keyboard is in, set by the click
+   *  that selected the activity — and on the Day's first visible Track when
+   *  the Day does not show that one (notes 97). A flip that changes nothing
+   *  (promoting a common activity, demoting one on a Track) is no undo entry.
+   *  Inert while several activities are selected, like every `E` (notes 11,
+   *  104). True when the editor took the key. */
+  spanSelection(direction: 'left' | 'right'): boolean
   /** `N`: a one-hour activity right after the selected one, on its Track —
    *  which is how a Track is filled from morning to evening without the
    *  mouse (notes 49). With several selected it follows the LAST-ENDING of
@@ -659,6 +668,21 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
+    spanSelection(direction) {
+      if (currentMode !== 'edit' || gesture !== null) return false
+      if (selection.ids.length > 1) return false
+      const id = selection.headId ?? selection.ids[0]
+      if (id === undefined) return false
+      const activity = current.activities.find((a) => a.id === id)
+      if (activity === undefined) return false
+      const landing = direction === 'right'
+        ? landWholeDay(current, id)
+        : landOnTrack(current, board(), id, { trackId: selection.cursor?.trackId ?? null })
+      // the key was ours either way, as `E` with ↑/↓ is at the floor
+      if (landing !== null) span(id, landing)
+      return true
+    },
+
     createAfterSelection() {
       if (currentMode !== 'edit' || gesture !== null) return false
       const after = lastEnding(selection.ids)
@@ -743,6 +767,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         if (only !== undefined) resize(only.activityId, only.landing)
         return
       }
+      // the whole-day extend, let go of: one activity flipped between a
+      // Track and its Day, through the same `span` as `E` (notes 97)
+      if (shown.kind === 'span') {
+        const [only] = shown.landings
+        if (only !== undefined) span(only.activityId, only.landing)
+        return
+      }
       // a drag pulled out of empty grid: one new activity, where the
       // gesture says, and nothing else to put back
       if (shown.kind === 'create') { createAt(shown.landing); return }
@@ -815,6 +846,28 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       ids: [activityId],
       cursor: selection.cursor,
       anchorId: selection.anchorId ?? activityId,
+      headId: activityId,
+    })
+  }
+
+  /**
+   * Hand `landing` to the model as a flip between a Track and the whole Day,
+   * as one undoable step — and as no step at all when it changes nothing.
+   *
+   * The cursor follows the activity (`cursorAfter`): a demote leaves the
+   * keyboard on the Track it landed on, which is what lets the pointer and
+   * `E`+← share one memory of "the Track it was last on" (notes 97), and a
+   * promote keeps the reader's own Track, so `E`+← puts it back.
+   */
+  function span(activityId: string, landing: Landing): void {
+    const activity = current.activities.find((a) => a.id === activityId)
+    if (activity === undefined || samePlace(activity, landing)) return
+    const next = moveActivity(current, activityId, { trackId: landing.trackId })
+    const moved = next.activities.find((a) => a.id === activityId)
+    commit(next, {
+      ids: [activityId],
+      cursor: moved === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), moved),
+      anchorId: within(selection.anchorId, [activityId]) ?? activityId,
       headId: activityId,
     })
   }

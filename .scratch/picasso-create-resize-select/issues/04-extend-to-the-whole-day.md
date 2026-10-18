@@ -1,6 +1,6 @@
 # 04: Extend to the whole Day, and back
 
-**Status:** ready-for-agent
+**Status:** done except the browser pass
 
 **Blocked by:** 01, 03
 
@@ -38,19 +38,19 @@ This gesture has no discoverable affordance until the context menu exists —
 accepted deliberately (notes 83). The `ew-resize` cursor on hover is the
 only hint, and ticket 03 already built it.
 
-- [ ] Both side edges promote outward and demote inward, by the pointer
-- [ ] The flip is binary at 0.3 of a column of pointer travel; below that
+- [x] Both side edges promote outward and demote inward, by the pointer
+- [x] The flip is binary at 0.3 of a column of pointer travel; below that
       the outline shows the activity unchanged
-- [ ] A demote's outline follows the Track under the pointer live
-- [ ] A demote released outside the Day's columns lands on that Day's
+- [x] A demote's outline follows the Track under the pointer live
+- [x] A demote released outside the Day's columns lands on that Day's
       nearest visible Track
-- [ ] `E`+→ promotes; `E`+← demotes onto the cursor's Track, falling back
+- [x] `E`+→ promotes; `E`+← demotes onto the cursor's Track, falling back
       to the Day's first visible Track
-- [ ] A promoted activity spans its Day, narrower on a Day that hides a
+- [x] A promoted activity spans its Day, narrower on a Day that hides a
       Track
-- [ ] A pointer demote leaves the cursor on the Track it landed on
-- [ ] Hidden Tracks are never a demote target (notes 27)
-- [ ] One undo entry per flip; a flip that changes nothing is no entry
-- [ ] `npm run typecheck`, `npm test` and `npm run build` pass
+- [x] A pointer demote leaves the cursor on the Track it landed on
+- [x] Hidden Tracks are never a demote target (notes 27)
+- [x] One undo entry per flip; a flip that changes nothing is no entry
+- [x] `npm run typecheck`, `npm test` and `npm run build` pass
 - [ ] Promoting and demoting by both edges and both keys, on a Day that
       hides a Track and on one that does not, was tried in a browser

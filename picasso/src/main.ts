@@ -257,10 +257,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab === null || shown === null) return
     // under the threshold this is still a click, and a click shows nothing
     if (!shown.crossedThreshold) return
-    // A resize is its own picture: an outline at the hours the edge would
-    // leave, and no clone at all — what follows the hand is the box's own
+    // A resize is its own picture, and so is the whole-day extend: an outline
+    // at the hours the edge would leave, or the columns it would cover, and no clone at all — what follows the hand is the box's own
     // border, which is already on screen (notes 85).
-    if (shown.kind === 'resize-start' || shown.kind === 'resize-end') {
+    if (shown.kind === 'resize-start' || shown.kind === 'resize-end' || shown.kind === 'span') {
       showLanding(grab, shown.landings[0])
       return
     }
@@ -600,14 +600,12 @@ const OUTCOME: Record<SaveOutcome, () => string> = {
 
 /** Which gesture each handle begins. Both sides answer `'span'` — the
  *  whole-day extend is one gesture whichever side it is dragged from
- *  (notes 85) — and until its own ticket answers for it the gesture is
- *  refused at the grab, which leaves the press the plain selection it
- *  already was. */
-const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'span' | undefined> = {
+ *  (notes 85) — and say which side it was, because "outward" depends on it. */
+const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
   bottom: 'resize-end',
-  left: 'span',
-  right: 'span',
+  left: 'left',
+  right: 'right',
 }
 
 /** What a press on a box is ABOUT: a handle names an edge, anything else is
@@ -616,7 +614,8 @@ const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'span' | u
  *  lookup and not arithmetic over a rectangle a hand can miss (notes 78). */
 function subjectOf(at: Element, activityId: string): GestureSubject {
   const kind = HANDLE_SUBJECTS[at.closest<HTMLElement>('.board-handle')?.dataset.handle ?? '']
-  return kind === undefined ? { kind: 'move', ids: [activityId] } : { kind, id: activityId }
+  if (kind === undefined) return { kind: 'move', ids: [activityId] }
+  return kind === 'left' || kind === 'right' ? { kind: 'span', id: activityId, side: kind } : { kind, id: activityId }
 }
 
 /** The DOM half of a gesture: the box the hand is on, what was measured off
@@ -830,10 +829,15 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     //    board's: `D`+Shift+arrow would be two instructions at once.
     const direction = ARROWS[event.key]
     // `E` first, because it is the one that owns Shift outright.
-    if (held.has('e') && (direction === 'up' || direction === 'down')
-      && !(event.metaKey || event.ctrlKey || event.altKey)) {
-      if (mounted.store.resizeSelection(event.shiftKey ? 'start' : 'end', direction)) event.preventDefault()
-      return
+    if (held.has('e') && direction !== undefined && !(event.metaKey || event.ctrlKey || event.altKey)) {
+      // ↑/↓ move an edge in time; → and ← promote to the whole Day and demote
+      // back onto a Track (notes 47). Shift means nothing sideways.
+      if (direction === 'up' || direction === 'down') {
+        if (mounted.store.resizeSelection(event.shiftKey ? 'start' : 'end', direction)) event.preventDefault()
+        return
+      }
+      // sideways, a key the editor does not take stays the board's own walk
+      if (!event.shiftKey && mounted.store.spanSelection(direction)) { event.preventDefault(); return }
     }
     if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey) return
     if (event.shiftKey && held.has('d')) return

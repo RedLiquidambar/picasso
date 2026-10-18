@@ -368,7 +368,6 @@ test('a gesture of a kind nothing answers for yet is refused at the grab', () =>
   const { doc, id, days, tracks } = fixture()
   const column = columnOf(doc, days.day1, tracks.lynx)
   for (const subject of [
-    { kind: 'span', id: id.atelier },
     { kind: 'lasso' },
   ] as const) {
     const store = createStore(doc, 'edit')

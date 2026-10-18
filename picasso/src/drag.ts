@@ -34,12 +34,13 @@
 // once-per-gesture metrics and autoscroll's idempotent re-entry, and the
 // copies would drift apart.
 //
-// A move, a create and the two vertical edges are answered for today. Each
-// remaining kind below belongs to its own ticket, and turning one on is an
-// entry added to the `ANSWERS` table here — never a restructuring.
+// A move, a create, the two vertical edges and the whole-day extend are
+// answered for today. The remaining kind belongs to its own ticket, and
+// turning it on is an entry added to the `ANSWERS` table here — never a
+// restructuring.
 
 import { minutesOf } from './board/clock.ts'
-import { landActivity, landBetween, landEdge, snapToStep } from './board/landing.ts'
+import { landActivity, landBetween, landEdge, landOnTrack, landWholeDay, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
 import type { PlanningDoc } from './model.ts'
@@ -49,14 +50,16 @@ import type { PlanningDoc } from './model.ts'
  *
  * `'span'` is the whole-day extend, named for what it changes rather than
  * for the edge it is dragged from: both side edges do the same thing, and
- * one of them does it in reverse. `'create'` carries the spot the hand
+ * one of them does it in reverse. It carries the `side` grabbed, because
+ * "outward" is leftward from the left edge and rightward from the right. `'create'` carries the spot the hand
  * pressed on — the one absolute position a create needs (notes 100), after
  * which it is deltas like everything else. A lasso carries nothing at all:
  * its rectangle is the grab and the current point.
  */
 export type GestureSubject =
   | { kind: 'move'; ids: readonly string[] }
-  | { kind: 'resize-start' | 'resize-end' | 'span'; id: string }
+  | { kind: 'resize-start' | 'resize-end'; id: string }
+  | { kind: 'span'; id: string; side: 'left' | 'right' }
   | { kind: 'create'; spot: BoardSpot }
   | { kind: 'lasso' }
 
@@ -286,19 +289,67 @@ type Answer = (
  * drop is thrown away. Here, turning a kind on IS writing its answer, and
  * there is nowhere left to forget.
  *
- * Each of the two missing ones is its own ticket: the whole-day extend, and
- * the lasso.
+ * The one missing is its own ticket: the lasso.
  */
 const ANSWERS: Partial<Record<GestureKind, Answer>> = {
   move: movePreview,
   create: createPreview,
   // The two vertical edges are ONE answer, given which edge it is about:
   // the arithmetic is the same and only the edge that moves differs, and
-  // the kind is where that is already written down. `'span'` is not here —
-  // it shares the preview's shape and none of this arithmetic, and it
-  // arrives with its own ticket.
+  // the kind is where that is already written down. `'span'` shares the
+  // preview's shape and none of this arithmetic: it reads the horizontal
+  // travel, and flips an activity between a Track and the whole Day.
   'resize-start': (doc, layout, gesture, delta) => edgePreview(doc, layout, gesture, delta, 'start'),
   'resize-end': (doc, layout, gesture, delta) => edgePreview(doc, layout, gesture, delta, 'end'),
+  span: spanPreview,
+}
+
+/** How far, in column widths, the hand must travel along the axis before the
+ *  whole-day extend decides — at or past it, and not below (notes 96). */
+export const SPAN_FLIP_COLUMNS = 0.3
+
+/**
+ * The whole-day extend: a side edge pulled outward makes the activity common
+ * across its Day, and pulled inward turns a common one back onto a Track.
+ *
+ * Both read the pointer's TRAVEL in column widths, like every gesture (notes
+ * 69, 96), so the handle can be grabbed anywhere. Below 0.3 of a column the
+ * landing is the activity as it stands — the gesture is honest about not
+ * having decided — and a pull the wrong way for the activity (inward on a
+ * Track one, outward on a common one) never decides at all.
+ *
+ * The demote is the one place the absolute position is the question, because
+ * the leader is choosing WHICH patrol gets the activity: it lands on the
+ * column under the pointer, live. The Day is the activity's own, so a hand
+ * outside its columns lands on the nearest visible Track.
+ */
+function spanPreview(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+): GesturePreview {
+  const kind = 'span'
+  const [held] = gesture.held
+  if (held === undefined || gesture.subject.kind !== 'span') {
+    return { kind, crossedThreshold: gesture.moved, landings: [] }
+  }
+  const { colWidth } = gesture.metrics
+  const outward = (gesture.subject.side === 'left' ? -delta.dx : delta.dx) / colWidth
+  let landing = held.before
+  if (gesture.moved) {
+    if (held.before.trackId !== null && outward >= SPAN_FLIP_COLUMNS) {
+      landing = landWholeDay(doc, held.activityId) ?? landing
+    } else if (held.before.trackId === null && -outward >= SPAN_FLIP_COLUMNS) {
+      const column = Math.floor((gesture.from.x + delta.dx) / colWidth)
+      landing = landOnTrack(doc, layout, held.activityId, { column }) ?? landing
+    }
+  }
+  return {
+    kind,
+    crossedThreshold: gesture.moved,
+    landings: [{ activityId: held.activityId, landing, outline: outlineOf(layout, landing) }],
+  }
 }
 
 /**

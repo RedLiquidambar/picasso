@@ -170,6 +170,51 @@ export function landEdge(
 }
 
 /**
+ * `activityId` across its whole Day: the same hours, no Track. Null when the
+ * document has no such activity.
+ *
+ * There is no state between a Track and the whole Day — an activity has one
+ * or it has none — so there is nothing to clamp and nothing to choose
+ * (notes 28).
+ */
+export function landWholeDay(doc: PlanningDoc, activityId: string): Landing | null {
+  const activity = doc.activities.find((a) => a.id === activityId)
+  if (activity === undefined) return null
+  return { dayId: activity.dayId, trackId: null, start: activity.start, end: activity.end }
+}
+
+/**
+ * `activityId` back onto ONE Track of its Day, the hours untouched. Null when
+ * the document has no such activity, or its Day shows no Track at all: there
+ * is nowhere to put it.
+ *
+ * The Day is fixed by the activity; only the Track is being chosen, and the
+ * choice is a column of the BOARD, so a Track its Day hides is never a
+ * target (notes 27). `column` is the pointer's answer — a `BoardColumn.index`,
+ * clamped to the Day's own columns, which is what makes a release outside the
+ * Day land on its nearest Track. `trackId` is the keyboard's: that Track when
+ * the Day shows it, and the Day's first otherwise (notes 97). `column` wins,
+ * as it does for `landActivity`.
+ */
+export function landOnTrack(
+  doc: PlanningDoc,
+  layout: BoardLayout,
+  activityId: string,
+  want: { column?: number; trackId?: string | null },
+): Landing | null {
+  const activity = doc.activities.find((a) => a.id === activityId)
+  if (activity === undefined) return null
+  const columns = layout.columns.filter((c) => c.dayId === activity.dayId)
+  const first = columns[0]
+  if (first === undefined) return null
+  const last = columns[columns.length - 1]
+  const chosen = want.column !== undefined
+    ? layout.columns[Math.min(Math.max(want.column, first.index), last.index)]
+    : columns.find((c) => c.trackId === want.trackId) ?? first
+  return { dayId: activity.dayId, trackId: chosen.trackId, start: activity.start, end: activity.end }
+}
+
+/**
  * The span between two free minute values: a create-drag's press and
  * wherever the hand has got to (notes 91).
  *
