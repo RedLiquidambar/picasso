@@ -276,8 +276,14 @@ export function createHistory(deps: HistoryDeps): History {
     if (added && id !== null) { headId = id; headStartedAt = clock.now() }
   }
 
-  function schedule(): void {
+  /** Drop the write that was waiting for the pause, if any. */
+  function stopPause(): void {
     cancelPause?.()
+    cancelPause = null
+  }
+
+  function schedule(): void {
+    stopPause()
     cancelPause = clock.later(() => { cancelPause = null; void enqueue(write) }, PAUSE)
   }
 
@@ -290,8 +296,7 @@ export function createHistory(deps: HistoryDeps): History {
     },
 
     async open(file) {
-      cancelPause?.()
-      cancelPause = null
+      stopPause()
       pending = null
       docId = file.docId
       // what has aged out since the last session goes now, not at the next
@@ -316,8 +321,7 @@ export function createHistory(deps: HistoryDeps): History {
     changed(doc, dirty) {
       if (!dirty && !touched) {
         // clean, and nothing of this session's is stored: nothing to say
-        cancelPause?.()
-        cancelPause = null
+        stopPause()
         pending = null
         return
       }
@@ -326,14 +330,12 @@ export function createHistory(deps: HistoryDeps): History {
     },
 
     flush() {
-      cancelPause?.()
-      cancelPause = null
+      stopPause()
       return enqueue(write)
     },
 
     saved(doc) {
-      cancelPause?.()
-      cancelPause = null
+      stopPause()
       pending = null
       return enqueue(async () => {
         const hash = await hashOf(doc)
@@ -364,8 +366,7 @@ export function createHistory(deps: HistoryDeps): History {
     list() { return storage.list(docId) },
 
     erase() {
-      cancelPause?.()
-      cancelPause = null
+      stopPause()
       pending = null
       return enqueue(async () => {
         await storage.clear(docId)

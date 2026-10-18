@@ -41,9 +41,6 @@ const dbName = () => `${appConfig().appId}-autosave`
 const DB_VERSION = 1
 const VERSIONS = 'versions'
 
-/** The most entries one document keeps. The app's retention policy decides
- *  WHICH; this is the ceiling it works under. */
-export const MAX_VERSIONS = 20
 /** The longest an entry lives, whatever the policy says: the five weeks the
  *  policy reaches back, plus a little. Housekeeping across all documents. */
 export const PRUNE_DAYS = 35
