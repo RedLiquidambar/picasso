@@ -105,3 +105,5 @@ and "next steps" describe the editor as it is and say plainly that tickets
 first: the undiscoverable whole-day extend, the unnamed created activity, the
 lane halving the preview does not show, `main.ts` growing without a test seam,
 Day creation left out — plus the browser passes still owed.
+
+**Later the same day:** Julien tried tickets 02–08 by hand and everything worked, so the browser-pass debt named above is settled (see the closing entry in DECISIONS.md, and CLAUDE.md, which no longer says "unverified").
