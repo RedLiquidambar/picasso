@@ -459,10 +459,11 @@ test('undo restores a multi-selection as it restores a single one', () => {
   const ranged = [...store.selection.ids]
 
   // an edit, which snapshots the selection as it then was. `D`+arrow moves
-  // the head and lets go of the rest — a group move is ticket 08 — so this
-  // is also where a multi-selection is at its most fragile.
+  // the whole block (ticket 08) and the block stays selected; undo must still
+  // give back exactly the selection that was live before it.
   store.moveSelection('up')
-  assert.deepEqual(store.selection.ids, [id.radeau])
+  assert.deepEqual(store.selection.ids, ranged, 'the block stayed selected')
+  assert.equal(store.canUndo, true, 'and it moved')
 
   store.undo()
   assert.deepEqual(store.selection.ids, ranged, 'the whole range is back')
@@ -470,21 +471,20 @@ test('undo restores a multi-selection as it restores a single one', () => {
   assert.equal(store.selection.headId, id.radeau, 'and the head')
 })
 
-test('a move out of a range leaves the anchor on what is still selected', () => {
-  // `D`+arrow collapses to the activity moved, and an anchor left behind on
-  // another member of the range would grow the next shift-click's range from
-  // an activity carrying no ring.
+test('a block move leaves the anchor and the head on what is still selected', () => {
+  // `D`+arrow moves the whole block and keeps it selected (ticket 08), so the
+  // anchor and the head stay where they were — and both still name something
+  // carrying a ring, which is the point of reading them back through `within`.
   const { doc, id, days, tracks } = fixture()
   const store = editing(doc)
   const mesanges = columnOf(doc, days.day1, tracks.mesanges)
   store.clickBoard({ activityId: id.reveil, column: mesanges })
   store.clickBoard({ activityId: id.radeau, column: mesanges, range: true })
+  const ranged = [...store.selection.ids]
   store.moveSelection('up')
-  assert.deepEqual(store.selection.ids, [id.radeau])
-  assert.equal(store.selection.anchorId, id.radeau, 'the anchor came with it')
-  // so a shift-click now reads the range from the radeau, not from the réveil
-  store.clickBoard({ activityId: id.feu, column: mesanges, range: true })
-  assert.deepEqual(store.selection.ids, [id.radeau, id.feu])
+  assert.deepEqual(store.selection.ids, ranged)
+  assert.equal(store.selection.anchorId, id.reveil)
+  assert.equal(store.selection.headId, id.radeau)
 })
 
 test('a multi-selection ends at the door of show mode', () => {

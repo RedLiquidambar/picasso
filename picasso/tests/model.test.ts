@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  addActivity, addCategory, addTrack, createPlanning, moveActivity, removeActivity, removeTrack,
+  addActivity, addCategory, addTrack, copyActivity, createPlanning, moveActivity, removeActivity, removeTrack,
   renameTrack, resizeActivity, setActivityCategory, touchModified, updateCategory,
 } from '../src/model.ts'
 import { dateOfDay, hideTrack, insertDay, removeDay, setStartDate, showTrack, visibleTracks } from '../src/model.ts'
@@ -351,6 +351,39 @@ test('resizeActivity changes start and/or end, nothing else', () => {
   planning = resizeActivity(planning, before.id, { start: '08:30', end: '09:30' })
   assert.deepEqual(planning.activities[0], { ...before, start: '08:30', end: '09:30' })
   assert.throws(() => resizeActivity(planning, 'nope', { end: '12:00' }), /no Activity/)
+})
+
+test('copyActivity makes a new activity carrying everything, under a fresh id', () => {
+  const { doc, monday, tuesday } = twoDayCamp()
+  let planning = addActivity(doc, {
+    dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30', label: 'Montage du camp',
+  })
+  planning = addActivity(planning, { dayId: monday.id, start: '12:00', end: '13:00', label: 'Repas de midi' })
+  const [montage, repas] = planning.activities.map((a) => a.id)
+
+  const copied = copyActivity(planning, montage, {
+    dayId: tuesday.id, trackId: tuesday.track2, start: '14:00', end: '15:30',
+  })
+  assert.equal(copied.activities.length, 3)
+  assert.deepEqual(copied.activities.slice(0, 2), planning.activities, 'the originals are untouched')
+  const copy = copied.activities[2]
+  assert.notEqual(copy.id, montage)
+  assert.deepEqual(copy, {
+    ...planning.activities[0], id: copy.id, dayId: tuesday.id, trackId: tuesday.track2, start: '14:00', end: '15:30',
+  })
+
+  // a common activity has no Track key at all, whichever way it is copied
+  const band = copyActivity(planning, repas, { dayId: tuesday.id, trackId: null, start: '12:00', end: '13:00' })
+  assert.equal('trackId' in band.activities[2], false)
+  const unbanded = copyActivity(planning, repas, { dayId: tuesday.id, trackId: tuesday.track2, start: '12:00', end: '13:00' })
+  assert.equal(unbanded.activities[2].trackId, tuesday.track2)
+  const banded = copyActivity(planning, montage, { dayId: tuesday.id, trackId: null, start: '12:00', end: '13:00' })
+  assert.equal('trackId' in banded.activities[2], false, 'the original’s Track does not leak into a band')
+
+  // and the resulting placement is validated, exactly as for a move
+  assert.throws(() => copyActivity(planning, montage, { dayId: 'nope', trackId: null, start: '09:00', end: '10:00' }))
+  assert.throws(() => copyActivity(planning, montage, { dayId: monday.id, trackId: null, start: '10:00', end: '09:00' }))
+  assert.throws(() => copyActivity(planning, 'nope', { dayId: monday.id, trackId: null, start: '09:00', end: '10:00' }), /no Activity/)
 })
 
 test('removeActivity takes a list and removes them in one pass', () => {

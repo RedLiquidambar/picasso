@@ -300,6 +300,29 @@ export function moveActivity(
   })
 }
 
+/**
+ * Copy an Activity to a new place: everything it carries — label, Category,
+ * Responsible, Team, and whatever it may carry later — under a FRESH id, so
+ * the copy is a new activity and never an alias of the original. It is
+ * appended, like every `add*` here, so the caller reads the new id back from
+ * the tail. The resulting placement is validated as a whole, exactly as for
+ * a move.
+ */
+export function copyActivity(
+  doc: PlanningDoc,
+  activityId: string,
+  to: { dayId: string; trackId: string | null; start: TimeOfDay; end: TimeOfDay },
+): PlanningDoc {
+  const source = doc.activities.find((a) => a.id === activityId)
+  if (!source) throw new Error(`picasso model: no Activity with id ${activityId}`)
+  checkPlacement(doc, to.dayId, to.trackId ?? undefined)
+  checkSpan(to.start, to.end)
+  const copy: Activity = { ...source, id: crypto.randomUUID(), dayId: to.dayId, start: to.start, end: to.end }
+  if (to.trackId === null) delete copy.trackId
+  else copy.trackId = to.trackId
+  return { ...doc, activities: [...doc.activities, copy] }
+}
+
 /** Resize an Activity: new start and/or end, everything else untouched.
  *  The edge-drag counterpart to moveActivity. */
 export function resizeActivity(

@@ -14,9 +14,9 @@
 //  · a column is a column of the BOARD, so a Track its Day hides is not one
 //    — nothing can be dropped where it would then be invisible (notes 27).
 //
-// The keyboard move uses it today; the drag will use it tomorrow, with a
-// start that came from a pointer instead of from a key. That is the whole
-// point of it being here and not inside either of them.
+// The keyboard move and the drag both use it, one with a start that came from
+// a key and the other from a pointer. That is the whole point of it being
+// here and not inside either of them.
 //
 // Pure and DOM-free. Minutes are always minutes FROM MIDNIGHT, the same
 // space `minutesOf` speaks, so a caller never has to remember an origin.
@@ -73,53 +73,79 @@ export function snapToStep(doc: PlanningDoc, minutes: number): number {
   return top + Math.round((minutes - top) / step) * step
 }
 
-/** A start kept inside the grid's hours, `duration` intact. An activity
- *  longer than the whole grid keeps its length and sits at the top: it was
- *  already reported out of bounds, and shortening it would be an edit
- *  nobody asked for. */
-function clampStart(doc: PlanningDoc, minutes: number, duration: number): number {
-  const { top, bottom } = boundsOf(doc)
-  return Math.min(Math.max(minutes, top), Math.max(top, bottom - duration))
+/** One activity's landing, named: what `landGroup` answers per member. */
+export interface GroupLanding {
+  activityId: string
+  landing: Landing
 }
 
 /**
- * Where activity `activityId` lands when a gesture asks for `want` — a new
- * start, a new column, or a new Day. Null when the document has no such
- * activity.
+ * Where a BLOCK of activities lands when a gesture asks for `want`: every
+ * member moves by the same time and, on a Track, by the same number of
+ * columns, so the block keeps its shape (notes 24).
  *
- * `column` is a `BoardColumn.index` and is clamped to the board's own range,
- * which is what makes the board's edges walls; being a column of the layout,
- * it can never name a hidden Track. It also names a Day, so it wins over
- * `dayId` — one of them is the pointer's answer and the other the keyboard's
- * for a common activity, and no caller has both.
+ * It clamps AS A WHOLE. If any member would pass the grid's last hour, or the
+ * board's last column, the whole block stops there; clamping members one at a
+ * time would silently deform it, and a deformation nobody asked for is the
+ * worst edit this slice could make. A block taller than the whole grid keeps
+ * its shape and sits at the top, as a single activity does.
  *
- * It does NOT snap: `stepFrom` and `snapToStep` above are two different
- * right answers (a key steps, a pointer rounds) and the caller has already
- * chosen. It does clamp, because there is only one right answer to that and
- * it must not depend on who is asking.
+ *  · `minutes` is a DELTA — already snapped, or already stepped: a key steps
+ *    where a pointer rounds, and which is the caller's choice. It is
+ *    measured from the block's own members, so an off-grid MINUTE keeps
+ *    its place relative to its neighbours. (The grid's hours still clamp
+ *    every move, sideways ones included: a member a hand-edited file left
+ *    outside them is brought back inside, with its block.)
+ *  · `columns` is a number of BOARD columns, which is what makes a hidden
+ *    Track unlandable (notes 27) and the board's edges walls;
+ *  · `dayOf` is what a common activity does sideways: it covers every Track
+ *    of its Day, so it steps from Day to Day and not from column to column
+ *    (notes 72). Left out, or null for a Day, it stays where it is.
+ *
+ * A member the board draws no box for — its Track hidden on its Day — cannot
+ * have been selected, and keeps its Day and Track; it still moves in time.
+ * An id the document does not know is not a member. Nothing here snaps.
  */
-export function landActivity(
+export function landGroup(
   doc: PlanningDoc,
   layout: BoardLayout,
-  activityId: string,
-  want: { startMinutes?: number; column?: number; dayId?: string },
-): Landing | null {
-  const activity = doc.activities.find((a) => a.id === activityId)
-  if (activity === undefined) return null
-  const duration = minutesOf(activity.end) - minutesOf(activity.start)
+  ids: readonly string[],
+  want: { minutes?: number; columns?: number; dayOf?: (dayId: string) => string | null },
+): GroupLanding[] {
+  const members = ids.flatMap((id) => {
+    const activity = doc.activities.find((a) => a.id === id)
+    return activity === undefined ? [] : [activity]
+  })
+  if (members.length === 0) return []
 
-  let dayId = activity.dayId
-  let trackId = activity.trackId ?? null
-  if (want.column !== undefined && layout.columns.length > 0) {
-    const column = layout.columns[Math.min(Math.max(want.column, 0), layout.columns.length - 1)]
-    dayId = column.dayId
-    trackId = column.trackId
-  } else if (want.dayId !== undefined) {
-    dayId = want.dayId
-  }
+  const { top, bottom } = boundsOf(doc)
+  const lowest = Math.min(...members.map((a) => minutesOf(a.start)))
+  const highest = Math.max(...members.map((a) => minutesOf(a.end)))
+  const floor = top - lowest
+  const delta = Math.min(Math.max(want.minutes ?? 0, floor), Math.max(floor, bottom - highest))
 
-  const start = clampStart(doc, want.startMinutes ?? minutesOf(activity.start), duration)
-  return { dayId, trackId, start: timeOf(start), end: timeOf(start + duration) }
+  const columnOf = (id: string, trackId: string | undefined) =>
+    trackId === undefined ? undefined : layout.boxes.find((b) => b.activityId === id)?.column
+  const own = members.flatMap((a) => columnOf(a.id, a.trackId) ?? [])
+  const across = own.length === 0
+    ? 0
+    : Math.min(Math.max(want.columns ?? 0, -Math.min(...own)), layout.columns.length - 1 - Math.max(...own))
+
+  return members.map((a) => {
+    const start = timeOf(minutesOf(a.start) + delta)
+    const end = timeOf(minutesOf(a.end) + delta)
+    const from = columnOf(a.id, a.trackId)
+    if (a.trackId === undefined) {
+      return { activityId: a.id, landing: { dayId: want.dayOf?.(a.dayId) ?? a.dayId, trackId: null, start, end } }
+    }
+    const column = from === undefined ? undefined : layout.columns[from + across]
+    return {
+      activityId: a.id,
+      landing: column === undefined
+        ? { dayId: a.dayId, trackId: a.trackId, start, end }
+        : { dayId: column.dayId, trackId: column.trackId, start, end },
+    }
+  })
 }
 
 /**
@@ -141,7 +167,7 @@ export function landActivity(
  * a hand-edited file, which the board reports rather than refuses — keeps a
  * slot to be seen by.
  *
- * It does NOT snap, for the same reason `landActivity` does not: a key steps
+ * It does NOT snap, for the same reason `landGroup` does not: a key steps
  * and a pointer rounds, and whichever is asking has already chosen.
  */
 export function landEdge(
@@ -194,7 +220,7 @@ export function landWholeDay(doc: PlanningDoc, activityId: string): Landing | nu
  * clamped to the Day's own columns, which is what makes a release outside the
  * Day land on its nearest Track. `trackId` is the keyboard's: that Track when
  * the Day shows it, and the Day's first otherwise (notes 97). `column` wins,
- * as it does for `landActivity`.
+ * as it does for `landGroup`.
  */
 export function landOnTrack(
   doc: PlanningDoc,
@@ -224,7 +250,7 @@ export function landOnTrack(
  *    activity — a hand starts at whichever end of the span it likes (notes
  *    29);
  *  · **on the planning's own step**, both ends, so a new activity lines up
- *    with the ones already there. This one snaps where `landActivity`
+ *    with the ones already there. This one snaps where `landGroup`
  *    deliberately does not, and for a reason that does not apply there:
  *    both of these points are free positions a pointer left, never a step
  *    from a time something already has, so there is no second right answer
@@ -236,7 +262,7 @@ export function landOnTrack(
  *    back up — the end of the day is a wall, not a trap (notes 23). Where
  *    the wall leaves less than one slot the start comes up to meet it, so
  *    the span is one slot against the wall; the minimum duration wins over
- *    the wall, exactly as it does in `clampStart` above.
+ *    the wall, exactly as it does when `landGroup` clamps a block.
  *
  * `N` uses it too, with its two points one hour apart, which is what keeps
  * the pointer and the key from ever disagreeing about where the grid ends.

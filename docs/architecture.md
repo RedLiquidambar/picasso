@@ -191,8 +191,9 @@ sous node :
    origines de contenu, la largeur d'une colonne, les pixels par minute)
    sont lues **une fois** par geste et exprimées en coordonnées de contenu,
    `rect.left + scrollLeft`, pour qu'un board qui défile ne les invalide
-   pas. `landActivity` aimante au pas du planning et borne aux heures de la
-   grille.
+   pas. `landGroup` borne un bloc d'activités (une seule, le plus souvent) aux heures
+   de la grille et aux colonnes du board, d'un seul tenant ; le pas du
+   planning, lui, est appliqué par l'appelant.
 3. **L'adaptateur, dans `main.ts`** : capture du pointeur, clone flottant,
    contour en pointillés, boucle de défilement de bord, touches. Il ne
    décide rien — il traduit des évènements en appels et applique ce que le

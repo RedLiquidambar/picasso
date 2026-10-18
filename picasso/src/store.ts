@@ -35,14 +35,14 @@
 import { minutesOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
 import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
-import { landActivity, landBetween, landEdge, landOnTrack, landWholeDay, stepFrom } from './board/landing.ts'
+import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { hitBoard, nearestBox } from './board/hit.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
-import { addActivity, moveActivity, removeActivity, resizeActivity } from './model.ts'
+import { addActivity, copyActivity, moveActivity, removeActivity, resizeActivity } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -96,6 +96,12 @@ export interface BoardHit {
    *  (notes 13). Read only when `add` is not also set, because a key that
    *  says two things at once says neither. */
   range?: boolean
+  /** The press is the start of a DRAG of the block it is in: pressing a
+   *  member of a larger selection, with no modifier, leaves the selection
+   *  whole instead of collapsing it to the one pressed (notes 94). Only the
+   *  cursor moves. A press that then never travels is a plain click after
+   *  all, and `commitGesture` collapses it then. */
+  keep?: boolean
 }
 
 /** The editor's state, and the whole of what the shell may do to it. */
@@ -144,10 +150,12 @@ export interface EditorStore {
    *  True when the editor took the key — which is the shell's cue to keep
    *  the board from scrolling instead. */
   walk(direction: WalkDirection, extend?: boolean): boolean
-  /** `D` held with an arrow: move the selected activity one step of the
+  /** `D` held with an arrow: move what is selected one step of the
    *  planning's own grid, or one column — into the neighbouring Day where
-   *  that is the next column. One press is one undo entry, and a move that
-   *  lands where it already was is no entry at all. True when the editor
+   *  that is the next column. A selection of several moves as a block, which
+   *  stops as a whole when any member reaches the grid's end or the board's
+   *  edge (notes 24). One press is one undo entry, and a move that lands
+   *  where everything already was is no entry at all. True when the editor
    *  took the key, clamped at the board's edge included. */
   moveSelection(direction: WalkDirection): boolean
   /** `Delete` or `Backspace`: what is selected leaves the planning, however
@@ -290,6 +298,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  with nothing in it worth testing. */
   let gesture: Gesture | null = null
   let preview: GesturePreview | null = null
+  /** The member of a multi-selection a drag was pressed on, until it is known
+   *  whether the press was a drag at all: a press that never travels is a
+   *  plain click, and a plain click on a member collapses to it (notes 94). */
+  let pressedInside: string | null = null
 
   const announce = (): void => { for (const listener of [...listeners]) listener() }
 
@@ -491,6 +503,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // honoured by a repaint, and the repaint would replace the element
       // holding the pointer capture (notes 68).
       if (currentMode !== 'edit' || gesture !== null) return
+      pressedInside = null
       const layout = board()
       const column = hit.column === null ? undefined : layout.columns[hit.column]
       // an id the document doesn't know is not a selection: a stale box, a
@@ -511,6 +524,15 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         select(hit.add === true || hit.range === true
           ? { ids: selection.ids, cursor, anchorId: selection.anchorId, headId: selection.headId }
           : { ids: [], cursor, anchorId: null, headId: null })
+        return
+      }
+
+      // The press of a drag, on a member of a block: the block is what will
+      // move, so it is not collapsed to the one under the hand (notes 94).
+      if (hit.keep === true && hit.add !== true && hit.range !== true
+        && selection.ids.length > 1 && selection.ids.includes(picked)) {
+        pressedInside = picked
+        select({ ids: selection.ids, cursor, anchorId: selection.anchorId, headId: selection.headId })
         return
       }
 
@@ -616,37 +638,34 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     moveSelection(direction) {
       if (currentMode !== 'edit' || gesture !== null) return false
-      const id = selection.headId ?? selection.ids[0]
-      if (id === undefined) return false
-      const activity = current.activities.find((a) => a.id === id)
-      if (activity === undefined) return false
+      // what is selected AND still in the planning moves, as a block — the
+      // document is the authority on what exists
+      const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
+      const headId = within(selection.headId, ids) ?? ids[0]
+      const lead = current.activities.find((a) => a.id === headId)
+      if (headId === undefined || lead === undefined) return false
       const layout = board()
-      const want = wanted(layout, activity, direction)
-      if (want === null) return true
-
-      const landing = landActivity(current, layout, id, want)
-      // Through the model's own mutation, always: it validates the resulting
-      // placement and it is what keeps an id, a duration and every reference
-      // with the activity (spec, story 62).
-      if (landing === null) return true
-      const next = moveActivity(current, id, landing)
-      const moved = next.activities.find((a) => a.id === id)
-      if (moved === undefined) return true
+      const step = direction === 'right' || direction === 'down' ? 1 : -1
+      // the block is carried by the head: the key steps where a pointer
+      // rounds, from the head's own start (notes 91)
+      const landings = landGroup(current, layout, ids, direction === 'up' || direction === 'down'
+        ? { minutes: stepFrom(current, minutesOf(lead.start), step) - minutesOf(lead.start) }
+        : { columns: step, dayOf: (dayId) => neighbouringDay(layout, dayId, step) })
       // picking something up and putting it back is not an edit: at the
       // grid's edge, or at the board's, the key is taken and nothing is
       // pushed onto the undo stack (spec, story 16)
-      if (samePlace(activity, moved)) return true
-      // a move changes where an activity IS, never what is selected: the
-      // head and the anchor stay on it. The anchor is READ BACK through
-      // `within`, as `commitGesture` reads it: this collapses the selection
-      // to the one activity moved, so an anchor left on another member of a
-      // range would name something no longer selected, and the next
-      // shift-click would grow a range from an activity carrying no ring.
+      const next = moved(current, landings)
+      if (next === current) return true
+      // A move changes where activities ARE, never what is selected: the
+      // block stays selected, and the head and the anchor stay on what they
+      // named. Through `within`, as `commitGesture` reads it, so neither can
+      // name something no longer selected.
+      const head = next.activities.find((a) => a.id === headId)
       commit(next, {
-        ids: [id],
-        cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), moved),
-        anchorId: within(selection.anchorId, [id]) ?? id,
-        headId: id,
+        ids,
+        cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
+        anchorId: within(selection.anchorId, ids) ?? headId,
+        headId,
       })
       return true
     },
@@ -796,7 +815,17 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (held === null) return
       // under the threshold it was a click, and a click was already handled
       // when the box was taken hold of
-      if (!held.moved || shown === null) return
+      if (!held.moved || shown === null) {
+        // a press inside a block that never travelled was a plain click on
+        // one member, after all (notes 94)
+        const pressed = pressedInside
+        pressedInside = null
+        if (pressed !== null && selection.ids.length > 1 && selection.ids.includes(pressed)) {
+          select({ ids: [pressed], cursor: selection.cursor, anchorId: pressed, headId: pressed })
+        }
+        return
+      }
+      pressedInside = null
       // An edge let go of: one activity, one landing, and the fixed edge
       // already untouched by the arithmetic that produced it. It lands
       // through the same `resize` as `E` does, which is the other half of
@@ -824,23 +853,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // for one of them today, because the machine refuses them at the grab
       // rather than letting a gesture half-start.
       if (shown.kind !== 'move') return
-      let next = current
-      let changed = false
-      for (const { activityId, landing } of shown.landings) {
-        const activity = next.activities.find((a) => a.id === activityId)
-        if (activity === undefined) continue
-        // picking an activity up and putting it back down is not an edit
-        // (spec, story 16)
-        if (samePlace(activity, landing)) continue
-        // Through the model's own mutation, always: it validates the
-        // resulting placement, and it is what keeps the id, the duration and
-        // every reference with the activity (spec, story 62).
-        next = moveActivity(next, activityId, landing)
-        changed = true
-      }
+      // Ctrl held at the drop: the clone is what is created, and the
+      // originals stay exactly where they were (notes 20, 75)
+      if (shown.copy) { copied(shown.landings); return }
+      const next = moved(current, shown.landings)
       // a drop that put everything back where it already was is no edit at
       // all, however many activities were in hand
-      if (!changed) return
+      if (next === current) return
       const ids = shown.landings.map((landed) => landed.activityId)
       // A gesture can begin on something the selection does not contain —
       // the store's API allows it, and ticket 08's "a press outside the
@@ -863,6 +882,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     cancelGesture() {
       if (gesture === null) return
+      pressedInside = null
       gesture = null
       preview = null
       // nothing to put back and nothing to announce: a gesture writes only
@@ -890,6 +910,39 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       cursor: selection.cursor,
       anchorId: selection.anchorId ?? activityId,
       headId: activityId,
+    })
+  }
+
+  /**
+   * The copies a Ctrl-drop makes: one new activity per landing, carrying
+   * everything the original does under a fresh id, as ONE undo entry however
+   * many there are (notes 6, 20).
+   *
+   * The copies land SELECTED, with the head on the copy of the head and the
+   * cursor on its column (notes 90) — the originals are left as they were,
+   * unselected. A landing exactly where its original already is makes no
+   * copy: stacking an identical activity on itself is never what a hand
+   * that went out and came back meant. If that is all of them, it is no edit
+   * at all.
+   */
+  function copied(landings: readonly { activityId: string; landing: Landing }[]): void {
+    let next = current
+    const made: { from: string; id: string }[] = []
+    for (const { activityId, landing } of landings) {
+      const original = current.activities.find((a) => a.id === activityId)
+      if (original === undefined || samePlace(original, landing)) continue
+      next = copyActivity(next, activityId, landing)
+      made.push({ from: activityId, id: next.activities[next.activities.length - 1].id })
+    }
+    if (made.length === 0) return
+    const ids = made.map((m) => m.id)
+    const headId = made.find((m) => m.from === selection.headId)?.id ?? ids[0]
+    const head = next.activities.find((a) => a.id === headId)
+    commit(next, {
+      ids,
+      cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
+      anchorId: headId,
+      headId,
     })
   }
 
@@ -995,38 +1048,33 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     }
     return latest
   }
+}
 
-
-  /**
-   * What one `D`+arrow asks for: a new start, or a new column — or, for a
-   * common activity, a new Day, because a band covers every Track of its Day
-   * and sideways therefore means the next Day rather than the next column
-   * (notes 72). Null when there is nowhere that way.
-   */
-  function wanted(
-    layout: BoardLayout,
-    activity: Activity,
-    direction: WalkDirection,
-  ): { startMinutes?: number; column?: number; dayId?: string } | null {
-    const step = direction === 'right' || direction === 'down' ? 1 : -1
-    if (direction === 'up' || direction === 'down') {
-      return { startMinutes: stepFrom(current, minutesOf(activity.start), step) }
-    }
-    if (activity.trackId === undefined) {
-      // the next Day that shows a column: one showing none would take the
-      // band somewhere nothing is drawn at all
-      const at = layout.days.findIndex((d) => d.dayId === activity.dayId)
-      if (at < 0) return null
-      for (let i = at + step; i >= 0 && i < layout.days.length; i += step) {
-        if (layout.days[i].columnCount > 0) return { dayId: layout.days[i].dayId }
-      }
-      return null
-    }
-    const box = layout.boxes.find((b) => b.activityId === activity.id)
-    // drawn nowhere (its Track hidden on its Day): it could not have been
-    // selected, and there is no column to step from
-    return box === undefined ? null : { column: box.column + step }
+/** The next Day `step` away that shows a column, or null when there is none
+ *  that way. One showing none would take a band somewhere nothing is drawn
+ *  at all (notes 72). */
+function neighbouringDay(layout: BoardLayout, dayId: string, step: 1 | -1): string | null {
+  const at = layout.days.findIndex((d) => d.dayId === dayId)
+  if (at < 0) return null
+  for (let i = at + step; i >= 0 && i < layout.days.length; i += step) {
+    if (layout.days[i].columnCount > 0) return layout.days[i].dayId
   }
+  return null
+}
+
+/** `doc` with every landing applied through the model's own `moveActivity`,
+ *  which validates the resulting placement and keeps an id, a duration and
+ *  every reference with the activity (spec, story 62). Those already where
+ *  they would land are skipped; `doc` itself comes back when that is all of
+ *  them, so a caller can tell "moved nothing" by identity. */
+function moved(doc: PlanningDoc, landings: readonly { activityId: string; landing: Landing }[]): PlanningDoc {
+  let next = doc
+  for (const { activityId, landing } of landings) {
+    const activity = next.activities.find((a) => a.id === activityId)
+    if (activity === undefined || samePlace(activity, landing)) continue
+    next = moveActivity(next, activityId, landing)
+  }
+  return next
 }
 
 /** True when an activity is already where a placement would put it — the

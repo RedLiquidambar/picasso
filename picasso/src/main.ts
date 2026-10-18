@@ -131,7 +131,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   view.append(bar, board)
   sayWhichMode()
 
-  mounted = { store, save: run, abandon }
+  mounted = { store, save: run, abandon, keyed }
   store.subscribe(() => { sayWhichMode(); sayIfUnsaved(); render() })
 
   button.addEventListener('click', () => { void run() })
@@ -158,11 +158,17 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const where = hitBoard(layout, metrics, pointIn(metrics, event))
     const box = at.closest<HTMLElement>('.board-box')
     const activityId = box?.dataset.activityId ?? null
+    const picking = selectingWith(event)
+    // What a press on a box is ABOUT is read first, because it decides how
+    // the click treats an existing selection: pressing a member of a block to
+    // drag it must not collapse the block to the one under the hand (notes
+    // 94), where an edge handle is unambiguous about which activity it means.
+    const subject = box === null || activityId === null ? null : subjectOf(at, activityId)
     // The click first: a grab selects what it takes hold of, and puts the
     // keyboard in the column it was taken hold of IN. It repaints nothing —
     // the ring moves on boxes already on screen.
-    store.clickBoard({ activityId, column: where?.column ?? null, ...selectingWith(event) })
-    if (box === null || activityId === null) {
+    store.clickBoard({ activityId, column: where?.column ?? null, ...picking, keep: subject?.kind === 'move' })
+    if (box === null || activityId === null || subject === null) {
       // Empty grid: a drag here PULLS A NEW ACTIVITY out of it, on the
       // column pressed on and nowhere else (notes 100) — and with Shift
       // SWEEPS a rectangle instead, taking what it touches (notes 12). A
@@ -170,21 +176,25 @@ function planningView(doc: PlanningDoc): HTMLElement {
       // above, or with Shift the miss that keeps the selection (notes 29).
       // Ctrl with Shift is read as Ctrl, as everywhere (notes 129).
       const sweeping = event.shiftKey && !event.ctrlKey && !event.metaKey
-      const subject: GestureSubject | null = sweeping
+      const started: GestureSubject | null = sweeping
         ? { kind: 'lasso' }
         : where === null ? null : { kind: 'create', spot: where }
-      if (subject !== null && store.beginGesture(subject, metrics, pointIn(metrics, event))) {
+      if (started !== null && store.beginGesture(started, metrics, pointIn(metrics, event))) {
         hold(cols, metrics, cols, event, sweeping ? 'board-sweeping' : 'board-box-dragging')
       }
       return
     }
+    // A Ctrl-press that TOOK the activity out of the selection says "not this
+    // one"; dragging it next would be the opposite of what the hand said.
+    if (picking.add && !store.selection.ids.includes(activityId)) return
     // The side of a box means resize, anywhere else means move (notes 87).
     // The click above has already selected it, so a handle press that never
     // travels is a plain selection and nothing more (notes 93) — and one on
-    // a box that was not selected starts the resize in the same motion.
-    const subject = subjectOf(at, activityId)
-    if (!store.beginGesture(subject, metrics, pointIn(metrics, event))) return
-    hold(box, metrics, cols, event, subject.kind === 'move' ? 'board-box-dragging' : 'board-box-sizing')
+    // a box that was not selected starts the resize in the same motion. A
+    // move takes the whole selection it is in, the pressed one first.
+    const grabbed = subject.kind === 'move' ? { kind: 'move' as const, ids: blockOf(store.selection.ids, activityId) } : subject
+    if (!store.beginGesture(grabbed, metrics, pointIn(metrics, event))) return
+    hold(box, metrics, cols, event, grabbed.kind === 'move' ? 'board-box-dragging' : 'board-box-sizing')
   })
 
   /**
@@ -208,7 +218,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   ): void {
     const scrolling = scroller()
     grab = {
-      node, metrics, cols, pointerId: event.pointerId,
+      node, metrics, cols, pointerId: event.pointerId, clones: new Map(), outlines: [],
       pointer: { clientX: event.clientX, clientY: event.clientY },
       mods: { copy: event.ctrlKey },
       scrolling: null,
@@ -237,8 +247,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     keepUp()
   })
 
-  view.addEventListener('pointerup', () => {
+  view.addEventListener('pointerup', (event) => {
     if (grab === null) return
+    // Ctrl as it is AT THE DROP is the one that counts (notes 20), and it may
+    // have changed since the last movement without the hand moving at all.
+    store.pointerAt(pointIn(grab.metrics, grab.pointer), { copy: event.ctrlKey })
     // the DOM first, the document second: the commit repaints, and tearing
     // down afterwards would be tearing down nodes that are already gone
     letGo()
@@ -266,8 +279,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // under the threshold this is still a click, and a click shows nothing
     if (!shown.crossedThreshold) return
     // A resize is its own picture, and so is the whole-day extend: an outline
-    // at the hours the edge would leave, or the columns it would cover, and no clone at all — what follows the hand is the box's own
-    // border, which is already on screen (notes 85).
+    // at the hours the edge would leave, or the columns it would cover, and
+    // no clone at all — what follows the hand is the box's own border, which
+    // is already on screen (notes 85).
     if (shown.kind === 'resize-start' || shown.kind === 'resize-end' || shown.kind === 'span') {
       showLanding(grab, shown.landings[0])
       return
@@ -276,17 +290,39 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the activity it would make, which is the whole of it
     if (shown.kind === 'create') { showCreating(grab, shown.outline, shown.landing); return }
     if (shown.kind === 'lasso') { showSweeping(grab, shown.rect, shown.ids); return }
-    // the remaining kinds paint their own previews with their own tickets
+    // the only kind left is a move, and it carries a BLOCK: a clone of every
+    // activity in hand at the same free offset, and an outline at each of
+    // their landings
     if (shown.kind !== 'move') return
-    // one activity in hand today — a block arrives with its own ticket, and
-    // outlines each of its landings instead of this one
-    const [carried] = shown.landings
-    if (carried === undefined) return
-    const clone = floating(grab)
-    clone.style.transform = `translate(${shown.freeOffset.dx}px, ${shown.freeOffset.dy}px)`
-    // the activity being carried is faint where it was, solid where it is
-    grab.node.classList.add('board-box-carried')
-    showLanding(grab, carried)
+    const held = grab
+    const [lead] = shown.landings
+    if (lead === undefined) return
+    for (const landed of shown.landings) {
+      const node = boxOf(landed.activityId)
+      if (node === null) continue
+      floating(held, landed.activityId, node).style.transform =
+        `translate(${shown.freeOffset.dx}px, ${shown.freeOffset.dy}px)`
+      // Carried, the activity is faint where it was and solid where it is.
+      // Copied, the clone is what will be CREATED and the original stays at
+      // full strength: the first build moved the original and left the copy
+      // behind, which read exactly backwards (notes 20, 75). Toggled, not
+      // added, because Ctrl is read live and may flip half way through.
+      node.classList.toggle('board-box-carried', !shown.copy)
+    }
+    shown.landings.forEach((landed, i) => showLanding(held, landed, i))
+    // in words, for what a block and a copy make easy to miss: how many, and
+    // that nothing is moving at all
+    readout.textContent = [
+      shown.copy ? t('Copy') : null,
+      shown.landings.length > 1 ? t('{n} activities', { n: shown.landings.length }) : null,
+      describe(lead.landing),
+    ].filter((part) => part !== null).join(' · ')
+  }
+
+  /** The box the board draws for an activity, or null when it draws none. */
+  function boxOf(activityId: string): HTMLElement | null {
+    const node = board.querySelector(`.board-box[data-activity-id="${CSS.escape(activityId)}"]`)
+    return node instanceof HTMLElement ? node : null
   }
 
   /** Where a gesture says it would land: the dashed rectangle, in pixels off
@@ -294,10 +330,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  at the far edge of a wide board is not always something a reader can
    *  see. One function, because every gesture that lands somewhere says so
    *  the same way. */
-  function showLanding(held: Grab, landed: PreviewLanding | undefined): void {
+  function showLanding(held: Grab, landed: PreviewLanding | undefined, index = 0): void {
     if (landed === undefined) return
     const { colWidth, pxPerMinute } = held.metrics
-    const edge = outlining(held)
+    const edge = outlining(held, index)
     edge.style.left = `${landed.outline.column * colWidth}px`
     edge.style.width = `${landed.outline.span * colWidth}px`
     edge.style.top = `${landed.outline.offsetMinutes * pxPerMinute}px`
@@ -330,7 +366,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
    * (notes 68) — and `letGo` puts them back to what the store says.
    */
   function showSweeping(held: Grab, rect: BoardRect, ids: readonly string[]): void {
-    const sweep = held.outline ?? (held.outline = held.cols.appendChild(el('div', 'board-lasso')))
+    const sweep = held.outlines[0] ?? (held.outlines[0] = held.cols.appendChild(el('div', 'board-lasso')))
     sweep.style.left = `${rect.left}px`
     sweep.style.top = `${rect.top}px`
     sweep.style.width = `${rect.right - rect.left}px`
@@ -341,13 +377,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The clone that follows the hand, made at the first real movement
    *  rather than at the grab: a click must create nothing at all. It is a
    *  copy of the box, taken out of the grid and placed absolutely, so that
-   *  moving it is one `transform` and never a re-layout. */
-  function floating(held: Grab): HTMLElement {
-    if (held.clone) return held.clone
-    const rect = held.node.getBoundingClientRect()
-    const clone = held.node.cloneNode(true) as HTMLElement
-    clone.className = `${held.node.className} board-box-float`
-    clone.classList.remove('board-box-sel')
+   *  moving it is one `transform` and never a re-layout. One per activity in
+   *  hand, found again by its id on every later point. */
+  function floating(held: Grab, activityId: string, node: HTMLElement): HTMLElement {
+    const made = held.clones.get(activityId)
+    if (made) return made
+    const rect = node.getBoundingClientRect()
+    const clone = node.cloneNode(true) as HTMLElement
+    clone.className = `${node.className} board-box-float`
+    clone.classList.remove('board-box-sel', 'board-box-carried')
     delete clone.dataset.activityId
     clone.style.left = `${rect.left + scrolledX() - held.metrics.originX}px`
     clone.style.top = `${rect.top + scrolledY() - held.metrics.originY}px`
@@ -356,15 +394,16 @@ function planningView(doc: PlanningDoc): HTMLElement {
     clone.style.margin = '0'
     clone.style.gridColumn = ''
     held.cols.append(clone)
-    held.clone = clone
+    held.clones.set(activityId, clone)
     return clone
   }
 
-  function outlining(held: Grab): HTMLElement {
-    if (held.outline) return held.outline
+  function outlining(held: Grab, index = 0): HTMLElement {
+    const made = held.outlines[index]
+    if (made) return made
     const edge = el('div', 'board-outline')
     held.cols.append(edge)
-    held.outline = edge
+    held.outlines[index] = edge
     return edge
   }
 
@@ -389,9 +428,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // pointer the system took back — so this is the one place the scrolling
     // has to stop
     if (grab.scrolling !== null) cancelAnimationFrame(grab.scrolling)
-    grab.clone?.remove()
-    grab.outline?.remove()
-    grab.node.classList.remove('board-box-dragging', 'board-box-carried', 'board-box-sizing', 'board-sweeping')
+    for (const clone of grab.clones.values()) clone.remove()
+    for (const outline of grab.outlines) outline.remove()
+    grab.node.classList.remove('board-box-dragging', 'board-box-sizing', 'board-sweeping')
+    // a block fades every member, not only the one under the hand
+    for (const faint of board.querySelectorAll('.board-box-carried')) faint.classList.remove('board-box-carried')
     // cleared BEFORE the capture is released, not after: releasing it is
     // what fires `lostpointercapture`, and that listener abandons whatever
     // gesture it finds. Leaving this one in hand there would turn every
@@ -403,6 +444,16 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // a lasso rings what it WOULD take as it sweeps; an abandoned one must
     // leave the rings as the store has them (a drop re-marks on its own)
     markSelection(board, store.selection.ids)
+  }
+
+  /** Ctrl pressed or let go in the middle of a drag, with the hand still: the
+   *  modifier is read LIVE, so the preview and the drop change their mind
+   *  with it (notes 20). It means something for a move and nothing for an
+   *  edge or an extend — which do not read it. */
+  function keyed(event: KeyboardEvent): void {
+    if (grab === null || event.key !== 'Control') return
+    grab.mods = { copy: event.ctrlKey }
+    follow()
   }
 
   /** Escape, a pointer the system took back, a window that lost focus: the
@@ -645,6 +696,14 @@ function subjectOf(at: Element, activityId: string): GestureSubject {
   return kind === 'left' || kind === 'right' ? { kind: 'span', id: activityId, side: kind } : { kind, id: activityId }
 }
 
+/** The activities a move takes hold of: the whole selection when the pressed
+ *  one is in it, the pressed one first — it is the one under the hand, and
+ *  the time the block moves by is read from it. Just the pressed one when it
+ *  is not (notes 94). */
+function blockOf(selected: readonly string[], pressed: string): string[] {
+  return selected.includes(pressed) ? [pressed, ...selected.filter((id) => id !== pressed)] : [pressed]
+}
+
 /** The DOM half of a gesture: the box the hand is on, what was measured off
  *  the board when it took hold, and the two nodes the preview is painted
  *  with. The arithmetic half is the store's (`drag.ts`); what is here is
@@ -654,8 +713,11 @@ interface Grab {
   metrics: BoardMetrics
   cols: Element
   pointerId: number
-  clone?: HTMLElement
-  outline?: HTMLElement
+  /** The clones that follow the hand, one per activity carried, by id. */
+  clones: Map<string, HTMLElement>
+  /** The dashed outlines, one per landing — one for most gestures, several
+   *  for a block — or the lasso's rectangle. */
+  outlines: HTMLElement[]
   /** Where the pointer last was, in CLIENT coordinates, and what was held
    *  with it. Client and not the board's content space on purpose: while
    *  the board autoscrolls this does not change — the hand is still — and
@@ -689,6 +751,8 @@ interface Mounted {
   /** Give up the gesture in flight, if there is one: Escape, or the window
    *  losing focus. */
   abandon: () => void
+  /** A modifier key going down or up, for a drag that reads it live. */
+  keyed: (event: KeyboardEvent) => void
 }
 let mounted: Mounted | null = null
 /** True while a save is in flight. */
@@ -786,6 +850,7 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
 
   window.addEventListener('keydown', (event) => {
     if (!mounted) return
+    mounted.keyed(event)
 
     // ⌘S / Ctrl+S saves the PLANNING, not the browser's copy of the page —
     // the reflex has to do the right thing, or it does the wrong one. When
@@ -876,7 +941,10 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     if (taken) event.preventDefault()
   })
 
-  window.addEventListener('keyup', (event) => { held.delete(event.key.toLowerCase()) })
+  window.addEventListener('keyup', (event) => {
+    held.delete(event.key.toLowerCase())
+    mounted?.keyed(event)
+  })
   // A window that loses focus mid-chord never sends the keyup, and a `D`
   // believed held would turn the next arrow into an edit nobody asked for.
   window.addEventListener('blur', () => {

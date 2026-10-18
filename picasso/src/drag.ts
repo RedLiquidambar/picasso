@@ -40,7 +40,7 @@
 import { minutesOf } from './board/clock.ts'
 import { hitRect } from './board/hit.ts'
 import type { BoardRect } from './board/hit.ts'
-import { landActivity, landBetween, landEdge, landOnTrack, landWholeDay, snapToStep } from './board/landing.ts'
+import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
 import type { PlanningDoc } from './model.ts'
@@ -84,9 +84,6 @@ export interface Held {
   /** The placement at the grab: what an abandoned gesture goes back to —
    *  which costs nothing, since an abandoned gesture wrote nothing. */
   before: Landing
-  /** The column it was drawn in at the grab — a band's Day's first. The
-   *  step sideways is measured from here. */
-  fromColumn: number
 }
 
 /** One gesture in flight. A value the store replaces, like everything else
@@ -139,12 +136,12 @@ export type GesturePreview =
       crossedThreshold: boolean
       /** Raw, unsnapped, in pixels: the clone that follows the hand. */
       freeOffset: { dx: number; dy: number }
-      /** One per activity in hand — one today, and not only because no
-       *  adapter outlines several yet: a block also needs the rigid group
-       *  clamp (notes 24), and nothing here has it. Several ids in a move
-       *  would be clamped one at a time, which is exactly the silent
-       *  deformation that clamp exists to prevent. Ticket 08 writes both. */
+      /** One per activity in hand, the grabbed one first. They land as a
+       *  BLOCK — one time, one number of columns, clamped as a whole (notes
+       *  24) — so the adapter outlines them all and nothing else. */
       landings: readonly PreviewLanding[]
+      /** Ctrl is held: the drop makes copies at these landings and the
+       *  originals stay where they are. Live — it may flip mid-drag. */
       copy: boolean
     }
   | {
@@ -223,8 +220,8 @@ const isHeld = (held: Held | null): held is Held => held !== null
 
 function holdOne(doc: PlanningDoc, layout: BoardLayout, activityId: string): Held | null {
   const activity = doc.activities.find((a) => a.id === activityId)
-  const box = layout.boxes.find((b) => b.activityId === activityId)
-  if (activity === undefined || box === undefined) return null
+  // nothing that cannot be seen can be grabbed
+  if (activity === undefined || !layout.boxes.some((b) => b.activityId === activityId)) return null
   return {
     activityId,
     before: {
@@ -233,7 +230,6 @@ function holdOne(doc: PlanningDoc, layout: BoardLayout, activityId: string): Hel
       start: activity.start,
       end: activity.end,
     },
-    fromColumn: box.column,
   }
 }
 
@@ -414,8 +410,16 @@ function edgePreview(
   }
 }
 
-/** A move: a clone at the hand's own raw offset, and where each activity in
- *  hand would land. */
+/**
+ * A move: a clone at the hand's own raw offset, and where the block in hand
+ * would land.
+ *
+ * The first activity held is the one the hand is on, and the time it
+ * snaps to is what the whole block moves by — so a block keeps its shape
+ * however its members sit on the grid. Sideways, a Track activity steps
+ * columns and a common one steps Days (notes 72); both are read from how far
+ * the hand has TRAVELLED, never from what is under it (notes 69).
+ */
 function movePreview(
   doc: PlanningDoc,
   layout: BoardLayout,
@@ -423,47 +427,25 @@ function movePreview(
   delta: { dx: number; dy: number },
   mods: Modifiers,
 ): GesturePreview {
+  const { colWidth, pxPerMinute } = gesture.metrics
+  const [lead] = gesture.held
+  // Below the threshold this is still a click: the landing is where each
+  // activity already is, so an adapter that painted it anyway would paint
+  // the truth.
+  const landings = !gesture.moved || lead === undefined
+    ? gesture.held.map((held) => ({ activityId: held.activityId, landing: held.before }))
+    : landGroup(doc, layout, gesture.held.map((held) => held.activityId), {
+      minutes: snapToStep(doc, minutesOf(lead.before.start) + delta.dy / pxPerMinute) - minutesOf(lead.before.start),
+      columns: Math.round(delta.dx / colWidth),
+      dayOf: (dayId) => dayAcross(layout, dayId, delta.dx, colWidth),
+    })
   return {
     kind: 'move',
     crossedThreshold: gesture.moved,
     freeOffset: { dx: delta.dx, dy: delta.dy },
-    landings: gesture.held.map((held) => {
-      // Below the threshold this is still a click: the landing is where the
-      // activity already is, so an adapter that painted it anyway would
-      // paint the truth.
-      const landing = gesture.moved
-        ? moveTarget(doc, layout, gesture, held, delta) ?? held.before
-        : held.before
-      return { activityId: held.activityId, landing, outline: outlineOf(layout, landing) }
-    }),
+    landings: landings.map(({ activityId, landing }) => ({ activityId, landing, outline: outlineOf(layout, landing) })),
     copy: mods.copy,
   }
-}
-
-/**
- * Where one held activity would land, from the DISTANCE TRAVELLED.
- *
- * A common activity steps from Day to Day rather than column to column,
- * because it belongs to a whole Day and covers every Track of it — so its
- * horizontal step is the width of a DAY, not of a column (notes 72). It
- * will not step onto a Day that shows no column at all: that is a Day where
- * nothing is drawn, and a band there would simply vanish.
- */
-function moveTarget(
-  doc: PlanningDoc,
-  layout: BoardLayout,
-  gesture: Gesture,
-  held: Held,
-  delta: { dx: number; dy: number },
-): Landing | null {
-  const { colWidth, pxPerMinute } = gesture.metrics
-  const startMinutes = snapToStep(doc, minutesOf(held.before.start) + delta.dy / pxPerMinute)
-  if (held.before.trackId === null) {
-    const dayId = dayAcross(layout, held.before.dayId, delta.dx, colWidth)
-    return landActivity(doc, layout, held.activityId, { startMinutes, ...(dayId === null ? {} : { dayId }) })
-  }
-  const column = held.fromColumn + Math.round(delta.dx / colWidth)
-  return landActivity(doc, layout, held.activityId, { startMinutes, column })
 }
 
 /**
