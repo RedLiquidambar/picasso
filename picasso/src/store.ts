@@ -943,13 +943,26 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const alive = closing.activityIds.filter((id) => current.activities.some((a) => a.id === id))
       const changed = label !== null && alive.some((id) => current.activities.find((a) => a.id === id)?.label !== label)
       // the selection stays as it was: closing a card moves nothing
-      if (changed && label !== null) commit(setActivityLabel(current, alive, label), selection)
-      else announce()
+      if (changed && label !== null) {
+        // a created activity's name joins the create's entry rather than
+        // adding a second one (notes 151)
+        const beforeCreate = closing.created ? past.pop() : undefined
+        commit(setActivityLabel(current, alive, label), selection)
+        if (beforeCreate !== undefined) past[past.length - 1] = beforeCreate
+      } else announce()
     },
 
     cancelEditor() {
       if (session === null) return
+      const closing = session
       session = null
+      // Escape on a card a create opened takes the create back: the entry
+      // `createAt` pushed is the state before it (notes 151)
+      const beforeCreate = closing.created ? past.pop() : undefined
+      if (beforeCreate !== undefined) {
+        current = beforeCreate.doc
+        selection = beforeCreate.selection
+      }
       announce()
     },
 
@@ -1265,6 +1278,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       anchorId: added.id,
       headId: added.id,
     })
+    // naming is part of creating: the card opens on it, and its Escape puts
+    // back the snapshot `commit` just pushed (notes 151)
+    session = openSession([added], true)
+    announce()
   }
 
   /** The last-ENDING of the selected activities, which is the one `N`
