@@ -15,8 +15,7 @@ export type EditorField = 'label'
 
 export interface EditorSession {
   readonly activityIds: readonly string[]
-  /** Opened by a create: Escape removes the activity too (notes 151). Not
-   *  read yet — a created activity opening its card is its own ticket. */
+  /** Opened by a create: Escape removes the activity too (notes 151). */
   readonly created: boolean
   readonly field: EditorField
   /** What each field will write. */
