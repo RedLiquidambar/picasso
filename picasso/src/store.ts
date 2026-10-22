@@ -164,6 +164,17 @@ export interface EditorStore {
    *  where everything already was is no entry at all. True when the editor
    *  took the key, clamped at the board's edge included. */
   moveSelection(direction: WalkDirection): boolean
+  /** `C` held with an arrow: copy what is selected one step away, as
+   *  `moveSelection` would have moved it, and select the copies. Further
+   *  arrows of the same run move THAT copy and sow nothing: one copy per
+   *  held `C`, however many arrows (notes 48). The run ends with `endCopy`,
+   *  and also when the selection stops being the copy. Each arrow is its own
+   *  undo entry; clamped at the grid's edge it is no entry at all. True when
+   *  the editor took the key. */
+  copySelection(direction: WalkDirection): boolean
+  /** `C` was let go (or the window lost focus): the next `copySelection`
+   *  copies again. */
+  endCopy(): void
   /** `Delete` or `Backspace`: what is selected leaves the planning, however
    *  many activities that is, as ONE undo entry (notes 6). Nothing is asked
    *  first — undo is the safety net (notes 52).
@@ -289,6 +300,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   let current = doc
   let currentMode = mode
   let selection: Selection = NOTHING
+  /** The copies the current `C` run made, while it lasts. */
+  let copyRun: readonly string[] | null = null
   const listeners = new Set<() => void>()
   /** What this session did, oldest first: the state BEFORE each edit. Empty
    *  at open, which is what makes undo stop at the moment the file was
@@ -654,39 +667,26 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
-    moveSelection(direction) {
+    moveSelection: moveSelected,
+
+    copySelection(direction) {
       if (currentMode !== 'edit' || gesture !== null) return false
-      // what is selected AND still in the planning moves, as a block — the
-      // document is the authority on what exists
+      // a run goes on moving its copy for as long as the copy is exactly what
+      // is selected; anything else — an undo, a click elsewhere — ends it
+      const running = copyRun !== null && copyRun.length === selection.ids.length
+        && copyRun.every((id) => selection.ids.includes(id) && current.activities.some((a) => a.id === id))
+      if (running) return moveSelected(direction)
+      copyRun = null
       const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
       const headId = within(selection.headId, ids) ?? ids[0]
       const lead = current.activities.find((a) => a.id === headId)
       if (headId === undefined || lead === undefined) return false
-      const layout = board()
-      const step = direction === 'right' || direction === 'down' ? 1 : -1
-      // the block is carried by the head: the key steps where a pointer
-      // rounds, from the head's own start (notes 91)
-      const landings = landGroup(current, layout, ids, direction === 'up' || direction === 'down'
-        ? { minutes: stepFrom(current, minutesOf(lead.start), step) - minutesOf(lead.start) }
-        : { columns: step, dayOf: (dayId) => neighbouringDay(layout, dayId, step) })
-      // picking something up and putting it back is not an edit: at the
-      // grid's edge, or at the board's, the key is taken and nothing is
-      // pushed onto the undo stack (spec, story 16)
-      const next = moved(current, landings)
-      if (next === current) return true
-      // A move changes where activities ARE, never what is selected: the
-      // block stays selected, and the head and the anchor stay on what they
-      // named. Through `within`, as `commitGesture` reads it, so neither can
-      // name something no longer selected.
-      const head = next.activities.find((a) => a.id === headId)
-      commit(next, {
-        ids,
-        cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
-        anchorId: within(selection.anchorId, ids) ?? headId,
-        headId,
-      })
+      const made = copied(stepLandings(ids, lead, direction))
+      if (made.length > 0) copyRun = made
       return true
     },
+
+    endCopy() { copyRun = null },
 
     deleteSelection() {
       if (currentMode !== 'edit' || gesture !== null) return false
@@ -790,6 +790,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (currentMode !== 'edit' || gesture !== null) return false
       const back = past.pop()
       if (back === undefined) return false
+      copyRun = null
       future.push({ doc: current, selection })
       current = back.doc
       selection = back.selection
@@ -801,6 +802,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (currentMode !== 'edit' || gesture !== null) return false
       const forward = future.pop()
       if (forward === undefined) return false
+      copyRun = null
       past.push({ doc: current, selection })
       current = forward.doc
       selection = forward.selection
@@ -931,6 +933,45 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     })
   }
 
+  function moveSelected(direction: WalkDirection): boolean {
+    if (currentMode !== 'edit' || gesture !== null) return false
+    // what is selected AND still in the planning moves, as a block — the
+    // document is the authority on what exists
+    const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
+    const headId = within(selection.headId, ids) ?? ids[0]
+    const lead = current.activities.find((a) => a.id === headId)
+    if (headId === undefined || lead === undefined) return false
+    const landings = stepLandings(ids, lead, direction)
+    // picking something up and putting it back is not an edit: at the
+    // grid's edge, or at the board's, the key is taken and nothing is
+    // pushed onto the undo stack (spec, story 16)
+    const next = moved(current, landings)
+    if (next === current) return true
+    // A move changes where activities ARE, never what is selected: the
+    // block stays selected, and the head and the anchor stay on what they
+    // named. Through `within`, as `commitGesture` reads it, so neither can
+    // name something no longer selected.
+    const head = next.activities.find((a) => a.id === headId)
+    commit(next, {
+      ids,
+      cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
+      anchorId: within(selection.anchorId, ids) ?? headId,
+      headId,
+    })
+    return true
+  }
+
+  /** Where each of `ids` lands when the block is carried one step by `lead`,
+   *  the head: the key steps where a pointer rounds, from the head's own
+   *  start (notes 91). */
+  function stepLandings(ids: readonly string[], lead: Activity, direction: WalkDirection) {
+    const layout = board()
+    const step = direction === 'right' || direction === 'down' ? 1 : -1
+    return landGroup(current, layout, ids, direction === 'up' || direction === 'down'
+      ? { minutes: stepFrom(current, minutesOf(lead.start), step) - minutesOf(lead.start) }
+      : { columns: step, dayOf: (dayId) => neighbouringDay(layout, dayId, step) })
+  }
+
   /**
    * The copies a Ctrl-drop makes: one new activity per landing, carrying
    * everything the original does under a fresh id, as ONE undo entry however
@@ -943,7 +984,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * that went out and came back meant. If that is all of them, it is no edit
    * at all.
    */
-  function copied(landings: readonly { activityId: string; landing: Landing }[]): void {
+  function copied(landings: readonly { activityId: string; landing: Landing }[]): string[] {
     let next = current
     const made: { from: string; id: string }[] = []
     for (const { activityId, landing } of landings) {
@@ -952,7 +993,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       next = copyActivity(next, activityId, landing)
       made.push({ from: activityId, id: next.activities[next.activities.length - 1].id })
     }
-    if (made.length === 0) return
+    if (made.length === 0) return []
     const ids = made.map((m) => m.id)
     const headId = made.find((m) => m.from === selection.headId)?.id ?? ids[0]
     const head = next.activities.find((a) => a.id === headId)
@@ -962,6 +1003,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       anchorId: headId,
       headId,
     })
+    return ids
   }
 
   /**
