@@ -44,7 +44,7 @@ import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { labelToWrite, openSession, press } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
-import { addActivity, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityLabel } from './model.ts'
+import { addActivity, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -927,7 +927,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     editorPress(key) {
       if (session === null) return false
-      const result = press(session, key)
+      const result = press(current, session, key)
       session = result.session
       if (result.outcome === 'commit') store.commitEditor()
       else if (result.outcome === 'cancel') store.cancelEditor()
@@ -941,10 +941,17 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       session = null
       const label = labelToWrite(closing)
       const alive = closing.activityIds.filter((id) => current.activities.some((a) => a.id === id))
-      const changed = label !== null && alive.some((id) => current.activities.find((a) => a.id === id)?.label !== label)
+      const category = closing.categoryId
+      const find = (id: string) => current.activities.find((a) => a.id === id)
+      const labelChanged = label !== null && alive.some((id) => find(id)?.label !== label)
+      const categoryChanged = category !== undefined && alive.some((id) => (find(id)?.categoryId ?? null) !== category)
       // the selection stays as it was: closing a card moves nothing
-      if (changed && label !== null) commit(setActivityLabel(current, alive, label), selection)
-      else announce()
+      if (labelChanged || categoryChanged) {
+        let next = current
+        if (label !== null) next = setActivityLabel(next, alive, label)
+        if (category !== undefined) next = setActivityCategory(next, alive, category)
+        commit(next, selection)
+      } else announce()
     },
 
     cancelEditor() {

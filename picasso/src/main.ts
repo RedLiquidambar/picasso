@@ -20,6 +20,8 @@ import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
+import { LIST_ROWS } from './editor.ts'
+import { setActivityCategory } from './model.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { BoardRect } from './board/hit.ts'
@@ -768,7 +770,18 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The card on screen: its node, and the session it was built for — told
    *  apart by the activities it is about, since every key makes a new
    *  session value. */
-  let card: { node: HTMLElement; ids: readonly string[] } | null = null
+  let card: {
+    node: HTMLElement
+    ids: readonly string[]
+    head: HTMLElement
+    number: HTMLElement
+    list: HTMLElement
+    input: HTMLInputElement
+  } | null = null
+
+  /** The widest a suggestion list gets, in rows; the room on screen caps it
+   *  further, and below two rows a list stops being one (notes 172). */
+  const LIST_MIN_ROWS = 2
 
   /** How long a closing card stays on screen. The animation is CSS and the
    *  removal is a timer, so that an animation which never runs can leave
@@ -786,7 +799,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       if (card !== null) closeCard()
       return
     }
-    if (card !== null && card.ids === session.activityIds) return
+    if (card !== null && card.ids === session.activityIds) { updateCard(session); return }
     if (card !== null) closeCard()
     openCard(session)
   }
@@ -804,14 +817,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const id = session.activityIds[session.activityIds.length - 1]
     const box = board.querySelector<HTMLElement>(`.board-box[data-activity-id="${CSS.escape(id)}"]`)
     const cols = board.querySelector<HTMLElement>('.board-cols')
-    const laid = layout.boxes.find((b) => b.activityId === id)
     if (cols === null) return
 
     const node = el('div', 'activity-card')
     node.setAttribute('role', 'dialog')
-    const head = el('div', laid === undefined || laid.ink === null ? 'activity-card-head board-box-plain' : `activity-card-head board-ink-${laid.ink}`)
-    if (laid !== undefined && laid.color !== null && laid.color !== 'transparent') head.style.background = laid.color
-    const number = el('span', 'activity-card-number', session.activityIds.length === 1 ? laid?.number ?? '' : '')
+    const head = el('div', 'activity-card-head')
+    const number = el('span', 'activity-card-number')
+    const list = el('ul', 'activity-card-list')
+    list.hidden = true
+    list.setAttribute('role', 'listbox')
     const input = document.createElement('input')
     input.className = 'activity-card-name'
     input.type = 'text'
@@ -823,7 +837,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     close.setAttribute('type', 'button')
     close.setAttribute('aria-label', t('Close'))
     head.append(number, input, close)
-    node.append(head)
+    node.append(head, list)
 
     input.addEventListener('input', () => { store.editorPress({ kind: 'text', value: input.value }) })
     close.addEventListener('click', () => { store.commitEditor() })
@@ -838,7 +852,22 @@ function planningView(doc: PlanningDoc): HTMLElement {
         return
       }
       event.stopPropagation()
-      if (event.key === 'Escape') { event.preventDefault(); store.editorPress({ kind: 'escape' }) }
+      const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+      if (plain && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        // only with a list open do the arrows belong to the card
+        if ((store.editor?.suggestions?.length ?? 0) > 0) {
+          event.preventDefault()
+          store.editorPress({ kind: 'move', step: event.key === 'ArrowDown' ? 1 : -1 })
+        }
+      }
+      // → completes only from the end of the text; elsewhere it moves the caret
+      else if (plain && event.key === 'ArrowRight') {
+        if ((store.editor?.suggestions?.length ?? 0) > 0 && input.selectionStart === input.value.length) {
+          event.preventDefault()
+          store.editorPress({ kind: 'complete' })
+        }
+      }
+      else if (event.key === 'Escape') { event.preventDefault(); store.editorPress({ kind: 'escape' }) }
       else if (event.key === 'Tab') { event.preventDefault(); store.editorPress({ kind: 'field', step: event.shiftKey ? -1 : 1 }) }
       else if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault()
@@ -848,12 +877,71 @@ function planningView(doc: PlanningDoc): HTMLElement {
     })
 
     cols.append(node)
-    card = { node, ids: session.activityIds }
+    card = { node, ids: session.activityIds, head, number, list, input }
     place(node, box, cols)
+    updateCard(session)
     input.focus()
     // a card rebuilt by a repaint mid-typing must not select what was typed,
     // or the next letter would replace it
     if (session.touched.size === 0) input.select()
+  }
+
+  /** What the card shows of a session that changed under it: the header as
+   *  the chosen Category would make it, the typed text when a suggestion
+   *  replaced it, and the list. */
+  function updateCard(session: EditorSession): void {
+    if (card === null) return
+    const id = session.activityIds[session.activityIds.length - 1]
+    // a chosen name's Category is previewed on the header before anything is
+    // written: the document as it WOULD be, laid out like any other
+    const seen = session.categoryId === undefined ? layout : layoutBoard(
+      setActivityCategory(store.doc, session.activityIds, session.categoryId), viewOptions())
+    const laid = seen.boxes.find((b) => b.activityId === id)
+    const plain = laid === undefined || laid.color === null || laid.color === 'transparent'
+    card.head.className = plain || laid.ink === null ? 'activity-card-head board-box-plain' : `activity-card-head board-ink-${laid.ink}`
+    card.head.style.background = plain ? '' : laid.color ?? ''
+    card.number.textContent = session.activityIds.length === 1 ? laid?.number ?? '' : ''
+    if (card.input.value !== session.draft.label && !(session.mixed.label && !session.touched.has('label'))) {
+      card.input.value = session.draft.label
+    }
+    showList(session)
+  }
+
+  /** The suggestion list, floating over the rows below the field — or above
+   *  it, when that side has more room — and capped by rows AND by that room.
+   *  It never changes the card's own height (notes 157, 172). */
+  function showList(session: EditorSession): void {
+    if (card === null) return
+    const { node, list } = card
+    const rows = session.suggestions ?? []
+    list.replaceChildren()
+    list.hidden = rows.length === 0
+    if (rows.length === 0) return
+    rows.forEach((row, i) => {
+      const item = el('li', i === session.highlighted ? 'activity-card-row activity-card-row-on' : 'activity-card-row')
+      item.setAttribute('role', 'option')
+      const chip = el('span', 'activity-card-chip')
+      if (row.color !== null) chip.style.background = row.color
+      item.append(chip, el('span', 'activity-card-row-text', row.label))
+      list.append(item)
+    })
+    // measure one row, then fit as many as the roomier side holds
+    const row = list.firstElementChild as HTMLElement
+    list.style.maxHeight = 'none'
+    const rowHeight = row.offsetHeight || 28
+    const scrolling = scroller()
+    const head = board.querySelector('.board-head')
+    const minY = scrolling?.scrollTop ?? 0
+    const maxY = minY + (scrolling?.clientHeight ?? 0) - (head?.getBoundingClientRect().height ?? 0)
+    const top = node.offsetTop
+    const below = maxY - (top + node.offsetHeight)
+    const above = top - minY
+    const flip = above > below
+    const room = Math.max(below, above)
+    const fit = Math.max(LIST_MIN_ROWS, Math.min(LIST_ROWS, Math.floor(room / rowHeight)))
+    list.style.maxHeight = `${fit * rowHeight}px`
+    list.classList.toggle('activity-card-list-above', flip)
+    list.querySelector('.activity-card-row-on')?.scrollIntoView({ block: 'nearest' })
   }
 
   /** Put the card over `box`: its centre where the box's is, then pushed
