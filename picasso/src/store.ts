@@ -941,7 +941,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       session = null
       const label = labelToWrite(closing)
       const alive = closing.activityIds.filter((id) => current.activities.some((a) => a.id === id))
-      const category = closing.categoryId
+      // a Category chosen earlier may be gone by now (a restore): drop it
+      // rather than lose the name to the model's throw
+      const category = closing.categoryId === undefined || closing.categoryId === null
+        || current.categories.some((c) => c.id === closing.categoryId) ? closing.categoryId : undefined
       const find = (id: string) => current.activities.find((a) => a.id === id)
       const labelChanged = label !== null && alive.some((id) => find(id)?.label !== label)
       const categoryChanged = category !== undefined && alive.some((id) => (find(id)?.categoryId ?? null) !== category)

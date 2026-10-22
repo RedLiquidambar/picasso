@@ -848,6 +848,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
       // saving is not a letter: it writes the name first, then the file
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
         event.preventDefault()
+        // the window's own Ctrl+S must not save a second time
+        event.stopPropagation()
         if (!event.repeat) { store.commitEditor(); void mounted?.save() }
         return
       }
@@ -894,7 +896,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const id = session.activityIds[session.activityIds.length - 1]
     // a chosen name's Category is previewed on the header before anything is
     // written: the document as it WOULD be, laid out like any other
-    const seen = session.categoryId === undefined ? layout : layoutBoard(
+    const seen = session.categoryId === undefined
+      || (session.categoryId !== null && !store.doc.categories.some((c) => c.id === session.categoryId)) ? layout : layoutBoard(
       setActivityCategory(store.doc, session.activityIds, session.categoryId), viewOptions())
     const laid = seen.boxes.find((b) => b.activityId === id)
     const plain = laid === undefined || laid.color === null || laid.color === 'transparent'

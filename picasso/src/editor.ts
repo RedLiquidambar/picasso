@@ -146,7 +146,7 @@ export function press(
         // typing again un-chooses: the text is no longer that pair
         categoryId: undefined,
         // opens with the first keystroke and closes when the field empties
-        suggestions: key.value === '' ? null : suggestNames(doc, key.value),
+        suggestions: key.value.trim() === '' ? null : suggestNames(doc, key.value),
         highlighted: -1,
       })
     case 'move': {
