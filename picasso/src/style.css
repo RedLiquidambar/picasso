@@ -792,3 +792,65 @@ body {
     border-top: 1px solid var(--line);
   }
 }
+
+/* ── The activity card ──
+   A fixed width whatever the box under it: a 30-minute box is a sliver and a
+   common activity a Day wide, so the box's size can never be the card's
+   (notes 144). It lives in the board's scrolling content and so travels with
+   it. It grows out of the box's centre — `transform-origin` is set by the
+   script — by an animation that ENDS at the visible state, so one that never
+   runs leaves a visible card and not an invisible one (notes 175, 183). */
+.activity-card {
+  position: absolute;
+  z-index: 10;
+  width: 17rem;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 0 0 1px var(--day-edge), 0 6px 22px rgb(0 0 0 / 0.3);
+  animation: activity-card-in 140ms ease-out;
+}
+.activity-card-closing {
+  animation: none;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.3);
+  transition: opacity 140ms ease-in, transform 140ms ease-in;
+}
+@keyframes activity-card-in {
+  from { opacity: 0; transform: scale(0.3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-card { animation: none; }
+  .activity-card-closing { transition: none; }
+}
+.activity-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+.activity-card-number { opacity: 0.6; font-weight: 700; white-space: nowrap; }
+.activity-card-number:empty { display: none; }
+.activity-card-name {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  padding: 0.1rem 0;
+}
+.activity-card-name:focus { outline: none; border-bottom-width: 2px; }
+.activity-card-close {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.activity-card-close:hover { opacity: 1; }

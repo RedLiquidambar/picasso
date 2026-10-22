@@ -67,6 +67,7 @@ export const FR: Record<string, string> = {
     'Ce navigateur ne peut pas réécrire le fichier : l’enregistrement télécharge une copie',
   'Saving…': 'Enregistrement…',
   'Saved': 'Enregistré',
+  'Name': 'Nom',
   'Copy sent to your downloads': 'Copie envoyée dans vos téléchargements',
   'Save cancelled — nothing was written': 'Enregistrement annulé — rien n’a été écrit',
   'Could not save: {error}': 'Impossible d’enregistrer : {error}',

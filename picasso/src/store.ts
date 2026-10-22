@@ -42,7 +42,9 @@ import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
-import { addActivity, copyActivity, moveActivity, removeActivity, resizeActivity } from './model.ts'
+import { labelToWrite, openSession, press } from './editor.ts'
+import type { EditorPress, EditorSession } from './editor.ts'
+import { addActivity, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityLabel } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -230,6 +232,22 @@ export interface EditorStore {
    *  selected: a place guessed from nothing would put activities where
    *  nobody asked (notes 63). */
   pasteClipboard(): boolean
+  /** The activity card's session, or null when no card is open. While one is
+   *  open the board's own verbs are inert: only `editorPress`,
+   *  `commitEditor` and `cancelEditor` act (notes 154). */
+  readonly editor: EditorSession | null
+  /** Open the card on `activityIds` (the selection, normally). False in show
+   *  mode, mid-gesture, with a card already open, or when none of the ids
+   *  is in the planning. Nothing is written until it closes. */
+  openEditor(activityIds: readonly string[]): boolean
+  /** One key of the card, already translated into an intention. True when a
+   *  card was open to take it. */
+  editorPress(key: EditorPress): boolean
+  /** The ✕ and the click away: write what was touched, as ONE undo entry —
+   *  none at all when nothing changed (notes 152, 182). */
+  commitEditor(): void
+  /** Escape: close the card and put everything back. */
+  cancelEditor(): void
   /** Step back through this session's edits, and forward again. True when
    *  there was something to do. */
   undo(): boolean
@@ -318,6 +336,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   let selection: Selection = NOTHING
   /** The copies the current `C` run made, while it lasts. */
   let copyRun: readonly string[] | null = null
+  /** The card's session while one is open. Held as a value, replaced as a
+   *  whole; the document is not touched until it commits. */
+  let session: EditorSession | null = null
   const listeners = new Set<() => void>()
   /** What this session did, oldest first: the state BEFORE each edit. Empty
    *  at open, which is what makes undo stop at the moment the file was
@@ -386,7 +407,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 
   function copySelection(): boolean {
-    if (currentMode !== 'edit' || gesture !== null) return false
+    if (currentMode !== 'edit' || gesture !== null || session !== null) return false
     const taken = current.activities.filter((a) => selection.ids.includes(a.id))
     if (taken.length === 0) return false
     clipboard = taken
@@ -524,6 +545,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     setMode(next) {
       if (gesture !== null || next === currentMode) return
+      // leaving edit mode is a click away from the card: what was typed is
+      // written, not lost
+      store.commitEditor()
       currentMode = next
       // the cursor stays: it is where this reader's keyboard was, and
       // nothing about it is visible. What goes is the ring.
@@ -547,7 +571,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     restoreDoc(next) {
-      if (gesture !== null) return
+      if (gesture !== null || session !== null) return
       const alive = new Set(next.activities.map((a) => a.id))
       const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
       commit(next, {
@@ -562,7 +586,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // A gesture in flight owns the board: a selection change would be
       // honoured by a repaint, and the repaint would replace the element
       // holding the pointer capture (notes 68).
-      if (currentMode !== 'edit' || gesture !== null) return
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return
       pressedInside = null
       const layout = board()
       const column = hit.column === null ? undefined : layout.columns[hit.column]
@@ -629,7 +653,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     walk(direction, extend = false) {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       // from the HEAD — the activity last chosen, which while only one is
       // selected is that one (notes 106)
       const id = selection.headId ?? selection.ids[0]
@@ -699,7 +723,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     moveSelection: moveSelected,
 
     copyStep(direction) {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       // a run goes on moving its copy for as long as the copy is exactly what
       // is selected; anything else — an undo, a click elsewhere — ends it
       const running = copyRun !== null && copyRun.length === selection.ids.length
@@ -718,7 +742,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     endCopy() { copyRun = null },
 
     deleteSelection() {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       // the document is the authority on what exists: an id the planning no
       // longer has — a hand-edited file, a document replaced under the
       // selection — is not an activity to delete, and a selection holding
@@ -749,7 +773,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     resizeSelection(edge, direction) {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       // One activity or nothing: a group is never resized, and quietly
       // collapsing a selection a leader built one click at a time is not
       // something a key may do (notes 11, 104).
@@ -774,7 +798,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     spanSelection(direction) {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       if (selection.ids.length > 1) return false
       const id = selection.headId ?? selection.ids[0]
       if (id === undefined) return false
@@ -789,7 +813,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     createAfterSelection() {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       const after = lastEnding(selection.ids)
       // nothing selected is not a place: a Day, a Track and an hour guessed
       // from an empty selection would put an activity where nobody asked
@@ -819,7 +843,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     pasteClipboard() {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       const after = lastEnding(selection.ids)
       if (after === undefined) return false
       // what the planning can still hold: a Day or a Track removed since the
@@ -890,11 +914,50 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
+    get editor() { return session },
+
+    openEditor(activityIds) {
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      const activities = current.activities.filter((a) => activityIds.includes(a.id))
+      if (activities.length === 0) return false
+      session = openSession(activities)
+      announce()
+      return true
+    },
+
+    editorPress(key) {
+      if (session === null) return false
+      const result = press(session, key)
+      session = result.session
+      if (result.outcome === 'commit') store.commitEditor()
+      else if (result.outcome === 'cancel') store.cancelEditor()
+      else announce()
+      return true
+    },
+
+    commitEditor() {
+      if (session === null) return
+      const closing = session
+      session = null
+      const label = labelToWrite(closing)
+      const alive = closing.activityIds.filter((id) => current.activities.some((a) => a.id === id))
+      const changed = label !== null && alive.some((id) => current.activities.find((a) => a.id === id)?.label !== label)
+      // the selection stays as it was: closing a card moves nothing
+      if (changed && label !== null) commit(setActivityLabel(current, alive, label), selection)
+      else announce()
+    },
+
+    cancelEditor() {
+      if (session === null) return
+      session = null
+      announce()
+    },
+
     undo() {
       // show mode is inert for the keyboard too (spec, story 50): what it
       // promises is that nothing can be changed while reading, and undo
       // changes the planning like any other edit
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       const back = past.pop()
       if (back === undefined) return false
       copyRun = null
@@ -906,7 +969,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     redo() {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       const forward = future.pop()
       if (forward === undefined) return false
       copyRun = null
@@ -918,7 +981,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     beginGesture(subject, metrics, at) {
-      if (currentMode !== 'edit' || gesture !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       const started = beginGesture(current, board(), subject, metrics, at)
       if (started === null) return false
       gesture = started
@@ -1042,7 +1105,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 
   function moveSelected(direction: WalkDirection): boolean {
-    if (currentMode !== 'edit' || gesture !== null) return false
+    if (currentMode !== 'edit' || gesture !== null || session !== null) return false
     // what is selected AND still in the planning moves, as a block — the
     // document is the authority on what exists
     const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))

@@ -24,6 +24,7 @@ import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { BoardRect } from './board/hit.ts'
 import type { Landing } from './board/landing.ts'
+import type { EditorSession } from './editor.ts'
 import type { BoardHit, EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
@@ -219,9 +220,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // this slice does not have
     if (event.button !== 0) return
     const at = event.target instanceof Element ? event.target : null
+    // the card is its own world: a press in it is the card's
+    if (at?.closest('.activity-card')) return
     const cols = at?.closest<HTMLElement>('.board-cols')
     // the header band, the time axis, the blocks, the bar: not the grid
-    if (!cols || !at) return
+    if (!cols || !at) {
+      // a click away from the card writes what was typed (notes 153)
+      if (store.editor !== null) store.commitEditor()
+      return
+    }
     // Measured ONCE, here, and carried for the life of the gesture: every
     // later point is converted by adding the scroll, so a board that scrolls
     // under a still hand cannot invalidate it (notes 70).
@@ -230,6 +237,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const box = at.closest<HTMLElement>('.board-box')
     const activityId = box?.dataset.activityId ?? null
     const picking = selectingWith(event)
+    // A click away from an open card commits it and is only a click: it
+    // selects the box it landed on, opens no card, and starts no gesture —
+    // the commit may repaint the board, and a gesture's pointer capture
+    // cannot survive that (notes 153, 200).
+    if (store.editor !== null) {
+      store.commitEditor()
+      store.clickBoard({ activityId, column: where?.column ?? null, ...picking })
+      return
+    }
     // What a press on a box is ABOUT is read first, because it decides how
     // the click treats an existing selection: pressing a member of a block to
     // drag it must not collapse the block to the one under the hand (notes
@@ -340,6 +356,25 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // no text selection, no image drag, no scroll gesture competing with this
     event.preventDefault()
   }
+
+  // Anything outside the board and the card — the bar, the History panel —
+  // is a click away too: the name is written before that button acts.
+  window.addEventListener('pointerdown', (event) => {
+    if (store.editor === null) return
+    const at = event.target instanceof Element ? event.target : null
+    if (at?.closest('.activity-card, .board-cols')) return
+    store.commitEditor()
+  }, true)
+
+  // A double-click opens the card, as `Enter` does: the first click of it
+  // has already selected the box (notes 195).
+  view.addEventListener('dblclick', (event) => {
+    const box = event.target instanceof Element ? event.target.closest<HTMLElement>('.board-box') : null
+    const id = box?.dataset.activityId
+    if (id === undefined || !store.selection.ids.includes(id)) return
+    event.preventDefault()
+    store.openEditor(store.selection.ids)
+  })
 
   view.addEventListener('pointermove', (event) => {
     if (grab === null) return
@@ -707,6 +742,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab !== null || (store.doc === painted.doc && store.mode === painted.mode)) {
       markSelection(board, store.selection.ids)
       reveal()
+      syncCard()
       return
     }
     painted = { doc: store.doc, mode: store.mode }
@@ -726,6 +762,123 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // after the scroll is carried over, so that what the reader was looking
     // at is the starting point and only a selection off-screen moves it
     reveal()
+    syncCard()
+  }
+
+  /** The card on screen: its node, and the session it was built for — told
+   *  apart by the activities it is about, since every key makes a new
+   *  session value. */
+  let card: { node: HTMLElement; ids: readonly string[] } | null = null
+
+  /** How long a closing card stays on screen. The animation is CSS and the
+   *  removal is a timer, so that an animation which never runs can leave
+   *  nothing invisible behind (notes 175, 183). */
+  const CARD_CLOSING_MS = 160
+
+  /** Bring the card in line with the store's session: build it when one has
+   *  opened, let it go when it has closed. The text being typed is the
+   *  input's own — nothing here writes into it while a session lasts. */
+  function syncCard(): void {
+    // a repaint of the board takes the card with it; the session lives on
+    if (card !== null && !board.contains(card.node)) card = null
+    const session = store.editor
+    if (session === null) {
+      if (card !== null) closeCard()
+      return
+    }
+    if (card !== null && card.ids === session.activityIds) return
+    if (card !== null) closeCard()
+    openCard(session)
+  }
+
+  function closeCard(): void {
+    if (card === null) return
+    const node = card.node
+    card = null
+    node.classList.add('activity-card-closing')
+    node.querySelector('input')?.setAttribute('disabled', '')
+    setTimeout(() => { node.remove() }, CARD_CLOSING_MS)
+  }
+
+  function openCard(session: EditorSession): void {
+    const id = session.activityIds[session.activityIds.length - 1]
+    const box = board.querySelector<HTMLElement>(`.board-box[data-activity-id="${CSS.escape(id)}"]`)
+    const cols = board.querySelector<HTMLElement>('.board-cols')
+    const laid = layout.boxes.find((b) => b.activityId === id)
+    if (cols === null) return
+
+    const node = el('div', 'activity-card')
+    node.setAttribute('role', 'dialog')
+    const head = el('div', laid === undefined || laid.ink === null ? 'activity-card-head board-box-plain' : `activity-card-head board-ink-${laid.ink}`)
+    if (laid !== undefined && laid.color !== null && laid.color !== 'transparent') head.style.background = laid.color
+    const number = el('span', 'activity-card-number', session.activityIds.length === 1 ? laid?.number ?? '' : '')
+    const input = document.createElement('input')
+    input.className = 'activity-card-name'
+    input.type = 'text'
+    input.value = session.draft.label
+    input.placeholder = session.mixed.label ? '—' : ''
+    input.setAttribute('aria-label', t('Name'))
+    input.autocomplete = 'off'
+    const close = el('button', 'activity-card-close', '✕')
+    close.setAttribute('type', 'button')
+    close.setAttribute('aria-label', t('Close'))
+    head.append(number, input, close)
+    node.append(head)
+
+    input.addEventListener('input', () => { store.editorPress({ kind: 'text', value: input.value }) })
+    close.addEventListener('click', () => { store.commitEditor() })
+    // The card's keys, and ONLY the card's: nothing typed here reaches the
+    // board's keymap, which is how `N` and `Backspace` can be letters
+    // (notes 154). Ctrl+Z and the like stay the field's own.
+    node.addEventListener('keydown', (event) => {
+      // saving is not a letter: it writes the name first, then the file
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        if (!event.repeat) { store.commitEditor(); void mounted?.save() }
+        return
+      }
+      event.stopPropagation()
+      if (event.key === 'Escape') { event.preventDefault(); store.editorPress({ kind: 'escape' }) }
+      else if (event.key === 'Tab') { event.preventDefault(); store.editorPress({ kind: 'field', step: event.shiftKey ? -1 : 1 }) }
+      else if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault()
+        const chain = event.ctrlKey || event.metaKey ? (event.shiftKey ? -1 : 1) : event.shiftKey ? -1 : undefined
+        store.editorPress(chain === undefined ? { kind: 'enter' } : { kind: 'enter', chain })
+      }
+    })
+
+    cols.append(node)
+    card = { node, ids: session.activityIds }
+    place(node, box, cols)
+    input.focus()
+    // a card rebuilt by a repaint mid-typing must not select what was typed,
+    // or the next letter would replace it
+    if (session.touched.size === 0) input.select()
+  }
+
+  /** Put the card over `box`: its centre where the box's is, then pushed
+   *  back into what the reader can see — not under the sticky header or
+   *  time axis, and not past the board's window. A card is a fixed width
+   *  whatever the box's size (notes 144). */
+  function place(node: HTMLElement, box: HTMLElement | null, cols: HTMLElement): void {
+    const scrolling = scroller()
+    const head = board.querySelector('.board-head')
+    const axis = board.querySelector('.board-axis')
+    const minX = scrolling?.scrollLeft ?? 0
+    const minY = scrolling?.scrollTop ?? 0
+    const maxX = minX + (scrolling?.clientWidth ?? cols.clientWidth) - (axis?.getBoundingClientRect().width ?? 0)
+    const maxY = minY + (scrolling?.clientHeight ?? cols.clientHeight) - (head?.getBoundingClientRect().height ?? 0)
+    const w = node.offsetWidth
+    const h = node.offsetHeight
+    const cx = box === null ? minX + w / 2 : box.offsetLeft + box.offsetWidth / 2
+    const top = box === null ? minY : box.offsetTop
+    const cy = box === null ? top : box.offsetTop + box.offsetHeight / 2
+    const left = Math.max(minX, Math.min(cx - w / 2, maxX - w))
+    const clampedTop = Math.max(minY, Math.min(top, maxY - h))
+    node.style.left = `${left}px`
+    node.style.top = `${clampedTop}px`
+    // it grows out of the box's centre, wherever the clamping put it
+    node.style.transformOrigin = `${cx - left}px ${cy - clampedTop}px`
   }
 
   /** Say whether there is work the file does not have yet — and, when this
@@ -1101,6 +1254,10 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
 
   window.addEventListener('keydown', (event) => {
     if (!mounted) return
+    // While a card is open the board's keymap is suspended wholesale: the
+    // card handles its own keys and every letter types (notes 154). The card
+    // stops its keys here already; this is the belt beside that brace.
+    if (mounted.store.editor !== null) return
     // a bare `C` is held like `D` and `E`: remembered before the drag in
     // flight, if any, is told, so it reads the key it was just told about
     if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.metaKey && !event.altKey) held.add('c')
@@ -1152,6 +1309,14 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
         : key === 'x' ? mounted.store.cutSelection()
         : mounted.store.pasteClipboard()
       if (taken) event.preventDefault()
+      return
+    }
+
+    // `Enter` opens the card on what is selected. Not from a button or a
+    // field: there it means what it always meant.
+    if (event.key === 'Enter' && !chord && !event.altKey && !event.shiftKey) {
+      const inControl = event.target instanceof Element && event.target.closest('button, input, textarea, select, dialog, [contenteditable]')
+      if (!inControl && !event.repeat && mounted.store.openEditor(mounted.store.selection.ids)) event.preventDefault()
       return
     }
 
