@@ -171,8 +171,8 @@ export interface EditorStore {
    *  and also when the selection stops being the copy. Each arrow is its own
    *  undo entry; clamped at the grid's edge it is no entry at all. True when
    *  the editor took the key. */
-  copySelection(direction: WalkDirection): boolean
-  /** `C` was let go (or the window lost focus): the next `copySelection`
+  copyStep(direction: WalkDirection): boolean
+  /** `C` was let go (or the window lost focus): the next `copyStep`
    *  copies again. */
   endCopy(): void
   /** `Delete` or `Backspace`: what is selected leaves the planning, however
@@ -698,7 +698,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     moveSelection: moveSelected,
 
-    copySelection(direction) {
+    copyStep(direction) {
       if (currentMode !== 'edit' || gesture !== null) return false
       // a run goes on moving its copy for as long as the copy is exactly what
       // is selected; anything else — an undo, a click elsewhere — ends it

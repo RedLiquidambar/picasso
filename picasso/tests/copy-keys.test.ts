@@ -2,7 +2,7 @@
 // ticket 10): the first arrow of a held `C` makes the copy one step away,
 // further arrows move THAT copy, and letting go of `C` ends the run.
 //
-// Driven through the store the way the shell drives it: `copySelection` for
+// Driven through the store the way the shell drives it: `copyStep` for
 // each arrow pressed under `C`, `endCopy` for the keyup. Which key is held is
 // the shell's, tried in a browser.
 
@@ -50,7 +50,7 @@ const times = (a: Activity): string => `${a.start}-${a.end}`
 test('C and an arrow copy the selection one step away and select the copy', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.atelier])
-  assert.equal(store.copySelection('down'), true)
+  assert.equal(store.copyStep('down'), true)
   assert.equal(store.doc.activities.length, doc.activities.length + 1)
   assert.equal(times(find(store.doc, id.atelier)), '09:00-10:00', 'the original has not moved')
   assert.equal(store.selection.ids.length, 1)
@@ -63,7 +63,7 @@ test('C and an arrow copy the selection one step away and select the copy', () =
 test('further arrows of the same run move that copy and sow nothing', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.atelier])
-  for (let i = 0; i < 4; i += 1) store.copySelection('down')
+  for (let i = 0; i < 4; i += 1) store.copyStep('down')
   assert.equal(store.doc.activities.length, doc.activities.length + 1, 'one copy, however many arrows')
   assert.equal(times(find(store.doc, store.selection.ids[0])), '10:00-11:00')
   assert.equal(times(find(store.doc, id.atelier)), '09:00-10:00')
@@ -72,10 +72,10 @@ test('further arrows of the same run move that copy and sow nothing', () => {
 test('letting go of C and pressing it again makes a new copy', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.atelier])
-  store.copySelection('down')
+  store.copyStep('down')
   const first = store.selection.ids[0]
   store.endCopy()
-  store.copySelection('down')
+  store.copyStep('down')
   assert.equal(store.doc.activities.length, doc.activities.length + 2)
   assert.notEqual(store.selection.ids[0], first)
   assert.equal(times(find(store.doc, first)), '09:15-10:15', 'the first copy stays where it was')
@@ -85,8 +85,8 @@ test('letting go of C and pressing it again makes a new copy', () => {
 test('a selection of several is copied as a block, shape intact', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.atelier, id.jeu])
-  store.copySelection('right')
-  store.copySelection('down')
+  store.copyStep('right')
+  store.copyStep('down')
   assert.equal(store.doc.activities.length, doc.activities.length + 2)
   assert.equal(times(find(store.doc, id.atelier)), '09:00-10:00')
   assert.equal(times(find(store.doc, id.jeu)), '10:00-11:00')
@@ -98,8 +98,8 @@ test('a selection of several is copied as a block, shape intact', () => {
 test('each arrow is its own undo entry', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.atelier])
-  store.copySelection('down')
-  store.copySelection('down')
+  store.copyStep('down')
+  store.copyStep('down')
   store.undo()
   assert.equal(store.doc.activities.length, doc.activities.length + 1)
   store.undo()
@@ -109,25 +109,25 @@ test('each arrow is its own undo entry', () => {
 test('at the grid’s edge nothing is copied and no entry is made', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.tot])
-  assert.equal(store.copySelection('up'), true, 'the key is taken')
+  assert.equal(store.copyStep('up'), true, 'the key is taken')
   assert.equal(store.doc, doc)
   assert.equal(store.dirty, false)
 })
 
 test('inert in show mode and with nothing selected', () => {
   const { doc, id } = fixture()
-  assert.equal(createStore(doc, 'show').copySelection('down'), false)
-  assert.equal(createStore(doc, 'edit').copySelection('down'), false)
+  assert.equal(createStore(doc, 'show').copyStep('down'), false)
+  assert.equal(createStore(doc, 'edit').copyStep('down'), false)
   void id
 })
 
 test('a run does not outlive its copy: after an undo, the next arrow copies afresh', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.atelier])
-  store.copySelection('down')
+  store.copyStep('down')
   store.undo()
   store.clickBoard({ activityId: id.atelier, column: 0 })
-  store.copySelection('down')
+  store.copyStep('down')
   assert.equal(store.doc.activities.length, doc.activities.length + 1)
   assert.equal(times(find(store.doc, id.atelier)), '09:00-10:00')
 })
@@ -135,9 +135,9 @@ test('a run does not outlive its copy: after an undo, the next arrow copies afre
 test('undo and redo end a run: redoing the copy does not make the next arrow move it', () => {
   const { doc, id } = fixture()
   const store = selecting(doc, [id.atelier])
-  store.copySelection('down')
+  store.copyStep('down')
   store.undo()
   store.redo()
-  store.copySelection('down')
+  store.copyStep('down')
   assert.equal(store.doc.activities.length, doc.activities.length + 2)
 })
