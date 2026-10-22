@@ -214,6 +214,22 @@ export interface EditorStore {
    *  that `N` twice in a row chains down the Track (notes 90, 105). True
    *  when something was created. */
   createAfterSelection(): boolean
+  /** `Ctrl+C`: take what is selected into the clipboard, as a document
+   *  fragment (notes 61, 167). Not an edit — no undo entry, nothing
+   *  repainted. True when something was taken. */
+  copySelection(): boolean
+  /** `Ctrl+X`: copy, then delete — at once, as one undo entry, with the
+   *  cursor surviving as `deleteSelection` leaves it (notes 62). */
+  cutSelection(): boolean
+  /** `Ctrl+V`: put the clipboard after the selected activity, on its Track,
+   *  at its end — the earliest-and-leftmost member there and the others at
+   *  their relative offsets, across Tracks and Days, the whole block clamped
+   *  at the board's edges and never creating a Day (notes 167). The paste is
+   *  selected and opens nothing, so a second one walks down the Track. One
+   *  undo entry. False, and no edit, with an empty clipboard or nothing
+   *  selected: a place guessed from nothing would put activities where
+   *  nobody asked (notes 63). */
+  pasteClipboard(): boolean
   /** Step back through this session's edits, and forward again. True when
    *  there was something to do. */
   undo(): boolean
@@ -317,6 +333,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  with nothing in it worth testing. */
   let gesture: Gesture | null = null
   let preview: GesturePreview | null = null
+  /** What Ctrl+C / Ctrl+X last took: a fragment of the document, held here
+   *  and not on the system clipboard — the cross-file slice changes the
+   *  transport, not this shape (notes 61, 168). Activities as they were, ids
+   *  included; a paste mints new ones. */
+  let clipboard: readonly Activity[] = []
   /** The member of a multi-selection a drag was pressed on, until it is known
    *  whether the press was a drag at all: a press that never travels is a
    *  plain click, and a plain click on a member collapses to it (notes 94). */
@@ -362,6 +383,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     current = next
     selection = nextSelection
     announce()
+  }
+
+  function copySelection(): boolean {
+    if (currentMode !== 'edit' || gesture !== null) return false
+    const taken = current.activities.filter((a) => selection.ids.includes(a.id))
+    if (taken.length === 0) return false
+    clipboard = taken
+    return true
   }
 
   /** The column the keyboard should be in once `activity` has moved: the one
@@ -479,7 +508,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     return from < 0 || at < 0 ? null : between(path, from, at)
   }
 
-  return {
+  const store: EditorStore = {
     get doc() { return current },
     get mode() { return currentMode },
     get selection() { return selection },
@@ -783,6 +812,84 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
+    copySelection,
+
+    cutSelection() {
+      return copySelection() && store.deleteSelection()
+    },
+
+    pasteClipboard() {
+      if (currentMode !== 'edit' || gesture !== null) return false
+      const after = lastEnding(selection.ids)
+      if (after === undefined) return false
+      // what the planning can still hold: a Day or a Track removed since the
+      // copy takes its activities out of the fragment, and a reference to
+      // something gone is dropped rather than carried into the file
+      const members = clipboard.filter((a) =>
+        current.days.some((d) => d.id === a.dayId)
+        && (a.trackId === undefined || current.tracks.some((t) => t.id === a.trackId)))
+      if (members.length === 0) return false
+      let next = current
+      const made: string[] = []
+      for (const a of members) {
+        next = addActivity(next, {
+          dayId: a.dayId,
+          ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
+          start: a.start,
+          end: a.end,
+          label: a.label,
+          ...(a.categoryId !== undefined && next.categories.some((c) => c.id === a.categoryId) ? { categoryId: a.categoryId } : {}),
+          ...(a.responsibleId !== undefined && next.responsibles.some((r) => r.id === a.responsibleId) ? { responsibleId: a.responsibleId } : {}),
+          ...(a.teamId !== undefined && next.teams.some((t) => t.id === a.teamId) ? { teamId: a.teamId } : {}),
+        })
+        made.push(next.activities[next.activities.length - 1].id)
+      }
+      // The copies sit where their originals were; the block rule that moves
+      // a selection then carries them, so the paste keeps a block's shape by
+      // the same arithmetic a drag does.
+      const layout = layoutBoard(next, { mode: currentMode })
+      const columnOf = (id: string): number | undefined => layout.boxes.find((b) => b.activityId === id)?.column
+      const firstColumnOf = (dayId: string): number | undefined => {
+        const at = layout.columns.findIndex((c) => c.dayId === dayId)
+        return at < 0 ? undefined : at
+      }
+      const placed = made.map((id) => next.activities.find((a) => a.id === id) as Activity)
+      // earliest, then leftmost; a common activity is leftmost of its Day
+      const rank = (a: Activity): number => a.trackId === undefined ? -1 : columnOf(a.id) ?? 0
+      const lead = placed.reduce((best, a) => {
+        const dm = minutesOf(a.start) - minutesOf(best.start)
+        return dm < 0 || (dm === 0 && rank(a) < rank(best)) ? a : best
+      })
+      // the paste point's column: the one `after` is in, else the cursor's on
+      // its Day, else that Day's first
+      const cursor = selection.cursor
+      const cursorAt = cursor === null || cursor.dayId !== after.dayId
+        ? undefined
+        : layout.columns.findIndex((c) => c.dayId === cursor.dayId && c.trackId === cursor.trackId)
+      const target = after.trackId === undefined
+        ? (cursorAt !== undefined && cursorAt >= 0 ? cursorAt : firstColumnOf(after.dayId))
+        : columnOf(after.id)
+      const from = lead.trackId === undefined ? firstColumnOf(lead.dayId) : columnOf(lead.id)
+      const dayIndex = (dayId: string): number => next.days.findIndex((d) => d.id === dayId)
+      const landings = landGroup(next, layout, made, {
+        minutes: minutesOf(after.end) - minutesOf(lead.start),
+        columns: target === undefined || from === undefined ? 0 : target - from,
+        // a common activity keeps its Day offset from the lead, clamped at the
+        // last Day — it never creates one
+        dayOf: (dayId) => next.days[Math.min(next.days.length - 1, Math.max(0,
+          dayIndex(dayId) - dayIndex(lead.dayId) + dayIndex(after.dayId)))].id,
+      })
+      next = moved(next, landings)
+      const head = next.activities.find((a) => a.id === lead.id)
+      commit(next, {
+        ids: made,
+        cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
+        anchorId: lead.id,
+        headId: lead.id,
+      })
+      return true
+    },
+
     undo() {
       // show mode is inert for the keyboard too (spec, story 50): what it
       // promises is that nothing can be changed while reading, and undo
@@ -909,6 +1016,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // when it is let go of
     },
   }
+  return store
 
   /**
    * Hand `landing` to the model as a resize, as one undoable step — and as

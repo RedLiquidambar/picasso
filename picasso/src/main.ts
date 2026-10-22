@@ -1140,6 +1140,21 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
       return
     }
 
+    // ⌘C, ⌘X and ⌘V act on activities in edit mode, inside this planning.
+    // A key the store does not take (show mode, nothing selected, an empty
+    // clipboard) stays the browser's own.
+    if (chord && !event.altKey && !event.shiftKey && (key === 'c' || key === 'x' || key === 'v')) {
+      // text being copied out of a dialog or a field is not an activity, and
+      // a held key must not cut the Track away or paste a dozen times
+      const inText = event.target instanceof Element && event.target.closest('input, textarea, select, dialog, [contenteditable]')
+      if (inText || event.repeat) return
+      const taken = key === 'c' ? mounted.store.copySelection()
+        : key === 'x' ? mounted.store.cutSelection()
+        : mounted.store.pasteClipboard()
+      if (taken) event.preventDefault()
+      return
+    }
+
     // Delete and Backspace remove the selection. A key repeat deletes again,
     // the way a held Backspace eats one word after another: each press is
     // its own undo entry, so a leaning finger is undone press by press.
