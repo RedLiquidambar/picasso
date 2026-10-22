@@ -1186,23 +1186,28 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
       if (!event.shiftKey && mounted.store.spanSelection(direction)) { event.preventDefault(); return }
     }
     if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.shiftKey && held.has('d')) return
+    if (event.shiftKey && (held.has('d') || held.has('c'))) return
     // Only when the editor took it: in show mode, or with nothing selected,
     // the arrows are the board's own scrollbars and must stay that way.
+    // `C` copies the selection, once per held `C` (notes 48)
     const taken = held.has('d')
       ? mounted.store.moveSelection(direction)
-      : mounted.store.walk(direction, event.shiftKey)
+      : held.has('c')
+        ? mounted.store.copySelection(direction)
+        : mounted.store.walk(direction, event.shiftKey)
     if (taken) event.preventDefault()
   })
 
   window.addEventListener('keyup', (event) => {
     held.delete(event.key.toLowerCase())
+    if (event.key.toLowerCase() === 'c') mounted?.store.endCopy()
     mounted?.keyed(event)
   })
   // A window that loses focus mid-chord never sends the keyup, and a `D`
   // believed held would turn the next arrow into an edit nobody asked for.
   window.addEventListener('blur', () => {
     held.clear()
+    mounted?.store.endCopy()
     // A window that loses focus mid-drag is an interruption, not a drop: an
     // accident must never become an edit (notes 26).
     mounted?.abandon()
