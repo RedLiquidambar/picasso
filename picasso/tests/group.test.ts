@@ -52,9 +52,9 @@ function fixture() {
   put('jeu', { dayId: day1, trackId: hiboux, start: '10:00', end: '11:00', label: 'Jeu de piste' })
   put('veillee', { dayId: day1, trackId: castors, start: '21:00', end: '22:30', label: 'Veillée des contes' })
   put('repas', { dayId: day1, start: '12:00', end: '13:00', label: 'Repas de midi' })
-  doc = setActivityCategory(doc, id.atelier, 'atelier')
-  doc = setActivityResponsible(doc, id.atelier, responsible)
-  doc = setActivityTeam(doc, id.atelier, team)
+  doc = setActivityCategory(doc, [id.atelier], 'atelier')
+  doc = setActivityResponsible(doc, [id.atelier], responsible)
+  doc = setActivityTeam(doc, [id.atelier], team)
   return { doc, id, days: { day1, day2 }, tracks: { castors, hiboux, salamandres } }
 }
 

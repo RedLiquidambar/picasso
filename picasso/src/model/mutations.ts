@@ -249,10 +249,17 @@ export function updateCategory(
   }
 }
 
-/** Assign a Category to an Activity, or clear it with null. */
-export function setActivityCategory(doc: PlanningDoc, activityId: string, categoryId: string | null): PlanningDoc {
+/** Set the label of every listed Activity. An empty label is legal (it is
+ *  how a deliberately unnamed activity is made). One pass; an unknown id
+ *  throws and nothing changes; an empty list returns the document as is. */
+export function setActivityLabel(doc: PlanningDoc, activityIds: readonly string[], label: string): PlanningDoc {
+  return withActivities(doc, activityIds, (a) => ({ ...a, label }))
+}
+
+/** Assign a Category to every listed Activity, or clear it with null. */
+export function setActivityCategory(doc: PlanningDoc, activityIds: readonly string[], categoryId: string | null): PlanningDoc {
   if (categoryId !== null) checkCategory(doc, categoryId)
-  return withActivity(doc, activityId, (a) => {
+  return withActivities(doc, activityIds, (a) => {
     const next = { ...a }
     if (categoryId === null) delete next.categoryId
     else next.categoryId = categoryId
@@ -269,6 +276,19 @@ function withActivity(doc: PlanningDoc, activityId: string, change: (a: Activity
     ...doc,
     activities: doc.activities.map((a) => (a.id === activityId ? change(a) : a)),
   }
+}
+
+/** New document with every listed Activity replaced, in one pass. Throws on
+ *  any unknown id before changing anything; an empty list is the same
+ *  document. */
+function withActivities(doc: PlanningDoc, activityIds: readonly string[], change: (a: Activity) => Activity): PlanningDoc {
+  if (activityIds.length === 0) return doc
+  const known = new Set(doc.activities.map((a) => a.id))
+  for (const id of activityIds) {
+    if (!known.has(id)) throw new Error(`picasso model: no Activity with id ${id}`)
+  }
+  const wanted = new Set(activityIds)
+  return { ...doc, activities: doc.activities.map((a) => (wanted.has(a.id) ? change(a) : a)) }
 }
 
 /**
@@ -501,16 +521,16 @@ export function renameResponsible(
   }
 }
 
-/** Assign a Responsible to an Activity, or clear it with null. The Activity
- *  keeps only the id: the person's initial and name are never copied onto
- *  it, so a rename shows through everywhere at once. */
+/** Assign a Responsible to every listed Activity, or clear it with null. The
+ *  Activity keeps only the id: the person's initial and name are never
+ *  copied onto it, so a rename shows through everywhere at once. */
 export function setActivityResponsible(
   doc: PlanningDoc,
-  activityId: string,
+  activityIds: readonly string[],
   responsibleId: string | null,
 ): PlanningDoc {
   if (responsibleId !== null) checkResponsible(doc, responsibleId)
-  return withActivity(doc, activityId, (a) => {
+  return withActivities(doc, activityIds, (a) => {
     const next = { ...a }
     if (responsibleId === null) delete next.responsibleId
     else next.responsibleId = responsibleId
@@ -548,10 +568,10 @@ export function removeTeam(doc: PlanningDoc, teamId: string): PlanningDoc {
   }
 }
 
-/** Hand an Activity to a Team, or clear it with null. */
-export function setActivityTeam(doc: PlanningDoc, activityId: string, teamId: string | null): PlanningDoc {
+/** Hand every listed Activity to a Team, or clear it with null. */
+export function setActivityTeam(doc: PlanningDoc, activityIds: readonly string[], teamId: string | null): PlanningDoc {
   if (teamId !== null) checkTeam(doc, teamId)
-  return withActivity(doc, activityId, (a) => {
+  return withActivities(doc, activityIds, (a) => {
     const next = { ...a }
     if (teamId === null) delete next.teamId
     else next.teamId = teamId
