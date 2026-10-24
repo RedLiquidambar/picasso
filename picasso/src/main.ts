@@ -396,6 +396,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (at === null || at.closest('.activity-card') || !at.closest('.board-cols')) return
     event.preventDefault()
     menu?.close()
+    // a Ctrl-click (a right-click on a Mac) pressed as a left button first:
+    // whatever that started is not what the hand meant
+    abandon()
     const activityId = at.closest<HTMLElement>('.board-box')?.dataset.activityId ?? null
     // a click away from an open card writes what was typed (notes 153), and
     // may repaint: the grid is found again afterwards

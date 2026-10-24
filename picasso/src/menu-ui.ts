@@ -222,7 +222,10 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       case 'ArrowUp': handled(); step(-1); return
       case 'ArrowRight':
         handled()
-        if (enabled(item) && item.type === 'submenu' && openSub(level, level.active)) step(1)
+        if (enabled(item) && item.type === 'submenu' && openSub(level, level.active)) {
+          // into the submenu's first row, unless a hover already put it elsewhere
+          if (levels[levels.length - 1].active < 0) step(1)
+        }
         return
       case 'ArrowLeft':
         handled()
