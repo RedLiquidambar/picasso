@@ -1051,7 +1051,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     list.style.left = `${under.offsetLeft}px`
     list.style.right = 'auto'
     // wide enough for a long name, whatever the field's own width
-    list.style.width = `${Math.max(under.offsetWidth, 15 * rem)}px`
+    list.style.width = `${Math.max(under.offsetWidth, 12 * rem)}px`
     list.replaceChildren()
     list.hidden = rows.length === 0 && !empty
     if (list.hidden) return
