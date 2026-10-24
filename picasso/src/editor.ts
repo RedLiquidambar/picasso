@@ -121,10 +121,10 @@ export function suggestNames(doc: PlanningDoc, query: string): Suggestion[] {
     .map((x) => x.s)
 }
 
-/** How a Responsible reads in a list and in its field: the abbreviation that
- *  is printed on the board, and the name when there is one. */
-const responsibleLabel = (r: Responsible): string =>
-  r.abbrev === '' ? r.name : r.name === '' ? r.abbrev : `${r.abbrev} · ${r.name}`
+/** How a Responsible reads in a list and in its field: the name written out
+ *  in full, never the initials — those are only searched (see `entriesOf`).
+ *  A Responsible with no name has only its abbreviation to show. */
+const responsibleLabel = (r: Responsible): string => r.name === '' ? r.abbrev : r.name
 
 /** Every entry of a reference field, with the short key that ranks first
  *  when it is a prefix of the query: a Category's `prefix`, a Responsible's
@@ -167,6 +167,7 @@ export type EditorPress =
   | { kind: 'complete' }                   // →
   | { kind: 'field'; step: 1 | -1 }        // Tab / Shift+Tab
   | { kind: 'focus'; field: EditorField }  // a click into another field
+  | { kind: 'pick'; index: number }        // a click on a row of the list
   | { kind: 'enter'; chain?: 1 | -1 }      // Enter / Ctrl+Enter / Shift+Enter
   | { kind: 'escape' }
 
@@ -272,20 +273,18 @@ export function press(
   }
 
   /** What Tab and Enter do to a reference field's open list: the row it
-   *  settles on (highlighted, or the one real entry of a non-empty search),
-   *  a refusal when the search found nothing, or neither. */
-  const settle = (): Row | 'refuse' | undefined => {
+   *  settles on — the highlighted one, else the FIRST real entry of the
+   *  search (the hand that typed `Re` and pressed Enter meant « Repas »), else
+   *  the « créer … » row of a Responsible or a Team that matches nothing — or
+   *  a refusal when there is nothing at all, a Category that does not exist. */
+  const settle = (): Row | 'refuse' => {
     const rows = session.suggestions ?? []
     if (rows.length === 0) return 'refuse'
     const row = chosen()
     if (row !== undefined) return row
     // an emptied field, left, is a cleared one: the « aucune … » row leads
     if (session.draft[field].trim() === '') return rows[0]
-    const entries = rows.filter((r) => isEntry(r) && r.kind === 'entry')
-    if (entries.length === 1) return entries[0]
-    // only a « créer … » row, not highlighted: nothing real to settle on, and
-    // reverting would lose the typed name in silence
-    return entries.length === 0 ? 'refuse' : undefined
+    return rows.find((r) => isEntry(r) && r.kind === 'entry') ?? rows[0]
   }
   const refuse = () => stay({ ...session, refused: true })
   const walk = (s: EditorSession, step: number): EditorSession =>
@@ -341,7 +340,7 @@ export function press(
       }
       const settled = settle()
       if (settled === 'refuse') return refuse()
-      return stay(settled === undefined ? revert(base) : take(settled))
+      return stay(take(settled))
     }
     case 'escape':
       return open ? stay(revert(base)) : { session: base, outcome: 'cancel' }
@@ -355,7 +354,13 @@ export function press(
       }
       const settled = settle()
       if (settled === 'refuse') return refuse()
-      return stay(walk(settled === undefined ? revert(base) : take(settled), key.step))
+      return stay(walk(take(settled), key.step))
+    }
+    // a click on a row takes it, as Enter on the highlighted one would, and
+    // leaves the hand where it is
+    case 'pick': {
+      const row = session.suggestions?.[key.index]
+      return stay(row === undefined ? session : take(row))
     }
     // the pointer went to another field: leave this one as Tab would, except
     // that a click cannot be refused

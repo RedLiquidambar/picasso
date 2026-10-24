@@ -84,7 +84,7 @@ test('ranking: a prefix of the abbrev comes first', () => {
   open(store, a)
   tab(store)
   type(store, 'b')
-  assert.ok(labels(store)[0].startsWith('BEN'))
+  assert.ok(labels(store)[0].startsWith('Benoît'), 'the name is shown in full; the initials only ranked it')
 })
 
 test('a unique match is taken by Tab, without highlight, and the field moves on', () => {
@@ -114,18 +114,30 @@ test('a unique match is taken by Enter, which then needs a second Enter to valid
   assert.equal(act(store, a).categoryId, 'repas')
 })
 
-test('two candidates are not unique: Tab reverts the field and moves on', () => {
-  const { doc, a } = fixture()
+test('several candidates: Tab and Enter take the first, without a highlight', () => {
+  const { doc, a, alix } = fixture()
   const store = createStore(doc, 'edit')
   open(store, a)
   tab(store)
   type(store, 'a')
   assert.ok(labels(store).length > 1)
+  assert.equal(session(store).highlighted, -1)
   tab(store)
   assert.equal(session(store).field, 'category')
-  assert.equal(session(store).draft.responsible, '')
   enter(store)
-  assert.equal(act(store, a).responsibleId, undefined)
+  assert.equal(act(store, a).responsibleId, alix, 'Alix Brun is the first alphabetically')
+})
+
+test('Re then Enter on a Category takes the first proposition', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store); tab(store)
+  type(store, 're')
+  enter(store)
+  assert.equal(session(store).draft.category, 'Repas')
+  enter(store)
+  assert.equal(act(store, a).categoryId, 'repas')
 })
 
 test('the name field leaves a unique match alone', () => {
@@ -141,20 +153,47 @@ test('the name field leaves a unique match alone', () => {
   assert.equal(session(store).categoryId, undefined)
 })
 
-test('a create row does not count as the unique entry', () => {
+test('a name matching nothing is created by Enter, and by Tab, on a Responsible and a Team', () => {
   const { doc, a } = fixture()
   const store = createStore(doc, 'edit')
   open(store, a)
   tab(store)
   type(store, 'Zoé')
-  assert.equal(session(store).suggestions?.length, 1)
   assert.ok(isKind(session(store).suggestions?.[0], 'create'))
   enter(store)
-  assert.equal(session(store).refused, true, 'nothing real to settle on: refused, not silently reverted')
+  assert.equal(session(store).refused, false)
   assert.equal(session(store).draft.responsible, 'Zoé')
+  tab(store); tab(store)
+  type(store, 'Hérons')
   tab(store)
-  assert.equal(session(store).field, 'responsible')
-  assert.equal(store.doc.responsibles.length, 3, 'nothing was chosen, so nothing is minted')
+  assert.equal(session(store).field, 'label')
+  enter(store)
+  assert.equal(store.editor, null)
+  assert.equal(store.doc.responsibles.length, 4)
+  assert.equal(store.doc.teams.length, 3)
+  assert.equal(act(store, a).teamId, store.doc.teams[2].id)
+})
+
+test('a Category that matches nothing is still refused', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store); tab(store)
+  type(store, 'zzz')
+  enter(store)
+  assert.equal(session(store).refused, true)
+})
+
+test('a click on a row takes it, and leaves the field where it is', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store); tab(store)
+  type(store, 're')
+  store.editorPress({ kind: 'pick', index: 0 })
+  assert.equal(session(store).draft.category, 'Repas')
+  assert.equal(session(store).field, 'category')
+  assert.equal(session(store).suggestions, null)
 })
 
 test('an emptied field is cleared when left, but Escape puts it back', () => {

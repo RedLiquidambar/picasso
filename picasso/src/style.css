@@ -869,7 +869,8 @@ body {
   align-items: center;
   gap: 0.4rem;
   padding: 0.5rem 0.6rem;
-  border-radius: 6px;
+  /* square below: the rows start right under it */
+  border-radius: 6px 6px 0 0;
   font-size: 0.9rem;
 }
 .activity-card-number { opacity: 0.6; font-weight: 700; white-space: nowrap; }
@@ -906,7 +907,7 @@ body {
   font-size: 0.85rem;
 }
 .activity-card-field:last-child { padding-bottom: 0.45rem; }
-.activity-card-field-name { flex: none; width: 4.6rem; opacity: 0.65; }
+.activity-card-field-name { flex: none; width: 5.8rem; opacity: 0.65; white-space: nowrap; }
 .activity-card-input {
   flex: 1;
   min-width: 0;
@@ -952,6 +953,9 @@ body {
   position: absolute;
   left: 0;
   right: 0;
+  /* above the rows after it: those are positioned too, and a later sibling
+     would otherwise paint its text over the list */
+  z-index: 3;
   top: 100%;
   margin: 2px 0 0;
   padding: 0.2rem 0;
@@ -970,7 +974,8 @@ body {
   padding: 0.3rem 0.6rem;
   font-size: 0.85rem;
 }
-.activity-card-row-on { background: var(--chrome); }
+.activity-card-row { cursor: pointer; }
+.activity-card-row-on, .activity-card-row:hover { background: var(--chrome); }
 .activity-card-row-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .activity-card-chip {
   flex: none;

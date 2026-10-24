@@ -927,7 +927,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
       node.append(row)
     }
     // a click on the list must not take the focus from the field
-    list.addEventListener('mousedown', (event) => { event.preventDefault() })
+    list.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+      // and it takes the row it was pressed on
+      const row = event.target instanceof Element ? event.target.closest<HTMLElement>('.activity-card-row[data-index]') : null
+      if (row !== null) store.editorPress({ kind: 'pick', index: Number(row.dataset.index) })
+    })
     close.addEventListener('click', () => { store.commitEditor() })
     // The card's keys, and ONLY the card's: nothing typed here reaches the
     // board's keymap, which is how `N` and `Backspace` can be letters
@@ -1047,6 +1052,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     rows.forEach((row, i) => {
       const item = el('li', i === session.highlighted ? 'activity-card-row activity-card-row-on' : 'activity-card-row')
       item.setAttribute('role', 'option')
+      item.dataset.index = String(i)
       const chip = el('span', 'activity-card-chip')
       if (row.color !== null) chip.style.background = row.color
       const entry = 'kind' in row ? row : null
