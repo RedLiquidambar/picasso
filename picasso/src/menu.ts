@@ -39,6 +39,9 @@ export interface MenuLeaf {
   swatch?: string | null
   /** The value every selected activity already has. */
   checked?: boolean
+  /** Said small, on the right, aligned in a column like a shortcut: a
+   *  Responsible's initials. The document's own text, never translated. */
+  hint?: string
 }
 
 export interface MenuSub {
@@ -110,8 +113,10 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     items: [
       { ...leaf('No responsible', { kind: 'set', field: 'responsible', id: null }), checked: all((a) => a.responsibleId, null) },
       ...doc.responsibles.map((r): MenuLeaf => ({
-        ...leaf(`${r.abbrev} — ${r.name}`, { kind: 'set', field: 'responsible', id: r.id }),
+        // the name first, the initials in their own column after it
+        ...leaf(r.name === '' ? r.abbrev : r.name, { kind: 'set', field: 'responsible', id: r.id }),
         literal: true, checked: all((a) => a.responsibleId, r.id),
+        ...(r.name !== '' && r.abbrev !== '' ? { hint: r.abbrev } : {}),
       })),
     ],
   }

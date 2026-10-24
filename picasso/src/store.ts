@@ -43,7 +43,7 @@ import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
-import { labelToWrite, openSession, press } from './editor.ts'
+import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Choice } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam } from './model.ts'
@@ -963,7 +963,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         // a minted entry arrives with the rest, in the same undo entry: an
         // abandoned session never reached here, so it left nothing behind
         if (typeof responsible === 'object' && responsible !== null) {
-          next = addResponsible(next, { abbrev: responsible.create, name: '' })
+          next = addResponsible(next, newResponsible(responsible.create))
           next = setActivityResponsible(next, alive, next.responsibles[next.responsibles.length - 1].id)
         } else if (responsible !== undefined) next = setActivityResponsible(next, alive, responsible)
         if (typeof team === 'object' && team !== null) {

@@ -63,7 +63,7 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup): BoardBlock[] {
     abbrev: r.abbrev,
     name: r.name,
     role: r.role ?? null,
-    members: (r.members ?? []).flatMap((id) => find.responsible(id)?.abbrev ?? []),
+    members: (r.members ?? []).flatMap((id) => { const m = find.responsible(id); return m === undefined ? [] : m.abbrev !== '' ? m.abbrev : m.name }),
   }))
 
   // a person by their full name: the block has the room the band hasn't.

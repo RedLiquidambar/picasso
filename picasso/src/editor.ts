@@ -159,6 +159,14 @@ function referenceRows(doc: PlanningDoc, field: ReferenceField, text: string): E
   return found
 }
 
+/** What a Responsible typed into the card becomes: a short text (three
+ *  letters or fewer) is initials, a longer one is a name — which is how
+ *  people write them. */
+export function newResponsible(text: string): { abbrev: string; name: string } {
+  const typed = text.trim()
+  return [...typed].length > 3 ? { abbrev: '', name: typed } : { abbrev: typed, name: '' }
+}
+
 /** What a key means to the card. The adapter holds one switch on
  *  `event.key` and nothing more; every rule is behind `press`. */
 export type EditorPress =

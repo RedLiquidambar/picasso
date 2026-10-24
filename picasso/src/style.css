@@ -101,6 +101,7 @@
 .picasso-menu-on { background: var(--chrome); }
 .picasso-menu-off { color: var(--muted); }
 .picasso-menu-text { flex: 1; white-space: nowrap; }
+.picasso-menu-hint { flex: none; min-width: 3rem; margin-left: 1rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .picasso-menu-mark { flex: none; width: 1rem; text-align: right; color: var(--muted); }
 .picasso-menu-rule { height: 1px; margin: 0.25rem 0; background: var(--line); }
 .picasso-menu-swatch {
@@ -883,6 +884,8 @@ body {
   background: transparent;
   border: 0;
   border-bottom: 1px solid currentColor;
+  /* room under the baseline: g and y were being cut */
+  line-height: 1.5;
   padding: 0.1rem 0;
 }
 .activity-card-name:focus { outline: none; border-bottom-width: 2px; }
@@ -916,6 +919,7 @@ body {
   background: transparent;
   border: 0;
   border-bottom: 1px solid var(--day-edge);
+  line-height: 1.5;
   padding: 0.1rem 0;
 }
 .activity-card-input:focus { outline: none; border-bottom: 2px solid currentColor; }
@@ -976,7 +980,7 @@ body {
 }
 .activity-card-row { cursor: pointer; }
 .activity-card-row-on, .activity-card-row:hover { background: var(--chrome); }
-.activity-card-row-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-card-row-text { line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .activity-card-chip {
   flex: none;
   width: 0.8rem;

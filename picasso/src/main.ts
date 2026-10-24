@@ -1047,9 +1047,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const empty = rows.length === 0 && session.suggestions !== null && session.field !== 'label'
     // as wide as the field it answers and hanging under it, not across the card
     const under = card.inputs[session.field]
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
     list.style.left = `${under.offsetLeft}px`
     list.style.right = 'auto'
-    list.style.width = `${under.offsetWidth}px`
+    // wide enough for a long name, whatever the field's own width
+    list.style.width = `${Math.max(under.offsetWidth, 15 * rem)}px`
     list.replaceChildren()
     list.hidden = rows.length === 0 && !empty
     if (list.hidden) return

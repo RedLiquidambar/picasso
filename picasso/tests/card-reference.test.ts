@@ -356,3 +356,18 @@ test('several activities that differ show mixed rows and write only what is touc
   assert.equal(act(store, a).responsibleId, undefined)
   assert.equal(act(store, b).responsibleId, alix)
 })
+
+test('a new Responsible: up to three letters are initials, longer is a name', () => {
+  for (const [typed, abbrev, name] of [['Zoé', 'Zoé', ''], ['QX', 'QX', ''], ['Marie Curie', '', 'Marie Curie'], ['Léon', '', 'Léon']]) {
+    const { doc, a } = fixture()
+    const store = createStore(doc, 'edit')
+    open(store, a)
+    tab(store)
+    type(store, typed)
+    enter(store)
+    enter(store)
+    const made = store.doc.responsibles[store.doc.responsibles.length - 1]
+    assert.deepEqual([made.abbrev, made.name], [abbrev, name], typed)
+    assert.equal(act(store, a).responsibleId, made.id)
+  }
+})

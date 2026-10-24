@@ -263,7 +263,9 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
       label: activity.label,
       color,
       ink: color === null ? null : inkOn(color),
-      responsible: find.responsible(activity.responsibleId)?.abbrev ?? null,
+      // a Responsible with only a name (a long one was typed in the card) has
+      // no initials to print: its name stands in
+      responsible: ((r) => r === undefined ? null : r.abbrev !== '' ? r.abbrev : r.name)(find.responsible(activity.responsibleId)),
       team: find.teamName(activity.teamId) ?? null,
     })
   }

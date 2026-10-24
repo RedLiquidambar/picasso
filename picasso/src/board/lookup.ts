@@ -32,7 +32,7 @@ export function lookup(doc: PlanningDoc): Lookup {
   const fieldText: Lookup['fieldText'] = (type, value, person = 'abbrev') => {
     if (value == null) return ''
     switch (type) {
-      case 'responsible': return responsible(value)?.[person] ?? ''
+      case 'responsible': { const r = responsible(value); return r === undefined ? '' : r[person] || r.name }
       case 'team': return teamName(value) ?? ''
       default: return value
     }

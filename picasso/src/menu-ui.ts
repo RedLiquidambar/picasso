@@ -118,6 +118,7 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       const text = el('span', 'picasso-menu-text')
       text.textContent = options.say(item)
       row.append(text)
+      if (item.type === 'item' && item.hint !== undefined) { const hint = el('span', 'picasso-menu-hint'); hint.textContent = item.hint; row.append(hint) }
       const mark = el('span', 'picasso-menu-mark')
       if (item.type === 'item' && item.checked === true) mark.textContent = '✓'
       if (item.type === 'submenu') { mark.textContent = '▸'; row.setAttribute('aria-haspopup', 'menu') }

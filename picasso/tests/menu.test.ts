@@ -125,8 +125,15 @@ test('Responsible and Team submenus carry no swatch at all', () => {
   const people = submenu(items, 'Responsible')
   const teams = submenu(items, 'Team')
   for (const entry of [...people, ...teams]) assert.ok(!('swatch' in entry), 'a swatch on a colourless field')
-  assert.deepEqual(labels(people), ['No responsible', 'LM — Lou Marin'])
+  assert.deepEqual(labels(people), ['No responsible', 'Lou Marin'])
   assert.deepEqual(labels(teams), ['No team', 'Castors'])
+})
+
+test('a Responsible reads name first, with the initials in their own column', () => {
+  const { doc, id } = fixture()
+  const people = submenu(menuFor(doc, { selected: [id.un], pointing: 'activity', canPaste: false }), 'Responsible')
+  const lou = people.find((x) => x.type === 'item' && x.label === 'Lou Marin') as MenuLeaf
+  assert.equal(lou.hint, 'LM')
 })
 
 test('names that come from the document are literal, the rest is for translation', () => {
