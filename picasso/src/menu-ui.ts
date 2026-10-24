@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: MIT
+// The context menu's component: items and an anchor in, a painted menu out.
+//
+// It knows nothing of the grid, the document or the store (notes 54): it is
+// handed `MenuItem`s (see `menu.ts`) and a point in the VIEWPORT, and says
+// which action was chosen. It lives outside the board, on the page, so the
+// board's repainting cannot take it away, and it closes on scroll rather than
+// following (notes 166).
+//
+// Not tested, like the rest of the DOM adapter: what it does is translate a
+// description into nodes. The description is tested (`menu.ts`).
+
+import type { MenuAction, MenuItem, MenuLeaf, MenuSub } from './menu.ts'
+
+/** How long a pointer must rest on a submenu's row before it opens. The delay
+ *  exists only on the way IN: it is what stops the flicker as a pointer
+ *  crosses rows downward, and closing is immediate (notes 166, 189). */
+const SUBMENU_DELAY_MS = 120
+
+/** The room kept between a menu and the window's edge. */
+const MARGIN = 6
+
+export interface MenuHandle {
+  /** Close the menu and everything it listens to. Safe to call twice. */
+  close(): void
+}
+
+export interface MenuOptions {
+  /** A label as it is shown: translated, unless the document's own. */
+  say: (item: MenuLeaf | MenuSub) => string
+  /** The action chosen. The menu has closed by then. */
+  onPick: (action: MenuAction) => void
+  /** However it ended, a pick included. */
+  onClose?: () => void
+}
+
+/** One open panel: the root menu or a submenu, and the row that is active. */
+interface Level {
+  node: HTMLElement
+  items: MenuItem[]
+  /** The index into `items` of the active row, or -1. */
+  active: number
+  /** The row of the PARENT level this panel hangs from. */
+  owner: HTMLElement | null
+}
+
+function el(tag: string, className: string): HTMLElement {
+  const node = document.createElement(tag)
+  node.className = className
+  return node
+}
+
+export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, options: MenuOptions): MenuHandle {
+  const levels: Level[] = []
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let closed = false
+
+  const enabled = (item: MenuItem | undefined): item is MenuLeaf | MenuSub =>
+    item !== undefined && item.type !== 'separator' && !item.disabled
+
+  function rowsOf(level: Level): HTMLElement[] {
+    return [...level.node.children] as HTMLElement[]
+  }
+
+  /** Make `index` the active row of `level`, and nothing else. */
+  function activate(level: Level, index: number): void {
+    level.active = index
+    rowsOf(level).forEach((row, i) => { row.classList.toggle('picasso-menu-on', i === index) })
+  }
+
+  /** Close every panel deeper than `depth`. Immediate, always. */
+  function trim(depth: number): void {
+    while (levels.length > depth + 1) levels.pop()?.node.remove()
+  }
+
+  function place(node: HTMLElement, x: number, y: number, flipTo: number | null): void {
+    node.style.maxHeight = `${window.innerHeight - 2 * MARGIN}px`
+    node.style.left = '0px'
+    node.style.top = '0px'
+    const w = node.offsetWidth
+    const h = node.offsetHeight
+    // past the right edge, a submenu goes to the left of its parent and the
+    // root to the left of the pointer
+    const left = x + w > window.innerWidth - MARGIN ? (flipTo ?? x) - w : x
+    // and past the bottom edge it slides up until it fits (notes 188)
+    const top = Math.max(MARGIN, Math.min(y, window.innerHeight - MARGIN - h))
+    node.style.left = `${Math.max(MARGIN, left)}px`
+    node.style.top = `${top}px`
+  }
+
+  function paint(list: MenuItem[], owner: HTMLElement | null): Level {
+    const node = el('ul', 'picasso-menu')
+    node.setAttribute('role', 'menu')
+    node.setAttribute('data-picasso-transient', '')
+    const level: Level = { node, items: list, active: -1, owner }
+    list.forEach((item, i) => {
+      if (item.type === 'separator') {
+        const rule = el('li', 'picasso-menu-rule')
+        rule.setAttribute('role', 'separator')
+        node.append(rule)
+        return
+      }
+      const row = el('li', 'picasso-menu-row')
+      row.setAttribute('role', item.type === 'item' && item.checked !== undefined ? 'menuitemradio' : 'menuitem')
+      if (item.disabled) {
+        row.classList.add('picasso-menu-off')
+        row.setAttribute('aria-disabled', 'true')
+      }
+      if (item.type === 'item' && item.checked !== undefined) row.setAttribute('aria-checked', String(item.checked))
+      // a Category's colour, and only a Category's (notes 193): `swatch` is
+      // absent on the other two, which is how this stays the one component
+      if (item.type === 'item' && item.swatch !== undefined) {
+        const chip = el('span', 'picasso-menu-swatch')
+        if (item.swatch !== null) chip.style.background = item.swatch
+        else chip.classList.add('picasso-menu-swatch-none')
+        row.append(chip)
+      }
+      const text = el('span', 'picasso-menu-text')
+      text.textContent = options.say(item)
+      row.append(text)
+      const mark = el('span', 'picasso-menu-mark')
+      if (item.type === 'item' && item.checked === true) mark.textContent = '✓'
+      if (item.type === 'submenu') { mark.textContent = '▸'; row.setAttribute('aria-haspopup', 'menu') }
+      row.append(mark)
+
+      // Hover: this row is the active one, anything deeper than its panel
+      // closes AT ONCE unless it is this row's own submenu, and a submenu
+      // opens only after the pointer has rested (notes 166, 189).
+      row.addEventListener('pointerenter', () => {
+        const depth = levels.indexOf(level)
+        if (depth < 0) return
+        if (timer !== null) { clearTimeout(timer); timer = null }
+        activate(level, i)
+        const open = levels[depth + 1]
+        if (open !== undefined && open.owner !== row) trim(depth)
+        if (item.type === 'submenu' && !item.disabled && (open === undefined || open.owner !== row)) {
+          timer = setTimeout(() => { timer = null; openSub(level, i) }, SUBMENU_DELAY_MS)
+        }
+      })
+      row.addEventListener('click', (event) => {
+        event.stopPropagation()
+        if (item.disabled) return
+        if (item.type === 'submenu') { openSub(level, i); return }
+        finish(item.action)
+      })
+    })
+    return level
+  }
+
+  /** Open the submenu of `level`'s row `index`, if it is not already. */
+  function openSub(level: Level, index: number): boolean {
+    const item = level.items[index]
+    if (item?.type !== 'submenu' || item.disabled) return false
+    const depth = levels.indexOf(level)
+    const row = rowsOf(level)[index]
+    if (levels[depth + 1]?.owner === row) return true
+    trim(depth)
+    const sub = paint(item.items, row)
+    levels.push(sub)
+    document.body.append(sub.node)
+    const rect = row.getBoundingClientRect()
+    place(sub.node, rect.right - 2, rect.top - 4, rect.left + 2)
+    return true
+  }
+
+  function finish(action: MenuAction): void {
+    close()
+    options.onPick(action)
+  }
+
+  function close(): void {
+    if (closed) return
+    closed = true
+    if (timer !== null) clearTimeout(timer)
+    document.removeEventListener('pointerdown', outside, true)
+    document.removeEventListener('keydown', keys, true)
+    window.removeEventListener('scroll', away, true)
+    window.removeEventListener('wheel', away, true)
+    window.removeEventListener('resize', away)
+    window.removeEventListener('blur', away)
+    for (const level of levels) level.node.remove()
+    levels.length = 0
+    options.onClose?.()
+  }
+
+  /** A press anywhere outside the menu is a click away. Capture, so that it
+   *  runs before whatever the press lands on can remove itself — and any
+   *  button, because a right-click elsewhere re-opens the menu there anyway. */
+  function outside(event: Event): void {
+    const at = event.target instanceof Element ? event.target : null
+    if (at?.closest('.picasso-menu')) return
+    close()
+  }
+
+  /** The board scrolling, the window resizing or losing focus: the anchor no
+   *  longer means what it did, so the menu goes (notes 166). A scroll INSIDE
+   *  the menu (a long one in a short window) is its own. */
+  function away(event: Event): void {
+    const at = event.target instanceof Element ? event.target : null
+    if (event.type !== 'resize' && event.type !== 'blur' && at?.closest('.picasso-menu')) return
+    close()
+  }
+
+  /** Step the active row of the deepest panel to the next one that can be
+   *  chosen, wrapping. */
+  function step(by: 1 | -1): void {
+    const level = levels[levels.length - 1]
+    const n = level.items.length
+    let at = level.active
+    for (let k = 0; k < n; k += 1) {
+      at = at < 0 ? (by === 1 ? 0 : n - 1) : (at + by + n) % n
+      if (enabled(level.items[at])) { activate(level, at); return }
+    }
+  }
+
+  function keys(event: KeyboardEvent): void {
+    const level = levels[levels.length - 1]
+    const item = level.items[level.active]
+    const handled = (): void => { event.preventDefault(); event.stopPropagation() }
+    switch (event.key) {
+      case 'ArrowDown': handled(); step(1); return
+      case 'ArrowUp': handled(); step(-1); return
+      case 'ArrowRight':
+        handled()
+        if (enabled(item) && item.type === 'submenu' && openSub(level, level.active)) step(1)
+        return
+      case 'ArrowLeft':
+        handled()
+        if (levels.length > 1) trim(levels.length - 2)
+        return
+      case 'Escape':
+        handled()
+        if (levels.length > 1) trim(levels.length - 2)
+        else close()
+        return
+      case 'Enter':
+      case ' ':
+        handled()
+        if (!enabled(item)) return
+        if (item.type === 'submenu') { openSub(level, level.active); step(1) } else finish(item.action)
+        return
+      default:
+        // any other key is the keyboard going back to its business: the menu
+        // is in the way of it, not the other way round
+        if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) close()
+    }
+  }
+
+  const root = paint(items, null)
+  levels.push(root)
+  document.body.append(root.node)
+  place(root.node, anchor.x, anchor.y, anchor.x)
+  document.addEventListener('pointerdown', outside, true)
+  document.addEventListener('keydown', keys, true)
+  window.addEventListener('scroll', away, true)
+  window.addEventListener('wheel', away, true)
+  window.addEventListener('resize', away)
+  window.addEventListener('blur', away)
+  return { close }
+}
