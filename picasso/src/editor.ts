@@ -16,7 +16,7 @@ import type { Activity, PlanningDoc, Responsible } from './model.ts'
 export type EditorField = 'label' | 'responsible' | 'category' | 'team'
 
 /** The Tab cycle, in the order the card shows its rows (notes 145). */
-export const FIELDS: readonly EditorField[] = ['label', 'responsible', 'category', 'team']
+export const FIELDS: readonly EditorField[] = ['label', 'category', 'responsible', 'team']
 
 type ReferenceField = Exclude<EditorField, 'label'>
 
@@ -174,7 +174,7 @@ export type EditorPress =
   | { kind: 'move'; step: 1 | -1 }        // ↑ ↓
   | { kind: 'complete' }                   // →
   | { kind: 'field'; step: 1 | -1 }        // Tab / Shift+Tab
-  | { kind: 'focus'; field: EditorField }  // a click into another field
+  | { kind: 'focus'; field: EditorField; open?: boolean }  // a click into a field; `open` shows its whole list
   | { kind: 'pick'; index: number }        // a click on a row of the list
   | { kind: 'enter'; chain?: 1 | -1 }      // Enter / Ctrl+Enter / Shift+Enter
   | { kind: 'escape' }
@@ -376,10 +376,16 @@ export function press(
     // the pointer went to another field: leave this one as Tab would, except
     // that a click cannot be refused
     case 'focus': {
-      if (key.field === field) return stay(session)
+      // a click into a reference field shows what it can hold, whole; Tab
+      // moves the focus and shows nothing, and so does the focus event that
+      // follows a click (`open` is what tells them apart)
+      const showing = (s: EditorSession): EditorSession => key.open === true && key.field !== 'label'
+        ? { ...s, suggestions: referenceRows(doc, key.field, ''), highlighted: -1 }
+        : s
+      if (key.field === field) return stay(open || !key.open ? session : showing(session))
       const settled = open && reference ? settle() : undefined
       const left = settled === undefined || settled === 'refuse' ? revert(base) : take(settled)
-      return stay({ ...left, field: key.field })
+      return stay(showing({ ...left, field: key.field }))
     }
   }
 }

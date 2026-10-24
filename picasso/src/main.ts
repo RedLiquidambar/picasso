@@ -902,6 +902,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
       input.autocomplete = 'off'
       input.addEventListener('input', () => { store.editorPress({ kind: 'text', value: input.value }) })
       input.addEventListener('focus', () => { store.editorPress({ kind: 'focus', field: name }) })
+      // a click opens the field's list; Tab, which only focuses, does not
+      input.addEventListener('pointerdown', () => { store.editorPress({ kind: 'focus', field: name, open: true }) })
       return input
     }
     const input = field('label', 'activity-card-name', t('Name'))
@@ -914,7 +916,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const holders = { label: head } as Record<EditorField, HTMLElement>
     // the three reference rows; each ↗ is inert for now and points at the
     // editor of its own entity (notes 156)
-    const rows: [EditorField, string][] = [['responsible', t('Responsible')], ['category', t('Category')], ['team', t('Team')]]
+    const rows: [EditorField, string][] = [['category', t('Category')], ['responsible', t('Responsible')], ['team', t('Team')]]
     for (const [name, title] of rows) {
       const row = el('div', 'activity-card-field')
       const goto = el('button', 'activity-card-goto', '↗')

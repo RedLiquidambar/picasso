@@ -56,7 +56,6 @@ test('setting only the Category of several leaves their Responsibles alone, in o
   const picked = store.selection.ids
   store.openEditor(picked)
   store.editorPress({ kind: 'field', step: 1 })
-  store.editorPress({ kind: 'field', step: 1 })
   store.editorPress({ kind: 'text', value: 'Jeu' })
   store.editorPress({ kind: 'enter' })
   store.editorPress({ kind: 'enter' })
