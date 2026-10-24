@@ -825,6 +825,7 @@ body {
   .activity-card-closing { transition: none; }
 }
 .activity-card-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -854,6 +855,56 @@ body {
   opacity: 0.7;
 }
 .activity-card-close:hover { opacity: 1; }
+
+/* The three reference rows: a quiet label, the field, and the inert ↗ to the
+   row's own future editor (notes 156). Each holds the list while it searches. */
+.activity-card-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+}
+.activity-card-field:last-child { padding-bottom: 0.45rem; }
+.activity-card-field-name { flex: none; width: 4.6rem; opacity: 0.65; }
+.activity-card-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--day-edge);
+  padding: 0.1rem 0;
+}
+.activity-card-input:focus { outline: none; border-bottom: 2px solid currentColor; }
+.activity-card-goto {
+  flex: none;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  opacity: 0.35;
+  cursor: default;
+}
+/* A refused Enter or Tab: the field shakes and takes an alarm ring, and stays
+   so until the next keystroke. The ring is the state; the shake only says it. */
+.activity-card-refused {
+  border-bottom-color: #c0392b;
+  box-shadow: 0 2px 0 0 #c0392b;
+  animation: activity-card-shake 280ms ease-in-out;
+}
+@keyframes activity-card-shake {
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-card-refused { animation: none; }
+}
+.activity-card-none { opacity: 0.65; font-style: italic; }
 
 /* The suggestion list floats over the rows below the field (or above it,
    when there is more room there), so the card's height never moves while

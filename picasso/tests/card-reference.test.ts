@@ -1,0 +1,290 @@
+// The activity card's three reference rows: Responsible, Category, Team
+// (spec: .scratch/picasso-activity-editor/, ticket 04). Driven at the store.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { createStore } from '../src/store.ts'
+import type { EditorStore } from '../src/store.ts'
+import type { EditorPress, EditorSession } from '../src/editor.ts'
+import { addCategory, addResponsible, addTeam, setResponsibleMembers } from '../src/model.ts'
+import { camp, last, place } from './board-fixtures.ts'
+
+function fixture() {
+  let doc = camp(1, ['Hiboux'])
+  const [d1] = doc.days.map((d) => d.id)
+  const [hiboux] = doc.tracks.map((t) => t.id)
+  doc = addCategory(doc, { id: 'sport', name: 'Sport de Camp', color: '#2a9d8f', prefix: 'SC' })
+  doc = addCategory(doc, { id: 'theme', name: 'Équipe Thème', color: '#8338ec' })
+  doc = addCategory(doc, { id: 'repas', name: 'Repas', color: '#e76f51' })
+  doc = addResponsible(doc, { abbrev: 'ALX', name: 'Alix Brun' })
+  doc = addResponsible(doc, { abbrev: 'BEN', name: 'Benoît Colas' })
+  doc = addResponsible(doc, { abbrev: 'ET', name: 'Équipe Thème' })
+  const [alix, benoit, equipe] = doc.responsibles.map((r) => r.id)
+  doc = setResponsibleMembers(doc, equipe, [alix, benoit])
+  doc = addTeam(doc, { name: 'Lynx' })
+  doc = addTeam(doc, { name: 'Castors' })
+  doc = place(doc, { dayId: d1, trackId: hiboux, start: '08:00', end: '09:00', label: 'Jeu' })[0]
+  const a = last(doc.activities).id
+  return { doc, a, alix, benoit, equipe, dayId: d1, trackId: hiboux }
+}
+
+const press = (store: EditorStore, ...keys: EditorPress[]) => keys.forEach((k) => store.editorPress(k))
+const type = (store: EditorStore, value: string) => store.editorPress({ kind: 'text', value })
+const tab = (store: EditorStore, step: 1 | -1 = 1) => store.editorPress({ kind: 'field', step })
+const enter = (store: EditorStore) => store.editorPress({ kind: 'enter' })
+const session = (store: EditorStore) => store.editor as EditorSession
+const labels = (store: EditorStore) => (session(store).suggestions ?? []).map((r) => r.label)
+const open = (store: EditorStore, ...ids: string[]) => { assert.ok(store.openEditor(ids)) }
+const act = (store: EditorStore, id: string) => store.doc.activities.find((x) => x.id === id)!
+const isKind = (row: unknown, kind: string) => typeof row === 'object' && row !== null && 'kind' in row && row.kind === kind
+
+test('Tab and Shift+Tab walk name, responsible, category, team and wrap', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  const seen = [session(store).field]
+  for (let i = 0; i < 4; i++) { tab(store); seen.push(session(store).field) }
+  assert.deepEqual(seen, ['label', 'responsible', 'category', 'team', 'label'])
+  tab(store, -1)
+  assert.equal(session(store).field, 'team')
+  assert.ok(store.editor, 'the card never closes on a Tab')
+})
+
+test('matching: prefix, word, acronym, substring, no fuzzy, accents ignored', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store); tab(store)
+  for (const q of ['SC', 'Sport', 'SdC', 'sdc', 'port']) {
+    type(store, q)
+    assert.deepEqual(labels(store), ['Sport de Camp'], q)
+  }
+  type(store, 'Sorti')
+  assert.deepEqual(labels(store), [])
+  type(store, 'equipe')
+  assert.deepEqual(labels(store), ['Équipe Thème'])
+})
+
+test('a team of leaders matches on its own abbrev and name, never its members', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'ET')
+  assert.ok(labels(store).some((l) => l.includes('Équipe Thème')))
+  type(store, 'Benoit')
+  assert.deepEqual(labels(store).filter((l) => l.includes('Équipe')), [])
+  assert.ok(labels(store).some((l) => l.includes('Benoît')))
+})
+
+test('ranking: a prefix of the abbrev comes first', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'b')
+  assert.ok(labels(store)[0].startsWith('BEN'))
+})
+
+test('a unique match is taken by Tab, without highlight, and the field moves on', () => {
+  const { doc, a, alix } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'alx')
+  tab(store)
+  assert.equal(session(store).field, 'category')
+  enter(store)
+  assert.equal(act(store, a).responsibleId, alix)
+})
+
+test('a unique match is taken by Enter, which then needs a second Enter to validate', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store); tab(store)
+  type(store, 'repas')
+  enter(store)
+  assert.ok(store.editor)
+  assert.equal(session(store).suggestions, null)
+  assert.equal(session(store).draft.category, 'Repas')
+  enter(store)
+  assert.equal(store.editor, null)
+  assert.equal(act(store, a).categoryId, 'repas')
+})
+
+test('two candidates are not unique: Tab reverts the field and moves on', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'a')
+  assert.ok(labels(store).length > 1)
+  tab(store)
+  assert.equal(session(store).field, 'category')
+  assert.equal(session(store).draft.responsible, '')
+  enter(store)
+  assert.equal(act(store, a).responsibleId, undefined)
+})
+
+test('the name field leaves a unique match alone', () => {
+  const { doc, a } = fixture()
+  let d = doc
+  d = place(d, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '10:00', end: '11:00', label: 'Grande veillée', categoryId: 'repas' })[0]
+  const store = createStore(d, 'edit')
+  open(store, a)
+  type(store, 'Grande veill')
+  enter(store)
+  assert.ok(store.editor, 'Enter only closed the list')
+  assert.equal(session(store).draft.label, 'Grande veill')
+  assert.equal(session(store).categoryId, undefined)
+})
+
+test('a create row does not count as the unique entry', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'Zoé')
+  assert.equal(session(store).suggestions?.length, 1)
+  assert.ok(isKind(session(store).suggestions?.[0], 'create'))
+  enter(store)
+  assert.ok(store.editor)
+  enter(store)
+  assert.equal(store.doc.responsibles.length, 3, 'nothing was chosen, so nothing is minted')
+})
+
+test('the none row exists on an empty query only, and clears', () => {
+  const { doc, a, alix } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'alx'); tab(store); enter(store)
+  assert.equal(act(store, a).responsibleId, alix)
+
+  open(store, a)
+  tab(store)
+  type(store, 'x')
+  type(store, '')
+  assert.ok(isKind(session(store).suggestions?.[0], 'clear'))
+  type(store, 'a')
+  assert.ok(!session(store).suggestions?.some((r) => isKind(r, 'clear')))
+  type(store, '')
+  press(store, { kind: 'move', step: 1 })
+  enter(store)
+  enter(store)
+  assert.equal(act(store, a).responsibleId, undefined)
+})
+
+test('creating a Responsible and a Team on the fly, never a Category', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'Zoé')
+  press(store, { kind: 'complete' })
+  tab(store)
+  type(store, 'Nouvelle')
+  assert.deepEqual(labels(store), [], 'a Category has no create row')
+  type(store, '')
+  press(store, { kind: 'escape' })
+  tab(store)
+  type(store, 'Loups')
+  press(store, { kind: 'complete' })
+  enter(store)
+  assert.equal(store.editor, null)
+  const zoe = store.doc.responsibles.find((r) => r.abbrev === 'Zoé')
+  assert.deepEqual(zoe && { abbrev: zoe.abbrev, name: zoe.name }, { abbrev: 'Zoé', name: '' })
+  assert.equal(act(store, a).responsibleId, zoe?.id)
+  const loups = store.doc.teams.find((x) => x.name === 'Loups')
+  assert.equal(act(store, a).teamId, loups?.id)
+  assert.equal(store.doc.categories.length, 3)
+  store.undo()
+  assert.equal(store.doc.responsibles.length, 3, 'one undo entry takes the minted ones too')
+  assert.equal(store.doc.teams.length, 2)
+})
+
+test('abandoning the session leaves nothing minted behind', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store)
+  type(store, 'Zoé')
+  press(store, { kind: 'complete' })
+  press(store, { kind: 'escape' })
+  assert.equal(store.editor, null)
+  assert.equal(store.doc.responsibles.length, 3)
+  assert.equal(store.dirty, false)
+})
+
+test('no result: the list stays open and says so; Enter and Tab refuse, then a key clears it', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store); tab(store)
+  type(store, 'zzz')
+  assert.deepEqual(session(store).suggestions, [], 'open and empty, not closed')
+  assert.equal(session(store).refused, false)
+  enter(store)
+  assert.equal(session(store).refused, true)
+  assert.ok(store.editor)
+  assert.equal(session(store).field, 'category')
+  assert.equal(session(store).draft.category, 'zzz')
+  assert.deepEqual(session(store).suggestions, [])
+  tab(store)
+  assert.equal(session(store).refused, true)
+  assert.equal(session(store).field, 'category', 'Tab does not move on')
+  assert.equal(store.dirty, false)
+  type(store, 'zzzz')
+  assert.equal(session(store).refused, false, 'the next keystroke clears it')
+  press(store, { kind: 'escape' })
+  assert.ok(store.editor, 'the first Escape closes the list')
+  assert.equal(session(store).suggestions, null)
+  press(store, { kind: 'escape' })
+  assert.equal(store.editor, null)
+})
+
+test('the name field never refuses', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  type(store, 'Rien de connu')
+  enter(store)
+  enter(store)
+  assert.equal(store.editor, null)
+  assert.equal(act(store, a).label, 'Rien de connu')
+})
+
+test('a taken Category is the one written', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, a)
+  tab(store); tab(store)
+  type(store, 'sdc')
+  tab(store)
+  assert.equal(session(store).categoryId, 'sport')
+  enter(store)
+  assert.equal(act(store, a).categoryId, 'sport')
+})
+
+test('a name pick shows its Category in the Category row', () => {
+  const { doc, a, dayId, trackId } = fixture()
+  const d = place(doc, { dayId, trackId, start: '10:00', end: '11:00', label: 'Dîner', categoryId: 'repas' })[0]
+  const store = createStore(d, 'edit')
+  open(store, a)
+  type(store, 'Din')
+  press(store, { kind: 'move', step: 1 }, { kind: 'complete' })
+  assert.equal(session(store).draft.category, 'Repas')
+})
+
+test('several activities that differ show mixed rows and write only what is touched', () => {
+  const { doc, a, alix, dayId, trackId } = fixture()
+  const [d2, b] = place(doc, { dayId, trackId, start: '10:00', end: '11:00', label: 'Autre', responsibleId: alix })
+  const store = createStore(d2, 'edit')
+  open(store, a, b)
+  assert.equal(session(store).mixed.responsible, true)
+  enter(store)
+  assert.equal(act(store, a).responsibleId, undefined)
+  assert.equal(act(store, b).responsibleId, alix)
+})

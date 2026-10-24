@@ -20,13 +20,13 @@ import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
-import { LIST_ROWS } from './editor.ts'
+import { FIELDS, LIST_ROWS } from './editor.ts'
 import { setActivityCategory } from './model.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { BoardRect } from './board/hit.ts'
 import type { Landing } from './board/landing.ts'
-import type { EditorSession } from './editor.ts'
+import type { EditorField, EditorSession, Entry } from './editor.ts'
 import type { BoardHit, EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
@@ -776,7 +776,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     head: HTMLElement
     number: HTMLElement
     list: HTMLElement
-    input: HTMLInputElement
+    /** Each field's input, and the box the list floats under when that field
+     *  is the one searching. */
+    inputs: Record<EditorField, HTMLInputElement>
+    holders: Record<EditorField, HTMLElement>
   } | null = null
 
   /** The widest a suggestion list gets, in rows; the room on screen caps it
@@ -809,7 +812,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const node = card.node
     card = null
     node.classList.add('activity-card-closing')
-    node.querySelector('input')?.setAttribute('disabled', '')
+    node.querySelectorAll('input').forEach((input) => { input.setAttribute('disabled', '') })
     setTimeout(() => { node.remove() }, CARD_CLOSING_MS)
   }
 
@@ -826,20 +829,42 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const list = el('ul', 'activity-card-list')
     list.hidden = true
     list.setAttribute('role', 'listbox')
-    const input = document.createElement('input')
-    input.className = 'activity-card-name'
-    input.type = 'text'
-    input.value = session.draft.label
-    input.placeholder = session.mixed.label ? '—' : ''
-    input.setAttribute('aria-label', t('Name'))
-    input.autocomplete = 'off'
+    const field = (name: EditorField, className: string, aria: string): HTMLInputElement => {
+      const input = document.createElement('input')
+      input.className = className
+      input.type = 'text'
+      input.value = session.draft[name]
+      input.placeholder = session.mixed[name] ? '—' : ''
+      input.setAttribute('aria-label', aria)
+      input.autocomplete = 'off'
+      input.addEventListener('input', () => { store.editorPress({ kind: 'text', value: input.value }) })
+      input.addEventListener('focus', () => { store.editorPress({ kind: 'focus', field: name }) })
+      return input
+    }
+    const input = field('label', 'activity-card-name', t('Name'))
     const close = el('button', 'activity-card-close', '✕')
     close.setAttribute('type', 'button')
     close.setAttribute('aria-label', t('Close'))
     head.append(number, input, close)
-    node.append(head, list)
-
-    input.addEventListener('input', () => { store.editorPress({ kind: 'text', value: input.value }) })
+    node.append(head)
+    const inputs = { label: input } as Record<EditorField, HTMLInputElement>
+    const holders = { label: head } as Record<EditorField, HTMLElement>
+    // the three reference rows; each ↗ is inert for now and points at the
+    // editor of its own entity (notes 156)
+    const rows: [EditorField, string][] = [['responsible', t('Responsible')], ['category', t('Category')], ['team', t('Team')]]
+    for (const [name, title] of rows) {
+      const row = el('div', 'activity-card-field')
+      const goto = el('button', 'activity-card-goto', '↗')
+      goto.setAttribute('type', 'button')
+      goto.setAttribute('tabindex', '-1')
+      goto.setAttribute('aria-label', t('Edit {what}', { what: title }))
+      inputs[name] = field(name, 'activity-card-input', title)
+      holders[name] = row
+      row.append(el('span', 'activity-card-field-name', title), inputs[name], goto)
+      node.append(row)
+    }
+    // a click on the list must not take the focus from the field
+    list.addEventListener('mousedown', (event) => { event.preventDefault() })
     close.addEventListener('click', () => { store.commitEditor() })
     // The card's keys, and ONLY the card's: nothing typed here reaches the
     // board's keymap, which is how `N` and `Backspace` can be letters
@@ -864,22 +889,24 @@ function planningView(doc: PlanningDoc): HTMLElement {
       }
       // → completes only from the end of the text; elsewhere it moves the caret
       else if (plain && event.key === 'ArrowRight') {
-        if ((store.editor?.suggestions?.length ?? 0) > 0 && input.selectionStart === input.value.length) {
+        const typing = event.target as HTMLInputElement
+        if ((store.editor?.suggestions?.length ?? 0) > 0 && typing.selectionStart === typing.value.length) {
           event.preventDefault()
           store.editorPress({ kind: 'complete' })
         }
       }
       else if (event.key === 'Escape') { event.preventDefault(); store.editorPress({ kind: 'escape' }) }
-      else if (event.key === 'Tab') { event.preventDefault(); store.editorPress({ kind: 'field', step: event.shiftKey ? -1 : 1 }) }
+      else if (event.key === 'Tab') { event.preventDefault(); store.editorPress({ kind: 'field', step: event.shiftKey ? -1 : 1 }); replayRefusal() }
       else if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault()
         const chain = event.ctrlKey || event.metaKey ? (event.shiftKey ? -1 : 1) : event.shiftKey ? -1 : undefined
         store.editorPress(chain === undefined ? { kind: 'enter' } : { kind: 'enter', chain })
+        replayRefusal()
       }
     })
 
     cols.append(node)
-    card = { node, ids: session.activityIds, head, number, list, input }
+    card = { node, ids: session.activityIds, head, number, list, inputs, holders }
     place(node, box, cols)
     updateCard(session)
     input.focus()
@@ -904,10 +931,38 @@ function planningView(doc: PlanningDoc): HTMLElement {
     card.head.className = plain || laid.ink === null ? 'activity-card-head board-box-plain' : `activity-card-head board-ink-${laid.ink}`
     card.head.style.background = plain ? '' : laid.color ?? ''
     card.number.textContent = session.activityIds.length === 1 ? laid?.number ?? '' : ''
-    if (card.input.value !== session.draft.label && !(session.mixed.label && !session.touched.has('label'))) {
-      card.input.value = session.draft.label
+    for (const name of FIELDS) {
+      const input = card.inputs[name]
+      if (input.value !== session.draft[name] && !(session.mixed[name] && !session.touched.has(name))) {
+        input.value = session.draft[name]
+      }
+      input.classList.toggle('activity-card-refused', session.refused && name === session.field)
+    }
+    // Tab moved the field: the focus follows, and the text is there to replace
+    const active = card.inputs[session.field]
+    if (card.node.contains(document.activeElement) && document.activeElement !== active) {
+      active.focus()
+      active.select()
     }
     showList(session)
+  }
+
+  /** A refusal that comes again must be seen again: the class is already on,
+   *  so take it off and put it back to restart the shake. */
+  function replayRefusal(): void {
+    if (card === null || store.editor?.refused !== true) return
+    const input = card.inputs[store.editor.field]
+    input.classList.remove('activity-card-refused')
+    void input.offsetWidth
+    input.classList.add('activity-card-refused')
+  }
+
+  /** What a reference list's special rows say: « aucune catégorie » to take a
+   *  value away, « créer … » to mint what was typed. */
+  function entryText(entry: Entry, field: EditorField): string {
+    if (entry.kind === 'create') return t('create “{name}”', { name: entry.label })
+    if (entry.kind === 'clear') return field === 'category' ? t('no category') : field === 'team' ? t('no team') : t('no responsible')
+    return entry.label
   }
 
   /** The suggestion list, floating over the rows below the field — or above
@@ -916,16 +971,25 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function showList(session: EditorSession): void {
     if (card === null) return
     const { node, list } = card
+    const holder = card.holders[session.field]
+    if (list.parentElement !== holder) holder.append(list)
     const rows = session.suggestions ?? []
+    // a reference row's list stays open on no result, to say so (notes 191);
+    // the name's does not — free text matching nothing is normal
+    const empty = rows.length === 0 && session.suggestions !== null && session.field !== 'label'
     list.replaceChildren()
-    list.hidden = rows.length === 0
-    if (rows.length === 0) return
+    list.hidden = rows.length === 0 && !empty
+    if (list.hidden) return
+    if (empty) list.append(el('li', 'activity-card-row activity-card-none', t('no result')))
     rows.forEach((row, i) => {
       const item = el('li', i === session.highlighted ? 'activity-card-row activity-card-row-on' : 'activity-card-row')
       item.setAttribute('role', 'option')
       const chip = el('span', 'activity-card-chip')
       if (row.color !== null) chip.style.background = row.color
-      item.append(chip, el('span', 'activity-card-row-text', row.label))
+      const entry = 'kind' in row ? row : null
+      // only a Category has a colour, so only its rows carry a chip (notes 193)
+      if (session.field === 'category' || session.field === 'label') item.append(chip)
+      item.append(el('span', 'activity-card-row-text', entry === null ? row.label : entryText(entry, session.field)))
       list.append(item)
     })
     // measure one row, then fit as many as the roomier side holds
@@ -936,8 +1000,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const head = board.querySelector('.board-head')
     const minY = scrolling?.scrollTop ?? 0
     const maxY = minY + (scrolling?.clientHeight ?? 0) - (head?.getBoundingClientRect().height ?? 0)
-    const top = node.offsetTop
-    const below = maxY - (top + node.offsetHeight)
+    // the room is measured from the field the list hangs under
+    const top = node.offsetTop + holder.offsetTop
+    const below = maxY - (top + holder.offsetHeight)
     const above = top - minY
     const flip = above > below
     const room = Math.max(below, above)

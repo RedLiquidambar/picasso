@@ -43,8 +43,9 @@ import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/l
 import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { labelToWrite, openSession, press } from './editor.ts'
+import type { Choice } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
-import { addActivity, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel } from './model.ts'
+import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -920,7 +921,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       const activities = current.activities.filter((a) => activityIds.includes(a.id))
       if (activities.length === 0) return false
-      session = openSession(activities)
+      session = openSession(current, activities)
       announce()
       return true
     },
@@ -948,11 +949,30 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const find = (id: string) => current.activities.find((a) => a.id === id)
       const labelChanged = label !== null && alive.some((id) => find(id)?.label !== label)
       const categoryChanged = category !== undefined && alive.some((id) => (find(id)?.categoryId ?? null) !== category)
+      // a reference row: an id that is still there, a null, or a name to mint
+      const reference = (choice: Choice, known: readonly { id: string }[], held: (a: Activity) => string | undefined): Choice => {
+        if (choice === undefined || (typeof choice === 'object' && choice !== null)) return choice
+        // gone since (a restore): drop it; unchanged: nothing to write
+        if (choice !== null && !known.some((x) => x.id === choice)) return undefined
+        return alive.every((id) => (held(find(id)!) ?? null) === choice) ? undefined : choice
+      }
+      const responsible = reference(closing.responsible, current.responsibles, (a) => a.responsibleId)
+      const team = reference(closing.team, current.teams, (a) => a.teamId)
       // the selection stays as it was: closing a card moves nothing
-      if (labelChanged || categoryChanged) {
+      if (labelChanged || categoryChanged || responsible !== undefined || team !== undefined) {
         let next = current
         if (label !== null) next = setActivityLabel(next, alive, label)
         if (category !== undefined) next = setActivityCategory(next, alive, category)
+        // a minted entry arrives with the rest, in the same undo entry: an
+        // abandoned session never reached here, so it left nothing behind
+        if (typeof responsible === 'object' && responsible !== null) {
+          next = addResponsible(next, { abbrev: responsible.create, name: '' })
+          next = setActivityResponsible(next, alive, next.responsibles[next.responsibles.length - 1].id)
+        } else if (responsible !== undefined) next = setActivityResponsible(next, alive, responsible)
+        if (typeof team === 'object' && team !== null) {
+          next = addTeam(next, { name: team.create })
+          next = setActivityTeam(next, alive, next.teams[next.teams.length - 1].id)
+        } else if (team !== undefined) next = setActivityTeam(next, alive, team)
         // a created activity's name joins the create's entry rather than
         // adding a second one (notes 151)
         const beforeCreate = closing.created ? past.pop() : undefined
@@ -1289,7 +1309,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     })
     // naming is part of creating: the card opens on it, and its Escape puts
     // back the snapshot `commit` just pushed (notes 151)
-    session = openSession([added], true)
+    session = openSession(next, [added], true)
     announce()
   }
 

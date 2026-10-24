@@ -6,36 +6,56 @@
 //
 // `store.ts` owns the session, the snapshot it will undo to and the single
 // undo entry; `main.ts` turns physical keys into the intentions below and
-// paints. This slice has one field, the name; the reference rows (Responsible,
-// Category, Team) arrive as more `EditorField`s and more of `EditorSession`.
+// paints. Four fields: the name, which is free text, and three reference rows
+// (Responsible, Category, Team) whose text only ever SELECTS an entry — or
+// names one to mint, for a Responsible and a Team. A minted entry is written
+// with the rest on commit, so abandoning a session leaves nothing behind.
 
-import type { Activity, PlanningDoc } from './model.ts'
+import type { Activity, PlanningDoc, Responsible } from './model.ts'
 
-export type EditorField = 'label'
+export type EditorField = 'label' | 'responsible' | 'category' | 'team'
+
+/** The Tab cycle, in the order the card shows its rows (notes 145). */
+export const FIELDS: readonly EditorField[] = ['label', 'responsible', 'category', 'team']
+
+type ReferenceField = Exclude<EditorField, 'label'>
+
+/** What a reference row will write: an id, null to clear, a name to mint
+ *  (Responsible and Team only), or undefined for no change. */
+export type Choice = string | null | { readonly create: string } | undefined
 
 export interface EditorSession {
   readonly activityIds: readonly string[]
   /** Opened by a create: Escape removes the activity too (notes 151). */
   readonly created: boolean
   readonly field: EditorField
-  /** What each field will write. */
+  /** What each field shows. */
   readonly draft: Readonly<Record<EditorField, string>>
+  /** What each field showed on open, for a reference row to fall back to. */
+  readonly initial: Readonly<Record<EditorField, string>>
   /** The activities disagree about this field: show `—` and write nothing
    *  unless it is touched (notes 162). */
   readonly mixed: Readonly<Record<EditorField, boolean>>
   readonly touched: ReadonlySet<EditorField>
-  /** The Category a chosen name suggestion carries, to be written with the
-   *  name: a string, or null for a pair with no Category (which clears it).
-   *  Undefined = no suggestion was chosen, and no Category is touched
-   *  (notes 159). */
+  /** The Category a chosen name suggestion or the Category row carries, to be
+   *  written with the name: a string, or null for none (which clears it).
+   *  Undefined = nothing chosen, and no Category is touched (notes 159). */
   readonly categoryId: string | null | undefined
-  /** The name suggestions on offer. null = closed; [] = OPEN AND EMPTY, the
-   *  distinction a refusal is built on (notes 191) — and one a list that
-   *  vanishes on a bad search cannot make. */
-  readonly suggestions: readonly Suggestion[] | null
+  /** `categoryId` came from a name pick, so typing in the name again takes it
+   *  back; one chosen on the Category row stays. */
+  readonly categoryFromName: boolean
+  readonly responsible: Choice
+  readonly team: Choice
+  /** The rows on offer. null = closed; [] = OPEN AND EMPTY, the distinction
+   *  a refusal is built on (notes 191) — and one a list that vanishes on a
+   *  bad search cannot make. */
+  readonly suggestions: readonly Row[] | null
   /** -1 = nothing highlighted: nothing is ever accepted on its own (notes
-   *  150). */
+   *  150), a lone match on a reference row apart (notes 192). */
   readonly highlighted: number
+  /** Enter or Tab was just refused: a reference row's search found nothing
+   *  (notes 191, 198). The next keystroke clears it. */
+  readonly refused: boolean
 }
 
 /** A name already in the planning, with the Category it was given there. One
@@ -47,12 +67,26 @@ export interface Suggestion {
   readonly color: string | null
 }
 
+/** A row of a reference list. `clear` is the « aucune … » row, on an empty
+ *  query only; `create` mints what was typed, for a Responsible or a Team. */
+export interface Entry {
+  readonly kind: 'entry' | 'clear' | 'create'
+  readonly id: string | null
+  readonly label: string
+  /** A Category's colour; nothing else has one (notes 193). */
+  readonly color: string | null
+}
+
+export type Row = Suggestion | Entry
+
+const isEntry = (row: Row): row is Entry => 'kind' in row
+
 /** How many rows a list shows at most; the room on screen caps it too, and
  *  that half is the adapter's. */
 export const LIST_ROWS = 8
 
 /** Lowercase, accents stripped: `equipe` finds « Équipe ». */
-const fold = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const fold = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 /** How well `query` matches `text`: 0 a prefix of the text, 1 a prefix of one
  *  of its words, 2 the acronym of its words, 3 a fragment; null for none. No
@@ -87,6 +121,44 @@ export function suggestNames(doc: PlanningDoc, query: string): Suggestion[] {
     .map((x) => x.s)
 }
 
+/** How a Responsible reads in a list and in its field: the abbreviation that
+ *  is printed on the board, and the name when there is one. */
+const responsibleLabel = (r: Responsible): string =>
+  r.abbrev === '' ? r.name : r.name === '' ? r.abbrev : `${r.abbrev} · ${r.name}`
+
+/** Every entry of a reference field, with the short key that ranks first
+ *  when it is a prefix of the query: a Category's `prefix`, a Responsible's
+ *  `abbrev`. A team of leaders is just its own entry — its members are never
+ *  searched (notes 160). */
+function entriesOf(doc: PlanningDoc, field: ReferenceField): { entry: Entry; key: string; name: string }[] {
+  const make = (id: string, label: string, color: string | null, key: string, name: string) =>
+    ({ entry: { kind: 'entry', id, label, color } as Entry, key, name })
+  if (field === 'category') return doc.categories.map((c) => make(c.id, c.name, c.color, c.prefix ?? '', c.name))
+  if (field === 'responsible') return doc.responsibles.map((r) => make(r.id, responsibleLabel(r), null, r.abbrev, r.name))
+  return doc.teams.map((x) => make(x.id, x.name, null, '', x.name))
+}
+
+/** The real entries `query` finds, by rank then alphabetically. */
+export function suggestReferences(doc: PlanningDoc, field: ReferenceField, query: string): Entry[] {
+  const q = fold(query).trim()
+  return entriesOf(doc, field)
+    .map((x) => ({ x, r: q !== '' && x.key !== '' && fold(x.key).startsWith(q) ? 0 : rank(x.name, query) }))
+    .filter((m): m is { x: ReturnType<typeof entriesOf>[number]; r: number } => m.r !== null)
+    .sort((a, b) => a.r - b.r || a.x.entry.label.localeCompare(b.x.entry.label, 'fr'))
+    .map((m) => m.x.entry)
+}
+
+/** The whole list for a reference field's text: the « aucune … » row first on
+ *  an empty query and ONLY then (it was stealing the lone-match rule by
+ *  matching through its own words, notes 192); a « créer … » row when nothing
+ *  matches a Responsible or a Team — never a Category (notes 161). */
+function referenceRows(doc: PlanningDoc, field: ReferenceField, text: string): Entry[] {
+  const found = suggestReferences(doc, field, text)
+  if (text.trim() === '') return [{ kind: 'clear', id: null, label: '', color: null }, ...found]
+  if (found.length === 0 && field !== 'category') return [{ kind: 'create', id: null, label: text.trim(), color: null }]
+  return found
+}
+
 /** What a key means to the card. The adapter holds one switch on
  *  `event.key` and nothing more; every rule is behind `press`. */
 export type EditorPress =
@@ -94,6 +166,7 @@ export type EditorPress =
   | { kind: 'move'; step: 1 | -1 }        // ↑ ↓
   | { kind: 'complete' }                   // →
   | { kind: 'field'; step: 1 | -1 }        // Tab / Shift+Tab
+  | { kind: 'focus'; field: EditorField }  // a click into another field
   | { kind: 'enter'; chain?: 1 | -1 }      // Enter / Ctrl+Enter / Shift+Enter
   | { kind: 'escape' }
 
@@ -101,20 +174,58 @@ export type EditorPress =
  *  it, or put everything back and close it. */
 export type EditorOutcome = 'stay' | 'commit' | 'cancel'
 
+/** The text a reference field shows for what it will write. */
+function textOf(doc: PlanningDoc, session: EditorSession, field: ReferenceField): string {
+  const choice = choiceOf(session, field)
+  if (choice === undefined) return session.initial[field]
+  if (choice === null) return ''
+  if (typeof choice === 'object') return choice.create
+  return entriesOf(doc, field).find((x) => x.entry.id === choice)?.entry.label ?? ''
+}
+
+export function choiceOf(session: EditorSession, field: ReferenceField): Choice {
+  return field === 'category' ? session.categoryId : session[field]
+}
+
+function withChoice(session: EditorSession, field: ReferenceField, choice: Choice): EditorSession {
+  return field === 'category'
+    ? { ...session, categoryId: choice as string | null | undefined }
+    : { ...session, [field]: choice }
+}
+
 /** A session over `activities` (at least one). */
-export function openSession(activities: readonly Activity[], created = false): EditorSession {
-  const labels = new Set(activities.map((a) => a.label))
-  const mixed = labels.size > 1
+export function openSession(doc: PlanningDoc, activities: readonly Activity[], created = false): EditorSession {
+  const mixedOf = (value: (a: Activity) => string | undefined) => new Set(activities.map(value)).size > 1
+  const label = (f: ReferenceField, id: string | undefined) =>
+    id === undefined ? '' : entriesOf(doc, f).find((x) => x.entry.id === id)?.entry.label ?? ''
+  const mixed = {
+    label: mixedOf((a) => a.label),
+    responsible: mixedOf((a) => a.responsibleId),
+    category: mixedOf((a) => a.categoryId),
+    team: mixedOf((a) => a.teamId),
+  }
+  const [first] = activities
+  const draft = {
+    label: mixed.label ? '' : first.label,
+    responsible: mixed.responsible ? '' : label('responsible', first.responsibleId),
+    category: mixed.category ? '' : label('category', first.categoryId),
+    team: mixed.team ? '' : label('team', first.teamId),
+  }
   return {
     activityIds: activities.map((a) => a.id),
     created,
     field: 'label',
-    draft: { label: mixed ? '' : activities[0].label },
-    mixed: { label: mixed },
+    draft,
+    initial: draft,
+    mixed,
     touched: new Set(),
     categoryId: undefined,
+    categoryFromName: false,
+    responsible: undefined,
+    team: undefined,
     suggestions: null,
     highlighted: -1,
+    refused: false,
   }
 }
 
@@ -125,52 +236,122 @@ export function press(
   key: EditorPress,
 ): { session: EditorSession; outcome: EditorOutcome } {
   const stay = (next: EditorSession) => ({ session: next, outcome: 'stay' as const })
-  const open = session.suggestions !== null && session.suggestions.length > 0
+  const field = session.field
+  const reference = field !== 'label'
+  /** A reference list is open even when empty — that is its refusal. The name's
+   *  is open only with rows: free text matching nothing is normal. */
+  const open = session.suggestions !== null && (session.suggestions.length > 0 || reference)
   /** The row `→` or `Enter` would take, if any. */
-  const chosen = (): Suggestion | undefined => session.suggestions?.[session.highlighted]
-  const take = (suggestion: Suggestion): EditorSession => ({
-    ...session,
-    draft: { ...session.draft, label: suggestion.label },
-    touched: new Set(session.touched).add('label'),
-    // always overwrites the Category, never the duration (notes 159)
-    categoryId: suggestion.categoryId,
-    suggestions: null,
-    highlighted: -1,
-  })
+  const chosen = (): Row | undefined => session.suggestions?.[session.highlighted]
+  // any key but a refused one clears a refusal
+  const base: EditorSession = { ...session, refused: false }
+  const closed = (s: EditorSession): EditorSession => ({ ...s, suggestions: null, highlighted: -1 })
+  const touch = (s: EditorSession): EditorSession => ({ ...s, touched: new Set(s.touched).add(field) })
+
+  /** Close the list on a reference field, putting its text back to what it
+   *  will write: nothing was chosen, so nothing typed survives. */
+  const revert = (s: EditorSession): EditorSession => {
+    const next = closed(s)
+    return reference ? { ...next, draft: { ...next.draft, [field]: textOf(doc, next, field) } } : next
+  }
+
+  const take = (row: Row): EditorSession => {
+    if (isEntry(row)) {
+      const choice: Choice = row.kind === 'clear' ? null : row.kind === 'create' ? { create: row.label } : row.id
+      const next = withChoice({ ...base, categoryFromName: field === 'category' ? false : base.categoryFromName }, field as ReferenceField, choice)
+      return closed(touch({ ...next, draft: { ...next.draft, [field]: row.kind === 'clear' ? '' : row.label } }))
+    }
+    // a name: always overwrites the Category, never the duration (notes 159)
+    return closed({
+      ...base,
+      draft: { ...base.draft, label: row.label, category: doc.categories.find((c) => c.id === row.categoryId)?.name ?? '' },
+      touched: new Set(base.touched).add('label'),
+      categoryId: row.categoryId,
+      categoryFromName: true,
+    })
+  }
+
+  /** What Tab and Enter do to a reference field's open list: the row it
+   *  settles on (highlighted, or the one real entry of a non-empty search),
+   *  a refusal when the search found nothing, or neither. */
+  const settle = (): Row | 'refuse' | undefined => {
+    const rows = session.suggestions ?? []
+    if (rows.length === 0) return 'refuse'
+    const row = chosen()
+    if (row !== undefined) return row
+    const entries = rows.filter((r) => isEntry(r) && r.kind === 'entry')
+    return session.draft[field].trim() !== '' && entries.length === 1 ? entries[0] : undefined
+  }
+  const refuse = () => stay({ ...session, refused: true })
+  const walk = (s: EditorSession, step: number): EditorSession =>
+    ({ ...closed(s), field: FIELDS[(FIELDS.indexOf(s.field) + step + FIELDS.length) % FIELDS.length] })
+
   switch (key.kind) {
-    case 'text':
-      return stay({
-        ...session,
-        draft: { ...session.draft, label: key.value },
-        touched: new Set(session.touched).add('label'),
-        // typing again un-chooses: the text is no longer that pair
-        categoryId: undefined,
-        // opens with the first keystroke and closes when the field empties
-        suggestions: key.value.trim() === '' ? null : suggestNames(doc, key.value),
-        highlighted: -1,
-      })
+    case 'text': {
+      const value = key.value
+      if (!reference) {
+        // typing again un-chooses a name pick: the text is no longer that pair
+        const unchoose = base.categoryFromName
+        return stay(touch({
+          ...base,
+          draft: { ...base.draft, label: value, ...(unchoose ? { category: base.initial.category } : {}) },
+          categoryId: unchoose ? undefined : base.categoryId,
+          categoryFromName: false,
+          // opens with the first keystroke and closes when the field empties
+          suggestions: value.trim() === '' ? null : suggestNames(doc, value),
+          highlighted: -1,
+        }))
+      }
+      // the list of a reference row stays open on an empty field too: the
+      // « aucune … » row is how a value is taken away. Emptying the field IS
+      // the hand clearing it
+      const typed = withChoice({ ...base, draft: { ...base.draft, [field]: value } }, field, value.trim() === '' ? null : choiceOf(base, field))
+      return stay(touch({ ...typed, suggestions: referenceRows(doc, field, value), highlighted: -1 }))
+    }
     case 'move': {
-      if (!open || session.suggestions === null) return stay(session)
+      if (!open || session.suggestions === null || session.suggestions.length === 0) return stay(session)
       const n = session.suggestions.length
       const from = session.highlighted
       return stay({ ...session, highlighted: from < 0 ? (key.step > 0 ? 0 : n - 1) : (from + key.step + n) % n })
     }
     case 'complete': {
-      if (!open || session.suggestions === null) return stay(session)
+      if (!open || session.suggestions === null || session.suggestions.length === 0) return stay(session)
       return stay(take(chosen() ?? session.suggestions[0]))
     }
     // two-stage, like Escape: with the list open it chooses (or, with nothing
-    // highlighted, only closes it); with it closed it validates (notes 180)
+    // to choose, only closes it); with it closed it validates (notes 180)
     case 'enter': {
-      if (!open) return { session, outcome: 'commit' }
-      const row = chosen()
-      return stay(row === undefined ? { ...session, suggestions: null, highlighted: -1 } : take(row))
+      if (!open) return { session: base, outcome: 'commit' }
+      if (!reference) {
+        const row = chosen()
+        return stay(row === undefined ? closed(base) : take(row))
+      }
+      const settled = settle()
+      if (settled === 'refuse') return refuse()
+      return stay(settled === undefined ? revert(base) : take(settled))
     }
     case 'escape':
-      return open ? stay({ ...session, suggestions: null, highlighted: -1 }) : { session, outcome: 'cancel' }
-    // one field, so Tab wraps onto itself
-    case 'field':
-      return stay(session)
+      return open ? stay(revert(base)) : { session: base, outcome: 'cancel' }
+    // Tab takes what Enter would, and moves on; it refuses where Enter does
+    // (notes 198)
+    case 'field': {
+      if (!open) return stay(walk(base, key.step))
+      if (!reference) {
+        const row = chosen()
+        return stay(walk(row === undefined ? closed(base) : take(row), key.step))
+      }
+      const settled = settle()
+      if (settled === 'refuse') return refuse()
+      return stay(walk(settled === undefined ? revert(base) : take(settled), key.step))
+    }
+    // the pointer went to another field: leave this one as Tab would, except
+    // that a click cannot be refused
+    case 'focus': {
+      if (key.field === field) return stay(session)
+      const settled = open && reference ? settle() : undefined
+      const left = settled === undefined || settled === 'refuse' ? revert(base) : take(settled)
+      return stay({ ...left, field: key.field })
+    }
   }
 }
 

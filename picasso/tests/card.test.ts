@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 
 import { createStore } from '../src/store.ts'
 import type { EditorStore } from '../src/store.ts'
-import type { EditorSession } from '../src/editor.ts'
+import type { EditorSession, Suggestion } from '../src/editor.ts'
 import { addCategory } from '../src/model.ts'
 import { boxOf, camp, last, place } from './board-fixtures.ts'
 
@@ -160,7 +160,7 @@ test('several activities: a differing name shows mixed and writes only if touche
   assert.equal(labelOf(store, c), 'Veillée')
 })
 
-test('Tab and the arrows leave a one-field card as it is', () => {
+test('Tab with no list open moves between fields and leaves the name as it is', () => {
   const { doc, a } = fixture()
   const store = createStore(doc, 'edit')
   store.openEditor([a])
@@ -198,7 +198,7 @@ function named() {
   return { doc, ids }
 }
 
-const listOf = (store: EditorStore) => draftOf(store)?.suggestions
+const listOf = (store: EditorStore) => draftOf(store)?.suggestions as readonly Suggestion[] | null | undefined
 
 test('the list is closed on open, opens with the first keystroke and closes when the text empties', () => {
   const { doc, ids } = named()
