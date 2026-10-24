@@ -1780,3 +1780,21 @@ chiffrés ne sont jamais instantanés en clair (règle héritée du noyau) ;
 l'historique de ceux-là reste hors de portée.
 **Portée :** `picasso/src/main.ts` (panneau, bouton, fenêtre),
 `picasso/src/history.ts` (`erase`, `list`).
+
+## 2026-10-24 — Le menu contextuel
+
+**Décision :** en mode édition, un clic droit sur la grille ouvre le menu de
+Picasso (`picasso/src/menu.ts` pour les éléments, calculés à partir du
+document ; `menu-ui.ts` pour le composant, qui ignore la grille). En mode
+lecture, et hors de la grille, le menu du navigateur reste. Aucune ouverture
+au clavier : chaque entrée a déjà sa touche. Un clic droit dans une sélection
+multiple la garde, ailleurs il sélectionne d'abord l'activité visée ; sur une
+case vide, menu court. « Nouvelle activité ici » et « Coller » prennent le
+point cliqué (minute arrondie au pas, colonne sous le pointeur), jamais la fin
+de la sélection, qui est la règle de `N` et de Ctrl+V. « Étendre » /
+« Contracter » n'apparaît que pour une seule activité. Le menu se ferme au
+défilement, à la perte de focus, et à toute touche qu'il ne gère pas.
+**Pourquoi :** voir `.scratch/picasso-activity-editor/notes.md` (163–166,
+193, 194).
+**Portée :** `picasso/src/menu.ts`, `menu-ui.ts`, `store.ts` (`setReference`,
+`createHere`, `pasteAt`, `canPaste`), `main.ts` (écouteur `contextmenu`).

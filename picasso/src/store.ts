@@ -35,9 +35,10 @@
 import { minutesOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
 import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
-import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, stepFrom } from './board/landing.ts'
+import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, snapToStep, stepFrom } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import { hitBoard, nearestBox } from './board/hit.ts'
+import type { BoardSpot } from './board/hit.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { columnPath, walkBoard } from './board/navigate.ts'
@@ -233,6 +234,21 @@ export interface EditorStore {
    *  selected: a place guessed from nothing would put activities where
    *  nobody asked (notes 63). */
   pasteClipboard(): boolean
+  /** A new activity at the point clicked: the hour from `spot`'s minute, on
+   *  its column — the pointer's rule, where `createAfterSelection` is the
+   *  keyboard's (notes 58, 194). Selected, and the card opens on it. False
+   *  in show mode, mid-gesture and with a card open. */
+  createHere(spot: BoardSpot): boolean
+  /** Paste at the point clicked: the clipboard's earliest-and-leftmost member
+   *  at `spot`'s minute and column, the others at their offsets. Unlike
+   *  `pasteClipboard` it needs no selection — the pointer is the place. */
+  pasteAt(spot: BoardSpot): boolean
+  /** Whether the clipboard holds anything — what greys a menu's Paste. */
+  readonly canPaste: boolean
+  /** Set one reference field of everything selected, or clear it with null,
+   *  as ONE undo entry — and none when it is already so. False in show mode,
+   *  with nothing selected, or for a value the planning does not hold. */
+  setReference(field: 'category' | 'responsible' | 'team', id: string | null): boolean
   /** The activity card's session, or null when no card is open. While one is
    *  open the board's own verbs are inert: only `editorPress`,
    *  `commitEditor` and `cancelEditor` act (notes 154). */
@@ -847,71 +863,52 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (currentMode !== 'edit' || gesture !== null || session !== null) return false
       const after = lastEnding(selection.ids)
       if (after === undefined) return false
-      // what the planning can still hold: a Day or a Track removed since the
-      // copy takes its activities out of the fragment, and a reference to
-      // something gone is dropped rather than carried into the file
-      const members = clipboard.filter((a) =>
-        current.days.some((d) => d.id === a.dayId)
-        && (a.trackId === undefined || current.tracks.some((t) => t.id === a.trackId)))
-      if (members.length === 0) return false
-      let next = current
-      const made: string[] = []
-      for (const a of members) {
-        next = addActivity(next, {
-          dayId: a.dayId,
-          ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
-          start: a.start,
-          end: a.end,
-          label: a.label,
-          ...(a.categoryId !== undefined && next.categories.some((c) => c.id === a.categoryId) ? { categoryId: a.categoryId } : {}),
-          ...(a.responsibleId !== undefined && next.responsibles.some((r) => r.id === a.responsibleId) ? { responsibleId: a.responsibleId } : {}),
-          ...(a.teamId !== undefined && next.teams.some((t) => t.id === a.teamId) ? { teamId: a.teamId } : {}),
-        })
-        made.push(next.activities[next.activities.length - 1].id)
-      }
-      // The copies sit where their originals were; the block rule that moves
-      // a selection then carries them, so the paste keeps a block's shape by
-      // the same arithmetic a drag does.
-      const layout = layoutBoard(next, { mode: currentMode })
-      const columnOf = (id: string): number | undefined => layout.boxes.find((b) => b.activityId === id)?.column
-      const firstColumnOf = (dayId: string): number | undefined => {
-        const at = layout.columns.findIndex((c) => c.dayId === dayId)
-        return at < 0 ? undefined : at
-      }
-      const placed = made.map((id) => next.activities.find((a) => a.id === id) as Activity)
-      // earliest, then leftmost; a common activity is leftmost of its Day
-      const rank = (a: Activity): number => a.trackId === undefined ? -1 : columnOf(a.id) ?? 0
-      const lead = placed.reduce((best, a) => {
-        const dm = minutesOf(a.start) - minutesOf(best.start)
-        return dm < 0 || (dm === 0 && rank(a) < rank(best)) ? a : best
+      return pasteAt(after.dayId, minutesOf(after.end), (layout) => {
+        // the paste point's column: the one `after` is in, else the cursor's
+        // on its Day, else that Day's first
+        const cursor = selection.cursor
+        const cursorAt = cursor === null || cursor.dayId !== after.dayId
+          ? undefined
+          : layout.columns.findIndex((c) => c.dayId === cursor.dayId && c.trackId === cursor.trackId)
+        return after.trackId === undefined
+          ? (cursorAt !== undefined && cursorAt >= 0 ? cursorAt : firstColumnOf(layout, after.dayId))
+          : layout.boxes.find((b) => b.activityId === after.id)?.column
       })
-      // the paste point's column: the one `after` is in, else the cursor's on
-      // its Day, else that Day's first
-      const cursor = selection.cursor
-      const cursorAt = cursor === null || cursor.dayId !== after.dayId
-        ? undefined
-        : layout.columns.findIndex((c) => c.dayId === cursor.dayId && c.trackId === cursor.trackId)
-      const target = after.trackId === undefined
-        ? (cursorAt !== undefined && cursorAt >= 0 ? cursorAt : firstColumnOf(after.dayId))
-        : columnOf(after.id)
-      const from = lead.trackId === undefined ? firstColumnOf(lead.dayId) : columnOf(lead.id)
-      const dayIndex = (dayId: string): number => next.days.findIndex((d) => d.id === dayId)
-      const landings = landGroup(next, layout, made, {
-        minutes: minutesOf(after.end) - minutesOf(lead.start),
-        columns: target === undefined || from === undefined ? 0 : target - from,
-        // a common activity keeps its Day offset from the lead, clamped at the
-        // last Day — it never creates one
-        dayOf: (dayId) => next.days[Math.min(next.days.length - 1, Math.max(0,
-          dayIndex(dayId) - dayIndex(lead.dayId) + dayIndex(after.dayId)))].id,
+    },
+
+    pasteAt(spot) {
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      return pasteAt(spot.dayId, snapToStep(current, spot.minutes), () => spot.column)
+    },
+
+    get canPaste() { return clipboard.length > 0 },
+
+    createHere(spot) {
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      createAt({
+        dayId: spot.dayId,
+        trackId: spot.trackId,
+        ...landBetween(current, spot.minutes, spot.minutes + NEW_ACTIVITY_MINUTES),
       })
-      next = moved(next, landings)
-      const head = next.activities.find((a) => a.id === lead.id)
-      commit(next, {
-        ids: made,
-        cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
-        anchorId: lead.id,
-        headId: lead.id,
-      })
+      return true
+    },
+
+    setReference(field, id) {
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      const ids = selection.ids.filter((m) => current.activities.some((a) => a.id === m))
+      if (ids.length === 0) return false
+      const pool = field === 'category' ? current.categories : field === 'responsible' ? current.responsibles : current.teams
+      // a value the planning does not hold is not written: the model would
+      // throw, and a stale menu is no reason to
+      if (id !== null && !pool.some((e) => e.id === id)) return false
+      const key = field === 'category' ? 'categoryId' : field === 'responsible' ? 'responsibleId' : 'teamId'
+      const changes = current.activities.some((a) => ids.includes(a.id) && (a[key] ?? null) !== id)
+      // already so everywhere: the menu was answered, and nothing is an edit
+      if (!changes) return true
+      const next = field === 'category' ? setActivityCategory(current, ids, id)
+        : field === 'responsible' ? setActivityResponsible(current, ids, id)
+        : setActivityTeam(current, ids, id)
+      commit(next, selection)
       return true
     },
 
@@ -1311,6 +1308,77 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     // back the snapshot `commit` just pushed (notes 151)
     session = openSession(next, [added], true)
     announce()
+  }
+
+  /** The first column a Day shows, or undefined when it shows none. */
+  function firstColumnOf(layout: BoardLayout, dayId: string): number | undefined {
+    const at = layout.columns.findIndex((c) => c.dayId === dayId)
+    return at < 0 ? undefined : at
+  }
+
+  /**
+   * Put the clipboard down with its earliest-and-leftmost member at
+   * `minutes` on Day `dayId`, in the column `columnOf` names on the board
+   * the copies make — the others at their relative offsets, the block clamped
+   * at the board's edges, selected afterwards (notes 167). Shared by the
+   * keyboard's paste, which places it after the selection, and the menu's,
+   * which places it where the pointer was.
+   */
+  function pasteAt(dayId: string, minutes: number, columnOf: (layout: BoardLayout) => number | undefined): boolean {
+    // what the planning can still hold: a Day or a Track removed since the
+    // copy takes its activities out of the fragment, and a reference to
+    // something gone is dropped rather than carried into the file
+    const members = clipboard.filter((a) =>
+      current.days.some((d) => d.id === a.dayId)
+      && (a.trackId === undefined || current.tracks.some((t) => t.id === a.trackId)))
+    if (members.length === 0) return false
+    let next = current
+    const made: string[] = []
+    for (const a of members) {
+      next = addActivity(next, {
+        dayId: a.dayId,
+        ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
+        start: a.start,
+        end: a.end,
+        label: a.label,
+        ...(a.categoryId !== undefined && next.categories.some((c) => c.id === a.categoryId) ? { categoryId: a.categoryId } : {}),
+        ...(a.responsibleId !== undefined && next.responsibles.some((r) => r.id === a.responsibleId) ? { responsibleId: a.responsibleId } : {}),
+        ...(a.teamId !== undefined && next.teams.some((t) => t.id === a.teamId) ? { teamId: a.teamId } : {}),
+      })
+      made.push(next.activities[next.activities.length - 1].id)
+    }
+    // The copies sit where their originals were; the block rule that moves
+    // a selection then carries them, so the paste keeps a block's shape by
+    // the same arithmetic a drag does.
+    const layout = layoutBoard(next, { mode: currentMode })
+    const boxColumn = (id: string): number | undefined => layout.boxes.find((b) => b.activityId === id)?.column
+    const placed = made.map((id) => next.activities.find((a) => a.id === id) as Activity)
+    // earliest, then leftmost; a common activity is leftmost of its Day
+    const rank = (a: Activity): number => a.trackId === undefined ? -1 : boxColumn(a.id) ?? 0
+    const lead = placed.reduce((best, a) => {
+      const dm = minutesOf(a.start) - minutesOf(best.start)
+      return dm < 0 || (dm === 0 && rank(a) < rank(best)) ? a : best
+    })
+    const target = columnOf(layout)
+    const from = lead.trackId === undefined ? firstColumnOf(layout, lead.dayId) : boxColumn(lead.id)
+    const dayIndex = (id: string): number => next.days.findIndex((d) => d.id === id)
+    const landings = landGroup(next, layout, made, {
+      minutes: minutes - minutesOf(lead.start),
+      columns: target === undefined || from === undefined ? 0 : target - from,
+      // a common activity keeps its Day offset from the lead, clamped at the
+      // last Day — it never creates one
+      dayOf: (id) => next.days[Math.min(next.days.length - 1, Math.max(0,
+        dayIndex(id) - dayIndex(lead.dayId) + dayIndex(dayId)))].id,
+    })
+    next = moved(next, landings)
+    const head = next.activities.find((a) => a.id === lead.id)
+    commit(next, {
+      ids: made,
+      cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
+      anchorId: lead.id,
+      headId: lead.id,
+    })
+    return true
   }
 
   /** The last-ENDING of the selected activities, which is the one `N`

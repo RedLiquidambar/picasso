@@ -24,7 +24,11 @@ import { FIELDS, LIST_ROWS } from './editor.ts'
 import { setActivityCategory } from './model.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
-import type { BoardRect } from './board/hit.ts'
+import type { BoardRect, BoardSpot } from './board/hit.ts'
+import { menuFor } from './menu.ts'
+import type { MenuAction } from './menu.ts'
+import { showMenu } from './menu-ui.ts'
+import type { MenuHandle } from './menu-ui.ts'
 import type { Landing } from './board/landing.ts'
 import type { EditorField, EditorSession, Entry } from './editor.ts'
 import type { BoardHit, EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
@@ -219,7 +223,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // paint would be a leak and a bug the day one is forgotten.
   view.addEventListener('pointerdown', (event) => {
     // the left button only — the right one belongs to the context menu, which
-    // this slice does not have
+    // opens on `contextmenu` below
     if (event.button !== 0) return
     const at = event.target instanceof Element ? event.target : null
     // the card is its own world: a press in it is the card's
@@ -377,6 +381,65 @@ function planningView(doc: PlanningDoc): HTMLElement {
     event.preventDefault()
     store.openEditor(store.selection.ids)
   })
+
+  // The context menu: Picasso's own in edit mode, on the grid; the browser's
+  // everywhere else and in show mode, where there is nothing to offer a
+  // reader and suppressing it would rob them of copy, print and open-in-new-tab
+  // (notes 165). It opens on the right-click and has no keyboard route
+  // (notes 164). The right button never reaches the pointerdown above, which
+  // is what lets a right-click inside a multi-selection keep it.
+  let menu: MenuHandle | null = null
+  store.subscribe(() => { if (store.mode !== 'edit') menu?.close() })
+  view.addEventListener('contextmenu', (event) => {
+    if (store.mode !== 'edit') return
+    const at = event.target instanceof Element ? event.target : null
+    if (at === null || at.closest('.activity-card') || !at.closest('.board-cols')) return
+    event.preventDefault()
+    menu?.close()
+    // a Ctrl-click (a right-click on a Mac) pressed as a left button first:
+    // whatever that started is not what the hand meant
+    abandon()
+    const activityId = at.closest<HTMLElement>('.board-box')?.dataset.activityId ?? null
+    // a click away from an open card writes what was typed (notes 153), and
+    // may repaint: the grid is found again afterwards
+    if (store.editor !== null) store.commitEditor()
+    const cols = board.querySelector<HTMLElement>('.board-cols')
+    if (cols === null) return
+    const metrics = measure(cols)
+    // the column UNDER the pointer, through the box when there is one (notes 194)
+    const spot = hitBoard(layout, metrics, pointIn(metrics, event))
+    if (spot === null) return
+    const known = activityId !== null && store.doc.activities.some((a) => a.id === activityId)
+    // Inside a selection of several, the selection is kept; anywhere else the
+    // activity pointed at is selected first, and nothing is, on a slot (notes 57)
+    if (!(known && store.selection.ids.length > 1 && store.selection.ids.includes(activityId))) {
+      store.clickBoard({ activityId: known ? activityId : null, column: spot.column })
+    }
+    const items = menuFor(store.doc, {
+      selected: store.selection.ids,
+      pointing: known ? 'activity' : 'slot',
+      canPaste: store.canPaste,
+    })
+    menu = showMenu(items, { x: event.clientX, y: event.clientY }, {
+      say: (item) => 'literal' in item && item.literal === true ? item.label : t(item.label),
+      onPick: (action) => { doMenuAction(action, spot) },
+    })
+  })
+
+  function doMenuAction(action: MenuAction, spot: BoardSpot): void {
+    switch (action.kind) {
+      case 'edit': store.openEditor(store.selection.ids); break
+      case 'set': store.setReference(action.field, action.id); break
+      case 'cut': store.cutSelection(); break
+      case 'copy': store.copySelection(); break
+      case 'paste': store.pasteAt(spot); break
+      case 'extend': store.spanSelection('right'); break
+      case 'contract': store.spanSelection('left'); break
+      case 'delete': store.deleteSelection(); break
+      case 'create': store.createHere(spot); break
+      case 'help': break
+    }
+  }
 
   view.addEventListener('pointermove', (event) => {
     if (grab === null) return
