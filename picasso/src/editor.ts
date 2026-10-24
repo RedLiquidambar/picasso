@@ -344,21 +344,14 @@ export function press(
       if (!open) return { session: base, outcome: 'commit' }
       // a chain is a power key and stays one-shot: it takes the row the plain
       // Enter would, then validates (a refusal still refuses)
-      if (key.chain !== undefined) {
-        if (!reference) {
-          const row = chosen()
-          return { session: row === undefined ? closed(base) : take(row), outcome: 'commit' }
-        }
-        const settled = settle()
-        return settled === 'refuse' ? refuse() : { session: take(settled), outcome: 'commit' }
-      }
+      const chained = (s: EditorSession) => (key.chain === undefined ? stay(s) : { session: s, outcome: 'commit' as const })
       if (!reference) {
         const row = chosen()
-        return stay(row === undefined ? closed(base) : take(row))
+        return chained(row === undefined ? closed(base) : take(row))
       }
       const settled = settle()
       if (settled === 'refuse') return refuse()
-      return stay(take(settled))
+      return chained(take(settled))
     }
     case 'escape':
       return open ? stay(revert(base)) : { session: base, outcome: 'cancel' }
