@@ -143,6 +143,7 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
         if (item.type === 'submenu') { openSub(level, i); return }
         finish(item.action)
       })
+      node.append(row)
     })
     return level
   }

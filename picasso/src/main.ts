@@ -1045,6 +1045,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // a reference row's list stays open on no result, to say so (notes 191);
     // the name's does not — free text matching nothing is normal
     const empty = rows.length === 0 && session.suggestions !== null && session.field !== 'label'
+    // as wide as the field it answers and hanging under it, not across the card
+    const under = card.inputs[session.field]
+    list.style.left = `${under.offsetLeft}px`
+    list.style.right = 'auto'
+    list.style.width = `${under.offsetWidth}px`
     list.replaceChildren()
     list.hidden = rows.length === 0 && !empty
     if (list.hidden) return
