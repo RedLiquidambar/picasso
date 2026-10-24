@@ -973,6 +973,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
       }
     })
 
+    // a chain can land on a box off screen: bring it into view first, clear
+    // of the sticky header and axis, as `reveal` does for the selection
+    if (box !== null) {
+      const head = board.querySelector('.board-head')
+      const axis = board.querySelector('.board-axis')
+      box.style.scrollMarginTop = `${head === null ? 0 : head.getBoundingClientRect().height}px`
+      box.style.scrollMarginLeft = `${axis === null ? 0 : axis.getBoundingClientRect().width}px`
+      box.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
     cols.append(node)
     card = { node, ids: session.activityIds, head, number, list, inputs, holders }
     place(node, box, cols)
