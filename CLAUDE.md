@@ -13,12 +13,12 @@ single self-contained HTML file, in the spirit of the
 
 **The app exists, and it edits.** A `picasso.html` built from this repo
 opens a real timetable, reads and validates the planning it carries,
-lets you build and rearrange the planning on the board, and writes itself
-back to disk. A file still opens read-only unless *this* machine last left
-*that* document in edit mode. In edit mode you can create, delete, move,
-copy, resize and select activities — the whole of what the pointer and the
-keyboard can do with the board's own boxes — but not yet name them (see
-*next steps*).
+lets you build and rearrange the planning on the board, name its activities
+and set their Category, Responsible and Team, and writes itself back to disk.
+A file still opens read-only unless *this* machine last left *that* document
+in edit mode. In edit mode you can create, delete, move, copy, resize, select,
+name, cut and paste activities, from the pointer, the keyboard or a context
+menu.
 
 - `picasso/` — the app. `src/model/` is the `picasso/planning` document
   model (types, mutations, validation) — pure, and compiled without DOM
@@ -77,6 +77,31 @@ The kernel's `autosave.ts` was changed in shape on purpose, with no
 compatibility layer, because no Picasso file has been distributed yet — that
 exception expires at the first release.
 
+**The fourth slice is in** (on `main`, 2026-10-22 to 2026-10-24): the activity
+editor, the context menu and the clipboard. A *card* grows out of the selected
+box (`Enter`, double-click, or by itself after a create) with the name, a
+Responsible, a Category and a Team; each reference row is a search field whose
+list opens on typing; a search matching nothing says so and refuses; Escape
+closes the list, then abandons; the whole card is one undo entry, a create
+folded into it; `Ctrl+Enter` / `Shift+Enter` chain to the next / previous
+activity across the whole board in reading order; one card over several
+activities writes only what was touched. A right-click opens a context menu
+(edit, direct Category / Responsible / Team, cut, copy, paste, whole-day
+extend, delete, new activity *here*); cut, copy and paste work inside the
+document; `C`+arrow copies. **Five decisions reverse the editing foundation's
+log** (Team joins Tab, the list opens on typing, Enter is two-stage, no title
+row, the native menu is suppressed in edit mode only) and six more deviate
+from the spec as it was written (first match on Tab/Enter reversing the
+« unique match only » rule, a non-matching Responsible or Team created on
+Enter, a Responsible of up to three letters is initials, a mouse-pickable
+list, whole-board chaining, ticket 06 needing no source change) —
+all named in `docs/DECISIONS.md`, the 2026-10-22 entry « La fiche d'activité »
+and the 2026-10-24 menu entry. The log behind them is
+`.scratch/picasso-activity-editor/notes.md` (decisions 140–200); the
+throwaway prototype and its 62 checks stay in that tree as the record of what
+was judged by hand (two passes, 2026-10-22). The card's adapter in `main.ts`
+needs the same browser pass as any other change to it.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -85,12 +110,13 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps continue that scope list**: the inline editor (naming and
-editing an activity — a created one arrives unnamed, on purpose), the
-clipboard, context menus (also the only discoverable
-way to the whole-day extend), the activity library — and after those, phone
-mode, PDF export, live collaboration, and a "start a new planning from this
-one" template flow. `.scratch/picasso-editing-foundation/` and
+**The next steps continue that scope list**: the activity library (and its own
+Categories), the three dedicated editors the card's inert `↗` buttons point at
+(Responsible, Category, Team — a named follow-up, since the card mints
+Responsibles with no name), the shortcut sheet (the menu's `Aide` is inert),
+cross-document paste, and the header and time-axis context menus — and after
+those, phone mode, PDF export, live collaboration, and a "start a new
+planning from this one" template flow. `.scratch/picasso-editing-foundation/` and
 `.scratch/picasso-create-resize-select/` have the decision logs and their
 "Decided now, built later" tables: most of the above is already *designed*
 there, which is what a slice should read before re-deciding it.
@@ -271,7 +297,7 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 
 Past work, with the reasoning that produced it, is in `.scratch/`: the
 document-model, board-render, editing-foundation and create-resize-select
-trees are finished
+trees are finished, as is `picasso-activity-editor`
 (their specs and tickets are worth reading before reopening a decision
 they settled), `picasso-board-render/notes.md` is the 42-point log of the
 design session behind the first two, and

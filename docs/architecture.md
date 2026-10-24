@@ -180,14 +180,15 @@ ne glisse pas entre deux — et un fichier qui promet d'être autonome ne
 s'alourdit pas de deux dépendances pour un système de poignées qu'on
 réécrit en dix lignes.
 
-Ce qui est écrit à ce jour : **déplacer** une activité ou un bloc, à la
+Ce qui est écrit à ce jour : **nommer** une activité (la fiche, plus bas), le
+**menu contextuel** et le **presse-papiers** du document ; **déplacer** une activité ou un bloc, à la
 souris et au clavier, dans le temps, d'une Track et d'un Jour à l'autre ; les
 **copier** (Ctrl ou `C` tenu) ; **redimensionner** sur les bords haut et bas ;
 **étendre** à tout le Jour et revenir ; **créer** (un glisser sur la grille
 vide, ou `N`) ; **supprimer** ; et **sélectionner** à l'unité, en plage, au
-Ctrl-clic et au lasso. Pas encore : l'éditeur en ligne, le presse-papiers, les
-menus contextuels, la bibliothèque, l'auto-sauvegarde — chacun est une tranche
-à lui, et ce qui en est déjà tranché vit dans `.scratch/`.
+Ctrl-clic et au lasso. Pas encore : la bibliothèque et les trois éditeurs
+dédiés (Responsable, Catégorie, Team) — chacun est une tranche à lui, et ce
+qui en est déjà tranché vit dans `.scratch/`.
 
 ### Le geste tel qu'il est construit
 
@@ -265,6 +266,67 @@ capture, les clones et contours, le défilement, les rangs de la sélection
 posés en direct pendant un lasso. L'arithmétique est entière dans des modules
 purs ; l'adaptateur se vérifie dans un navigateur.
 
+### La fiche, à côté du geste
+
+Même coupure que le geste, pour la même raison : toutes les règles dans un
+module pur, l'état dans le store, la traduction dans l'adaptateur.
+
+1. **`editor.ts`**, pur, sans état à lui : `openSession(doc, activities)`
+   prend les activités dont la fiche parle (une ou plusieurs) et rend une
+   `EditorSession` — brouillon des quatre champs (nom, Responsable, Catégorie,
+   Team), champ courant, ensemble des champs **touchés**, liste de
+   propositions, ligne mise en évidence, drapeau de refus. `press(doc, session,
+   key)` rend la session suivante et un résultat `stay` / `commit` / `cancel`.
+   `key` est une **intention** (`text`, `move`, `complete`, `enter` avec son
+   éventuel enchaînement, `escape`, `field`, `pick`, `focus`), jamais une
+   touche physique. Un champ non touché n'écrit rien, quelles que soient les
+   valeurs qu'il montre (« — » pour des valeurs différentes). La recherche
+   (`suggestNames`, `suggestReferences` : insensible à la casse et aux accents ;
+   préfixe de `prefix`/`abbrev`, préfixe d'un mot, acronyme, sous-chaîne) y vit
+   aussi, avec `newResponsible` (trois lettres ou moins : initiales ; plus :
+   nom).
+2. **`store.ts`**, un seul point d'entrée par intention : `openEditor(ids)`,
+   `editorPress(key)`, `commitEditor()` (la ✕ et le clic dehors),
+   `cancelEditor()`. Tant qu'une session est ouverte, toute autre entrée du
+   store est inerte, comme pendant un geste. À la validation, le store écrit
+   **une seule entrée d'annulation** — rien du tout si rien n'a été touché —,
+   et sur une fiche ouverte par une création la création y est repliée, de
+   sorte qu'Échap la défait avec le reste. `chainFrom` (Ctrl/Maj+Entrée)
+   valide, puis sélectionne et ouvre la fiche de l'activité suivante ou
+   précédente dans l'**ordre de lecture du board entier** (Jour, Track,
+   heure).
+3. **L'adaptateur, dans `main.ts`** : il peint la fiche à partir de
+   l'`EditorSession` que le store décrit (en-tête à la couleur de la
+   Catégorie, trois lignes, liste flottante ouverte au-dessus s'il manque de la
+   place dessous, anneau et secousse d'un refus), garde en vie une fiche qui se
+   ferme le temps de son animation (le « fantôme »), et ne fait que traduire
+   `event.key` en intentions. Il suspend le clavier du board en bloc tant
+   qu'une fiche est ouverte. L'écouteur de clic extérieur tourne en
+   **capture** et ignore le bouton droit — sans quoi un clic sur une
+   proposition (que l'acceptation retire du DOM) passe pour un clic dehors, et
+   un clic droit dans une sélection multiple la défait avant `contextmenu`.
+
+Comme pour le geste, ce que fait `main.ts` n'a pas de couture de test ; les
+règles, elles, le sont (`card*.test.ts`, `chain.test.ts`).
+
+### Le menu, comme la légende
+
+`menu.ts` projette le document en **éléments de menu** — des données, pas du
+balisage —, comme `board/blocks.ts` le projette en légende : selon la
+sélection et le point cliqué, `Éditer…`, les trois sous-menus (Catégorie,
+Responsable, Team, seule la première avec des pastilles de couleur), le
+presse-papiers, l'extension au jour entier dans les deux sens (une seule
+activité), `Supprimer`, `Nouvelle activité ici` et une `Aide` inerte.
+`menu-ui.ts` est le composant, qui ne sait rien de la grille : positionnement
+contre les bords, sous-menus (délai à l'entrée, aucun à la sortie), navigation
+au clavier, fermeture au défilement ou à la perte de focus. `main.ts` ne fait
+que l'écouteur `contextmenu` : il n'agit qu'en mode édition et sur la grille
+(sinon le menu du navigateur reste), garde la sélection si le clic tombe dedans
+et la remplace sinon, et lit le **point cliqué** pour `Nouvelle activité ici`
+et `Coller` (`pasteAt`) — alors que `N` et Ctrl+V gardent la règle du clavier,
+après la sélection. Le presse-papiers est celui du document (`copySelection`,
+`cutSelection`, `pasteClipboard` du store) : aucune donnée hors du planning.
+
 ### Ce qui reste à écrire, et ce qui en est déjà tranché
 
 Ces points **ne sont pas câblés** :
@@ -272,8 +334,9 @@ Ces points **ne sont pas câblés** :
 - **Les indices de dépôt, le Jour fantôme et le marqueur de Track masquée**
   (« affordances du mode édition ») : créer un *Jour* est un changement de
   mise en page, pas un geste.
-- **L'éditeur en ligne**, le presse-papiers, les menus contextuels (l'extension
-  au jour entier n'a aujourd'hui pour indice que le curseur `ew-resize`).
+- **Les menus de l'en-tête et de l'axe du temps**, la **feuille des
+  raccourcis** (l'entrée « Aide » du menu est inerte), le **collage entre
+  documents**, les **trois éditeurs dédiés** et la **bibliothèque**.
 - **L'aperçu ne montre pas la demi-largeur des couloirs** quand un dépôt
   tombe dans un intervalle occupé (lacune assumée, voir
   [DECISIONS.md](DECISIONS.md), 2026-10-18).

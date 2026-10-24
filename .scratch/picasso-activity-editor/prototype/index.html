@@ -1,0 +1,1512 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype — la carte d'édition d'activité</title>
+<!--
+  JETABLE. Aucun import de picasso/src/ : ce fichier ne doit jamais devenir
+  l'implémentation. Données inventées. Ce qu'on vient juger ici (notes.md,
+  « Ce que le prototype doit trancher ») :
+
+    1. l'anatomie de la carte : ~17 rem, une ligne par champ, la ligne de
+       titre — est-ce que ça se lit comme un formulaire ou comme une boîte
+       enflée ?
+    2. l'animation « elle pousse depuis le centre de la boîte » — repère ou
+       désorientation ? un simple fondu fait-il mieux ?
+    3. le recadrage / la bascule au bord du Board (dernier jour, bas de la
+       grille) — à quelle marge ?
+    4. la liste flottante : hauteur maximale, confort du recouvrement des
+       lignes du dessous, tri alphabétique seul contre pertinence-puis-alpha
+    5. tout le jeu de touches (décisions 148–151) : Tab-accepte,
+       l'enchaînement Ctrl+Entrée, l'Échap en deux temps, et
+       « rien n'est jamais accepté tout seul » — garde-fou ou agacement ?
+
+  Hors sujet ici, volontairement : le menu contextuel (170), le
+  presse-papiers, C+flèches. Les conclusions vont dans ../notes.md.
+-->
+<style>
+/* ── jetons repris de picasso/src/style.css (copiés, pas importés) ── */
+:root {
+  color-scheme: light dark;
+  --bg:#fbfaf7; --fg:#1d1c1a; --muted:#6a6660; --line:#e2ded6; --alarm:#a3341f;
+  --rule-hour:#d6d1c7; --day-edge:#8a857c; --day-tint:#f3f1ec;
+  --surface:#fbfaf7; --chrome:#ebe8e1; --box-plain:#e9e6df;
+  --sel:#2f6fd0; --sel-glow:rgb(47 111 208 / .40);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#1a1917; --fg:#ece9e3; --muted:#9a948b; --line:#34322e; --alarm:#f08a6d;
+    --rule-hour:#3b3935; --day-edge:#8a857c; --day-tint:#211f1d;
+    --surface:#232120; --chrome:#121110; --box-plain:#33312d;
+    --sel:#fbfaf7; --sel-glow:rgb(251 250 247 / .40);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin:0; height:100vh; display:flex; flex-direction:column;
+  background:var(--bg); color:var(--fg);
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+
+/* ── le chrome du prototype (rien de tout ça n'est le produit) ── */
+.panel {
+  flex:none; display:flex; flex-wrap:wrap; gap:.4rem 1.1rem; align-items:center;
+  padding:.5rem .8rem; border-bottom:1px solid var(--line);
+  background:var(--surface); font-size:.78rem;
+}
+.panel fieldset { border:0; margin:0; padding:0; display:flex; gap:.3rem; align-items:center; }
+.panel b { font-weight:600; color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.04em; }
+.panel label { display:inline-flex; gap:.2rem; align-items:center; cursor:pointer; }
+.readout {
+  flex:none; padding:.3rem .8rem; min-height:1.9rem;
+  border-bottom:1px solid var(--line); background:var(--chrome);
+  font:.8rem/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.readout .intent { font-weight:700; }
+.readout .dim { color:var(--muted); }
+.notes { flex:none; padding:.45rem .8rem; border-top:1px solid var(--line); color:var(--muted); font-size:.74rem; }
+.notes kbd {
+  font:inherit; font-size:.72rem; padding:0 .25rem;
+  border:1px solid var(--line); border-radius:3px; background:var(--chrome); color:var(--fg);
+}
+
+/* ── le Board : mêmes dimensions que picasso/src/style.css ── */
+.board-frame { flex:1; min-height:0; display:flex; }
+.board {
+  --board-axis-width:6.5rem; --board-col-width:7rem; --board-row-height:1.5rem;
+  flex:1; min-height:0; overflow:auto; font-size:.8rem; line-height:1.2;
+}
+.board-head, .board-body { display:flex; width:max-content; }
+.board-head { position:sticky; top:0; z-index:3; background:var(--chrome); border-bottom:1px solid var(--day-edge); }
+.board-corner, .board-axis {
+  position:sticky; left:0; flex:none; width:var(--board-axis-width);
+  background:var(--chrome); border-right:1px solid var(--day-edge);
+}
+.board-corner { z-index:4; }
+.board-axis { z-index:2; }
+.board-corner, .board-head-cols { display:grid; grid-auto-rows:var(--board-row-height); }
+.board-head-cols, .board-cols { grid-template-columns:var(--board-columns); }
+.board-row-label, .board-cell {
+  display:block; line-height:var(--board-row-height); padding:0 .35rem;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  border-bottom:1px solid var(--line);
+}
+.board-row-label { text-align:right; color:var(--muted); font-weight:700; font-size:.75rem; }
+.board-cell { text-align:center; border-left:1px solid var(--line); }
+.board-cell-date { font-weight:600; }
+.board-cell-track { color:var(--muted); }
+.board-day-start { border-left:1px solid var(--day-edge); }
+.board-body { position:relative; }
+.board-cols { display:grid; position:relative; isolation:isolate; height:100%; border-bottom:1px solid var(--rule-hour); }
+.board-col { grid-row:1; position:relative; border-left:1px solid var(--rule-hour); }
+.board-col.board-day-start { border-left:1px solid var(--day-edge); }
+.board-day-even::before { content:''; position:absolute; inset:0; z-index:-1; background:var(--day-tint); }
+.board-lines { position:absolute; inset:0; pointer-events:none; }
+.board-line { position:absolute; left:0; right:0; border-top:1px dashed var(--rule-hour); }
+.board-line-hour { border-top-style:solid; }
+.board-time { position:absolute; right:.35rem; padding-top:.1rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+.board-box {
+  grid-row:1; align-self:start; position:relative; z-index:1;
+  --lane:0; --lanes:1; --gutter:1px;
+  margin-left:calc(100% * var(--lane) / var(--lanes) + var(--gutter));
+  width:calc(100% / var(--lanes) - 2 * var(--gutter));
+  margin-top:calc(var(--offset) + var(--gutter));
+  height:calc(var(--height) - 2 * var(--gutter));
+  min-width:0; border-radius:3px; cursor:default;
+  box-shadow:inset 0 0 0 1px rgb(0 0 0 / .14), inset 0 1px 0 rgb(255 255 255 / .3), 0 1px 1px rgb(0 0 0 / .2);
+  font-size:.75rem; line-height:1.15;
+}
+.board-box-inner { position:absolute; inset:0; overflow:hidden; border-radius:3px; padding:2px 4px 1px; overflow-wrap:anywhere; }
+.board-box-plain { background:var(--box-plain); color:var(--fg); }
+.board-ink-dark { color:#1d1c1a; }
+.board-ink-light { color:#fbfaf7; }
+.board-box-who { opacity:.75; font-size:.7rem; }
+.board-box-number { font-weight:700; }
+.board-box.sel {
+  z-index:4;
+  box-shadow: inset 0 0 0 2px var(--sel), 0 0 0 2px var(--sel-glow), 0 0 9px 2px var(--sel-glow);
+}
+.board-box.editing { opacity:.45; }
+
+/* ── LA CARTE — c'est elle qu'on vient juger ── */
+.card {
+  position:absolute; z-index:20; width:calc(var(--card-w) * 1rem);
+  background:var(--surface); color:var(--fg);
+  border:1px solid var(--day-edge); border-radius:6px;
+  box-shadow:0 12px 34px rgb(0 0 0 / .38);
+  font-size:.8rem;
+}
+.card-head {
+  display:flex; align-items:center; gap:.3rem;
+  padding:.3rem .2rem .3rem .5rem;
+  border-bottom:1px solid var(--line); border-radius:5px 5px 0 0;
+  background:var(--box-plain);
+}
+.card-head input {
+  flex:1; min-width:0; font:inherit; font-size:1.02rem;
+  background:transparent; border:0; color:inherit; padding:.1rem .2rem; border-radius:3px;
+}
+/* sur une couleur de catégorie, ni le bleu de sélection ni le blanc ne
+   portent : c'est l'encre de la boîte qui sert de liseré */
+.card-head input:focus { outline:2px solid currentColor; outline-offset:0; }
+.card-head.board-ink-dark input:focus { background:rgb(255 255 255 / .45); }
+.card-head.board-ink-light input:focus { background:rgb(0 0 0 / .22); }
+.card-head input::placeholder { color:currentColor; opacity:.55; }
+.card-close {
+  font:inherit; font-size:.85rem; line-height:1; padding:.05rem .3rem;
+  border:0; border-radius:3px; background:transparent; color:inherit;
+  opacity:.65; cursor:pointer;
+}
+.card-close:hover { opacity:1; background:rgb(0 0 0 / .12); }
+.card-rows { padding:.25rem 0; position:relative; }
+.card-row { display:flex; align-items:center; gap:.3rem; padding:.15rem .45rem; }
+
+.card-key { flex:none; width:3.4rem; color:var(--muted); font-size:.72rem; }
+.card-prefix { flex:none; color:var(--muted); font-weight:700; font-size:.78rem; }
+.card-chip { flex:none; width:.72rem; height:.72rem; border-radius:2px; box-shadow:inset 0 0 0 1px rgb(0 0 0 / .3); }
+.card-chip.none { background:repeating-linear-gradient(45deg, var(--rule-hour) 0 2px, transparent 2px 4px); }
+.card input {
+  flex:1; min-width:0; font:inherit; background:transparent;
+  border:0; color:inherit; padding:.1rem .2rem; border-radius:3px;
+}
+.card input::placeholder { color:var(--muted); opacity:.9; }
+.card input:focus { outline:2px solid var(--sel); outline-offset:0; background:var(--chrome); }
+.card-go {
+  flex:none; font:inherit; font-size:.78rem; line-height:1; padding:.15rem .3rem;
+  border:1px solid var(--line); border-radius:3px; background:transparent; color:var(--muted);
+}
+.card-go[disabled] { opacity:.45; cursor:not-allowed; }
+/* la liste FLOTTE au-dessus des lignes du dessous : la hauteur de la carte
+   ne bouge jamais pendant qu'on cherche (décision 157) */
+.card-list {
+  position:absolute; left:.3rem; right:.3rem; z-index:3;
+  overflow-y:auto; background:var(--surface);
+  border:1px solid var(--day-edge); border-radius:4px;
+  box-shadow:0 10px 24px rgb(0 0 0 / .4);
+}
+.card-item { display:flex; align-items:center; gap:.4rem; padding:.2rem .45rem; white-space:nowrap; cursor:pointer; }
+.card-item.on { background:var(--sel); color:var(--bg); }
+.card-item .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.card-item .dim { color:var(--muted); font-size:.72rem; }
+.card-item.on .dim { color:var(--bg); opacity:.75; }
+.card-item-create { border-top:1px solid var(--line); font-style:italic; }
+/* 191 : un refus se voit. Le champ tremble et se cercle d'alarme — il ne
+   corrige rien tout seul et n'efface rien. */
+@keyframes card-refuse {
+  0%, 100% { transform:translateX(0); }
+  25% { transform:translateX(-5px); }
+  75% { transform:translateX(5px); }
+}
+.card-shake { animation:card-refuse .22s ease-in-out; }
+.card input.bad, .card-head input.bad { box-shadow:inset 0 0 0 2px var(--alarm); }
+.card-item-empty { padding:.25rem .45rem; color:var(--muted); font-style:italic; }
+
+.card-anim { transition:transform .14s ease-out, opacity .14s ease-out; }
+
+/* ── le menu contextuel : position FIXE, hors du Board, donc insensible à
+      son repeinturage et à son défilement (il se ferme au défilement, 166) ── */
+.menu {
+  position:fixed; z-index:40; min-width:12.5rem;
+  background:var(--surface); border:1px solid var(--day-edge); border-radius:5px;
+  box-shadow:0 12px 30px rgb(0 0 0 / .4); padding:.2rem 0; font-size:.8rem;
+}
+.menu-item { display:flex; align-items:center; gap:.45rem; padding:.22rem .6rem; white-space:nowrap; cursor:default; }
+.menu-item.on { background:var(--sel); color:var(--bg); }
+.menu-item .grow { flex:1; }
+.menu-item .arrow { opacity:.55; font-size:.7rem; }
+.menu-item .dim { color:var(--muted); font-size:.72rem; }
+.menu-item.on .dim { color:var(--bg); opacity:.75; }
+.menu-item.soft { color:var(--muted); }
+.menu-sep { height:1px; margin:.25rem .45rem; background:var(--line); }
+.card-seed { transform:scale(.2); opacity:0; }
+.card-seed-fade { opacity:0; }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <fieldset>
+    <b>Largeur</b>
+    <label><input type="radio" name="w" value="15"> 15 rem</label>
+    <label><input type="radio" name="w" value="17" checked> 17 rem</label>
+    <label><input type="radio" name="w" value="20"> 20 rem</label>
+  </fieldset>
+  <fieldset>
+    <b>Apparition</b>
+    <label><input type="radio" name="anim" value="grow" checked> depuis le centre</label>
+    <label><input type="radio" name="anim" value="fade"> fondu</label>
+    <label><input type="radio" name="anim" value="none"> aucune</label>
+  </fieldset>
+  <fieldset>
+    <b>Ancrage</b>
+    <label><input type="radio" name="anchor" value="centre" checked> centrée sur la boîte</label>
+    <label><input type="radio" name="anchor" value="below"> sous la boîte</label>
+  </fieldset>
+  <fieldset>
+    <b>Liste</b>
+    <label><input type="radio" name="rows" value="6"> 6 lignes</label>
+    <label><input type="radio" name="rows" value="8" checked> 8 lignes</label>
+    <label><input type="radio" name="rows" value="12"> 12 lignes</label>
+  </fieldset>
+  <fieldset>
+    <b>Tri</b>
+    <label><input type="radio" name="sort" value="rank" checked> pertinence puis alpha</label>
+    <label><input type="radio" name="sort" value="alpha"> alpha seul</label>
+  </fieldset>
+  <fieldset>
+    <b>Marge de bord</b>
+    <label><input type="radio" name="pad" value="4"> 4 px</label>
+    <label><input type="radio" name="pad" value="12" checked> 12 px</label>
+    <label><input type="radio" name="pad" value="24"> 24 px</label>
+  </fieldset>
+</div>
+
+<div class="readout" id="readout"></div>
+
+<div class="board-frame">
+  <div class="board" id="board">
+    <div class="board-head"><div class="board-corner" id="corner"></div><div class="board-head-cols" id="head"></div></div>
+    <div class="board-body"><div class="board-axis" id="axis"></div><div class="board-cols" id="cols"></div></div>
+  </div>
+</div>
+
+<div class="notes">
+  <kbd>clic</kbd> sélectionne · <kbd>Ctrl+clic</kbd> ajoute · <kbd>↑↓←→</kbd> navigue ·
+  <kbd>Entrée</kbd> ouvre la carte · <kbd>N</kbd> crée et ouvre ·
+  <kbd>Suppr</kbd> supprime · <kbd>Ctrl+Z</kbd> annule —
+  <kbd>clic droit</kbd> ouvre le menu —
+  dans la carte : taper ouvre la liste · <kbd>↑↓</kbd> y circule ·
+  <kbd>→</kbd> complète et ferme la liste · <kbd>Entrée</kbd> choisit, puis
+  <kbd>Entrée</kbd> valide · <kbd>Tab</kbd>/<kbd>Maj+Tab</kbd> accepte et change de champ ·
+  <kbd>Ctrl+Entrée</kbd> valide et passe à la suivante · <kbd>Échap</kbd> ferme la liste, puis abandonne tout.
+  <code>#selftest</code> dans l'URL lance les vérifications.
+</div>
+
+<script>
+// ───────────────────────────────────────────────────────────── réglages vifs
+let CARD_W = 17, ANIM = 'grow', ANCHOR = 'centre', LIST_ROWS = 8, SORT = 'rank', PAD = 12
+const SLOT = 15, PX_PER_MIN = 1.2
+const GRID = { start: 7 * 60, end: 22 * 60 + 30 }
+
+// ───────────────────────────────────────────── données inventées (jetables)
+const tracks = [{ id:'t1', label:'1B' }, { id:'t2', label:'2B' }, { id:'t3', label:'3B' }]
+const days = [
+  { id:'d1', label:'Lun. 13 juil.' },
+  { id:'d2', label:'Mar. 14 juil.' },
+  { id:'d3', label:'Mer. 15 juil.' },
+  { id:'d4', label:'Jeu. 16 juil.' },
+]
+// trois catégories comme dans picasso/dev/sample-camp.ts, trois inventées en plus
+let cats = [
+  { id:'sc',    name:'Technique scoute', color:'#8fc1a9', prefix:'SC',  numbered:true },
+  { id:'ac',    name:'Activité',         color:'#86a8e7', prefix:'AC',  numbered:true },
+  { id:'ada',   name:'Aventure',         color:'#e79a86', prefix:'AdA', numbered:true },
+  { id:'sdc',   name:'Sport de Camp',    color:'#c9b873', prefix:'SdC', numbered:false },
+  { id:'repas', name:'Repas',            color:'#b7c4cf', prefix:null,  numbered:false },
+  { id:'serv',  name:'Services',         color:'#c2b2a4', prefix:null,  numbered:false },
+  { id:'veil',  name:'Veillée',          color:'#6f6687', prefix:null,  numbered:false },
+]
+let resps = [
+  { id:'mv',  abbrev:'MV',  name:'Mélanie Vauthier',  role:'Intendance' },
+  { id:'tb',  abbrev:'TB',  name:'Timothée Broquet' },
+  { id:'lr',  abbrev:'LR',  name:'Lucie Ramondin' },
+  { id:'ps',  abbrev:'PS',  name:'Prosper Sandoz',    role:'Matériel' },
+  { id:'cdj', abbrev:'CdJ', name:'Chef de jour' },
+  { id:'eqt', abbrev:'ÉqT', name:'Équipe Thème',      members:['mv','tb'] },
+]
+let teams = [
+  { id:'ly', name:'Lynx' }, { id:'ca', name:'Castors' },
+  { id:'ma', name:'Marmottes' }, { id:'ch', name:'Chamois' },
+]
+
+const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
+const T = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
+
+let acts = [], nextId = 1
+function seed() {
+  acts = []; nextId = 1
+  const a = (dayId, trackId, start, end, label, cat, who, team) =>
+    acts.push({ id:'a' + (nextId++), dayId, trackId, start:T(start), end:T(end), label, cat, who, team })
+  a('d1','t1','08:00','08:45','Petit-déjeuner','repas','mv',null)
+  a('d1',null, '12:00','13:15','Repas','repas','mv',null)
+  a('d1','t1','09:00','11:30','Montage des tentes','sc','ps','ly')
+  a('d1','t2','09:00','11:30','Rangement du camp','serv','lr','ca')
+  a('d1','t3','14:00','17:00','Grand jeu des clans','ac','eqt',null)
+  a('d1',null, '20:00','21:30','Grande veillée','veil','eqt',null)
+  a('d2','t1','09:00','10:30','Grimpe au mur','sdc','tb','ma')
+  a('d2','t2','09:00','10:00','Rangement du camp','sc','ps','ch')
+  a('d2',null, '12:00','13:15','Repas','repas','mv',null)
+  a('d2','t3','14:30','18:00','Exploration du vallon','ada','lr','ly')
+  a('d3','t1','09:30','11:00','Grand nettoyage','serv','cdj','ca')
+  a('d3',null, '12:00','13:15','Repas','repas','mv',null)
+  a('d3','t2','14:00','16:30','Course au trésor','ac','tb',null)
+  a('d4','t1','09:00','10:30','Démontage','sc','ps',null)
+  a('d4',null, '12:00','13:15','Repas','repas','mv',null)
+  renumber()
+}
+
+/** Le numéro calculé, JAMAIS stocké (décision 2026-09-06) : par jour et par
+ *  catégorie numérotée, dans l'ordre des débuts. C'est ce que la carte doit
+ *  montrer en gris et recalculer quand la catégorie change (155). */
+function renumber() {
+  for (const a of acts) a._n = null
+  for (const d of days) {
+    const ord = days.indexOf(d) + 1
+    for (const c of cats.filter((c) => c.numbered)) {
+      acts.filter((a) => a.dayId === d.id && a.cat === c.id)
+        .sort((x, y) => x.start - y.start)
+        .forEach((a, i) => { a._n = ord + '.' + (i + 1) })
+    }
+  }
+}
+const cat = (id) => cats.find((c) => c.id === id) || null
+const resp = (id) => resps.find((r) => r.id === id) || null
+const team = (id) => teams.find((t) => t.id === id) || null
+const act = (id) => acts.find((a) => a.id === id)
+const number = (a) => { const c = cat(a.cat); return c && c.prefix && a._n ? c.prefix + ' ' + a._n : null }
+
+// ──────────────────────────────────────────────── réserve d'annulation
+// Un instantané porte AUSSI les responsables et les équipes : la création à
+// la volée (161) en ajoute, et l'Échap de 151 doit pouvoir les retirer.
+let undoStack = [], selection = []
+const snapshot = () => JSON.parse(JSON.stringify({ acts, resps, teams }))
+const restore = (s) => { acts = s.acts; resps = s.resps; teams = s.teams; renumber() }
+function pushUndo(before, sel, label) {
+  undoStack.push({ before, sel, label })
+  if (undoStack.length > 100) undoStack.shift()
+}
+function undo() {
+  const prev = undoStack.pop(); if (!prev) return
+  restore(prev.before); selection = prev.sel.filter((id) => act(id)); paint()
+  say('annulé : ' + prev.label, 'annulations : ' + undoStack.length)
+}
+
+// ─────────────────────────────────────────────────────── géométrie
+function columns() {
+  const out = []
+  days.forEach((d, di) => tracks.forEach((t, ti) => {
+    out.push({ index: out.length, dayId: d.id, dayOrdinal: di + 1, trackId: t.id, trackLabel: t.label, dayStart: ti === 0 })
+  }))
+  return out
+}
+const colIndex = (C, dayId, trackId) => C.findIndex((c) => c.dayId === dayId && c.trackId === trackId)
+const dayCols = (C, dayId) => C.filter((c) => c.dayId === dayId)
+
+function withLanes(list) {
+  const sorted = [...list].sort((x, y) => x.start - y.start || x.end - y.end)
+  let i = 0
+  while (i < sorted.length) {
+    let j = i, end = sorted[i].end
+    while (j + 1 < sorted.length && sorted[j + 1].start < end) { j++; end = Math.max(end, sorted[j].end) }
+    const cluster = sorted.slice(i, j + 1), ends = []
+    for (const a of cluster) {
+      let l = ends.findIndex((e) => e <= a.start)
+      if (l < 0) l = ends.length
+      ends[l] = a.end; a._lane = l
+    }
+    for (const a of cluster) a._lanes = Math.max(1, ends.length)
+    i = j + 1
+  }
+}
+
+// ─────────────────────────────────────────────────────────────── peinture
+const px = (min) => (min * PX_PER_MIN) + 'px'
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n }
+const board = document.getElementById('board')
+const head = document.getElementById('head'), corner = document.getElementById('corner')
+const axis = document.getElementById('axis'), colsEl = document.getElementById('cols')
+
+function paint() {
+  const C = columns()
+  const tpl = 'repeat(' + C.length + ', var(--board-col-width))'
+  head.style.setProperty('--board-columns', tpl)
+  colsEl.style.setProperty('--board-columns', tpl)
+
+  head.replaceChildren(); corner.replaceChildren()
+  corner.append(el('div', 'board-row-label', 'Jour'), el('div', 'board-row-label', 'Piste'))
+  for (const d of days) {
+    const mine = dayCols(C, d.id); if (!mine.length) continue
+    const cell = el('div', 'board-cell board-cell-date', d.label)
+    cell.style.gridArea = '1 / ' + (mine[0].index + 1) + ' / 2 / span ' + mine.length
+    head.append(cell)
+  }
+  for (const c of C) {
+    const cell = el('div', 'board-cell board-cell-track' + (c.dayStart ? ' board-day-start' : ''), c.trackLabel)
+    cell.style.gridArea = '2 / ' + (c.index + 1) + ' / 3 / span 1'
+    head.append(cell)
+  }
+
+  const span = GRID.end - GRID.start
+  colsEl.parentElement.style.height = px(span)
+  axis.replaceChildren(); colsEl.replaceChildren()
+  const lines = el('div', 'board-lines')
+  for (let m = GRID.start; m <= GRID.end; m += 30) {
+    const hour = m % 60 === 0
+    const rule = el('div', hour ? 'board-line board-line-hour' : 'board-line')
+    rule.style.top = px(m - GRID.start)
+    lines.append(rule); axis.append(rule.cloneNode())
+    if (hour) { const lab = el('div', 'board-time', hhmm(m)); lab.style.top = px(m - GRID.start); axis.append(lab) }
+  }
+  colsEl.append(lines)
+  for (const c of C) {
+    const col = el('div', 'board-col' + (c.dayStart ? ' board-day-start' : '') + (c.dayOrdinal % 2 === 0 ? ' board-day-even' : ''))
+    col.style.gridColumn = String(c.index + 1)
+    col.dataset.day = c.dayId; col.dataset.track = c.trackId
+    colsEl.append(col)
+  }
+  const groups = new Map()
+  for (const a of acts) {
+    const key = a.dayId + '/' + (a.trackId ?? '*')
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(a)
+  }
+  for (const g of groups.values()) withLanes(g)
+  const order = [...acts].sort((a, b) => (a.trackId === null ? 0 : 1) - (b.trackId === null ? 0 : 1))
+  for (const a of order) { const n = paintBox(a, C); if (n) colsEl.append(n) }
+  // la carte vit dans le même conteneur que les boîtes : elle défile avec le Board
+  if (card) { colsEl.append(card.node); placeCard() }
+  for (const g of ghosts) colsEl.append(g)
+  if (!card) say()
+}
+
+function ink(hex) {
+  const n = parseInt(hex.slice(1), 16)
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+  return lum > 0.6 ? 'dark' : 'light'
+}
+function paintBox(a, C) {
+  const common = a.trackId === null
+  const mine = dayCols(C, a.dayId)
+  const first = common ? mine[0] : C[colIndex(C, a.dayId, a.trackId)]
+  if (!first) return null
+  const c = cat(a.cat)
+  const node = el('div', 'board-box' + (c ? ' board-ink-' + ink(c.color) : ' board-box-plain'))
+  node.dataset.id = a.id
+  node.style.gridColumn = (first.index + 1) + ' / span ' + (common ? mine.length : 1)
+  node.style.setProperty('--offset', px(a.start - GRID.start))
+  node.style.setProperty('--height', px(a.end - a.start))
+  node.style.setProperty('--lane', String(a._lane || 0))
+  node.style.setProperty('--lanes', String(a._lanes || 1))
+  if (c) node.style.background = c.color
+  if (selection.includes(a.id)) node.classList.add('sel')
+  if (card && card.ids.includes(a.id)) node.classList.add('editing')
+  const inner = el('div', 'board-box-inner')
+  const title = el('div', '')
+  const num = number(a)
+  if (num) { title.append(el('span', 'board-box-number', num)); title.append(' ') }
+  if (a.label !== '') title.append(a.label)
+  inner.append(title)
+  const who = [a.who ? resp(a.who).abbrev : null, a.team ? team(a.team).name : null].filter(Boolean).join(' · ')
+  if (who) inner.append(el('div', 'board-box-who', who))
+  node.append(inner)
+  return node
+}
+
+// ───────────────────────────────────────────────────────────── le compte-rendu
+const readout = document.getElementById('readout')
+function say(intent, detail) {
+  if (intent === undefined) {
+    const n = selection.length
+    readout.innerHTML = n === 0
+      ? '<span class="dim">rien de sélectionné — cliquer une activité, puis Entrée</span>'
+      : n === 1
+        ? '<span class="intent">sélection</span> <span class="dim">·</span> ' + describe(act(selection[0]))
+        : '<span class="intent">sélection</span> <span class="dim">·</span> ' + n + ' activités'
+    return
+  }
+  readout.innerHTML = '<span class="intent">' + intent + '</span>' + (detail ? ' <span class="dim">·</span> ' + detail : '')
+}
+function describe(a) {
+  if (!a) return ''
+  const d = days.find((x) => x.id === a.dayId).label
+  const t = a.trackId === null ? 'toute la journée' : tracks.find((x) => x.id === a.trackId).label
+  return d + ' · ' + t + ' · ' + hhmm(a.start) + '–' + hhmm(a.end) + ' · ' + (a.label || '(sans nom)')
+}
+
+// ═══════════════════════════════════════════════════════════════ LA CARTE
+/** Une carte en train de se refermer n'est plus `card`, mais elle est encore
+ *  à l'écran : paint() la remet en place le temps de l'animation (183). */
+let ghosts = []
+function dismiss(node) {
+  if (ANIM === 'none') { node.remove(); return }
+  ghosts.push(node)
+  node.classList.add('card-anim')
+  requestAnimationFrame(() => node.classList.add(ANIM === 'grow' ? 'card-seed' : 'card-seed-fade'))
+  setTimeout(() => { node.remove(); ghosts = ghosts.filter((g) => g !== node) }, 170)
+}
+
+const FIELDS = ['label', 'who', 'cat', 'team']
+const KEYS = { label:null, who:'Resp.', cat:'Catég.', team:'Équipe' }
+let card = null
+
+const fold = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+/** 160 : préfixe de l'abréviation, préfixe d'un MOT du nom, acronyme des
+ *  mots, puis sous-chaîne. Renvoie le rang, ou -1 si ça ne matche pas. */
+function rank(q, key, name) {
+  if (!q) return 0
+  const Q = fold(q), K = fold(key), N = fold(name)
+  if (K && K.startsWith(Q)) return 0
+  const words = N.split(/[^a-z0-9]+/).filter(Boolean)
+  if (words.some((w) => w.startsWith(Q))) return 1
+  if (words.map((w) => w[0]).join('').startsWith(Q)) return 2
+  if (N.includes(Q) || (K && K.includes(Q))) return 3
+  return -1
+}
+
+/** Les suggestions d'un champ. 158 : le nom est indexé sur la PAIRE
+ *  (libellé, catégorie) — aucune heuristique ne choisit de couleur. */
+function itemsFor(f, q) {
+  let pool = []
+  if (f === 'label') {
+    const seen = new Map()
+    for (const a of acts) {
+      if (a.label === '') continue
+      const k = a.label + '\u0000' + (a.cat || '')
+      if (!seen.has(k)) seen.set(k, { text:a.label, cat:a.cat || '', key:'', name:a.label })
+    }
+    pool = [...seen.values()].sort((x, y) =>
+      x.text.localeCompare(y.text, 'fr') || (cat(x.cat) ? cat(x.cat).name : '').localeCompare(cat(y.cat) ? cat(y.cat).name : '', 'fr'))
+  } else {
+    // La ligne « aucune… » n'apparaît que sur une recherche VIDE : sinon elle
+    // matche par ses propres mots (« AC » trouve « aucune catégorie ») et vole
+    // l'unicité dont 192 a besoin.
+    const none = q.trim() ? [] : [{ id:'', text:'aucune ' + ({ cat:'catégorie', who:'responsable', team:'équipe' })[f], key:'', name:'', none:true }]
+    if (f === 'cat') {
+      pool = none.concat(cats.slice().sort((x, y) => x.name.localeCompare(y.name, 'fr'))
+        .map((c) => ({ id:c.id, text:c.name, key:c.prefix || '', name:c.name, color:c.color })))
+    } else if (f === 'who') {
+      pool = none.concat(resps.slice().sort((x, y) => x.name.localeCompare(y.name, 'fr'))
+        .map((r) => ({ id:r.id, text:r.abbrev, sub:r.name, key:r.abbrev, name:r.name, team:!!r.members })))
+    } else {
+      pool = none.concat(teams.slice().sort((x, y) => x.name.localeCompare(y.name, 'fr'))
+        .map((t) => ({ id:t.id, text:t.name, key:'', name:t.name })))
+    }
+  }
+  const hits = []
+  for (const it of pool) {
+    const r = rank(q, it.key, it.name)
+    if (r >= 0) hits.push({ ...it, _r:r })
+  }
+  if (SORT === 'rank') hits.sort((x, y) => x._r - y._r || x.text.localeCompare(y.text, 'fr'))
+  // 161 : création à la volée pour le responsable et l'équipe SEULEMENT
+  if ((f === 'who' || f === 'team') && q.trim()) {
+    const exact = hits.some((h) => fold(h.text) === fold(q.trim()) || fold(h.name) === fold(q.trim()))
+    if (!exact) hits.push({ create:true, text:q.trim(), name:q.trim(), key:'' })
+  }
+  return hits
+}
+
+function openCard(ids, opts) {
+  opts = opts || {}
+  if (card) commitCard()
+  const list = ids.map(act).filter(Boolean)
+  if (!list.length) return
+  const draft = {}, mixed = {}
+  for (const f of FIELDS) {
+    const vals = new Set(list.map((a) => a[f] == null ? '' : a[f]))
+    mixed[f] = vals.size > 1
+    draft[f] = mixed[f] ? '' : [...vals][0]
+  }
+  card = {
+    ids: list.map((a) => a.id), created: !!opts.created, draft, mixed,
+    touched: new Set(), active: 0,
+    before: opts.before || snapshot(), beforeSel: opts.beforeSel || selection.slice(),
+    node: null, rows: {}, inputs: {}, list: { node:null, items:[], index:-1, field:null },
+  }
+  buildCard(); paint(); focusField(0)
+  say(card.created ? 'carte ouverte sur une création' : 'carte ouverte',
+    card.ids.length > 1 ? card.ids.length + ' activités' : describe(act(card.ids[0])))
+}
+
+function buildCard() {
+  const node = el('div', 'card')
+  node.style.setProperty('--card-w', String(CARD_W))
+  // 190 : le bandeau coloré PORTE le nom — ce n'est pas une bande vide
+  // au-dessus de lui. Couleur de la catégorie, numéro calculé, nom, croix.
+  const headNode = el('div', 'card-head')
+  const pre = el('span', 'card-prefix', '')
+  headNode.append(pre)
+  card.prefixNode = pre
+  card.headNode = headNode
+  node.append(headNode)
+  const rows = el('div', 'card-rows')
+  for (const f of FIELDS) {
+    const row = f === 'label' ? headNode : el('div', 'card-row')
+    if (f !== 'label') {
+      row.append(el('span', 'card-key', KEYS[f]))
+      if (f === 'cat') { const chip = el('span', 'card-chip'); row.append(chip); card.chipNode = chip }
+    }
+    const input = el('input')
+    input.type = 'text'; input.spellcheck = false; input.dataset.f = f
+    input.value = textOf(f, card.draft[f])
+    if (card.mixed[f]) input.placeholder = '—'
+    input.addEventListener('focus', () => { card.active = FIELDS.indexOf(f) })
+    input.addEventListener('input', () => {
+      input.classList.remove('bad')
+      if (f === 'label') { card.draft.label = input.value; card.touched.add('label'); refreshPrefix() }
+      // 178 : la liste n'existe que pendant qu'on tape
+      if (input.value === '') closeList(); else openList(f, true)
+    })
+    row.append(input)
+    if (f !== 'label') {
+      const go = el('button', 'card-go', '↗')
+      go.disabled = true
+      go.title = 'ouvrira l’éditeur dédié — pas encore câblé (décision 156)'
+      row.append(go)
+      rows.append(row)
+    }
+    card.rows[f] = row; card.inputs[f] = input
+  }
+  const close = el('button', 'card-close', '\u00d7')
+  close.title = 'fermer et valider'
+  close.addEventListener('pointerdown', (e) => { e.preventDefault(); commitCard() })
+  headNode.append(close)
+  node.append(rows)
+  card.node = node
+  colsEl.append(node)
+  refreshPrefix(); refreshChip()
+  placeCard()
+  if (ANIM !== 'none') {
+    node.classList.add(ANIM === 'grow' ? 'card-seed' : 'card-seed-fade')
+    const bloom = () => { node.classList.add('card-anim'); node.classList.remove('card-seed', 'card-seed-fade') }
+    requestAnimationFrame(bloom)
+    setTimeout(bloom, 300)
+  }
+}
+
+function textOf(f, v) {
+  if (card.mixed[f]) return ''
+  if (f === 'label') return v || ''
+  if (f === 'cat') return v ? cat(v).name : ''
+  if (f === 'who') return v ? resp(v).abbrev : ''
+  return v ? team(v).name : ''
+}
+function refreshPrefix() {
+  const c = cat(card.draft.cat)
+  const a = act(card.ids[0])
+  // le numéro tel qu'il serait : la position dans le jour ne change pas, seule
+  // la catégorie change sous la main (155)
+  let shown = ''
+  if (c && c.prefix && c.numbered && !card.mixed.cat) {
+    const ord = days.findIndex((d) => d.id === a.dayId) + 1
+    const peers = acts.filter((x) => x.dayId === a.dayId && (x.id === a.id || x.cat === c.id))
+      .sort((x, y) => x.start - y.start)
+    shown = c.prefix + ' ' + ord + '.' + (peers.findIndex((x) => x.id === a.id) + 1)
+  }
+  card.prefixNode.textContent = shown
+  card.prefixNode.style.display = shown ? '' : 'none'
+}
+function refreshChip() {
+  const c = cat(card.draft.cat)
+  card.chipNode.className = 'card-chip' + (c ? '' : ' none')
+  card.chipNode.style.background = c ? c.color : ''
+  if (card.headNode) {
+    card.headNode.style.background = c ? c.color : ''
+    card.headNode.className = 'card-head' + (c ? ' board-ink-' + ink(c.color) : '')
+  }
+  if (card.inputs.label) card.inputs.label.placeholder = card.mixed.label ? '—' : 'sans nom'
+}
+
+/** 144 : la carte pousse depuis le CENTRE de la boîte, garde sa largeur quelle
+ *  que soit la taille de celle-ci, et se recadre dans la fenêtre visible. */
+function placeCard() {
+  const C = columns()
+  const a = act(card.ids[0]); if (!a) return
+  const common = a.trackId === null
+  const mine = dayCols(C, a.dayId)
+  const first = common ? mine[0] : C[colIndex(C, a.dayId, a.trackId)]
+  const colEl = colsEl.querySelector('.board-col')
+  const colW = colEl ? colEl.offsetWidth : 112
+  const left = first.index * colW
+  const width = (common ? mine.length : 1) * colW
+  const top = (a.start - GRID.start) * PX_PER_MIN
+  const height = (a.end - a.start) * PX_PER_MIN
+  const cx = left + width / 2, cy = top + height / 2
+
+  const n = card.node, w = n.offsetWidth, h = n.offsetHeight
+  const cr = colsEl.getBoundingClientRect(), br = board.getBoundingClientRect()
+  const headH = document.querySelector('.board-head').offsetHeight
+  const axisW = axis.offsetWidth
+  const vx0 = br.left + axisW - cr.left + PAD, vx1 = br.right - cr.left - PAD
+  const vy0 = br.top + headH - cr.top + PAD, vy1 = br.bottom - cr.top - PAD
+
+  let x = cx - w / 2
+  let y = ANCHOR === 'centre' ? cy - h / 2 : top + height + 6
+  if (ANCHOR === 'below' && y + h > vy1) y = top - h - 6     // bascule au-dessus
+  x = Math.min(Math.max(x, vx0), Math.max(vx0, vx1 - w))
+  y = Math.min(Math.max(y, vy0), Math.max(vy0, vy1 - h))
+  n.style.left = x + 'px'; n.style.top = y + 'px'
+  n.style.transformOrigin = (cx - x) + 'px ' + (cy - y) + 'px'
+}
+
+// ── la liste flottante ──
+const listOpen = () => !!(card && card.list.node)
+function openList(f, keepQuery) {
+  const q = keepQuery ? card.inputs[f].value : (card.mixed[f] ? '' : '')
+  closeList()
+  const items = itemsFor(f, keepQuery ? q : '')
+  const node = el('div', 'card-list')
+  if (!items.length) {
+    // 191 : « rien ne me le montre ». Une liste vide se tait ; une liste qui
+    // dit qu'elle est vide répond.
+    node.append(el('div', 'card-item-empty', 'aucun résultat'))
+    card.node.append(node)
+    card.list = { node, items: [], index:-1, field:f }
+    placeList()
+    return
+  }
+  items.forEach((it, i) => {
+    const row = el('div', 'card-item' + (it.create ? ' card-item-create' : ''))
+    row.dataset.i = String(i)
+    if (it.create) {
+      row.append(el('span', 'grow', 'créer « ' + it.text + ' »'))
+    } else if (f === 'label') {
+      row.append(el('span', 'grow', it.text))
+      const c = cat(it.cat)
+      const chip = el('span', 'card-chip' + (c ? '' : ' none'))
+      if (c) chip.style.background = c.color
+      row.append(chip, el('span', 'dim', c ? c.name : 'sans catégorie'))
+    } else if (f === 'cat') {
+      const chip = el('span', 'card-chip' + (it.color ? '' : ' none'))
+      if (it.color) chip.style.background = it.color
+      row.append(chip, el('span', 'grow', it.text))
+      if (it.key) row.append(el('span', 'dim', it.key))
+    } else if (f === 'who') {
+      row.append(el('span', '', it.text), el('span', 'grow dim', it.sub || ''))
+      if (it.team) row.append(el('span', 'dim', 'équipe'))
+    } else {
+      row.append(el('span', 'grow', it.text))
+    }
+    row.addEventListener('pointerenter', () => { card.list.index = i; markList() })
+    row.addEventListener('pointerdown', (e) => { e.preventDefault(); card.list.index = i; accept(); })
+    node.append(row)
+  })
+  card.node.append(node)
+  card.list = { node, items, index:-1, field:f }
+  placeList()
+}
+/** Le plafond de 157 n'est PAS le seul : la liste doit aussi tenir dans la
+ *  fenêtre visible du Board. Une liste de douze lignes ouverte sur une
+ *  activité du soir sortait par le bas de l'écran — c'est ce que la capture
+ *  #demo-bord a montré. Alors : on prend le côté où il y a le plus de place,
+ *  et on rogne au plus petit des deux plafonds. */
+function placeList() {
+  const { node, field } = card.list
+  const row = card.rows[field]
+  const cardR = card.node.getBoundingClientRect(), rowR = row.getBoundingClientRect()
+  const topBelow = rowR.bottom - cardR.top
+  const bottomAbove = rowR.top - cardR.top
+  const headH = document.querySelector('.board-head').offsetHeight
+  const br = board.getBoundingClientRect(), cr = colsEl.getBoundingClientRect()
+  const vy0 = br.top + headH - cr.top + PAD, vy1 = br.bottom - cr.top - PAD
+  const cardTop = card.node.offsetTop
+  const roomBelow = Math.max(0, vy1 - (cardTop + topBelow))
+  const roomAbove = Math.max(0, (cardTop + bottomAbove) - vy0)
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  node.style.maxHeight = ''
+  const want = Math.min(LIST_ROWS * 1.62 * rem, node.scrollHeight)
+  const floor = 2.4 * rem                      // deux lignes, sinon ça ne sert plus à rien
+  if (want <= roomBelow || roomBelow >= roomAbove) {
+    node.style.maxHeight = Math.max(floor, Math.min(want, roomBelow)) + 'px'
+    node.style.top = topBelow + 'px'
+  } else {
+    node.style.maxHeight = Math.max(floor, Math.min(want, roomAbove)) + 'px'
+    node.style.top = (bottomAbove - node.offsetHeight) + 'px'
+  }
+}
+function closeList() {
+  if (card && card.list.node) { card.list.node.remove(); card.list = { node:null, items:[], index:-1, field:null } }
+}
+function markList() {
+  if (!listOpen()) return
+  [...card.list.node.children].forEach((n, i) => n.classList.toggle('on', i === card.list.index))
+  const on = card.list.node.children[card.list.index]
+  if (on) on.scrollIntoView({ block:'nearest' })
+}
+function moveList(step) {
+  if (!listOpen()) return
+  const n = card.list.items.length
+  card.list.index = card.list.index < 0
+    ? (step > 0 ? 0 : n - 1)
+    : (card.list.index + step + n) % n
+  markList()
+}
+/** 150 : rien n'est jamais accepté tout seul — seule une ligne SURLIGNÉE
+ *  s'applique. Taper « Repas » à la main ne change aucune catégorie. */
+/** 192 : quand la recherche ne laisse qu'UNE entrée réelle, Tab et Entrée la
+ *  prennent sans qu'on ait eu à la surligner — une seule candidate n'est pas
+ *  ambiguë. Jamais sur le nom : là, le texte libre doit rester libre, et une
+ *  frappe qui ressemble à un nom existant n'est pas une demande de l'adopter.
+ *  Une ligne « créer … » ne compte pas comme une entrée correspondante. */
+function accept(fallbackFirst) {
+  if (!listOpen()) return false
+  const items = card.list.items
+  let i = card.list.index
+  if (i < 0 && card.list.field !== 'label' && items.length === 1 && !items[0].create) i = 0
+  if (i < 0 && fallbackFirst) i = 0
+  if (i < 0) { closeList(); return false }      // Entrée sans surlignage : ferme, n'écrit rien (150)
+  const f = card.list.field, it = items[i]
+  if (f === 'label') {
+    card.draft.label = it.text; card.touched.add('label')
+    card.inputs.label.value = it.text
+    card.draft.cat = it.cat; card.touched.add('cat')      // 159 : toujours écrasée
+    card.mixed.cat = false
+    card.inputs.cat.value = textOf('cat', it.cat); card.inputs.cat.placeholder = ''
+    refreshChip(); refreshPrefix()
+  } else if (it.create) {
+    if (f === 'who') { const id = 'r' + (resps.length + 1); resps.push({ id, abbrev:it.text, name:'' }); card.draft.who = id }
+    else { const id = 'g' + (teams.length + 1); teams.push({ id, name:it.text }); card.draft.team = id }
+    card.touched.add(f); card.mixed[f] = false
+    card.inputs[f].value = it.text; card.inputs[f].placeholder = ''
+  } else {
+    card.draft[f] = it.id; card.touched.add(f); card.mixed[f] = false
+    card.inputs[f].value = textOf(f, it.id); card.inputs[f].placeholder = ''
+    if (f === 'cat') { refreshChip(); refreshPrefix() }
+  }
+  closeList()
+  return true
+}
+/** 191 : le champ tremble et se cercle d'alarme. Il ne corrige rien, n'efface
+ *  rien, ne choisit rien à votre place — il refuse, et la liste reste là. */
+function refuse(f) {
+  const input = card.inputs[f]
+  input.classList.add('bad', 'card-shake')
+  setTimeout(() => input.classList.remove('card-shake'), 240)
+  say('refusé', '« ' + input.value + ' » ne correspond à aucune ' +
+    ({ cat:'catégorie', who:'personne', team:'équipe' })[f])
+}
+
+function focusField(i) {
+  card.active = (i + FIELDS.length) % FIELDS.length
+  const f = FIELDS[card.active]
+  const input = card.inputs[f]
+  input.focus(); input.select()
+}
+/** 148 : Tab accepte la ligne surlignée PUIS change de champ, et depuis le
+ *  dernier champ il revient au premier — la carte ne rend jamais le focus au
+ *  navigateur, donc la règle « la grille est UN seul arrêt de tabulation »
+ *  (53) survit. */
+function moveField(step) {
+  const f = FIELDS[card.active]
+  if (!card.touched.has(f) && !card.mixed[f]) card.inputs[f].value = textOf(f, card.draft[f])
+  focusField(card.active + step)
+}
+
+function commitCard() {
+  if (!card) return
+  const c = card; card = null; if (c.list.node) c.list.node.remove(); dismiss(c.node)
+  let changed = false
+  for (const a of c.ids.map(act)) {
+    if (!a) continue
+    for (const f of FIELDS) {
+      if (!c.touched.has(f)) continue                     // 162 : on n'écrit que ce qui a été touché
+      const v = f === 'label' ? c.draft[f] : (c.draft[f] === '' ? null : c.draft[f])
+      if (a[f] !== v) { a[f] = v; changed = true }
+    }
+  }
+  if (changed || c.created) pushUndo(c.before, c.beforeSel, c.created ? 'création + nom' : 'édition')
+  renumber(); paint()
+  say(changed ? 'validé' : 'validé (rien de changé)', 'annulations : ' + undoStack.length)
+}
+/** 151 : l'Échap total. Restaurer l'instantané retire du même geste les champs
+ *  édités, l'activité créée, et le responsable créé à la volée. */
+function cancelCard() {
+  const c = card; card = null; if (c.list.node) c.list.node.remove(); dismiss(c.node)
+  restore(c.before); selection = c.beforeSel.filter((id) => act(id)); paint()
+  say('abandonné', c.created ? 'l’activité créée est retirée' : 'rien n’a été écrit')
+}
+
+function neighbour(dir) {
+  const a = act(card.ids[0]); if (!a) return null
+  const peers = acts.filter((x) => x.dayId === a.dayId && x.trackId === a.trackId)
+    .sort((x, y) => x.start - y.start || x.id.localeCompare(y.id))
+  const i = peers.findIndex((x) => x.id === a.id)
+  return peers[i + dir] || null
+}
+function chain(dir) {
+  const next = neighbour(dir)
+  commitCard()
+  if (!next) { say('validé', dir > 0 ? 'fin de la piste' : 'début de la piste'); return }
+  selection = [next.id]; openCard([next.id])
+}
+
+// ─────────────────────────────────────────────────────── touches de la carte
+/** 178–180 : la liste n'apparaît qu'en tapant ; ↑↓ n'y circulent que si elle
+ *  est ouverte ; → complète avec la ligne surlignée, ou la première ; Entrée
+ *  est en deux temps, comme Échap — elle choisit, puis elle valide. */
+function cardKey(e) {
+  if (e.key === 'Escape') { e.preventDefault(); if (listOpen()) { closeList(); say('liste fermée', 'Échap à nouveau pour abandonner') } else cancelCard(); return }
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && listOpen()) {
+    e.preventDefault(); moveList(e.key === 'ArrowDown' ? 1 : -1); return
+  }
+  if (e.key === 'ArrowRight' && listOpen()) { e.preventDefault(); accept(true); return }
+  if (e.key === 'Tab') {
+    e.preventDefault()
+    // 198 : Tab refuse comme Entrée. Quitter un champ en abandonnant en
+    // silence ce qu'on venait d'y taper, c'est perdre une frappe sans le
+    // dire ; Échap reste la sortie délibérée.
+    if (listOpen() && card.list.items.length === 0 && card.list.field !== 'label') { refuse(card.list.field); return }
+    accept(); moveField(e.shiftKey ? -1 : 1); return
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault()
+    // 191 : un champ de référence dont la frappe ne désigne rien ne valide
+    // pas. C'est le champ de la LISTE qui compte — c'est lui qu'on est en
+    // train de remplir.
+    if (listOpen() && card.list.items.length === 0 && card.list.field !== 'label') { refuse(card.list.field); return }
+    if (e.ctrlKey || e.metaKey) { accept(); chain(e.shiftKey ? -1 : 1); return }
+    if (listOpen()) { accept(); return }         // premier Entrée : choisir
+    commitCard()                                  // second : valider
+    return
+  }
+}
+
+
+// ═══════════════════════════════════════════════ LE MENU CONTEXTUEL (163–166)
+// Seules les entrées d'ÉDITION agissent : Éditer, les trois sous-menus de
+// changement direct, Supprimer, Nouvelle activité ici. Les autres sont là
+// pour qu'on juge la FORME du menu, et le disent dans le compte-rendu.
+let menu = null
+const SUB_DELAY = 120
+
+function setField(f, v) {
+  if (!selection.length) return
+  const before = snapshot(), sel = selection.slice()
+  for (const a of selection.map(act)) if (a) a[f] = v
+  pushUndo(before, sel, 'menu : ' + f)
+  renumber(); paint()
+  say('menu', f + ' appliqué à ' + sel.length + ' activité(s) · annulations : ' + undoStack.length)
+}
+function removeSelection() {
+  if (!selection.length) return
+  const before = snapshot(), sel = selection.slice()
+  acts = acts.filter((a) => !selection.includes(a.id)); selection = []
+  pushUndo(before, sel, 'suppression'); renumber(); paint()
+  say('supprimé', 'annulations : ' + undoStack.length)
+}
+function createAt(dayId, trackId, minutes) {
+  const before = snapshot(), beforeSel = selection.slice()
+  const start = Math.max(GRID.start, Math.min(Math.round(minutes / SLOT) * SLOT, GRID.end - SLOT))
+  const end = Math.min(start + 60, GRID.end)
+  const id = 'a' + (nextId++)
+  acts.push({ id, dayId, trackId, start, end, label:'', cat:null, who:null, team:null })
+  renumber(); selection = [id]; paint()
+  openCard([id], { created:true, before, beforeSel })
+}
+
+function menuModel(target) {
+  const soft = (label) => ({ label, soft:true, run: () => say('menu', '« ' + label + ' » n’est pas dans le prototype') })
+  if (target.kind === 'empty') {
+    return [
+      { label:'Nouvelle activité ici', run: () => createAt(target.dayId, target.trackId, target.minutes) },
+      { sep:true }, soft('Coller'),
+      { sep:true }, soft('Aide'),
+    ]
+  }
+  const n = selection.length
+  // 193 : le carré de couleur n'a de sens que pour la catégorie. Un
+  // responsable et une équipe n'ont pas de couleur ; leur en dessiner une
+  // case, fût-elle vide, invente une propriété qu'ils n'ont pas.
+  const pick = (none, pool, f) => () => [Object.assign({ label:none, run: () => setField(f, null) }, f === 'cat' ? { color:null } : {})]
+    .concat(pool.map((o) => {
+      const it = { label:o.label, hint:o.hint, run: () => setField(f, o.id) }
+      if (f === 'cat') it.color = o.color
+      return it
+    }))
+  const band = act(selection[0]) && act(selection[0]).trackId === null
+  return [
+    { label: n > 1 ? 'Éditer les ' + n + ' activités…' : 'Éditer…', run: () => openCard(selection) },
+    { label:'Catégorie', sub: pick('aucune catégorie',
+        cats.slice().sort((x, y) => x.name.localeCompare(y.name, 'fr'))
+          .map((c) => ({ id:c.id, label:c.name, color:c.color, hint:c.prefix || '' })), 'cat') },
+    { label:'Responsable', sub: pick('aucun responsable',
+        resps.slice().sort((x, y) => x.name.localeCompare(y.name, 'fr'))
+          .map((r) => ({ id:r.id, label:r.name, hint:r.abbrev })), 'who') },
+    { label:'Équipe', sub: pick('aucune équipe',
+        teams.slice().sort((x, y) => x.name.localeCompare(y.name, 'fr'))
+          .map((t) => ({ id:t.id, label:t.name })), 'team') },
+    { sep:true }, soft('Couper'), soft('Copier'), soft('Coller'),
+    { sep:true }, soft(band ? 'Contracter dans la piste' : 'Étendre à toute la journée'),
+    { label:'Supprimer', run: removeSelection },
+    { sep:true },
+    { label:'Nouvelle activité ici', run: () => {
+        const a = act(selection[0])
+        if (target.dayId) createAt(target.dayId, target.trackId, target.minutes)
+        else createAt(a.dayId, a.trackId, a.end)
+      } },
+    soft('Aide'),
+  ]
+}
+
+function panel(model, x, y, avoid) {
+  const node = el('div', 'menu')
+  const rows = []
+  for (const it of model) {
+    if (it.sep) { node.append(el('div', 'menu-sep')); continue }
+    const row = el('div', 'menu-item' + (it.soft ? ' soft' : ''))
+    if ('color' in it) {
+      const chip = el('span', 'card-chip' + (it.color ? '' : ' none'))
+      if (it.color) chip.style.background = it.color
+      row.append(chip)
+    }
+    row.append(el('span', 'grow', it.label))
+    if (it.hint) row.append(el('span', 'dim', it.hint))
+    if (it.sub) row.append(el('span', 'arrow', '▸'))
+    const i = rows.length
+    row.dataset.i = String(i)
+    row.addEventListener('pointerenter', () => onEnter(node, i))
+    row.addEventListener('pointerdown', (e) => { e.preventDefault(); run(node, i) })
+    rows.push({ it, row })
+    node.append(row)
+  }
+  document.body.append(node)
+  const w = node.offsetWidth, h = node.offsetHeight
+  let nx = x, ny = y
+  if (nx + w > innerWidth - PAD) nx = Math.max(PAD, (avoid ? avoid.left - w : x - w))
+  if (ny + h > innerHeight - PAD) ny = Math.max(PAD, innerHeight - PAD - h)
+  node.style.left = nx + 'px'; node.style.top = ny + 'px'
+  return { node, rows, index:-1 }
+}
+const panelOf = (node) => (menu && menu.sub && menu.sub.node === node) ? menu.sub : (menu ? menu.root : null)
+function mark(p) {
+  p.rows.forEach((r, i) => r.row.classList.toggle('on', i === p.index))
+}
+function move(p, step) {
+  const n = p.rows.length
+  p.index = p.index < 0 ? (step > 0 ? 0 : n - 1) : (p.index + step + n) % n
+  mark(p)
+}
+let subTimer = null
+function onEnter(node, i) {
+  const p = panelOf(node); if (!p) return
+  p.index = i; mark(p)
+  if (p === menu.root) {
+    clearTimeout(subTimer)
+    if (menu.sub && menu.sub.from !== i) closeSub()
+    if (p.rows[i].it.sub && !menu.sub) subTimer = setTimeout(() => openSub(i), SUB_DELAY)
+  }
+}
+function openSub(i) {
+  if (!menu || menu.sub) return
+  const r = menu.root.rows[i]; if (!r || !r.it.sub) return
+  const rect = r.row.getBoundingClientRect()
+  const sub = panel(r.it.sub(), rect.right - 2, rect.top - 4, { left: rect.left })
+  sub.from = i
+  menu.sub = sub
+  menu.root.index = i; mark(menu.root)
+}
+function closeSub() { if (menu && menu.sub) { menu.sub.node.remove(); menu.sub = null } }
+function run(node, i) {
+  const p = panelOf(node); if (!p) return
+  const it = p.rows[i].it
+  if (it.sub) { clearTimeout(subTimer); if (!menu.sub) openSub(i); return }
+  closeMenu(); it.run()
+}
+function closeMenu() {
+  clearTimeout(subTimer)
+  if (!menu) return
+  closeSub(); menu.root.node.remove(); menu = null
+}
+function openMenu(x, y, target) {
+  closeMenu()
+  menu = { root: panel(menuModel(target), x, y), sub: null, target }
+  say('menu contextuel', target.kind === 'empty' ? 'sur une case vide' : selection.length + ' activité(s)')
+}
+/** 166 : ↑↓ circulent, → ouvre le sous-menu, ← et Échap ferment d'un cran. */
+function menuKey(e) {
+  const p = menu.sub || menu.root
+  if (e.key === 'Escape') { e.preventDefault(); if (menu.sub) { closeSub(); mark(menu.root) } else closeMenu(); return }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(p, e.key === 'ArrowDown' ? 1 : -1); return }
+  if (e.key === 'ArrowRight') { e.preventDefault(); if (!menu.sub && p.index >= 0 && p.rows[p.index].it.sub) openSub(p.index); return }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); if (menu.sub) { closeSub(); mark(menu.root) } return }
+  if (e.key === 'Enter') { e.preventDefault(); if (p.index >= 0) run(p.node, p.index); return }
+}
+
+// 56, 57 : le clic droit marche aussi sur une case vide ; DANS une sélection
+// il la garde, HORS d'elle il sélectionne d'abord cette activité-là.
+window.addEventListener('contextmenu', (e) => {
+  if (e.target.closest && e.target.closest('.panel, .notes')) return
+  if (card && card.node.contains(e.target)) return
+  const box = e.target.closest ? e.target.closest('.board-box') : null
+  const col = e.target.closest ? e.target.closest('.board-col') : null
+  if (!box && !col) return
+  e.preventDefault()
+  if (card) commitCard()
+  // 58 : un clic droit crée AU POINT CLIQUÉ, que le pointeur soit sur une
+  // boîte ou sur du vide — donc la colonne se lit sous la boîte, et non
+  // depuis l'activité sélectionnée (194).
+  const under = document.elementsFromPoint(e.clientX, e.clientY)
+    .find((n) => n.classList && n.classList.contains('board-col')) || col
+  const slot = under ? {
+    dayId: under.dataset.day, trackId: under.dataset.track,
+    minutes: GRID.start + (e.clientY - under.getBoundingClientRect().top) / PX_PER_MIN,
+  } : null
+  if (box) {
+    const id = box.dataset.id
+    if (!selection.includes(id)) selection = [id]
+    paint()
+    openMenu(e.clientX, e.clientY, Object.assign({ kind:'activity' }, slot))
+  } else {
+    selection = []; paint()
+    openMenu(e.clientX, e.clientY, Object.assign({ kind:'empty' }, slot))
+  }
+})
+board.addEventListener('scroll', () => { if (menu) closeMenu() })
+
+// 195 : le double-clic ouvre la carte — c'est la demande d'origine, et elle
+// n'était pas dans le prototype.
+window.addEventListener('dblclick', (e) => {
+  if (card || menu) return
+  const box = e.target.closest ? e.target.closest('.board-box') : null
+  if (!box) return
+  e.preventDefault()
+  const id = box.dataset.id
+  if (!selection.includes(id)) selection = [id]
+  openCard(selection)
+})
+
+// ──────────────────────────────────────────────── sélection, création, clavier
+function walk(step, axisName) {
+  const a = act(selection[0]); if (!a) return
+  if (axisName === 'y') {
+    const peers = acts.filter((x) => x.dayId === a.dayId && x.trackId === a.trackId).sort((x, y) => x.start - y.start)
+    const i = peers.findIndex((x) => x.id === a.id)
+    const next = peers[i + step]; if (next) selection = [next.id]
+  } else {
+    const C = columns()
+    let ci = a.trackId === null ? dayCols(C, a.dayId)[0].index : colIndex(C, a.dayId, a.trackId)
+    for (let k = ci + step; k >= 0 && k < C.length; k += step) {
+      const col = C[k]
+      const here = acts.filter((x) => x.dayId === col.dayId && (x.trackId === col.trackId || x.trackId === null))
+        .sort((x, y) => Math.abs(x.start - a.start) - Math.abs(y.start - a.start))
+      if (here.length) { selection = [here[0].id]; break }
+    }
+  }
+  paint()
+}
+function create() {
+  const a = act(selection[0])
+  if (!a) { say('N', 'rien de sélectionné : N ne devine pas où poser (décision 49)'); return }
+  const before = snapshot(), beforeSel = selection.slice()
+  const start = Math.min(a.end, GRID.end - SLOT)
+  const end = Math.min(start + 60, GRID.end)
+  if (end - start < SLOT) { say('N', 'plus de place avant la fin de la grille'); return }
+  const id = 'a' + (nextId++)
+  acts.push({ id, dayId:a.dayId, trackId:a.trackId, start, end, label:'', cat:null, who:null, team:null })
+  renumber(); selection = [id]; paint()
+  openCard([id], { created:true, before, beforeSel })
+}
+
+window.addEventListener('keydown', (e) => {
+  if (menu) { menuKey(e); return }
+  if (card) { cardKey(e); return }
+  const k = e.key.toLowerCase()
+  if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); undo(); return }
+  if (e.key === 'Enter') { e.preventDefault(); if (selection.length) openCard(selection); return }
+  if (k === 'n' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); create(); return }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault()
+    if (!selection.length) return
+    const before = snapshot(), sel = selection.slice()
+    acts = acts.filter((a) => !selection.includes(a.id)); selection = []
+    pushUndo(before, sel, 'suppression'); renumber(); paint()
+    say('supprimé', 'annulations : ' + undoStack.length); return
+  }
+  if (e.key === 'Escape') { selection = []; paint(); return }
+  const dirs = { ArrowUp:['y',-1], ArrowDown:['y',1], ArrowLeft:['x',-1], ArrowRight:['x',1] }
+  if (dirs[e.key]) { e.preventDefault(); walk(dirs[e.key][1], dirs[e.key][0]); return }
+})
+
+// 153 : un clic à côté VALIDE ; un clic sur une autre boîte valide, la
+// sélectionne, et n'ouvre PAS sa carte.
+// EN CAPTURE, et c'est le point : accepter une ligne de la liste la retire du
+// DOM, après quoi `card.node.contains(cible)` répond faux et le clic se lisait
+// comme un clic À CÔTÉ — la carte se fermait en choisissant une suggestion.
+window.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) return                                     // le clic droit est traité par contextmenu
+  if (menu) {
+    const inMenu = (menu.root.node.contains(e.target)) || (menu.sub && menu.sub.node.contains(e.target))
+    if (inMenu) return
+    closeMenu()
+  }
+  if (card && card.node.contains(e.target)) return
+  if (e.target.closest && e.target.closest('.panel, .notes')) return   // le chrome du prototype
+  const box = e.target.closest ? e.target.closest('.board-box') : null
+  if (card) commitCard()
+  if (box) {
+    const id = box.dataset.id
+    if (e.ctrlKey || e.metaKey) selection = selection.includes(id) ? selection.filter((x) => x !== id) : [...selection, id]
+    else selection = [id]
+    paint(); say()
+  } else if (e.target.closest && e.target.closest('.board-col')) {
+    selection = []; paint(); say()
+  }
+}, true)
+
+// ──────────────────────────────────────────────────────── réglages du panneau
+const onRadio = (name, fn) => document.querySelectorAll('input[name="' + name + '"]').forEach((r) =>
+  r.addEventListener('change', () => { if (r.checked) fn(r.value) }))
+onRadio('w', (v) => { CARD_W = +v; if (card) { card.node.style.setProperty('--card-w', v); placeCard() } })
+onRadio('anim', (v) => { ANIM = v })
+onRadio('anchor', (v) => { ANCHOR = v; if (card) placeCard() })
+onRadio('rows', (v) => { LIST_ROWS = +v; if (listOpen()) placeList() })
+onRadio('sort', (v) => { SORT = v; if (listOpen()) openList(card.list.field, true) })
+onRadio('pad', (v) => { PAD = +v; if (card) { placeCard(); if (listOpen()) placeList() } })
+board.addEventListener('scroll', () => { if (card) { placeCard(); if (listOpen()) placeList() } })
+
+seed(); paint(); say()
+
+// #demo : ouvre une carte tout de suite, liste déployée et deuxième ligne
+// surlignée — de quoi juger l'anatomie sur une capture d'écran.
+// #demo-bord : une activité du soir, hors de la fenêtre visible, pour voir le
+// recadrage. Les deux coupent l'animation : une capture ne voit pas une
+// transition.
+if (['#demo', '#demo-bord', '#demo-menu', '#demo-refus'].includes(location.hash)) {
+  ANIM = 'none'
+  if (location.hash === '#demo-menu') {
+    selection = ['a5']; paint()
+    const box = colsEl.querySelector('[data-id="a5"]')
+    const r = box.getBoundingClientRect()
+    openMenu(r.left + 30, r.top + 20, { kind:'activity' })
+    menu.root.index = 1; mark(menu.root); openSub(1)
+    menu.sub.index = 4; mark(menu.sub)
+  } else if (location.hash === '#demo-refus') {
+    selection = ['a5']; paint()
+    openCard(selection)
+    card.active = 2
+    card.inputs.cat.focus()
+    card.inputs.cat.value = 'Bricolage'
+    card.inputs.cat.dispatchEvent(new Event('input', { bubbles:true }))
+    refuse('cat')
+  } else {
+    const edge = location.hash === '#demo-bord'
+    selection = [edge ? 'a6' : 'a5']; paint()
+    openCard(selection)
+    if (!edge) {
+      card.inputs.label.value = 'Gr'
+      card.inputs.label.dispatchEvent(new Event('input', { bubbles:true }))
+      card.list.index = 1; markList()
+    }
+  }
+}
+
+// ───────────────────────────────────────────────────────────── auto-test
+// Un prototype qu'on remet pour jugement doit au moins être connu pour
+// tourner : #selftest synthétise les séquences de touches et affiche le
+// résultat dans le compte-rendu.
+if (location.hash === '#selftest') {
+  const out = []
+  const ok = (name, cond) => out.push((cond ? '✓ ' : '✗ ') + name)
+  const key = (k, mods) => window.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key:k, bubbles:true, cancelable:true }, mods || {})))
+  const type = (f, v) => { card.inputs[f].value = v; card.inputs[f].dispatchEvent(new Event('input', { bubbles:true })) }
+  const rclick = (node) => node.dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true, clientX:300, clientY:300 }))
+  try {
+    ANIM = 'none'
+    seed(); selection = ['a3']; paint()
+    key('Enter')
+    ok('Entrée ouvre la carte', !!card)
+    ok('pas de ligne de titre (181)', !card.node.querySelector('.card-title'))
+    ok('un bandeau à la couleur de la catégorie (181)', !!card.headNode && card.headNode.style.background !== '')
+    ok('le nom est DANS le bandeau (190)', card.rows.label === card.headNode && card.headNode.contains(card.inputs.label))
+    ok('une croix pour fermer à la souris (182)', !!card.node.querySelector('.card-close'))
+    ok('la liste reste fermée tant qu’on ne tape pas (178)', !listOpen())
+    key('ArrowDown')
+    ok('↓ ne fait rien sans liste (178)', !listOpen())
+    type('label', 'Gr')
+    ok('taper ouvre la liste (178)', listOpen() && card.list.items.length > 0)
+    ok('rien n’est présélectionné (150)', card.list.index === -1)
+    const first = card.list.items[0]
+    key('ArrowRight')
+    ok('→ complète avec la première ligne et ferme la liste (179)',
+      !listOpen() && card.draft.label === first.text && card.draft.cat === first.cat)
+    type('label', 'Gr')
+    key('ArrowDown')
+    ok('↓ surligne la première ligne', card.list.index === 0)
+    key('Enter')
+    ok('premier Entrée : choisit et ferme la liste (180)', !!card && !listOpen() && card.draft.label === first.text)
+    const n0 = undoStack.length
+    key('Enter')
+    ok('second Entrée : valide et ferme la carte (180)', !card)
+    ok('une seule entrée d’annulation (152)', undoStack.length === n0 + 1)
+    ok('le libellé est écrit', act('a3').label === first.text)
+    // Tab accepte aussi, et boucle
+    seed(); selection = ['a3']; paint(); key('Enter')
+    type('label', 'Gr'); key('ArrowDown'); key('Tab')
+    ok('Tab accepte et avance d’un champ', card.active === 1 && card.draft.label === first.text)
+    key('Tab'); key('Tab'); key('Tab')
+    ok('Tab boucle du dernier champ au premier (148)', card.active === 0)
+    key('Escape')
+    // création + Échap
+    const n1 = acts.length
+    seed(); selection = ['a3']; paint()
+    key('n')
+    ok('N crée et ouvre la carte', !!card && acts.length === n1 + 1 && card.created)
+    key('Escape')
+    ok('sans liste ouverte, un seul Échap retire la création (151)', !card && acts.length === n1)
+    // Échap en deux temps quand une liste est ouverte
+    selection = ['a3']; paint(); key('Enter'); type('label', 'Gr')
+    key('Escape'); ok('Échap ferme d’abord la liste (151)', !!card && !listOpen())
+    key('Escape'); ok('Échap abandonne ensuite la carte (151)', !card)
+    // la croix valide
+    seed(); selection = ['a3']; paint(); key('Enter'); type('label', 'Gr'); key('ArrowRight')
+    const n2 = undoStack.length
+    card.node.querySelector('.card-close').dispatchEvent(new PointerEvent('pointerdown', { bubbles:true, cancelable:true }))
+    ok('la croix ferme en validant (182)', !card && undoStack.length === n2 + 1)
+    // un clic sur une suggestion ne ferme PAS la carte (186)
+    seed(); selection = ['a3']; paint(); key('Enter'); type('label', 'Gr')
+    card.list.node.children[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles:true, cancelable:true }))
+    ok('cliquer une suggestion ne ferme pas la carte (186)', !!card && !listOpen())
+    key('Escape')
+    // 160 : l'appariement
+    const m = (q, k, n) => rank(q, k, n)
+    ok('« Sport » matche Sport de Camp', m('Sport', 'SdC', 'Sport de Camp') >= 0)
+    ok('« SdC » matche par l’abréviation', m('SdC', 'SdC', 'Sport de Camp') === 0)
+    ok('« sdc » matche aussi par acronyme du nom', m('sdc', '', 'Sport de Camp') === 2)
+    ok('« port » matche en sous-chaîne', m('port', 'SdC', 'Sport de Camp') === 3)
+    ok('« Sorti » ne matche pas', m('Sorti', 'SdC', 'Sport de Camp') === -1)
+    ok('« equipe » matche « Équipe Thème » sans accent', m('equipe', 'ÉqT', 'Équipe Thème') >= 0)
+    // 161 : création à la volée
+    seed(); selection = ['a3']; paint(); key('Enter')
+    ok('créer un responsable est proposé', itemsFor('who', 'Zoé Perrin').some((i) => i.create))
+    ok('créer une équipe est proposée', itemsFor('team', 'Blaireaux').some((i) => i.create))
+    ok('créer une catégorie n’est JAMAIS proposé (161)', !itemsFor('cat', 'Bricolage').some((i) => i.create))
+    key('Escape')
+    // 162 : multi-sélection
+    seed(); selection = ['a3', 'a4']; paint(); key('Enter')
+    ok('la multi-sélection ouvre la même carte', !!card && card.ids.length === 2)
+    ok('un nom qui diffère est « — » (162)', card.mixed.label === true && card.inputs.label.placeholder === '—')
+    ok('une catégorie qui diffère est « — » (162)', card.mixed.cat === true && card.inputs.cat.placeholder === '—')
+    ok('rien n’est écrit tant que rien n’est touché (162)', card.touched.size === 0)
+    key('Escape')
+    seed(); selection = ['a2', 'a9']; paint(); key('Enter')
+    ok('un champ identique partout n’est pas « — »', card.mixed.label === false && card.inputs.label.value === 'Repas')
+    key('Escape')
+    // 163–166 : le menu contextuel
+    seed(); selection = []; paint()
+    rclick(colsEl.querySelector('.board-box'))
+    ok('le clic droit hors sélection sélectionne cette activité (57)', selection.length === 1)
+    ok('le menu s’ouvre', !!menu && menu.root.rows.length > 0)
+    ok('la première entrée est « Éditer… » et non « éditer le nom » (163)', /^Éditer/.test(menu.root.rows[0].it.label))
+    ok('trois sous-menus de changement direct (163)', menu.root.rows.filter((r) => r.it.sub).length === 3)
+    key('ArrowDown')                       // 0 : Éditer…
+    key('ArrowDown')                       // 1 : Catégorie
+    key('ArrowRight')
+    ok('→ ouvre le sous-menu (166)', !!menu.sub && menu.sub.rows.length > 1)
+    key('ArrowLeft')
+    ok('← revient au menu parent (166)', !!menu && !menu.sub)
+    const target = selection[0]
+    key('ArrowRight')                      // rouvre Catégorie
+    key('ArrowDown'); key('ArrowDown')     // 0 : aucune, 1 : première catégorie
+    const chosen = menu.sub.rows[menu.sub.index].it
+    const n3 = undoStack.length
+    key('Enter')
+    ok('un sous-menu applique le changement directement (163)', !menu && undoStack.length === n3 + 1)
+    ok('et il a écrit CETTE catégorie-là',
+      !!cat(act(target).cat) && cat(act(target).cat).name === chosen.label)
+    rclick(colsEl.querySelector('.board-col'))
+    ok('le clic droit marche sur une case vide (56)', !!menu && selection.length === 0)
+    ok('elle n’offre que créer, coller et l’aide', menu.root.rows.length === 3)
+    key('Escape'); ok('Échap ferme le menu', !menu)
+    ok('aucun carré de couleur pour les responsables (193)', (function () {
+      seed(); selection = ['a3']; paint()
+      rclick(colsEl.querySelector('[data-id="a3"]'))
+      const subs = menu.root.rows.filter((r) => r.it.sub)
+      const cats_ = subs[0].it.sub(), whos = subs[1].it.sub(), teams_ = subs[2].it.sub()
+      const r = cats_.every((i) => 'color' in i) && whos.every((i) => !('color' in i)) && teams_.every((i) => !('color' in i))
+      closeMenu(); return r
+    })())
+
+    // 191 : une catégorie qui n'existe pas se voit, et le premier Entrée refuse
+    seed(); selection = ['a3']; paint(); key('Enter')
+    key('Tab'); key('Tab'); type('cat', 'Bricolage')
+    ok('une recherche sans résultat ouvre quand même la liste (191)', listOpen() && card.list.items.length === 0)
+    ok('… et elle dit « aucun résultat » (191)', !!card.list.node.querySelector('.card-item-empty'))
+    const catBefore = act('a3').cat
+    key('Enter')
+    ok('le premier Entrée refuse au lieu de valider (191)', !!card && card.inputs.cat.classList.contains('bad'))
+    ok('… et n’écrit rien', act('a3').cat === catBefore)
+    const where = card.active
+    key('Tab')
+    ok('Tab refuse aussi, et ne quitte pas le champ (198)',
+      !!card && card.active === where && card.inputs.cat.classList.contains('bad'))
+    key('Escape'); if (card) key('Escape')
+
+    // 192 : une entrée unique se prend sans surlignage
+    seed(); selection = ['a3']; paint(); key('Enter')
+    key('Tab'); key('Tab'); type('cat', 'AC')
+    ok('« AC » ne laisse qu’une catégorie (192)', card.list.items.length === 1)
+    key('Tab')
+    ok('Tab prend l’entrée unique sans l’avoir surlignée (192)', card.draft.cat === 'ac' && card.touched.has('cat'))
+    key('Escape'); if (card) key('Escape')
+    seed(); selection = ['a3']; paint(); key('Enter')
+    type('label', 'Grande veill')
+    ok('mais JAMAIS sur le nom : le texte libre reste libre (192)',
+      card.list.items.length === 1 && (key('Tab'), card.draft.label === 'Grande veill'))
+    key('Escape'); if (card) key('Escape')
+
+    // 195 : le double-clic
+    seed(); selection = []; paint()
+    colsEl.querySelector('[data-id="a3"]').dispatchEvent(new MouseEvent('dblclick', { bubbles:true, cancelable:true }))
+    ok('le double-clic ouvre la carte (195)', !!card && card.ids[0] === 'a3')
+    key('Escape')
+
+    // 194 : « ici » veut dire ici, quel que soit le défilement
+    seed(); selection = []; paint()
+    const aim = 10 * 60
+    // le Board doit VRAIMENT pouvoir défiler, sinon la sonde ne prouve rien
+    const frame = document.querySelector('.board-frame')
+    const keepFlex = frame.style.flex, keepH = frame.style.height
+    frame.style.flex = 'none'; frame.style.height = '320px'
+    const shoot = () => {
+      // la colonne est re-créée à chaque peinture : la retrouver à chaque fois,
+      // sinon on tire sur un nœud détaché qui ne propage plus rien
+      const c = colsEl.querySelector('.board-col')
+      const r = c.getBoundingClientRect()
+      c.dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true,
+        clientX: r.left + 20, clientY: r.top + (aim - GRID.start) * PX_PER_MIN }))
+      const m = menu ? menu.target.minutes : null
+      closeMenu(); return m
+    }
+    board.scrollTop = 0
+    const m0 = shoot()
+    ok('le clic droit vise la minute cliquée (194) [' + hhmm(Math.round(m0)) + ']', Math.abs(m0 - aim) < 2)
+    board.scrollTop = 260
+    const scrolled = board.scrollTop
+    const m1 = shoot()
+    ok('… et toujours après un défilement (194) [scrollTop=' + scrolled + ' → ' + hhmm(Math.round(m1)) + ']',
+      scrolled > 0 && Math.abs(m1 - aim) < 2)
+    board.scrollTop = 0
+    frame.style.flex = keepFlex; frame.style.height = keepH
+    // et depuis une boîte : « ici » reste le point cliqué, pas la fin de
+    // l'activité sélectionnée
+    const b5 = colsEl.querySelector('[data-id="a5"]')      // 14:00–17:00
+    const rb = b5.getBoundingClientRect()
+    b5.dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true,
+      clientX: rb.left + 10, clientY: rb.top + 60 }))
+    const aimed = 14 * 60 + 60 / PX_PER_MIN
+    ok('sur une boîte aussi, « ici » est le point cliqué (194)', !!menu && Math.abs(menu.target.minutes - aimed) < 3)
+    const nAvant = acts.length
+    const row = menu.root.rows.find((r) => r.it.label === 'Nouvelle activité ici')
+    run(menu.root.node, menu.root.rows.indexOf(row))
+    const born = acts[acts.length - 1]
+    ok('et elle naît là (194)', acts.length === nAvant + 1 && Math.abs(born.start - Math.round(aimed / SLOT) * SLOT) < 1)
+    if (card) { key('Escape') }
+  } catch (err) {
+    out.push('✗ exception : ' + err.message)
+  }
+  seed(); selection = []; paint()
+  const bad = out.filter((l) => l.startsWith('✗')).length
+  readout.innerHTML = '<span class="intent">' + (bad ? bad + ' échec(s)' : 'tout passe') +
+    '</span> <span class="dim">·</span> ' + out.length + ' vérifications'
+  // la liste complète à la place du Board : une capture d'écran doit pouvoir
+  // la lire en entier, pas une ligne tronquée
+  const pre = el('pre')
+  pre.style.cssText = 'margin:0;padding:.6rem 1.2rem;overflow:auto;font-size:.8rem;line-height:1.55'
+  pre.textContent = out.join('\n')
+  document.querySelector('.board-frame').replaceChildren(pre)
+}
+</script>
+</body>
+</html>

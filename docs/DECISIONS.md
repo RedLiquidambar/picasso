@@ -1798,3 +1798,144 @@ défilement, à la perte de focus, et à toute touche qu'il ne gère pas.
 193, 194).
 **Portée :** `picasso/src/menu.ts`, `menu-ui.ts`, `store.ts` (`setReference`,
 `createHere`, `pasteAt`, `canPaste`), `main.ts` (écouteur `contextmenu`).
+
+## 2026-10-22 — La fiche d'activité : cinq renversements du journal de la fondation
+
+Quatrième tranche de l'éditeur : la fiche qui nomme une activité, le menu
+contextuel (entrée du 2026-10-24 ci-dessus), le presse-papiers du document,
+et `C`+flèche. Le journal est
+`.scratch/picasso-activity-editor/notes.md` (140–200) ; la spécification,
+`spec.md`. **Qui n'a lu que le journal de la fondation (1–80) construirait
+le contraire de ce qui est livré** sur les cinq points suivants, nommés ici
+comme des renversements.
+
+**Renversement 1 — la Team entre dans le cycle de Tab (145 renverse 50).**
+*Décision :* Tab parcourt quatre champs — nom, responsable, catégorie, team —
+et revient du dernier au premier sans jamais quitter la fiche.
+*Pourquoi :* une ligne qu'on voit et qu'on ne peut pas atteindre au clavier
+est un piège ; et l'entrée « éditer la team » du menu aurait exigé un second
+morceau d'interface pour un seul champ. Tab ne parcourt toujours pas le board
+(53 : la grille reste un seul arrêt de tabulation).
+
+**Renversement 2 — la liste de suggestions s'ouvre à la frappe, pas au focus
+(178 renverse 157).**
+*Décision :* rien ne flotte sur les lignes du dessous tant qu'on n'a pas tapé ;
+la liste se ferme quand le champ se vide — sauf sur une ligne de référence,
+où elle reste ouverte (ligne « aucune … » pour retirer une valeur).
+*Pourquoi :* essayé à la main, parcourir une douzaine de lignes avec ↑↓ avant
+d'avoir rien tapé a été jugé affreux. La liste reste flottante, alphabétique,
+bornée par la place à l'écran (ouverte au-dessus du champ s'il n'y a pas de
+place dessous), et elle se **choisit aussi à la souris** (voir plus bas).
+
+**Renversement 3 — Entrée est à deux temps : elle choisit, puis elle valide
+(180 amende 148).**
+*Décision :* Entrée, liste ouverte, choisit (ou ferme la liste s'il n'y a rien
+à choisir) ; Entrée, liste fermée, valide et ferme la fiche. Échap est
+symétrique : il ferme la liste, puis abandonne toute la session. 148 faisait
+d'Entrée « accepte, valide et ferme » en un coup.
+*Pourquoi :* choisir et finir ne sont pas le même geste.
+
+**Renversement 4 — il n'y a pas de ligne de titre ; l'en-tête coloré porte le
+nom (181 et 190 renversent 147).**
+*Décision :* la fiche est un en-tête à la couleur de la Catégorie — numéro
+calculé en gris, champ du nom, ✕ — et trois réglages dessous. 147 voulait une
+ligne en lecture seule « Mardi · 2B · 09:00–10:30 » ; 181 l'avait remplacée par
+une bande de couleur à part ; 190 a fondu la bande dans le champ du nom.
+*Pourquoi :* « je sais où je clique » — la fiche naît de la boîte et se
+reconnaît à sa couleur, sans ligne de texte. L'inquiétude de 147 (un
+enchaînement qui tombe sur une boîte qu'on n'a pas regardée) est portée par la
+couleur seule, et par l'amenée de la boîte dans la vue après un enchaînement.
+
+**Renversement 5 — le menu natif du navigateur n'est supprimé qu'en mode
+édition (165 restreint 54).**
+*Décision :* 54 supprimait le menu natif sur le board. En lecture, et hors de
+la grille, il reste.
+*Pourquoi :* un lecteur a besoin de copier, d'imprimer et d'ouvrir dans un
+nouvel onglet.
+
+### Ce qu'on voit livré qui s'écarte de la spécification
+
+Six points ont été tranchés **en construisant**, après le second passage à la
+main, et inversent ou précisent la lettre de `spec.md` :
+
+- **Tab et Entrée prennent la PREMIÈRE correspondance réelle (renverse 192,
+  « correspondance unique seulement »).** Sur une ligne de référence, la
+  ligne mise en évidence si elle existe, sinon la première entrée de la
+  recherche (celui qui a tapé `Re` et appuyé sur Entrée voulait « Repas »).
+  Une ligne « créer … » ne compte pas comme entrée. Ce qui tient toujours :
+  jamais sur le champ du nom (le texte libre reste libre), et la ligne
+  « aucune … » n'existe que pour une recherche vide.
+- **Un Responsable ou une Team sans correspondance est créé à Entrée** (et à
+  Tab) : la ligne « créer … » est prise comme une entrée. Une Catégorie ne
+  l'est jamais (161) : sans correspondance, elle refuse.
+- **Un Responsable tapé dans la fiche devient des initiales s'il fait trois
+  lettres ou moins, un nom sinon** (`newResponsible`, `editor.ts`). Le modèle
+  accepte donc un Responsable dont `abbrev` est vide : le board affiche alors
+  son nom (`layout.ts`, `abbrev` sinon `name`), et la liste affiche le nom en
+  toutes lettres, jamais les initiales (seulement cherchées). Aucun
+  changement de format : `abbrev` est une chaîne, et rien n'exigeait
+  qu'elle soit non vide.
+- **La liste de suggestions se choisit à la souris** : un clic sur une ligne
+  la prend comme Entrée sur la ligne mise en évidence, et laisse la fiche
+  ouverte (`pick`). Le clic ne compte pas comme « hors de la fiche » (186) :
+  l'écouteur de clic extérieur tourne en capture et ignore le bouton droit
+  (199).
+- **Ctrl+Entrée enchaîne sur tout le board dans l'ordre de lecture** — Jour,
+  puis Track, puis heure — sans s'arrêter au bas d'une Track (196, option c) ;
+  `Maj+Entrée` enchaîne en arrière comme `Ctrl+Maj+Entrée` (197). Une activité
+  commune se lit une fois, dans la première colonne qu'elle couvre. Une fiche
+  ouverte par un enchaînement amène sa boîte dans la vue. La marche des
+  flèches n'a **pas** été alignée sur cet ordre (196 le recommandait) : le
+  clavier a encore deux idées de « suivant ».
+- **Le ticket 06 (une fiche sur plusieurs activités) n'a demandé aucun
+  changement de source** : la session de 04 portait déjà « — » pour un champ
+  aux valeurs différentes et n'écrivait que ce qui avait été touché. Il n'a
+  livré que ses tests (`card-several.test.ts`).
+
+### Les règles que la tranche suivante est le plus susceptible de contredire
+
+- **Rien n'est jamais accepté de soi-même** (150, 179), sauf ce que Tab ou
+  Entrée prennent à la demande de la main, et `→`. Taper `Grand jeu` sans
+  toucher à ↑ ne change pas la Catégorie. (192 était l'exception « correspondance
+  unique » ; voir plus haut pour sa version livrée.)
+- **Un refus se voit et n'écrit rien** (191, 198) : sur une Catégorie
+  inexistante, Entrée **et** Tab secouent le champ, lui donnent l'anneau
+  d'alarme et ne changent ni la valeur, ni le texte, ni la liste ; Échap reste
+  la sortie. Le champ du nom ne refuse jamais.
+- **Une entrée d'annulation par session de fiche, la création repliée dedans**
+  (151, 152) : une fiche où rien n'a changé n'en coûte aucune ; Échap sur une
+  fiche ouverte par une création défait la création avec.
+- **Une Catégorie n'est jamais créée à la volée** (161) ; un Responsable ou
+  une Team, si — sans nom, d'où le suivi nommé des trois éditeurs dédiés.
+- **« Nouvelle activité ici » est la règle du pointeur, `N` celle du clavier,
+  et elles ne sont pas la même** (58, 194) : le menu place au point cliqué
+  (minute arrondie au pas, colonne sous le pointeur, au travers d'une boîte
+  s'il y en a une) ; `N` place après l'activité sélectionnée (49).
+- **Aucune lettre tapée ne touche le board** pendant qu'une fiche est ouverte
+  (154) ; le clavier du board est suspendu en bloc.
+- **Un clic sur une autre activité clôt la fiche et la sélectionne sans ouvrir
+  la sienne** (153) ; un clic ailleurs conserve ce qui a été tapé.
+- **Le presse-papiers est celui du document** (167) : couper, copier, coller
+  dans un même planning, un bloc gardant sa forme d'une Track et d'un Jour à
+  l'autre ; coller n'ouvre pas de fiche. `C`+flèche fait une copie par `C`
+  tenue, qui se déplace ensuite (169, 48).
+
+### Reporté, pour qui reprend
+
+- **La bibliothèque** et ses propres Catégories (141) ; rien dans le format
+  n'a changé pour elle.
+- **Les trois éditeurs dédiés** que les boutons `↗` désignent (156) — suivi
+  nommé, non plus option, puisque 161 fabrique des Responsables sans nom.
+- **La feuille des raccourcis** : l'entrée « Aide » du menu est inerte.
+- **Le collage entre documents** (168).
+- **Les menus de l'en-tête et de l'axe du temps** (37).
+- Le menu est long (188) : 13 entrées ; à rediscuter si Couper / Copier /
+  Coller et Aide ne gagnent pas leur place.
+- La ✕ valide (182) ; si elle devait annuler, la souris n'aurait plus d'autre
+  moyen de valider que de cliquer ailleurs.
+
+**Portée :** `picasso/src/editor.ts` (la machine de session, pure),
+`store.ts` (`openEditor`, `editorPress`, `commitEditor`, `cancelEditor`, `chainFrom`, une seule entrée
+d'annulation par session), `main.ts` (la fiche, ses fantômes de fermeture, la
+traduction des touches), `menu.ts`, `menu-ui.ts`, `model/mutations.ts`
+(`setActivityLabel`, les trois réglages prennent une liste d'ids).
