@@ -86,7 +86,7 @@ const isEntry = (row: Row): row is Entry => 'kind' in row
 export const LIST_ROWS = 8
 
 /** Lowercase, accents stripped: `equipe` finds « Équipe ». */
-const fold = (text: string): string => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const fold = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 /** How well `query` matches `text`: 0 a prefix of the text, 1 a prefix of one
  *  of its words, 2 the acronym of its words, 3 a fragment; null for none. No
@@ -279,8 +279,13 @@ export function press(
     if (rows.length === 0) return 'refuse'
     const row = chosen()
     if (row !== undefined) return row
+    // an emptied field, left, is a cleared one: the « aucune … » row leads
+    if (session.draft[field].trim() === '') return rows[0]
     const entries = rows.filter((r) => isEntry(r) && r.kind === 'entry')
-    return session.draft[field].trim() !== '' && entries.length === 1 ? entries[0] : undefined
+    if (entries.length === 1) return entries[0]
+    // only a « créer … » row, not highlighted: nothing real to settle on, and
+    // reverting would lose the typed name in silence
+    return entries.length === 0 ? 'refuse' : undefined
   }
   const refuse = () => stay({ ...session, refused: true })
   const walk = (s: EditorSession, step: number): EditorSession =>
@@ -303,10 +308,15 @@ export function press(
         }))
       }
       // the list of a reference row stays open on an empty field too: the
-      // « aucune … » row is how a value is taken away. Emptying the field IS
-      // the hand clearing it
-      const typed = withChoice({ ...base, draft: { ...base.draft, [field]: value } }, field, value.trim() === '' ? null : choiceOf(base, field))
-      return stay(touch({ ...typed, suggestions: referenceRows(doc, field, value), highlighted: -1 }))
+      // « aucune … » row is how a value is taken away. Typing chooses nothing:
+      // Escape puts the field back, and an emptied field is cleared only when
+      // the hand leaves it (see `settle`)
+      return stay(touch({
+        ...base,
+        draft: { ...base.draft, [field]: value },
+        suggestions: referenceRows(doc, field, value),
+        highlighted: -1,
+      }))
     }
     case 'move': {
       if (!open || session.suggestions === null || session.suggestions.length === 0) return stay(session)
@@ -316,7 +326,10 @@ export function press(
     }
     case 'complete': {
       if (!open || session.suggestions === null || session.suggestions.length === 0) return stay(session)
-      return stay(take(chosen() ?? session.suggestions[0]))
+      // → on a reference row's empty query takes nothing on its own: the first
+      // entry would be arbitrary and « aucune … » has to be highlighted
+      const row = chosen() ?? (reference && session.draft[field].trim() === '' ? undefined : session.suggestions[0])
+      return stay(row === undefined ? session : take(row))
     }
     // two-stage, like Escape: with the list open it chooses (or, with nothing
     // to choose, only closes it); with it closed it validates (notes 180)
