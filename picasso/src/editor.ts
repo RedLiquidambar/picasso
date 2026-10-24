@@ -342,6 +342,16 @@ export function press(
     // to choose, only closes it); with it closed it validates (notes 180)
     case 'enter': {
       if (!open) return { session: base, outcome: 'commit' }
+      // a chain is a power key and stays one-shot: it takes the row the plain
+      // Enter would, then validates (a refusal still refuses)
+      if (key.chain !== undefined) {
+        if (!reference) {
+          const row = chosen()
+          return { session: row === undefined ? closed(base) : take(row), outcome: 'commit' }
+        }
+        const settled = settle()
+        return settled === 'refuse' ? refuse() : { session: take(settled), outcome: 'commit' }
+      }
       if (!reference) {
         const row = chosen()
         return stay(row === undefined ? closed(base) : take(row))

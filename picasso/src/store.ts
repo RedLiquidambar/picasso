@@ -423,6 +423,28 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     announce()
   }
 
+  /** After a chained commit: select and open the activity `step` away from
+   *  `from` in the board's reading order — Day by Day, Track by Track, then
+   *  time, the whole board — and open its card. A common activity is read
+   *  once, in the first column it covers. Nothing further: the card stays
+   *  closed (notes 196). The arrows' own walk is untouched. */
+  function chainFrom(from: readonly string[], step: 1 | -1): void {
+    const layout = board()
+    const order: { id: string; cursor: BoardCursor }[] = []
+    for (const column of layout.columns) {
+      const cursor = { dayId: column.dayId, trackId: column.trackId }
+      for (const id of columnPath(layout, cursor)) {
+        if (!order.some((x) => x.id === id)) order.push({ id, cursor })
+      }
+    }
+    const held = order.map((x) => x.id).flatMap((id, i) => (from.includes(id) ? [i] : []))
+    if (held.length === 0) return
+    const next = order[step > 0 ? Math.max(...held) + 1 : Math.min(...held) - 1]
+    if (next === undefined) return
+    select({ ids: [next.id], cursor: next.cursor, anchorId: next.id, headId: next.id })
+    store.openEditor([next.id])
+  }
+
   function copySelection(): boolean {
     if (currentMode !== 'edit' || gesture !== null || session !== null) return false
     const taken = current.activities.filter((a) => selection.ids.includes(a.id))
@@ -927,8 +949,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (session === null) return false
       const result = press(current, session, key)
       session = result.session
-      if (result.outcome === 'commit') store.commitEditor()
-      else if (result.outcome === 'cancel') store.cancelEditor()
+      if (result.outcome === 'commit') {
+        const closing = session.activityIds
+        store.commitEditor()
+        if (key.kind === 'enter' && key.chain !== undefined) chainFrom(closing, key.chain)
+      } else if (result.outcome === 'cancel') store.cancelEditor()
       else announce()
       return true
     },
