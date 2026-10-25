@@ -428,14 +428,22 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (!(known && store.selection.ids.length > 1 && store.selection.ids.includes(activityId))) {
       store.clickBoard({ activityId: known ? activityId : null, column: spot.column })
     }
-    const items = menuFor(store.doc, {
+    // the menu is computed again from the document after each tick it keeps
+    // open, so its marks follow what was done; the selection does not move
+    const itemsNow = () => menuFor(store.doc, {
       selected: store.selection.ids,
       pointing: known ? 'activity' : 'slot',
       canPaste: store.canPaste,
     })
-    menu = showMenu(items, { x: event.clientX, y: event.clientY }, {
+    store.beginMenu()
+    menu = showMenu(itemsNow(), { x: event.clientX, y: event.clientY }, {
       say: (item) => 'literal' in item && item.literal === true ? item.label : t(item.label),
-      onPick: (action) => { doMenuAction(action, spot) },
+      onPick: (action) => {
+        doMenuAction(action, spot)
+        if (action.kind === 'toggle') menu?.update(itemsNow())
+      },
+      // a run of ticks is one undo entry, whichever way the menu ended
+      onClose: () => { store.endMenu() },
     })
   })
 
@@ -443,6 +451,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     switch (action.kind) {
       case 'edit': store.openEditor(store.selection.ids); break
       case 'set': store.setReference(action.field, action.id); break
+      case 'toggle': store.toggleReference(action.field, action.id, action.on); break
       case 'cut': store.cutSelection(); break
       case 'copy': store.copySelection(); break
       case 'paste': store.pasteAt(spot); break

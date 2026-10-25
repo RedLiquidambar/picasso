@@ -23,12 +23,16 @@ const MARGIN = 6
 export interface MenuHandle {
   /** Close the menu and everything it listens to. Safe to call twice. */
   close(): void
+  /** Hand the open menu fresh items — the marks after a tick — keeping the
+   *  submenu that is open and the row that is active, in place (notes 218). */
+  update(items: MenuItem[]): void
 }
 
 export interface MenuOptions {
   /** A label as it is shown: translated, unless the document's own. */
   say: (item: MenuLeaf | MenuSub) => string
-  /** The action chosen. The menu has closed by then. */
+  /** The action chosen. The menu has closed by then — except for an item
+   *  that `keepOpen`s it, after which the shell calls `update`. */
   onPick: (action: MenuAction) => void
   /** However it ended, a pick included. */
   onClose?: () => void
@@ -107,6 +111,10 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
         row.setAttribute('aria-disabled', 'true')
       }
       if (item.type === 'item' && item.checked !== undefined) row.setAttribute('aria-checked', String(item.checked))
+      if (item.type === 'item' && item.mark !== undefined) {
+        row.setAttribute('role', 'menuitemcheckbox')
+        row.setAttribute('aria-checked', item.mark === 'all' ? 'true' : item.mark === 'some' ? 'mixed' : 'false')
+      }
       // a Category's colour, and only a Category's (notes 193): `swatch` is
       // absent on the other two, which is how this stays the one component
       if (item.type === 'item' && item.swatch !== undefined) {
@@ -121,6 +129,11 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       if (item.type === 'item' && item.hint !== undefined) { const hint = el('span', 'picasso-menu-hint'); hint.textContent = item.hint; row.append(hint) }
       const mark = el('span', 'picasso-menu-mark')
       if (item.type === 'item' && item.checked === true) mark.textContent = '✓'
+      // an independent mark, a box: the shape says « several can be ticked »
+      if (item.type === 'item' && item.mark !== undefined) {
+        mark.className = `picasso-menu-box picasso-menu-box-${item.mark}`
+        mark.textContent = item.mark === 'all' ? '✓' : item.mark === 'some' ? '–' : ''
+      }
       if (item.type === 'submenu') { mark.textContent = '▸'; row.setAttribute('aria-haspopup', 'menu') }
       row.append(mark)
 
@@ -142,6 +155,7 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
         event.stopPropagation()
         if (item.disabled) return
         if (item.type === 'submenu') { openSub(level, i); return }
+        if (item.keepOpen === true) { options.onPick(item.action); return }
         finish(item.action)
       })
       node.append(row)
@@ -163,6 +177,31 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
     const rect = row.getBoundingClientRect()
     place(sub.node, rect.right - 2, rect.top - 4, rect.left + 2)
     return true
+  }
+
+  /** The panels again from `next`, each where the old one stood and as scrolled,
+   *  with the same row active and the same submenus open. A submenu whose row
+   *  is gone, or has become inert, ends the chain. */
+  function update(next: MenuItem[]): void {
+    if (closed) return
+    const old = levels.splice(0)
+    // the row each deeper panel hangs from, as an index into its parent's items
+    const owners = old.map((level, depth) => (depth === 0 ? -1 : rowsOf(old[depth - 1]).indexOf(level.owner!)))
+    for (let depth = 0; depth < old.length; depth += 1) {
+      const parent = levels[depth - 1]
+      const sub = parent?.items[owners[depth]]
+      if (depth > 0 && (sub?.type !== 'submenu' || sub.disabled)) break
+      const fresh = paint(depth === 0 ? next : (sub as MenuSub).items, depth === 0 ? null : rowsOf(parent)[owners[depth]])
+      const was = old[depth]
+      fresh.node.style.left = was.node.style.left
+      fresh.node.style.top = was.node.style.top
+      fresh.node.style.maxHeight = was.node.style.maxHeight
+      was.node.replaceWith(fresh.node)
+      levels.push(fresh)
+      fresh.node.scrollTop = was.node.scrollTop
+      if (was.active >= 0 && enabled(fresh.items[was.active])) activate(fresh, was.active)
+    }
+    for (const level of old.slice(levels.length)) level.node.remove()
   }
 
   function finish(action: MenuAction): void {
@@ -242,7 +281,9 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       case ' ':
         handled()
         if (!enabled(item)) return
-        if (item.type === 'submenu') { openSub(level, level.active); step(1) } else finish(item.action)
+        if (item.type === 'submenu') { openSub(level, level.active); step(1) }
+        else if (item.keepOpen === true) options.onPick(item.action)
+        else finish(item.action)
         return
       default:
         // any other key is the keyboard going back to its business: the menu
@@ -261,5 +302,5 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
   window.addEventListener('wheel', away, true)
   window.addEventListener('resize', away)
   window.addEventListener('blur', away)
-  return { close }
+  return { close, update }
 }

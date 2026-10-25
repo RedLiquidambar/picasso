@@ -46,7 +46,7 @@ import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
-import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam } from './model.ts'
+import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -249,6 +249,15 @@ export interface EditorStore {
    *  as ONE undo entry — and none when it is already so. False in show mode,
    *  with nothing selected, or for a value the planning does not hold. */
   setReference(field: 'category' | 'responsible' | 'team', id: string | null): boolean
+  /** Add (`on`) or take off one Responsible or Team on everything selected,
+   *  whatever else each holds. As one undo entry — or, inside a menu session,
+   *  as a step of its one. Nothing when already so. False in show mode, with
+   *  nothing selected, or for an entry the planning does not hold. */
+  toggleReference(field: 'responsible' | 'team', id: string, on: boolean): boolean
+  /** A context menu opened and one closed: whatever changed between them is
+   *  ONE undo entry, and an open that changed nothing costs none (notes 218). */
+  beginMenu(): void
+  endMenu(): void
   /** The activity card's session, or null when no card is open. While one is
    *  open the board's own verbs are inert: only `editorPress`,
    *  `commitEditor` and `cancelEditor` act (notes 154). */
@@ -404,6 +413,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * never builds one, which is what keeps every invariant the model enforces
    * out of reach of a convenience (spec, story 62).
    */
+  /** Steps taken since the open context menu began, or null with none open. */
+  let menuTicks: number | null = null
+
   function commit(next: PlanningDoc, nextSelection: Selection): void {
     // the state as it was, so that undo restores what was selected at the
     // time and not merely what the document said (notes 7)
@@ -937,6 +949,28 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         : setActivityTeam(current, ids, want)
       commit(next, selection)
       return true
+    },
+
+    toggleReference(field, id, on) {
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      const ids = selection.ids.filter((m) => current.activities.some((a) => a.id === m))
+      if (ids.length === 0) return false
+      if (!(field === 'responsible' ? current.responsibles : current.teams).some((e) => e.id === id)) return false
+      const held = (a: Activity) => (field === 'responsible' ? a.responsibleIds : a.teamIds) ?? []
+      // already so everywhere: nothing is an edit
+      if (!current.activities.some((a) => ids.includes(a.id) && held(a).includes(id) !== on)) return true
+      commit(field === 'responsible' ? toggleActivityResponsible(current, ids, id, on) : toggleActivityTeam(current, ids, id, on), selection)
+      if (menuTicks !== null) menuTicks += 1
+      return true
+    },
+
+    beginMenu() { menuTicks = 0 },
+
+    endMenu() {
+      // each step pushed the state before it: the first is the one to undo
+      // to, and the others are the stops on the way
+      if (menuTicks !== null && menuTicks > 1) past.splice(past.length - (menuTicks - 1), menuTicks - 1)
+      menuTicks = null
     },
 
     get editor() { return session },

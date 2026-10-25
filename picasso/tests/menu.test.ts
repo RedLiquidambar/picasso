@@ -156,3 +156,32 @@ test('an id the document does not hold is no activity: the short menu', () => {
   const items = menuFor(doc, { selected: ['ghost'], pointing: 'activity', canPaste: false })
   assert.deepEqual(labels(items), ['Paste', '—', 'New activity here', 'Help'])
 })
+
+test('Responsible and Team entries carry a three-state mark and keep the menu open; Category does neither', () => {
+  let { doc, id } = fixture()
+  doc = addResponsible(doc, { abbrev: 'SM', name: 'Soline Marchal' })
+  const [lou, soline] = doc.responsibles.map((r) => r.id)
+  doc = { ...doc, activities: doc.activities.map((a) => (a.id === id.un ? { ...a, responsibleIds: [lou, soline] } : a.id === id.deux ? { ...a, responsibleIds: [lou] } : a)) }
+  const items = menuFor(doc, { selected: [id.un, id.deux, id.trois], pointing: 'activity', canPaste: false })
+  const people = submenu(items, 'Responsible')
+  const mark = (label: string) => { const e = find(people, label); return e.type === 'item' ? [e.mark, e.keepOpen, e.action] : [] }
+  // Lou is on two of three, Soline on one, nobody on all
+  assert.deepEqual(mark('Lou Marin'), ['some', true, { kind: 'toggle', field: 'responsible', id: lou, on: true }])
+  assert.deepEqual(mark('Soline Marchal'), ['some', true, { kind: 'toggle', field: 'responsible', id: soline, on: true }])
+  // on every selected activity, a press takes it off
+  const onBoth = menuFor(doc, { selected: [id.un, id.deux], pointing: 'activity', canPaste: false })
+  const lou2 = find(submenu(onBoth, 'Responsible'), 'Lou Marin')
+  assert.deepEqual(lou2.type === 'item' && [lou2.mark, lou2.action], ['all', { kind: 'toggle', field: 'responsible', id: lou, on: false }])
+  const untouched = menuFor(doc, { selected: [id.trois], pointing: 'activity', canPaste: false })
+  const none = find(submenu(untouched, 'Team'), 'Castors')
+  assert.deepEqual(none.type === 'item' && [none.mark, none.keepOpen], ['none', true])
+  for (const entry of submenu(items, 'Category')) {
+    assert.ok(!('keepOpen' in entry) && !('mark' in entry), 'a Category pick is finished after one click')
+  }
+})
+
+test('« No responsible » is an ordinary pick that closes the menu, ticked when nobody is named', () => {
+  const { doc, id } = fixture()
+  const clear = find(submenu(menuFor(doc, { selected: [id.un], pointing: 'activity', canPaste: false }), 'Responsible'), 'No responsible')
+  assert.deepEqual(clear.type === 'item' && [clear.checked, clear.keepOpen, clear.action], [true, undefined, { kind: 'set', field: 'responsible', id: null }])
+})

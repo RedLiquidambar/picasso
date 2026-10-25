@@ -17,6 +17,10 @@ import type { PlanningDoc } from './model.ts'
 export type MenuAction =
   | { kind: 'edit' }
   | { kind: 'set'; field: 'category' | 'responsible' | 'team'; id: string | null }
+  /** Add (`on`) or remove one entry of a list field on every selected
+   *  activity. `on` is settled here, from the document the menu was computed
+   *  from, so the shell does no reasoning of its own (notes 205b). */
+  | { kind: 'toggle'; field: 'responsible' | 'team'; id: string; on: boolean }
   | { kind: 'cut' }
   | { kind: 'copy' }
   | { kind: 'paste' }
@@ -37,8 +41,16 @@ export interface MenuLeaf {
    *  for the entry that clears it. A Responsible and a Team have no colour,
    *  and an empty chip would invent one (notes 193). */
   swatch?: string | null
-  /** The value every selected activity already has. */
+  /** The value every selected activity already has (a single-valued field:
+   *  one of n, so at most one entry of a submenu is ticked). */
   checked?: boolean
+  /** How many of the selected activities have this entry, for a field that
+   *  holds several: an independent mark per entry (notes 205b). */
+  mark?: 'all' | 'some' | 'none'
+  /** Choosing it does not close the menu: the shell hands fresh items back
+   *  once the document has changed. Set here, by the data, so that the
+   *  component never has to know which fields hold several (notes 218). */
+  keepOpen?: true
   /** Said small, on the right, aligned in a column like a shortcut: a
    *  Responsible's initials. The document's own text, never translated. */
   hint?: string
@@ -106,32 +118,36 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
       })),
     ],
   }
-  const responsible: MenuSub = {
+  /** A submenu of a field that holds several: « none » clears the list, and
+   *  each entry ticks or unticks itself over the whole selection. */
+  const several = (
+    label: string, field: 'responsible' | 'team', none: string,
+    held: (a: (typeof chosen)[number]) => readonly string[] | undefined,
+    entries: readonly { id: string; label: string; hint?: string }[],
+  ): MenuSub => ({
     type: 'submenu',
-    label: 'Responsible',
-    disabled: doc.responsibles.length === 0,
+    label,
+    disabled: entries.length === 0,
     items: [
-      { ...leaf('No responsible', { kind: 'set', field: 'responsible', id: null }), checked: all((a) => a.responsibleIds?.[0], null) },
-      ...doc.responsibles.map((r): MenuLeaf => ({
-        // the name first, the initials in their own column after it
-        ...leaf(r.name === '' ? r.abbrev : r.name, { kind: 'set', field: 'responsible', id: r.id }),
-        literal: true, checked: all((a) => a.responsibleIds?.length === 1 ? a.responsibleIds[0] : undefined, r.id),
-        ...(r.name !== '' && r.abbrev !== '' ? { hint: r.abbrev } : {}),
-      })),
+      { ...leaf(none, { kind: 'set', field, id: null }), checked: chosen.every((a) => (held(a) ?? []).length === 0) },
+      ...entries.map((e): MenuLeaf => {
+        const n = chosen.filter((a) => (held(a) ?? []).includes(e.id)).length
+        const mark = n === 0 ? 'none' : n === chosen.length ? 'all' : 'some'
+        return {
+          ...leaf(e.label, { kind: 'toggle', field, id: e.id, on: mark !== 'all' }),
+          literal: true, mark, keepOpen: true,
+          ...(e.hint === undefined ? {} : { hint: e.hint }),
+        }
+      }),
     ],
-  }
-  const team: MenuSub = {
-    type: 'submenu',
-    label: 'Team',
-    disabled: doc.teams.length === 0,
-    items: [
-      { ...leaf('No team', { kind: 'set', field: 'team', id: null }), checked: all((a) => a.teamIds?.[0], null) },
-      ...doc.teams.map((t): MenuLeaf => ({
-        ...leaf(t.name, { kind: 'set', field: 'team', id: t.id }),
-        literal: true, checked: all((a) => a.teamIds?.length === 1 ? a.teamIds[0] : undefined, t.id),
-      })),
-    ],
-  }
+  })
+  const responsible = several('Responsible', 'responsible', 'No responsible', (a) => a.responsibleIds,
+    doc.responsibles.map((r) => ({
+      // the name first, the initials in their own column after it
+      id: r.id, label: r.name === '' ? r.abbrev : r.name,
+      ...(r.name !== '' && r.abbrev !== '' ? { hint: r.abbrev } : {}),
+    })))
+  const team = several('Team', 'team', 'No team', (a) => a.teamIds, doc.teams.map((t) => ({ id: t.id, label: t.name })))
 
   return [
     leaf('Edit…', { kind: 'edit' }), category, responsible, team, rule(),

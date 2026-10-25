@@ -103,6 +103,20 @@
 .picasso-menu-text { flex: 1; white-space: nowrap; }
 .picasso-menu-hint { flex: none; min-width: 3rem; margin-left: 1rem; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .picasso-menu-mark { flex: none; width: 1rem; text-align: right; color: var(--muted); }
+.picasso-menu-box {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--day-edge);
+  color: var(--bg);
+  font-size: 0.7rem;
+  line-height: 1;
+}
+.picasso-menu-box-all { background: var(--fg); box-shadow: none; }
+.picasso-menu-box-some { color: var(--fg); font-weight: 700; }
 .picasso-menu-rule { height: 1px; margin: 0.25rem 0; background: var(--line); }
 .picasso-menu-swatch {
   flex: none;
