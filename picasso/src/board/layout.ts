@@ -130,10 +130,11 @@ export interface BoardBox {
   /** The text colour that reads on `color` — null with it, since the
    *  neutral colour is each surface's own and so is its text. */
   ink: Ink | null
-  /** Its Responsible's abbreviation, or null. */
-  responsible: string | null
-  /** Its participant Team's name, or null. */
-  team: string | null
+  /** Its Responsibles' abbreviations, in the order the Activity lists them —
+   *  the name of one minted without initials. Empty for none. */
+  responsibles: string[]
+  /** Its participant Teams' names, in order. Empty for none. */
+  teams: string[]
 }
 
 export interface BoardLayout {
@@ -265,8 +266,11 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
       ink: color === null ? null : inkOn(color),
       // a Responsible with only a name (a long one was typed in the card) has
       // no initials to print: its name stands in
-      responsible: ((r) => r === undefined ? null : r.abbrev !== '' ? r.abbrev : r.name)(find.responsible(activity.responsibleId)),
-      team: find.teamName(activity.teamId) ?? null,
+      responsibles: (activity.responsibleIds ?? []).flatMap((id) => {
+        const r = find.responsible(id)
+        return r === undefined ? [] : r.abbrev !== '' ? r.abbrev : r.name
+      }),
+      teams: (activity.teamIds ?? []).flatMap((id) => find.teamName(id) ?? []),
     })
   }
   // in the order the picasso reads: by Day, then by time

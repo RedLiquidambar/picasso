@@ -46,7 +46,7 @@ sorte, une équipe de responsables et une Team :
   "docId": "6f1c2e0a-3b7d-4c55-9a1e-2d8f4b7c9e10",
   "title": "Camp d’été 2026",
   "format": "picasso/planning",
-  "version": 1,
+  "version": 2,
   "modified": "2026-06-20T18:30:00.000Z",
   "grid": { "startTime": "07:00", "endTime": "23:00", "slotMinutes": 15 },
   "startDate": "2026-07-05",
@@ -81,7 +81,7 @@ sorte, une équipe de responsables et une Team :
       "end": "10:30",
       "label": "Totems",
       "categoryId": "ac",
-      "responsibleId": "resp-etheme",
+      "responsibleIds": ["resp-etheme"],
       "trackId": "track-2b"
     },
     {
@@ -91,7 +91,7 @@ sorte, une équipe de responsables et une Team :
       "end": "12:45",
       "label": "Déjeuner",
       "categoryId": "repas",
-      "teamId": "team-lynx"
+      "teamIds": ["team-lynx"]
     },
     {
       "id": "act-5",
@@ -100,7 +100,7 @@ sorte, une équipe de responsables et une Team :
       "end": "22:00",
       "label": "Feu de camp",
       "categoryId": "cdf",
-      "responsibleId": "resp-jg"
+      "responsibleIds": ["resp-jg", "resp-etheme"]
     },
     {
       "id": "act-6",
@@ -235,8 +235,10 @@ rien.
 | `start`, `end` | `"HH:MM"` ; `end` strictement après `start`, et `"24:00"` est une fin valide. Deux activités d'une même Track peuvent se chevaucher (activités parallèles ou au choix). |
 | `label` | Le texte libre **seulement** — jamais le numéro calculé. Un numéro que Picasso ne sait pas calculer (« AdA 11.101 ») s'écrit dans le `label` lui-même, ce qui fait qu'aucun changement de Catégorie ne perd de texte. **Peut être vide** : une activité qu'on vient de créer n'a pas encore de nom, et c'est bien le nom vide qui est écrit — pas un texte de remplacement traduit, qui ferait entrer « Activité » dans le fichier d'un lecteur français et « New activity » dans celui d'un anglophone (PLATFORM.md §3). Un lecteur n'affiche alors **rien** à la place : la boîte est là, sans texte. |
 | `categoryId` | Optionnel : la Catégorie (couleur et numérotation). |
-| `responsibleId` | Optionnel : qui **mène** l'activité — une personne ou une équipe de responsables. |
-| `teamId` | Optionnel : quelle Team **fait** l'activité (la vaisselle de dimanche aux Lynx). |
+| `responsibleIds` | Optionnel : qui **mène** l'activité — des personnes ou des équipes de responsables, dans l'ordre où on les a saisis. **Absent = personne**, jamais une liste vide ; un identifiant n'y figure qu'une fois ; aucun n'est « le premier » au sens d'un chef. |
+| `teamIds` | Optionnel : quelles Teams **font** l'activité (la vaisselle de dimanche aux Lynx et aux Écureuils), mêmes règles. |
+
+Un fichier de la version 1 portait un seul `responsibleId` et un seul `teamId` : à l'ouverture, chacun devient une liste d'un élément (`upgradePlanning`, appelé là où le fichier est lu) et la `version` passe à 2.
 
 ## Catégories et numérotation
 

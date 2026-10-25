@@ -53,9 +53,13 @@ export interface Activity {
   end: TimeOfDay
   label: string
   categoryId?: string
-  responsibleId?: string
-  /** The participant Team doing it (the Sunday dishes to the Lynx). */
-  teamId?: string
+  /** The Responsibles leading it, in the order they were added. Absent =
+   *  none: never empty, never listing one twice, and no element is the
+   *  "first among equals" (activity-says notes 201, 202). */
+  responsibleIds?: string[]
+  /** The participant Teams doing it (the Sunday dishes to the Lynx), under
+   *  the same rules (notes 207). */
+  teamIds?: string[]
 }
 
 /** Color-coding taxonomy — NOT a preset (that's LibraryEntry) — which also
@@ -108,6 +112,11 @@ export interface Team {
   id: string
   name: string
 }
+
+/** The format version this build writes. 2: an Activity holds lists of
+ *  Responsibles and Teams (`responsibleIds`, `teamIds`) where version 1 held
+ *  one id each — upgradePlanning folds the one into the other. */
+export const FORMAT_VERSION = 2
 
 /** The picasso/planning document root. Satisfies kernel/src/doc.ts's
  *  KernelDoc (docId, title) structurally — never by import: the dependency

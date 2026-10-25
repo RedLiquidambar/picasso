@@ -274,8 +274,8 @@ test('a created activity arrives bare, from both paths', () => {
   for (const made of [pulled, created(doc, typed)]) {
     assert.equal(made.label, '', 'no name — and no translated placeholder in the file either')
     assert.equal(made.categoryId, undefined, 'no Category: a colour must not say something false')
-    assert.equal(made.responsibleId, undefined)
-    assert.equal(made.teamId, undefined)
+    assert.equal(made.responsibleIds, undefined)
+    assert.equal(made.teamIds, undefined)
   }
 })
 

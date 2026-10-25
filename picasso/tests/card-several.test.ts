@@ -20,8 +20,8 @@ function fixture() {
   const alix = doc.responsibles[0].id
   const ids: string[] = []
   for (const [start, end, label, extra] of [
-    ['08:00', '09:00', 'Repas', { categoryId: 'repas', responsibleId: alix }],
-    ['12:00', '13:00', 'Repas', { responsibleId: alix }],
+    ['08:00', '09:00', 'Repas', { categoryId: 'repas', responsibleIds: [alix] }],
+    ['12:00', '13:00', 'Repas', { responsibleIds: [alix] }],
     ['19:00', '20:00', 'Repas', { categoryId: 'jeu' }],
   ] as const) {
     const [next, id] = place(doc, { dayId, trackId, start, end, label, ...extra })
@@ -61,7 +61,7 @@ test('setting only the Category of several leaves their Responsibles alone, in o
   store.editorPress({ kind: 'enter' })
   assert.equal(store.editor, null)
   assert.deepEqual(ids.map((id) => act(store, id).categoryId), ['jeu', 'jeu', 'jeu'])
-  assert.deepEqual(ids.map((id) => act(store, id).responsibleId), [alix, alix, undefined])
+  assert.deepEqual(ids.map((id) => act(store, id).responsibleIds), [[alix], [alix], undefined])
   store.undo()
   assert.deepEqual(ids.map((id) => act(store, id).categoryId), ['repas', undefined, 'jeu'])
   assert.deepEqual(store.selection.ids, picked)

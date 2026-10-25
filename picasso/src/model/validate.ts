@@ -48,7 +48,7 @@ const FIELDS = {
   track: { id: 'string', label: 'string' },
   activity: {
     id: 'string', dayId: 'string', trackId: 'string?', start: 'time', end: 'time', label: 'string',
-    categoryId: 'string?', responsibleId: 'string?', teamId: 'string?',
+    categoryId: 'string?',
   },
   category: { id: 'string', name: 'string', color: 'string', prefix: 'string?' },
   libraryEntry: { id: 'string', label: 'string', categoryId: 'string', defaultDurationMinutes: 'number' },
@@ -311,6 +311,20 @@ export function validatePlanning(doc: unknown): ValidationResult {
     fail(`${path}.${field}`, `no ${what} with id ${JSON.stringify(ref)}`)
   }
 
+  /** An optional list of known ids, absent rather than empty, each once. */
+  const checkIdList = (list: unknown, path: string, known: Set<string>, what: string) => {
+    if (list === undefined || list === null) return
+    if (!Array.isArray(list) || list.length === 0) {
+      fail(path, `expected a non-empty array of ${what} ids`)
+      return
+    }
+    list.forEach((id, j) => {
+      if (typeof id !== 'string') fail(`${path}[${j}]`, `expected a ${what} id, got ${JSON.stringify(id)}`)
+      else if (list.indexOf(id) !== j) fail(`${path}[${j}]`, `${what} ${JSON.stringify(id)} is listed twice`)
+      else if (!known.has(id)) fail(`${path}[${j}]`, `no ${what} with id ${JSON.stringify(id)}`)
+    })
+  }
+
   activities.forEach((activity, i) => {
     if (!isObject(activity)) return
     const path = `activities[${i}]`
@@ -325,8 +339,8 @@ export function validatePlanning(doc: unknown): ValidationResult {
     // data, so an activity on a hidden Track is not a problem
     checkRef(activity, path, 'trackId', trackIds, 'Track')
     checkRef(activity, path, 'categoryId', categoryIds, 'Category')
-    checkRef(activity, path, 'responsibleId', responsibleIds, 'Responsible')
-    checkRef(activity, path, 'teamId', teamIds, 'Team')
+    checkIdList(activity.responsibleIds, `${path}.responsibleIds`, responsibleIds, 'Responsible')
+    checkIdList(activity.teamIds, `${path}.teamIds`, teamIds, 'Team')
   })
   days.forEach((day, i) => {
     if (!isObject(day)) return

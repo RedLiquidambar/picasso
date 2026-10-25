@@ -6,6 +6,7 @@ import { addDays, isCalendarDate } from './dates.ts'
 import type { Numbering } from './numbering.ts'
 import { fieldsWithoutDay, fieldsWithoutRef, fieldsWithoutTrack } from './fields.ts'
 import { checkResponsible, checkTeam, checkTrack, findDay } from './refs.ts'
+import { FORMAT_VERSION } from './types.ts'
 import type { Activity, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
 /** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
@@ -187,18 +188,23 @@ export function addActivity(
   activity: {
     dayId: string; trackId?: string; start: TimeOfDay; end: TimeOfDay; label: string
     categoryId?: string
-    responsibleId?: string
-    teamId?: string
+    responsibleIds?: readonly string[]
+    teamIds?: readonly string[]
   },
 ): PlanningDoc {
   checkPlacement(doc, activity.dayId, activity.trackId)
   checkSpan(activity.start, activity.end)
   if (activity.categoryId !== undefined) checkCategory(doc, activity.categoryId)
-  if (activity.responsibleId !== undefined) checkResponsible(doc, activity.responsibleId)
-  if (activity.teamId !== undefined) checkTeam(doc, activity.teamId)
+  const responsibleIds = checkedList(activity.responsibleIds, (id) => checkResponsible(doc, id))
+  const teamIds = checkedList(activity.teamIds, (id) => checkTeam(doc, id))
   // a common activity has NO trackId key, rather than one holding undefined
-  const { trackId, ...rest } = activity
-  const placed: Activity = { id: crypto.randomUUID(), ...rest, ...(trackId === undefined ? {} : { trackId }) }
+  const { trackId, responsibleIds: _r, teamIds: _t, ...rest } = activity
+  const placed: Activity = {
+    id: crypto.randomUUID(), ...rest,
+    ...(trackId === undefined ? {} : { trackId }),
+    ...(responsibleIds === undefined ? {} : { responsibleIds }),
+    ...(teamIds === undefined ? {} : { teamIds }),
+  }
   return { ...doc, activities: [...doc.activities, placed] }
 }
 
@@ -490,12 +496,7 @@ export function removeResponsible(doc: PlanningDoc, responsibleId: string): Plan
       .map((r) => (r.members?.includes(responsibleId)
         ? withMembers(r, r.members.filter((id) => id !== responsibleId))
         : r)),
-    activities: doc.activities.map((a) => {
-      if (a.responsibleId !== responsibleId) return a
-      const next = { ...a }
-      delete next.responsibleId
-      return next
-    }),
+    activities: doc.activities.map((a) => withIds(a, 'responsibleIds', a.responsibleIds?.filter((id) => id !== responsibleId))),
   }
 }
 
@@ -521,21 +522,31 @@ export function renameResponsible(
   }
 }
 
-/** Assign a Responsible to every listed Activity, or clear it with null. The
- *  Activity keeps only the id: the person's initial and name are never
- *  copied onto it, so a rename shows through everywhere at once. */
+/** Make `responsibleIds` the Responsibles of every listed Activity, in that
+ *  order; an empty list clears them. The Activity keeps only the ids: the
+ *  person's initial and name are never copied onto it, so a rename shows
+ *  through everywhere at once. Throws on an unknown or repeated id. */
 export function setActivityResponsible(
   doc: PlanningDoc,
   activityIds: readonly string[],
-  responsibleId: string | null,
+  responsibleIds: readonly string[],
 ): PlanningDoc {
-  if (responsibleId !== null) checkResponsible(doc, responsibleId)
-  return withActivities(doc, activityIds, (a) => {
-    const next = { ...a }
-    if (responsibleId === null) delete next.responsibleId
-    else next.responsibleId = responsibleId
-    return next
-  })
+  const ids = checkedList(responsibleIds, (id) => checkResponsible(doc, id))
+  return withActivities(doc, activityIds, (a) => withIds(a, 'responsibleIds', ids))
+}
+
+/** Add `responsibleId` to every listed Activity lacking it (at the end of
+ *  its list), or remove it from every one holding it — whichever the caller
+ *  asks of it with `on`. An unknown Activity id is ignored; an unknown
+ *  Responsible throws. */
+export function toggleActivityResponsible(
+  doc: PlanningDoc,
+  activityIds: readonly string[],
+  responsibleId: string,
+  on: boolean,
+): PlanningDoc {
+  checkResponsible(doc, responsibleId)
+  return withActivities(doc, activityIds, (a) => withIds(a, 'responsibleIds', toggled(a.responsibleIds, responsibleId, on)))
 }
 
 /** Add a participant Team. Appended, so the caller reads the new id back
@@ -559,24 +570,56 @@ export function removeTeam(doc: PlanningDoc, teamId: string): PlanningDoc {
     ...doc,
     ...fieldsWithoutRef(doc, 'team', teamId),
     teams: doc.teams.filter((t) => t.id !== teamId),
-    activities: doc.activities.map((a) => {
-      if (a.teamId !== teamId) return a
-      const next = { ...a }
-      delete next.teamId
-      return next
-    }),
+    activities: doc.activities.map((a) => withIds(a, 'teamIds', a.teamIds?.filter((id) => id !== teamId))),
   }
 }
 
-/** Hand every listed Activity to a Team, or clear it with null. */
-export function setActivityTeam(doc: PlanningDoc, activityIds: readonly string[], teamId: string | null): PlanningDoc {
-  if (teamId !== null) checkTeam(doc, teamId)
-  return withActivities(doc, activityIds, (a) => {
-    const next = { ...a }
-    if (teamId === null) delete next.teamId
-    else next.teamId = teamId
-    return next
+/** Make `teamIds` the Teams of every listed Activity, in that order; an
+ *  empty list clears them. Throws on an unknown or repeated id. */
+export function setActivityTeam(doc: PlanningDoc, activityIds: readonly string[], teamIds: readonly string[]): PlanningDoc {
+  const ids = checkedList(teamIds, (id) => checkTeam(doc, id))
+  return withActivities(doc, activityIds, (a) => withIds(a, 'teamIds', ids))
+}
+
+/** Add `teamId` to, or remove it from, every listed Activity, as
+ *  toggleActivityResponsible does. */
+export function toggleActivityTeam(
+  doc: PlanningDoc,
+  activityIds: readonly string[],
+  teamId: string,
+  on: boolean,
+): PlanningDoc {
+  checkTeam(doc, teamId)
+  return withActivities(doc, activityIds, (a) => withIds(a, 'teamIds', toggled(a.teamIds, teamId, on)))
+}
+
+/** `ids` as a list an Activity may hold — a copy, or undefined for none, since
+ *  absent and not empty is how an Activity says it has nobody. Throws on an id
+ *  `check` refuses, or on one listed twice. */
+function checkedList(ids: readonly string[] | undefined, check: (id: string) => void): string[] | undefined {
+  if (ids === undefined || ids.length === 0) return undefined
+  ids.forEach((id, i) => {
+    check(id)
+    if (ids.indexOf(id) !== i) throw new Error(`picasso model: id ${id} is listed twice`)
   })
+  return [...ids]
+}
+
+/** `ids` with `id` in or out; unchanged when it already is. */
+function toggled(ids: readonly string[] | undefined, id: string, on: boolean): string[] {
+  const held = ids ?? []
+  if (held.includes(id) === on) return [...held]
+  return on ? [...held, id] : held.filter((x) => x !== id)
+}
+
+/** `a` with one of its id lists replaced; an empty or undefined one removes
+ *  the key rather than leaving it empty. */
+function withIds(a: Activity, key: 'responsibleIds' | 'teamIds', ids: readonly string[] | undefined): Activity {
+  if (ids === undefined && a[key] === undefined) return a
+  const next = { ...a }
+  if (ids === undefined || ids.length === 0) delete next[key]
+  else next[key] = [...ids]
+  return next
 }
 
 /**
@@ -604,7 +647,7 @@ export function createPlanning(title: string, options: { dayCount: number; start
     docId: crypto.randomUUID(),
     title,
     format: 'picasso/planning',
-    version: 1,
+    version: FORMAT_VERSION,
     modified: new Date().toISOString(),
     grid: { startTime: '07:00', endTime: '23:00', slotMinutes: 15 },
     ...(startDate === undefined ? {} : { startDate }),

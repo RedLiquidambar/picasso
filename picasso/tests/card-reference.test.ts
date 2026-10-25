@@ -97,7 +97,7 @@ test('a unique match is taken by Tab, without highlight, and the field moves on'
   tab(store)
   assert.equal(session(store).field, 'team')
   enter(store)
-  assert.equal(act(store, a).responsibleId, alix)
+  assert.deepEqual(act(store, a).responsibleIds, [alix])
 })
 
 test('a unique match is taken by Enter, which then needs a second Enter to validate', () => {
@@ -126,7 +126,7 @@ test('several candidates: Tab and Enter take the first, without a highlight', ()
   tab(store)
   assert.equal(session(store).field, 'team')
   enter(store)
-  assert.equal(act(store, a).responsibleId, alix, 'Alix Brun is the first alphabetically')
+  assert.deepEqual(act(store, a).responsibleIds, [alix], 'Alix Brun is the first alphabetically')
 })
 
 test('Re then Enter on a Category takes the first proposition', () => {
@@ -172,7 +172,7 @@ test('a name matching nothing is created by Enter, and by Tab, on a Responsible 
   assert.equal(store.editor, null)
   assert.equal(store.doc.responsibles.length, 4)
   assert.equal(store.doc.teams.length, 3)
-  assert.equal(act(store, a).teamId, store.doc.teams[2].id)
+  assert.deepEqual(act(store, a).teamIds, [store.doc.teams[2].id])
 })
 
 test('a Category that matches nothing is still refused', () => {
@@ -230,7 +230,7 @@ test('the none row exists on an empty query only, and clears', () => {
   open(store, a)
   to(store, 'responsible')
   type(store, 'alx'); tab(store); enter(store)
-  assert.equal(act(store, a).responsibleId, alix)
+  assert.deepEqual(act(store, a).responsibleIds, [alix])
 
   open(store, a)
   to(store, 'responsible')
@@ -243,7 +243,7 @@ test('the none row exists on an empty query only, and clears', () => {
   press(store, { kind: 'move', step: 1 })
   enter(store)
   enter(store)
-  assert.equal(act(store, a).responsibleId, undefined)
+  assert.equal(act(store, a).responsibleIds, undefined)
 })
 
 test('creating a Responsible and a Team on the fly, never a Category', () => {
@@ -265,9 +265,9 @@ test('creating a Responsible and a Team on the fly, never a Category', () => {
   assert.equal(store.editor, null)
   const zoe = store.doc.responsibles.find((r) => r.abbrev === 'Zoé')
   assert.deepEqual(zoe && { abbrev: zoe.abbrev, name: zoe.name }, { abbrev: 'Zoé', name: '' })
-  assert.equal(act(store, a).responsibleId, zoe?.id)
+  assert.deepEqual(act(store, a).responsibleIds, [zoe?.id])
   const loups = store.doc.teams.find((x) => x.name === 'Loups')
-  assert.equal(act(store, a).teamId, loups?.id)
+  assert.deepEqual(act(store, a).teamIds, [loups?.id])
   assert.equal(store.doc.categories.length, 3)
   store.undo()
   assert.equal(store.doc.responsibles.length, 3, 'one undo entry takes the minted ones too')
@@ -349,13 +349,13 @@ test('a name pick shows its Category in the Category row', () => {
 
 test('several activities that differ show mixed rows and write only what is touched', () => {
   const { doc, a, alix, dayId, trackId } = fixture()
-  const [d2, b] = place(doc, { dayId, trackId, start: '10:00', end: '11:00', label: 'Autre', responsibleId: alix })
+  const [d2, b] = place(doc, { dayId, trackId, start: '10:00', end: '11:00', label: 'Autre', responsibleIds: [alix] })
   const store = createStore(d2, 'edit')
   open(store, a, b)
   assert.equal(session(store).mixed.responsible, true)
   enter(store)
-  assert.equal(act(store, a).responsibleId, undefined)
-  assert.equal(act(store, b).responsibleId, alix)
+  assert.equal(act(store, a).responsibleIds, undefined)
+  assert.deepEqual(act(store, b).responsibleIds, [alix])
 })
 
 test('a new Responsible: up to three letters are initials, longer is a name', () => {
@@ -369,7 +369,7 @@ test('a new Responsible: up to three letters are initials, longer is a name', ()
     enter(store)
     const made = store.doc.responsibles[store.doc.responsibles.length - 1]
     assert.deepEqual([made.abbrev, made.name], [abbrev, name], typed)
-    assert.equal(act(store, a).responsibleId, made.id)
+    assert.deepEqual(act(store, a).responsibleIds, [made.id])
   }
 })
 

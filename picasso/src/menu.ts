@@ -111,11 +111,11 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     label: 'Responsible',
     disabled: doc.responsibles.length === 0,
     items: [
-      { ...leaf('No responsible', { kind: 'set', field: 'responsible', id: null }), checked: all((a) => a.responsibleId, null) },
+      { ...leaf('No responsible', { kind: 'set', field: 'responsible', id: null }), checked: all((a) => a.responsibleIds?.[0], null) },
       ...doc.responsibles.map((r): MenuLeaf => ({
         // the name first, the initials in their own column after it
         ...leaf(r.name === '' ? r.abbrev : r.name, { kind: 'set', field: 'responsible', id: r.id }),
-        literal: true, checked: all((a) => a.responsibleId, r.id),
+        literal: true, checked: all((a) => a.responsibleIds?.length === 1 ? a.responsibleIds[0] : undefined, r.id),
         ...(r.name !== '' && r.abbrev !== '' ? { hint: r.abbrev } : {}),
       })),
     ],
@@ -125,10 +125,10 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     label: 'Team',
     disabled: doc.teams.length === 0,
     items: [
-      { ...leaf('No team', { kind: 'set', field: 'team', id: null }), checked: all((a) => a.teamId, null) },
+      { ...leaf('No team', { kind: 'set', field: 'team', id: null }), checked: all((a) => a.teamIds?.[0], null) },
       ...doc.teams.map((t): MenuLeaf => ({
         ...leaf(t.name, { kind: 'set', field: 'team', id: t.id }),
-        literal: true, checked: all((a) => a.teamId, t.id),
+        literal: true, checked: all((a) => a.teamIds?.length === 1 ? a.teamIds[0] : undefined, t.id),
       })),
     ],
   }

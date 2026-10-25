@@ -53,8 +53,8 @@ function fixture() {
   put('veillee', { dayId: day1, trackId: castors, start: '21:00', end: '22:30', label: 'Veillée des contes' })
   put('repas', { dayId: day1, start: '12:00', end: '13:00', label: 'Repas de midi' })
   doc = setActivityCategory(doc, [id.atelier], 'atelier')
-  doc = setActivityResponsible(doc, [id.atelier], responsible)
-  doc = setActivityTeam(doc, [id.atelier], team)
+  doc = setActivityResponsible(doc, [id.atelier], [responsible])
+  doc = setActivityTeam(doc, [id.atelier], [team])
   return { doc, id, days: { day1, day2 }, tracks: { castors, hiboux, salamandres } }
 }
 
@@ -214,8 +214,8 @@ test('Ctrl-drag of one activity makes a copy and leaves the original exactly whe
   const original = activityOf(doc, id.atelier)
   assert.equal(copy.label, original.label)
   assert.equal(copy.categoryId, 'atelier')
-  assert.equal(copy.responsibleId, original.responsibleId)
-  assert.equal(copy.teamId, original.teamId)
+  assert.equal(copy.responsibleIds, original.responsibleIds)
+  assert.equal(copy.teamIds, original.teamIds)
   assert.deepEqual(store.selection.ids, [copy.id], 'the copy lands selected')
   assert.equal(store.selection.headId, copy.id)
 })

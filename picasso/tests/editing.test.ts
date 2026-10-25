@@ -47,7 +47,7 @@ function fixture() {
   }
   put('noeuds', {
     dayId: day1, trackId: lynx, start: '09:00', end: '10:30', label: 'Nœuds et brêlages',
-    categoryId: 'technique', responsibleId, teamId,
+    categoryId: 'technique', responsibleIds: [responsibleId], teamIds: [teamId],
   })
   put('repas', { dayId: day1, start: '12:00', end: '13:00', label: 'Repas de midi' })
   put('veillee', { dayId: day1, trackId: grizzlis, start: '21:45', end: '23:00', label: 'Veillée contes' })
@@ -101,8 +101,8 @@ test('a move keeps the activity’s duration, its identifier and everything it r
   const after = activityOf(store.doc, id.noeuds)
   assert.equal(after.id, before.id, 'the same activity, not a lookalike')
   assert.equal(after.categoryId, 'technique')
-  assert.equal(after.responsibleId, responsibleId)
-  assert.equal(after.teamId, teamId)
+  assert.deepEqual(after.responsibleIds, [responsibleId])
+  assert.deepEqual(after.teamIds, [teamId])
   assert.equal(after.label, before.label)
   // 90 minutes before, 90 minutes after
   assert.equal(after.trackId, tracks.grizzlis, 'one column right, same Day')

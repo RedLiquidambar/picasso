@@ -205,20 +205,23 @@ function withChoice(session: EditorSession, field: ReferenceField, choice: Choic
 /** A session over `activities` (at least one). */
 export function openSession(doc: PlanningDoc, activities: readonly Activity[], created = false): EditorSession {
   const mixedOf = (value: (a: Activity) => string | undefined) => new Set(activities.map(value)).size > 1
-  const label = (f: ReferenceField, id: string | undefined) =>
-    id === undefined ? '' : entriesOf(doc, f).find((x) => x.entry.id === id)?.entry.label ?? ''
+  // a list is one value to the card until ticket 02 gives it rows: the same
+  // set of ids, however ordered, is the same value
+  const setOf = (ids: readonly string[] | undefined) => ids === undefined ? undefined : [...ids].sort().join('\n')
+  const label = (f: ReferenceField, ids: string | readonly string[] | undefined) =>
+    [ids ?? []].flat().map((id) => entriesOf(doc, f).find((x) => x.entry.id === id)?.entry.label ?? '').join(', ')
   const mixed = {
     label: mixedOf((a) => a.label),
-    responsible: mixedOf((a) => a.responsibleId),
+    responsible: mixedOf((a) => setOf(a.responsibleIds)),
     category: mixedOf((a) => a.categoryId),
-    team: mixedOf((a) => a.teamId),
+    team: mixedOf((a) => setOf(a.teamIds)),
   }
   const [first] = activities
   const draft = {
     label: mixed.label ? '' : first.label,
-    responsible: mixed.responsible ? '' : label('responsible', first.responsibleId),
+    responsible: mixed.responsible ? '' : label('responsible', first.responsibleIds),
     category: mixed.category ? '' : label('category', first.categoryId),
-    team: mixed.team ? '' : label('team', first.teamId),
+    team: mixed.team ? '' : label('team', first.teamIds),
   }
   return {
     activityIds: activities.map((a) => a.id),

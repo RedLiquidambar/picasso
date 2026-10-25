@@ -221,13 +221,17 @@ function paintBox(box: BoardBox, selected: ReadonlySet<string>, editing: boolean
   // carries, and this is the one branch it costs.
   if (box.label !== '') title.append(box.label)
   content.append(title)
-  const who = [box.responsible, box.team].filter((x) => x !== null).join(' · ')
-  if (who !== '') content.append(el('div', 'board-box-who', who))
+  // two blocks, Responsibles then Teams; the stylesheet decides whether they
+  // stack or share the width, by the box's own height (notes 204)
+  const responsibles = box.responsibles.join(', ')
+  const teams = box.teams.join(', ')
+  if (responsibles !== '') content.append(el('div', 'board-box-who board-box-responsibles', responsibles))
+  if (teams !== '') content.append(el('div', 'board-box-who board-box-teams', teams))
   node.append(content)
   if (editing) paintHandles(node)
   // a short box clips its text; the whole of it is one hover away
   node.title = [box.number, box.label].filter((x) => x !== null && x !== '').join(' ')
-    + (who === '' ? '' : `\n${who}`)
+    + (responsibles === '' ? '' : `\n${responsibles}`) + (teams === '' ? '' : `\n${teams}`)
   return node
 }
 

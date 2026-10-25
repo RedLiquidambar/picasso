@@ -88,18 +88,18 @@ export function sampleCamp(): PlanningDoc {
 
   const hike = 8 // day 9: bivouac, which is why its wake-up is early
   doc.days.forEach((day, d) => {
-    const common = (start: string, end: string, label: string, categoryId: string, extra: { teamId?: string } = {}) => {
+    const common = (start: string, end: string, label: string, categoryId: string, extra: { teamIds?: string[] } = {}) => {
       doc = addActivity(doc, { dayId: day.id, start, end, label, categoryId, ...extra })
     }
     const on = (trackId: string, start: string, end: string, label: string, categoryId: string, responsibleId?: string) => {
-      doc = addActivity(doc, { dayId: day.id, trackId, start, end, label, categoryId, ...(responsibleId ? { responsibleId } : {}) })
+      doc = addActivity(doc, { dayId: day.id, trackId, start, end, label, categoryId, ...(responsibleId ? { responsibleIds: [responsibleId] } : {}) })
     }
     const tracks = d < 3 ? [b2, b3] : [b1, b2, b3]
 
     common('07:30', '07:45', 'Réveil chefs + prière', 'texte')
     common('08:30', '09:00', 'Déjeuner', 'repas')
     common('12:00', '13:00', 'Dîner', 'repas')
-    common('13:00', '13:30', 'Tâches', 'vie', { teamId: teams[d % teams.length] })
+    common('13:00', '13:30', 'Tâches', 'vie', { teamIds: [teams[d % teams.length]] })
     common('18:30', '19:30', 'Souper', 'repas')
 
     tracks.forEach((trackId, t) => {
@@ -128,8 +128,13 @@ export function sampleCamp(): PlanningDoc {
   doc = addActivity(doc, { dayId: day5, trackId: b2, start: '16:00', end: '17:00', label: 'Atelier cuir (option)', categoryId: 'ac' })
   // and one on the FIRST timeline during a meal, where it would cover the
   // band's own name
-  doc = addActivity(doc, { dayId: doc.days[5].id, trackId: b1, start: '12:00', end: '12:30', label: 'Infirmerie', categoryId: 'vie', responsibleId: leaders[5] })
-  doc = addActivity(doc, { dayId: doc.days[10].id, start: '22:30', end: '24:00', label: 'Jeu de nuit', categoryId: 'ada', responsibleId: last(doc.responsibles).id })
+  doc = addActivity(doc, { dayId: doc.days[5].id, trackId: b1, start: '12:00', end: '12:30', label: 'Infirmerie', categoryId: 'vie', responsibleIds: [leaders[5]] })
+  doc = addActivity(doc, { dayId: doc.days[10].id, start: '22:30', end: '24:00', label: 'Jeu de nuit', categoryId: 'ada', responsibleIds: [last(doc.responsibles).id] })
+  // several Responsibles and Teams on one activity: tall, the two blocks stack
+  // under the name; short, they share its width
+  const pairing = { responsibleIds: [leaders[1], leaders[2]], teamIds: [teams[0], teams[1]] }
+  doc = addActivity(doc, { dayId: doc.days[6].id, trackId: b1, start: '22:30', end: '23:45', label: 'Grand jeu', categoryId: 'ada', ...pairing })
+  doc = addActivity(doc, { dayId: doc.days[6].id, trackId: b2, start: '22:30', end: '23:00', label: 'Grand jeu (bis)', categoryId: 'ada', ...pairing })
   doc = addActivity(doc, { dayId: doc.days[hike].id, trackId: b2, start: '06:30', end: '07:15', label: 'Réveil bivouac', categoryId: 'vie' })
   return doc
 }

@@ -19,6 +19,7 @@
 // module is compiled without the DOM so that what it decides stays arithmetic
 // a test can drive with a Map and a clock it winds by hand.
 
+import { upgradePlanning } from './model.ts'
 import type { PlanningDoc } from './model.ts'
 
 /** One point on a document's timeline. Same shape the kernel stores. */
@@ -354,13 +355,13 @@ export function createHistory(deps: HistoryDeps): History {
       headId = entry.id
       headStartedAt = entry.at
       touched = true
-      return JSON.parse(entry.json) as PlanningDoc
+      return upgradePlanning(JSON.parse(entry.json)) as PlanningDoc
     },
 
     take(entry) {
       headId = undefined
       touched = true
-      return JSON.parse(entry.json) as PlanningDoc
+      return upgradePlanning(JSON.parse(entry.json)) as PlanningDoc
     },
 
     list() { return storage.list(docId) },

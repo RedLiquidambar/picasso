@@ -91,22 +91,41 @@ test('a box shows its responsible’s abbreviation and its participant team', ()
   doc = addTeam(doc, { name: 'Lynx' })
   const lynx = last(doc.teams).id
   let led: string, byTeam: string, bare: string
-  ;[doc, led] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'Footing', responsibleId: jos, teamId: lynx })
-  ;[doc, byTeam] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '10:00', end: '11:00', label: 'Thème', responsibleId: team })
+  ;[doc, led] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'Footing', responsibleIds: [jos], teamIds: [lynx] })
+  ;[doc, byTeam] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '10:00', end: '11:00', label: 'Thème', responsibleIds: [team] })
   ;[doc, bare] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '11:00', end: '12:00', label: 'Libre' })
-  assert.deepEqual([boxOf(doc, led).responsible, boxOf(doc, led).team], ['LuB', 'Lynx'])
+  assert.deepEqual([boxOf(doc, led).responsibles, boxOf(doc, led).teams], [['LuB'], ['Lynx']])
   // a team of leaders is shown by its own abbreviation, like a person
-  assert.deepEqual([boxOf(doc, byTeam).responsible, boxOf(doc, byTeam).team], ['EThème', null])
-  assert.deepEqual([boxOf(doc, bare).responsible, boxOf(doc, bare).team], [null, null])
+  assert.deepEqual([boxOf(doc, byTeam).responsibles, boxOf(doc, byTeam).teams], [['EThème'], []])
+  assert.deepEqual([boxOf(doc, bare).responsibles, boxOf(doc, bare).teams], [[], []])
+})
+
+test('several Responsibles and Teams reach the box in the order the Activity lists them', () => {
+  let doc = camp(1, [''])
+  doc = addResponsible(doc, { abbrev: 'LuB', name: 'Lucie Borel' })
+  doc = addResponsible(doc, { abbrev: '', name: 'Maël Perrot' })
+  doc = addResponsible(doc, { abbrev: 'SM', name: 'Soline Marchal' })
+  const [lucie, mael, soline] = doc.responsibles.map((r) => r.id)
+  doc = addTeam(doc, { name: 'Lynx' })
+  doc = addTeam(doc, { name: 'Écureuils' })
+  const [lynx, ecureuils] = doc.teams.map((t) => t.id)
+  let id: string
+  ;[doc, id] = place(doc, {
+    dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'Grand jeu',
+    responsibleIds: [soline, mael, lucie], teamIds: [ecureuils, lynx],
+  })
+  // a Responsible minted without initials shows its name
+  assert.deepEqual(boxOf(doc, id).responsibles, ['SM', 'Maël Perrot', 'LuB'])
+  assert.deepEqual(boxOf(doc, id).teams, ['Écureuils', 'Lynx'])
 })
 
 test('a dangling reference in a hand-edited file leaves the box drawn, without it', () => {
   let doc = camp(1, [''])
   let id: string
   ;[doc, id] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'x' })
-  doc = { ...doc, activities: doc.activities.map((a) => ({ ...a, responsibleId: 'gone', teamId: 'gone', categoryId: 'gone' })) }
+  doc = { ...doc, activities: doc.activities.map((a) => ({ ...a, responsibleIds: ['gone'], teamIds: ['gone'], categoryId: 'gone' })) }
   const box = boxOf(doc, id)
-  assert.deepEqual([box.responsible, box.team, box.color, box.number], [null, null, null, null])
+  assert.deepEqual([box.responsibles, box.teams, box.color, box.number], [[], [], null, null])
 })
 
 test('every numbering strategy and scope reaches the boxes', () => {

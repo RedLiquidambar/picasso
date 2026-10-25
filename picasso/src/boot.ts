@@ -6,7 +6,7 @@
 // caught or gets mounted over, so it is worth testing directly rather than
 // only through a browser. The DOM half lives in main.ts.
 
-import { createPlanning, validatePlanning } from './model.ts'
+import { createPlanning, upgradePlanning, validatePlanning } from './model.ts'
 import type { PlanningDoc, ValidationProblem } from './model.ts'
 
 /** Either the planning a file carries, or every reason it can't be trusted. */
@@ -55,7 +55,10 @@ export function planningFrom(text: string | null, untitled: string): BootResult 
   // The model's own verdict, passed through unchanged: one source of truth
   // for what a valid planning is, rather than a second opinion here that
   // could drift from it.
-  const verdict = validatePlanning(parsed)
+  // an older build's file is folded into today's shape BEFORE it is judged:
+  // this is the file boundary, the one place a legacy field is known about
+  const upgraded = upgradePlanning(parsed)
+  const verdict = validatePlanning(upgraded)
   if (!verdict.ok) return { ok: false, problems: verdict.problems }
-  return { ok: true, doc: parsed as PlanningDoc }
+  return { ok: true, doc: upgraded as PlanningDoc }
 }

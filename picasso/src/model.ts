@@ -18,6 +18,7 @@ export {
 export type { DayField, FieldScope, FieldType, PlanningField, TrackField } from './model/fields.ts'
 export * from './model/numbering.ts'
 export * from './model/validate.ts'
+export { upgradePlanning } from './model/upgrade.ts'
 export * from './model/view.ts'
 export { calendarParts } from './model/dates.ts'
 export type { CalendarParts } from './model/dates.ts'
