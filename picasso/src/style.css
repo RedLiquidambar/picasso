@@ -643,10 +643,19 @@ body {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-@container (max-height: 3.4em) {
+/* Stacked, the Responsibles hug the right edge and, in a box tall enough,
+   leave a little air above the Teams. Side by side they are left-aligned and
+   the air is gone. Thresholds in em, as ever: chosen by hand on a resizable
+   prototype (3.8em, 5em, 0.7em). */
+.board-box-responsibles { text-align: right; }
+@container (min-height: 5em) {
+  .board-box-responsibles { margin-bottom: 0.7em; }
+}
+@container (max-height: 3.8em) {
   .board-box-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* a lone block has the whole width */
   .board-box-who:only-child { grid-column: 1 / -1; }
+  .board-box-responsibles { text-align: left; margin-bottom: 0; }
 }
 
 /* ── A gesture in flight ──
