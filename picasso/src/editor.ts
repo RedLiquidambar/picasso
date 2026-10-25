@@ -20,9 +20,15 @@ export const FIELDS: readonly EditorField[] = ['label', 'category', 'responsible
 
 type ReferenceField = Exclude<EditorField, 'label'>
 
-/** What a reference row will write: an id, null to clear, a name to mint
- *  (Responsible and Team only), or undefined for no change. */
-export type Choice = string | null | { readonly create: string } | undefined
+/** The two reference fields that hold SEVERAL entries, one row each, with a
+ *  blank row at the end (notes 205). Category holds one. */
+export type ListField = 'responsible' | 'team'
+
+export const isList = (field: EditorField): field is ListField => field === 'responsible' || field === 'team'
+
+/** One row of a list field: the id of an entry that exists, or the name of one
+ *  to mint when the session is written. */
+export type Item = string | { readonly create: string }
 
 export interface EditorSession {
   readonly activityIds: readonly string[]
@@ -44,8 +50,12 @@ export interface EditorSession {
   /** `categoryId` came from a name pick, so typing in the name again takes it
    *  back; one chosen on the Category row stays. */
   readonly categoryFromName: boolean
-  readonly responsible: Choice
-  readonly team: Choice
+  /** What each list field will write, in order — meaningful once the field is
+   *  touched. A list changes the touch only by actually changing (notes 210). */
+  readonly lists: Readonly<Record<ListField, readonly Item[]>>
+  /** The row each list field is on; the length of its list is the blank row
+   *  (notes 221). */
+  readonly rows: Readonly<Record<ListField, number>>
   /** The rows on offer. null = closed; [] = OPEN AND EMPTY, the distinction
    *  a refusal is built on (notes 191) — and one a list that vanishes on a
    *  bad search cannot make. */
@@ -68,7 +78,8 @@ export interface Suggestion {
 }
 
 /** A row of a reference list. `clear` is the « aucune … » row, on an empty
- *  query only; `create` mints what was typed, for a Responsible or a Team. */
+ *  query only and never for a list field (notes 211); `create` mints what was
+ *  typed, for a Responsible or a Team. */
 export interface Entry {
   readonly kind: 'entry' | 'clear' | 'create'
   readonly id: string | null
@@ -152,11 +163,30 @@ export function suggestReferences(doc: PlanningDoc, field: ReferenceField, query
  *  an empty query and ONLY then (it was stealing the lone-match rule by
  *  matching through its own words, notes 192); a « créer … » row when nothing
  *  matches a Responsible or a Team — never a Category (notes 161). */
-function referenceRows(doc: PlanningDoc, field: ReferenceField, text: string): Entry[] {
+function referenceRows(doc: PlanningDoc, session: EditorSession, field: ReferenceField, text: string): Entry[] {
   const found = suggestReferences(doc, field, text)
-  if (text.trim() === '') return [{ kind: 'clear', id: null, label: '', color: null }, ...found]
-  if (found.length === 0 && field !== 'category') return [{ kind: 'create', id: null, label: text.trim(), color: null }]
-  return found
+  if (!isList(field)) {
+    if (text.trim() === '') return [{ kind: 'clear', id: null, label: '', color: null }, ...found]
+    if (found.length === 0 && field !== 'category') return [{ kind: 'create', id: null, label: text.trim(), color: null }]
+    return found
+  }
+  // what the Activity already has is on screen in the rows: not offered again
+  // (notes 209). The row being edited does not count against itself.
+  const others = session.lists[field].filter((_, i) => i !== session.rows[field])
+  const offered = found.filter((e) => !others.includes(e.id!))
+  if (text.trim() === '' || offered.length > 0) return offered
+  // nothing left to offer: either a new name, or the name of someone already
+  // there — which would mint a second one, so it refuses by offering nothing
+  const typed = fold(text).trim()
+  const names = others.flatMap((item) => typeof item !== 'string' ? [item.create] : entryNames(doc, field, item))
+  if (names.some((n) => fold(n).trim() === typed)) return []
+  return [{ kind: 'create', id: null, label: text.trim(), color: null }]
+}
+
+/** Every way an entry is written: what it shows, its name, its initials. */
+function entryNames(doc: PlanningDoc, field: ListField, id: string): string[] {
+  if (field === 'team') return doc.teams.filter((x) => x.id === id).map((x) => x.name)
+  return doc.responsibles.filter((r) => r.id === id).flatMap((r) => [responsibleLabel(r), r.name, r.abbrev]).filter((n) => n !== '')
 }
 
 /** What a Responsible typed into the card becomes: a short text (three
@@ -174,7 +204,8 @@ export type EditorPress =
   | { kind: 'move'; step: 1 | -1 }        // ↑ ↓
   | { kind: 'complete' }                   // →
   | { kind: 'field'; step: 1 | -1 }        // Tab / Shift+Tab
-  | { kind: 'focus'; field: EditorField; open?: boolean }  // a click into a field; `open` shows its whole list
+  | { kind: 'focus'; field: EditorField; open?: boolean; row?: number | 'end' }  // a click into a field (a list field's row, or its blank 'end'); `open` shows its whole list
+  | { kind: 'remove'; field?: ListField; row?: number }  // Delete on a row, or the ✕ of one
   | { kind: 'pick'; index: number }        // a click on a row of the list
   | { kind: 'enter'; chain?: 1 | -1 }      // Enter / Ctrl+Enter / Shift+Enter
   | { kind: 'escape' }
@@ -183,33 +214,28 @@ export type EditorPress =
  *  it, or put everything back and close it. */
 export type EditorOutcome = 'stay' | 'commit' | 'cancel'
 
+/** The text of a list field's row `row`: the entry's full name, or the name
+ *  about to be minted; nothing on the blank row. */
+function rowText(doc: PlanningDoc, items: readonly Item[], field: ListField, row: number): string {
+  const item = items[row]
+  if (item === undefined) return ''
+  return typeof item !== 'string' ? item.create : entriesOf(doc, field).find((x) => x.entry.id === item)?.entry.label ?? ''
+}
+
 /** The text a reference field shows for what it will write. */
 function textOf(doc: PlanningDoc, session: EditorSession, field: ReferenceField): string {
-  const choice = choiceOf(session, field)
+  if (isList(field)) return rowText(doc, session.lists[field], field, session.rows[field])
+  const choice = session.categoryId
   if (choice === undefined) return session.initial[field]
   if (choice === null) return ''
-  if (typeof choice === 'object') return choice.create
   return entriesOf(doc, field).find((x) => x.entry.id === choice)?.entry.label ?? ''
-}
-
-export function choiceOf(session: EditorSession, field: ReferenceField): Choice {
-  return field === 'category' ? session.categoryId : session[field]
-}
-
-function withChoice(session: EditorSession, field: ReferenceField, choice: Choice): EditorSession {
-  return field === 'category'
-    ? { ...session, categoryId: choice as string | null | undefined }
-    : { ...session, [field]: choice }
 }
 
 /** A session over `activities` (at least one). */
 export function openSession(doc: PlanningDoc, activities: readonly Activity[], created = false): EditorSession {
   const mixedOf = (value: (a: Activity) => string | undefined) => new Set(activities.map(value)).size > 1
-  // a list is one value to the card until ticket 02 gives it rows: the same
-  // set of ids, however ordered, is the same value
+  // two Activities holding the same ids in another order do not disagree
   const setOf = (ids: readonly string[] | undefined) => ids === undefined ? undefined : [...ids].sort().join('\n')
-  const label = (f: ReferenceField, ids: string | readonly string[] | undefined) =>
-    [ids ?? []].flat().map((id) => entriesOf(doc, f).find((x) => x.entry.id === id)?.entry.label ?? '').join(', ')
   const mixed = {
     label: mixedOf((a) => a.label),
     responsible: mixedOf((a) => setOf(a.responsibleIds)),
@@ -217,28 +243,33 @@ export function openSession(doc: PlanningDoc, activities: readonly Activity[], c
     team: mixedOf((a) => setOf(a.teamIds)),
   }
   const [first] = activities
-  const draft = {
-    label: mixed.label ? '' : first.label,
-    responsible: mixed.responsible ? '' : label('responsible', first.responsibleIds),
-    category: mixed.category ? '' : label('category', first.categoryId),
-    team: mixed.team ? '' : label('team', first.teamIds),
+  // a field the Activities disagree about starts empty, showing `—`
+  const lists = {
+    responsible: mixed.responsible ? [] : first.responsibleIds ?? [],
+    team: mixed.team ? [] : first.teamIds ?? [],
   }
-  return {
+  const categoryLabel = first.categoryId === undefined ? '' : entriesOf(doc, 'category').find((x) => x.entry.id === first.categoryId)?.entry.label ?? ''
+  const base = {
     activityIds: activities.map((a) => a.id),
     created,
-    field: 'label',
-    draft,
-    initial: draft,
+    field: 'label' as const,
     mixed,
-    touched: new Set(),
+    touched: new Set<EditorField>(),
     categoryId: undefined,
     categoryFromName: false,
-    responsible: undefined,
-    team: undefined,
+    lists,
+    rows: { responsible: 0, team: 0 },
     suggestions: null,
     highlighted: -1,
     refused: false,
   }
+  const draft = {
+    label: mixed.label ? '' : first.label,
+    responsible: rowText(doc, lists.responsible, 'responsible', 0),
+    category: mixed.category ? '' : categoryLabel,
+    team: rowText(doc, lists.team, 'team', 0),
+  }
+  return { ...base, draft, initial: draft }
 }
 
 /** The session after `press`, and what the store should do about it. */
@@ -250,6 +281,7 @@ export function press(
   const stay = (next: EditorSession) => ({ session: next, outcome: 'stay' as const })
   const field = session.field
   const reference = field !== 'label'
+  const lf = isList(field) ? field : null
   /** A reference list is open even when empty — that is its refusal. The name's
    *  is open only with rows: free text matching nothing is normal. */
   const open = session.suggestions !== null && (session.suggestions.length > 0 || reference)
@@ -258,7 +290,20 @@ export function press(
   // any key but a refused one clears a refusal
   const base: EditorSession = { ...session, refused: false }
   const closed = (s: EditorSession): EditorSession => ({ ...s, suggestions: null, highlighted: -1 })
-  const touch = (s: EditorSession): EditorSession => ({ ...s, touched: new Set(s.touched).add(field) })
+  const touch = (s: EditorSession, which: EditorField = field): EditorSession => ({ ...s, touched: new Set(s.touched).add(which) })
+  /** `s` with the list field `f` holding `items` and on `row`, its text to match. */
+  const withList = (s: EditorSession, f: ListField, items: readonly Item[], row: number): EditorSession => ({
+    ...s,
+    lists: { ...s.lists, [f]: items },
+    rows: { ...s.rows, [f]: row },
+    draft: { ...s.draft, [f]: rowText(doc, items, f, row) },
+  })
+  /** `s` arriving on `target`: a list field starts on a row, with its text. */
+  const arrive = (s: EditorSession, target: EditorField, row: number | 'end' = 0): EditorSession => {
+    if (!isList(target)) return { ...s, field: target }
+    const at = row === 'end' ? s.lists[target].length : Math.min(row, s.lists[target].length)
+    return withList({ ...s, field: target }, target, s.lists[target], at)
+  }
 
   /** Close the list on a reference field, putting its text back to what it
    *  will write: nothing was chosen, so nothing typed survives. */
@@ -268,9 +313,19 @@ export function press(
   }
 
   const take = (row: Row): EditorSession => {
+    if (lf !== null && isEntry(row) && row.kind !== 'clear') {
+      // a row of the list: it replaces the entry on the row being edited, or
+      // joins the end from the blank one — which then moves on to a new blank
+      const item: Item = row.kind === 'create' ? { create: row.label } : row.id!
+      const items = base.lists[lf]
+      const at = base.rows[lf]
+      return closed(touch(at < items.length
+        ? withList(base, lf, items.map((x, i) => (i === at ? item : x)), at)
+        : withList(base, lf, [...items, item], items.length + 1)))
+    }
     if (isEntry(row)) {
-      const choice: Choice = row.kind === 'clear' ? null : row.kind === 'create' ? { create: row.label } : row.id
-      const next = withChoice({ ...base, categoryFromName: field === 'category' ? false : base.categoryFromName }, field as ReferenceField, choice)
+      // a Category: its id, or null for « aucune catégorie »
+      const next = { ...base, categoryFromName: false, categoryId: row.kind === 'clear' ? null : row.id }
       return closed(touch({ ...next, draft: { ...next.draft, [field]: row.kind === 'clear' ? '' : row.label } }))
     }
     // a name: always overwrites the Category, never the duration (notes 159)
@@ -288,18 +343,22 @@ export function press(
    *  search (the hand that typed `Re` and pressed Enter meant « Repas »), else
    *  the « créer … » row of a Responsible or a Team that matches nothing — or
    *  a refusal when there is nothing at all, a Category that does not exist. */
-  const settle = (): Row | 'refuse' => {
+  const settle = (): Row | 'refuse' | 'none' => {
     const rows = session.suggestions ?? []
     if (rows.length === 0) return 'refuse'
     const row = chosen()
     if (row !== undefined) return row
+    // a row of a list that was not typed on is left alone — opened by a click,
+    // it must not be replaced by the first of the list — and so is an emptied
+    // one: removing is Delete's job
+    if (lf !== null && (session.draft[field].trim() === '' || session.draft[field] === rowText(doc, session.lists[lf], lf, session.rows[lf]))) return 'none'
     // an emptied field, left, is a cleared one: the « aucune … » row leads
     if (session.draft[field].trim() === '') return rows[0]
     return rows.find((r) => isEntry(r) && r.kind === 'entry') ?? rows[0]
   }
   const refuse = () => stay({ ...session, refused: true })
   const walk = (s: EditorSession, step: number): EditorSession =>
-    ({ ...closed(s), field: FIELDS[(FIELDS.indexOf(s.field) + step + FIELDS.length) % FIELDS.length] })
+    arrive(closed(s), FIELDS[(FIELDS.indexOf(s.field) + step + FIELDS.length) % FIELDS.length])
 
   switch (key.kind) {
     case 'text': {
@@ -321,14 +380,19 @@ export function press(
       // « aucune … » row is how a value is taken away. Typing chooses nothing:
       // Escape puts the field back, and an emptied field is cleared only when
       // the hand leaves it (see `settle`)
-      return stay(touch({
-        ...base,
-        draft: { ...base.draft, [field]: value },
-        suggestions: referenceRows(doc, field, value),
-        highlighted: -1,
-      }))
+      const typed = { ...base, draft: { ...base.draft, [field]: value }, highlighted: -1 }
+      // typing on a list's row chooses nothing, so it touches nothing: only a
+      // row taken or removed makes the list the card's to write
+      return stay({ ...(lf === null ? touch(typed) : typed), suggestions: referenceRows(doc, typed, field, value) })
     }
     case 'move': {
+      // closed, a list field's arrows walk its rows and wrap through the
+      // blank one; open, they walk the list as everywhere (notes 208)
+      if (lf !== null && (!open || session.suggestions === null || session.suggestions.length === 0)) {
+        const n = session.lists[lf].length + 1
+        const at = (session.rows[lf] + key.step + n) % n
+        return stay(arrive(closed(base), lf, at))
+      }
       if (!open || session.suggestions === null || session.suggestions.length === 0) return stay(session)
       const n = session.suggestions.length
       const from = session.highlighted
@@ -354,7 +418,7 @@ export function press(
       }
       const settled = settle()
       if (settled === 'refuse') return refuse()
-      return chained(take(settled))
+      return chained(settled === 'none' ? revert(base) : take(settled))
     }
     case 'escape':
       return open ? stay(revert(base)) : { session: base, outcome: 'cancel' }
@@ -368,7 +432,7 @@ export function press(
       }
       const settled = settle()
       if (settled === 'refuse') return refuse()
-      return stay(walk(take(settled), key.step))
+      return stay(walk(settled === 'none' ? revert(base) : take(settled), key.step))
     }
     // a click on a row takes it, as Enter on the highlighted one would, and
     // leaves the hand where it is
@@ -383,12 +447,28 @@ export function press(
       // moves the focus and shows nothing, and so does the focus event that
       // follows a click (`open` is what tells them apart)
       const showing = (s: EditorSession): EditorSession => key.open === true && key.field !== 'label'
-        ? { ...s, suggestions: referenceRows(doc, key.field, ''), highlighted: -1 }
+        ? { ...s, suggestions: referenceRows(doc, s, key.field, ''), highlighted: -1 }
         : s
-      if (key.field === field) return stay(open || !key.open ? session : showing(session))
+      // another row of the same list is another place to be, as a field is
+      const elsewhere = lf !== null && key.field === field && key.row !== undefined
+        && (key.row === 'end' ? session.rows[lf] < session.lists[lf].length : key.row !== session.rows[lf])
+      if (key.field === field && !elsewhere) return stay(open || !key.open ? session : showing(session))
       const settled = open && reference ? settle() : undefined
-      const left = settled === undefined || settled === 'refuse' ? revert(base) : take(settled)
-      return stay(showing({ ...left, field: key.field }))
+      const left = settled === undefined || settled === 'refuse' || settled === 'none' ? revert(base) : take(settled)
+      return stay(showing(arrive(left, key.field, key.row)))
+    }
+    // Delete on a row, or its ✕: the entry goes, and the row after it takes
+    // its place. Nothing on the blank row, and nothing from the list's own
+    // text (the adapter only sends this with the list closed)
+    case 'remove': {
+      const target = key.field ?? lf
+      if (target === null) return stay(session)
+      const at = key.row ?? session.rows[target]
+      const items = session.lists[target]
+      if (at >= items.length || (key.row === undefined && open)) return stay(session)
+      const left = target === field ? closed(base) : revert(base)
+      const removed = withList({ ...left, field: target }, target, items.filter((_, i) => i !== at), at)
+      return stay(touch(removed, target))
     }
   }
 }

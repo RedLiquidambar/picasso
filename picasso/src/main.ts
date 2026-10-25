@@ -20,7 +20,7 @@ import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
-import { FIELDS, LIST_ROWS } from './editor.ts'
+import { FIELDS, LIST_ROWS, isList } from './editor.ts'
 import { setActivityCategory } from './model.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
@@ -30,7 +30,7 @@ import type { MenuAction } from './menu.ts'
 import { showMenu } from './menu-ui.ts'
 import type { MenuHandle } from './menu-ui.ts'
 import type { Landing } from './board/landing.ts'
-import type { EditorField, EditorSession, Entry } from './editor.ts'
+import type { EditorField, EditorSession, Entry, Item, ListField } from './editor.ts'
 import type { BoardHit, EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
@@ -839,11 +839,23 @@ function planningView(doc: PlanningDoc): HTMLElement {
     head: HTMLElement
     number: HTMLElement
     list: HTMLElement
-    /** Each field's input, and the box the list floats under when that field
-     *  is the one searching. */
-    inputs: Record<EditorField, HTMLInputElement>
-    holders: Record<EditorField, HTMLElement>
+    /** The name's and the Category's input, and the box the list floats under
+     *  when that field is the one searching. A list field has rows instead. */
+    inputs: Record<'label' | 'category', HTMLInputElement>
+    holders: Record<'label' | 'category', HTMLElement>
+    /** A list field's rows — one per entry and a blank one — in the column
+     *  that holds them. Grown and shrunk at the tail only. */
+    lists: Record<ListField, { column: HTMLElement; rows: CardRow[] }>
+    box: HTMLElement | null
+    cols: HTMLElement
+    /** The card's height when it was last placed: a row more can push it off
+     *  the bottom of the board. */
+    height: number
   } | null = null
+
+  /** One row of a list field: the holder the suggestion list hangs under, its
+   *  input, and the ✕ that takes it away (idle on the blank row). */
+  interface CardRow { item: HTMLElement; input: HTMLInputElement; remove: HTMLButtonElement }
 
   /** The widest a suggestion list gets, in rows; the room on screen caps it
    *  further, and below two rows a list stops being one (notes 172). */
@@ -879,6 +891,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     setTimeout(() => { node.remove() }, CARD_CLOSING_MS)
   }
 
+  /** Add a row to a list field's column; set by `openCard`, which owns the
+   *  column's closure over the card being built. */
+  let growList: (name: ListField, title: string) => CardRow = () => { throw new Error('picasso: no card open') }
+
   function openCard(session: EditorSession): void {
     const id = session.activityIds[session.activityIds.length - 1]
     const box = board.querySelector<HTMLElement>(`.board-box[data-activity-id="${CSS.escape(id)}"]`)
@@ -892,7 +908,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const list = el('ul', 'activity-card-list')
     list.hidden = true
     list.setAttribute('role', 'listbox')
-    const field = (name: EditorField, className: string, aria: string): HTMLInputElement => {
+    /** `row` is a list field's row, read when the event fires: a row is the
+     *  place it holds in its column, and only the tail ever comes or goes. */
+    const field = (name: EditorField, className: string, aria: string, row?: () => number | 'end'): HTMLInputElement => {
       const input = document.createElement('input')
       input.className = className
       input.type = 'text'
@@ -901,9 +919,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
       input.setAttribute('aria-label', aria)
       input.autocomplete = 'off'
       input.addEventListener('input', () => { store.editorPress({ kind: 'text', value: input.value }) })
-      input.addEventListener('focus', () => { store.editorPress({ kind: 'focus', field: name }) })
+      input.addEventListener('focus', () => { store.editorPress({ kind: 'focus', field: name, ...(row === undefined ? {} : { row: row() }) }) })
       // a click opens the field's list; Tab, which only focuses, does not
-      input.addEventListener('pointerdown', () => { store.editorPress({ kind: 'focus', field: name, open: true }) })
+      input.addEventListener('pointerdown', () => {
+        store.editorPress({ kind: 'focus', field: name, open: true, ...(row === undefined ? {} : { row: row() }) })
+        // a row is replaced by typing over it: all of it selected, once the
+        // click has placed its caret
+        if (row !== undefined) setTimeout(() => { if (document.activeElement === input) input.select() })
+      })
       return input
     }
     const input = field('label', 'activity-card-name', t('Name'))
@@ -912,21 +935,56 @@ function planningView(doc: PlanningDoc): HTMLElement {
     close.setAttribute('aria-label', t('Close'))
     head.append(number, input, close)
     node.append(head)
-    const inputs = { label: input } as Record<EditorField, HTMLInputElement>
-    const holders = { label: head } as Record<EditorField, HTMLElement>
+    const inputs = { label: input } as Record<'label' | 'category', HTMLInputElement>
+    const holders = { label: head } as Record<'label' | 'category', HTMLElement>
+    const lists = {} as NonNullable<typeof card>['lists']
     // the three reference rows; each ↗ is inert for now and points at the
     // editor of its own entity (notes 156)
-    const rows: [EditorField, string][] = [['category', t('Category')], ['responsible', t('Responsible')], ['team', t('Team')]]
+    const rows: [Exclude<EditorField, 'label'>, string][] = [['category', t('Category')], ['responsible', t('Responsible')], ['team', t('Team')]]
     for (const [name, title] of rows) {
       const row = el('div', 'activity-card-field')
       const goto = el('button', 'activity-card-goto', '↗')
       goto.setAttribute('type', 'button')
       goto.setAttribute('tabindex', '-1')
       goto.setAttribute('aria-label', t('Edit {what}', { what: title }))
-      inputs[name] = field(name, 'activity-card-input', title)
-      holders[name] = row
-      row.append(el('span', 'activity-card-field-name', title), inputs[name], goto)
+      if (isList(name)) {
+        // one row per entry and a blank one, beside a label that carries the ↗
+        // once for the whole field (notes 205, 215)
+        const column = el('div', 'activity-card-items')
+        lists[name] = { column, rows: [] }
+        row.classList.add('activity-card-field-list')
+        const labelled = el('span', 'activity-card-field-name')
+        labelled.append(el('span', '', title), goto)
+        row.append(labelled, column)
+      } else {
+        inputs[name] = field(name, 'activity-card-input', title)
+        holders[name] = row
+        row.append(el('span', 'activity-card-field-name', title), inputs[name], goto)
+      }
       node.append(row)
+    }
+    /** A row at the tail of `name`'s column. */
+    growList = (name: ListField, title: string): CardRow => {
+      const column = lists[name].column
+      const item = el('div', 'activity-card-item')
+      const input = field(name, 'activity-card-input', title, () => {
+        const at = lists[name].rows.findIndex((r) => r.input === input)
+        return at === lists[name].rows.length - 1 ? 'end' : at
+      })
+      const remove = el('button', 'activity-card-remove', '✕') as HTMLButtonElement
+      remove.setAttribute('type', 'button')
+      remove.setAttribute('tabindex', '-1')
+      remove.setAttribute('aria-label', t('Remove'))
+      // taking a row off must not take the focus from the field being worked in
+      remove.addEventListener('mousedown', (event) => { event.preventDefault() })
+      remove.addEventListener('click', () => {
+        store.editorPress({ kind: 'remove', field: name, row: lists[name].rows.findIndex((r) => r.input === input) })
+      })
+      item.append(input, remove)
+      column.append(item)
+      const made = { item, input, remove }
+      lists[name].rows.push(made)
+      return made
     }
     // a click on the list must not take the focus from the field
     list.addEventListener('mousedown', (event) => {
@@ -951,11 +1009,19 @@ function planningView(doc: PlanningDoc): HTMLElement {
       event.stopPropagation()
       const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
       if (plain && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-        // only with a list open do the arrows belong to the card
-        if ((store.editor?.suggestions?.length ?? 0) > 0) {
+        // with a list open the arrows walk it; closed, they walk the rows of a
+        // list field and are otherwise the field's own
+        if ((store.editor?.suggestions?.length ?? 0) > 0 || (store.editor !== null && isList(store.editor.field))) {
           event.preventDefault()
           store.editorPress({ kind: 'move', step: event.key === 'ArrowDown' ? 1 : -1 })
         }
+      }
+      // Delete takes a row off a list field, when it is the row and not the
+      // text being typed that it is aimed at
+      else if (plain && event.key === 'Delete' && store.editor !== null && isList(store.editor.field)
+        && store.editor.suggestions === null) {
+        event.preventDefault()
+        store.editorPress({ kind: 'remove' })
       }
       // → completes only from the end of the text; elsewhere it moves the caret
       else if (plain && event.key === 'ArrowRight') {
@@ -985,9 +1051,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
       box.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     cols.append(node)
-    card = { node, ids: session.activityIds, head, number, list, inputs, holders }
-    place(node, box, cols)
+    card = { node, ids: session.activityIds, head, number, list, inputs, holders, lists, box, cols, height: 0 }
     updateCard(session)
+    place(node, box, cols)
+    card.height = node.offsetHeight
     input.focus()
     // a card rebuilt by a repaint mid-typing must not select what was typed,
     // or the next letter would replace it
@@ -1011,6 +1078,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     card.head.style.background = plain ? '' : laid.color ?? ''
     card.number.textContent = session.activityIds.length === 1 ? laid?.number ?? '' : ''
     for (const name of FIELDS) {
+      if (isList(name)) { paintRows(name, session); continue }
       const input = card.inputs[name]
       if (input.value !== session.draft[name] && !(session.mixed[name] && !session.touched.has(name))) {
         input.value = session.draft[name]
@@ -1018,19 +1086,62 @@ function planningView(doc: PlanningDoc): HTMLElement {
       input.classList.toggle('activity-card-refused', session.refused && name === session.field)
     }
     // Tab moved the field: the focus follows, and the text is there to replace
-    const active = card.inputs[session.field]
-    if (card.node.contains(document.activeElement) && document.activeElement !== active) {
+    const active = activeInput(session)
+    // …and so does a focus left on nothing by the removal of its own row
+    const lost = document.activeElement === null || document.activeElement === document.body
+    if ((lost || card.node.contains(document.activeElement)) && document.activeElement !== active) {
       active.focus()
       active.select()
     }
     showList(session)
+    // a row more or less changes the card's height: put it back where it fits
+    if (card.node.offsetHeight !== card.height) {
+      card.height = card.node.offsetHeight
+      place(card.node, card.box, card.cols)
+    }
+  }
+
+  /** The input the session is in: a field's own, or the row of a list field. */
+  function activeInput(session: EditorSession): HTMLInputElement {
+    const c = card!
+    return isList(session.field) ? c.lists[session.field].rows[session.rows[session.field]].input : c.inputs[session.field]
+  }
+
+  /** A list field's column brought in line with its list: one row per entry
+   *  and a blank one, each showing its entry's full name, the row being
+   *  worked in showing what is being typed. */
+  function paintRows(name: ListField, session: EditorSession): void {
+    const c = card!
+    const { rows } = c.lists[name]
+    const title = name === 'responsible' ? t('Responsible') : t('Team')
+    const wanted = session.lists[name].length + 1
+    while (rows.length < wanted) growList(name, title)
+    while (rows.length > wanted) rows.pop()!.item.remove()
+    const current = session.field === name ? session.rows[name] : -1
+    rows.forEach((row, i) => {
+      const text = i === current ? session.draft[name] : rowName(session.lists[name][i])
+      if (row.input.value !== text && !(session.mixed[name] && !session.touched.has(name))) row.input.value = text
+      const blank = i === rows.length - 1
+      row.input.placeholder = blank && i === 0 && session.mixed[name] && !session.touched.has(name) ? '—' : ''
+      row.remove.hidden = blank
+      row.input.classList.toggle('activity-card-refused', session.refused && i === current)
+    })
+  }
+
+  /** What a row of a list shows for its entry: its full name, or the name
+   *  about to be minted. */
+  function rowName(item: Item | undefined): string {
+    if (item === undefined) return ''
+    if (typeof item !== 'string') return item.create
+    const r = store.doc.responsibles.find((x) => x.id === item)
+    return r !== undefined ? (r.name === '' ? r.abbrev : r.name) : store.doc.teams.find((x) => x.id === item)?.name ?? ''
   }
 
   /** A refusal that comes again must be seen again: the class is already on,
    *  so take it off and put it back to restart the shake. */
   function replayRefusal(): void {
     if (card === null || store.editor?.refused !== true) return
-    const input = card.inputs[store.editor.field]
+    const input = activeInput(store.editor)
     input.classList.remove('activity-card-refused')
     void input.offsetWidth
     input.classList.add('activity-card-refused')
@@ -1050,14 +1161,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function showList(session: EditorSession): void {
     if (card === null) return
     const { node, list } = card
-    const holder = card.holders[session.field]
+    const holder = isList(session.field) ? card.lists[session.field].rows[session.rows[session.field]].item : card.holders[session.field]
     if (list.parentElement !== holder) holder.append(list)
     const rows = session.suggestions ?? []
     // a reference row's list stays open on no result, to say so (notes 191);
     // the name's does not — free text matching nothing is normal
     const empty = rows.length === 0 && session.suggestions !== null && session.field !== 'label'
     // as wide as the field it answers and hanging under it, not across the card
-    const under = card.inputs[session.field]
+    const under = activeInput(session)
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
     list.style.left = `${under.offsetLeft}px`
     list.style.right = 'auto'
@@ -1088,7 +1199,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const minY = scrolling?.scrollTop ?? 0
     const maxY = minY + (scrolling?.clientHeight ?? 0) - (head?.getBoundingClientRect().height ?? 0)
     // the room is measured from the field the list hangs under
-    const top = node.offsetTop + holder.offsetTop
+    // from the card's top: a list row sits inside its field's row
+    let top = node.offsetTop
+    for (let at: HTMLElement | null = holder; at !== null && at !== node; at = at.offsetParent as HTMLElement | null) top += at.offsetTop
     const below = maxY - (top + holder.offsetHeight)
     const above = top - minY
     const flip = above > below

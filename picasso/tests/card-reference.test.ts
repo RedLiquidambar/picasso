@@ -163,7 +163,8 @@ test('a name matching nothing is created by Enter, and by Tab, on a Responsible 
   assert.ok(isKind(session(store).suggestions?.[0], 'create'))
   enter(store)
   assert.equal(session(store).refused, false)
-  assert.equal(session(store).draft.responsible, 'Zoé')
+  assert.deepEqual(session(store).lists.responsible, [{ create: 'Zoé' }], 'minted on commit only')
+  assert.equal(store.doc.responsibles.length, 3)
   tab(store)
   type(store, 'Hérons')
   tab(store)
@@ -224,7 +225,7 @@ test('an emptied field is cleared when left, but Escape puts it back', () => {
   assert.equal(act(store, a).categoryId, undefined, 'emptied and left: cleared')
 })
 
-test('the none row exists on an empty query only, and clears', () => {
+test('the none row exists on an empty query only, and clears a Category — a list has none', () => {
   const { doc, a, alix } = fixture()
   const store = createStore(doc, 'edit')
   open(store, a)
@@ -234,6 +235,10 @@ test('the none row exists on an empty query only, and clears', () => {
 
   open(store, a)
   to(store, 'responsible')
+  type(store, '')
+  assert.ok(!session(store).suggestions?.some((r) => isKind(r, 'clear')), 'no « aucun responsable »')
+
+  to(store, 'category')
   type(store, 'x')
   type(store, '')
   assert.ok(isKind(session(store).suggestions?.[0], 'clear'))
@@ -243,7 +248,7 @@ test('the none row exists on an empty query only, and clears', () => {
   press(store, { kind: 'move', step: 1 })
   enter(store)
   enter(store)
-  assert.equal(act(store, a).responsibleIds, undefined)
+  assert.equal(act(store, a).categoryId, undefined)
 })
 
 test('creating a Responsible and a Team on the fly, never a Category', () => {

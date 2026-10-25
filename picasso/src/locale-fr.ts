@@ -46,6 +46,7 @@ export const FR: Record<string, string> = {
     'Ce fichier a été modifié ailleurs depuis votre dernière session — votre travail précédent est dans l’historique',
   'Dismiss': 'Fermer',
   'Close': 'Fermer',
+  'Remove': 'Retirer',
   'History': 'Historique',
   'Erase history and personal data from this computer': 'Effacer l’historique et les données personnelles de cet ordinateur',
   'Deletes every saved version and unsaved-work backup of this planning kept in this browser. The planning file itself is not touched.':

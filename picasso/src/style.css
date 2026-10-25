@@ -946,6 +946,33 @@ body {
   padding: 0.1rem 0;
 }
 .activity-card-input:focus { outline: none; border-bottom: 2px solid currentColor; }
+/* A list field (Responsible, Team): the label and its ↗ at the top, and beside
+   them one row per entry — the full name and a ✕ — and a blank one at the end
+   (notes 205, 215). Each row holds the suggestion list while it searches. */
+.activity-card-field-list { align-items: flex-start; }
+.activity-card-field-list .activity-card-field-name {
+  display: flex;
+  align-items: center;
+  /* level with the first row's text */
+  padding-top: 0.1rem;
+  line-height: 1.5;
+}
+.activity-card-field-list .activity-card-field-name > span { flex: 1; }
+.activity-card-items { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
+.activity-card-item { position: relative; display: flex; align-items: center; gap: 0.3rem; }
+.activity-card-remove {
+  flex: none;
+  font: inherit;
+  font-size: 0.8em;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0 0.2rem;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.activity-card-remove:hover { opacity: 1; }
+.activity-card-remove[hidden] { display: inline-block; visibility: hidden; }
 .activity-card-goto {
   flex: none;
   font: inherit;

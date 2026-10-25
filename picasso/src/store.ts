@@ -44,7 +44,7 @@ import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/l
 import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
-import type { Choice } from './editor.ts'
+import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
@@ -976,30 +976,40 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const find = (id: string) => current.activities.find((a) => a.id === id)
       const labelChanged = label !== null && alive.some((id) => find(id)?.label !== label)
       const categoryChanged = category !== undefined && alive.some((id) => (find(id)?.categoryId ?? null) !== category)
-      // a reference row: an id that is still there, a null, or a name to mint
-      const reference = (choice: Choice, known: readonly { id: string }[], held: (a: Activity) => readonly string[] | undefined): Choice => {
-        if (choice === undefined || (typeof choice === 'object' && choice !== null)) return choice
-        // gone since (a restore): drop it; unchanged: nothing to write
-        if (choice !== null && !known.some((x) => x.id === choice)) return undefined
-        return alive.every((id) => { const ids = held(find(id)!) ?? []; return choice === null ? ids.length === 0 : ids.length === 1 && ids[0] === choice }) ? undefined : choice
+      // a list field: written when touched, and only when it would change
+      // something — ids still in the planning, and names to mint
+      const listed = (touched: boolean, items: readonly Item[], known: readonly { id: string }[], held: (a: Activity) => readonly string[] | undefined) => {
+        if (!touched) return null
+        // gone since (a restore): dropped rather than lost to the model's throw
+        const kept = items.filter((x) => typeof x !== 'string' || known.some((e) => e.id === x))
+        const same = (a: Activity) => { const ids = held(a) ?? []; return ids.length === kept.length && ids.every((id, i) => id === kept[i]) }
+        return kept.some((x) => typeof x !== 'string') || !alive.every((id) => same(find(id)!)) ? kept : null
       }
-      const responsible = reference(closing.responsible, current.responsibles, (a) => a.responsibleIds)
-      const team = reference(closing.team, current.teams, (a) => a.teamIds)
+      const responsible = listed(closing.touched.has('responsible'), closing.lists.responsible, current.responsibles, (a) => a.responsibleIds)
+      const team = listed(closing.touched.has('team'), closing.lists.team, current.teams, (a) => a.teamIds)
       // the selection stays as it was: closing a card moves nothing
-      if (labelChanged || categoryChanged || responsible !== undefined || team !== undefined) {
+      if (labelChanged || categoryChanged || responsible !== null || team !== null) {
         let next = current
         if (label !== null) next = setActivityLabel(next, alive, label)
         if (category !== undefined) next = setActivityCategory(next, alive, category)
-        // a minted entry arrives with the rest, in the same undo entry: an
+        // minted entries arrive with the rest, in the same undo entry: an
         // abandoned session never reached here, so it left nothing behind
-        if (typeof responsible === 'object' && responsible !== null) {
-          next = addResponsible(next, newResponsible(responsible.create))
-          next = setActivityResponsible(next, alive, [next.responsibles[next.responsibles.length - 1].id])
-        } else if (responsible !== undefined) next = setActivityResponsible(next, alive, responsible === null ? [] : [responsible])
-        if (typeof team === 'object' && team !== null) {
-          next = addTeam(next, { name: team.create })
-          next = setActivityTeam(next, alive, [next.teams[next.teams.length - 1].id])
-        } else if (team !== undefined) next = setActivityTeam(next, alive, team === null ? [] : [team])
+        if (responsible !== null) {
+          const ids = responsible.map((x) => {
+            if (typeof x === 'string') return x
+            next = addResponsible(next, newResponsible(x.create))
+            return next.responsibles[next.responsibles.length - 1].id
+          })
+          next = setActivityResponsible(next, alive, ids)
+        }
+        if (team !== null) {
+          const ids = team.map((x) => {
+            if (typeof x === 'string') return x
+            next = addTeam(next, { name: x.create })
+            return next.teams[next.teams.length - 1].id
+          })
+          next = setActivityTeam(next, alive, ids)
+        }
         // a created activity's name joins the create's entry rather than
         // adding a second one (notes 151)
         const beforeCreate = closing.created ? past.pop() : undefined
