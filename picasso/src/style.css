@@ -238,6 +238,7 @@ body {
 }
 
 .picasso-history-button,
+.picasso-theme,
 .picasso-history-close,
 .picasso-history-row button,
 .picasso-history-erase,
@@ -600,11 +601,13 @@ body {
   overflow: hidden;
   /* the container the Responsibles/Teams blocks ask about their room (below) */
   container-type: size;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
+  /* a grid, not a wrapping flex row: with a zero basis the two blocks would
+     slip onto the title's line and be given no width at all */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
 }
-.board-box-title { flex: 1 1 100%; min-width: 0; }
+.board-box-title { min-width: 0; }
 
 .board-box-number { font-weight: 700; }
 
@@ -633,21 +636,23 @@ body {
 }
 /* The Responsibles and the Teams: two blocks of one ellipsized line. Tall
    enough, they stack; otherwise they share the width in equal halves
-   (flex-basis 0, never auto: halves, not proportional to content). The
+   (equal `fr` columns: halves, not proportional to content). The
    threshold is in em, which a container query resolves against the
    container's own font — so it follows the font and not the pixels, and
    stays right the day a zoom scales a box's height alone (notes 204, 212). */
 .board-box-who {
   opacity: 0.75;
   font-size: 0.7rem;
-  flex: 1 1 100%;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 @container (max-height: 3.4em) {
-  .board-box-who { flex: 1 1 0; }
+  .board-box-content { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board-box-title { grid-column: 1 / -1; }
+  /* a lone block has the whole width */
+  .board-box-who:last-child:nth-child(2) { grid-column: 1 / -1; }
 }
 
 /* ── A gesture in flight ──
@@ -934,6 +939,7 @@ body {
 }
 .activity-card-field:last-child { padding-bottom: 0.45rem; }
 .activity-card-field-name { flex: none; width: 5.8rem; opacity: 0.65; white-space: nowrap; }
+.activity-card-field-name .activity-card-goto { padding: 0 0.2rem; }
 .activity-card-input {
   flex: 1;
   min-width: 0;
@@ -950,14 +956,14 @@ body {
    them one row per entry — the full name and a ✕ — and a blank one at the end
    (notes 205, 215). Each row holds the suggestion list while it searches. */
 .activity-card-field-list { align-items: flex-start; }
-.activity-card-field-list .activity-card-field-name {
+.activity-card-field-name {
   display: flex;
   align-items: center;
   /* level with the first row's text */
   padding-top: 0.1rem;
   line-height: 1.5;
 }
-.activity-card-field-list .activity-card-field-name > span { flex: 1; }
+.activity-card-field-name > span { flex: 1; }
 .activity-card-items { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 .activity-card-item { position: relative; display: flex; align-items: center; gap: 0.3rem; }
 .activity-card-remove {

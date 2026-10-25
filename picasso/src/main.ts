@@ -8,7 +8,7 @@
 import { appConfig, configureApp } from '../../kernel/src/app.ts'
 import { capturePristine, readEmbeddedDoc } from '../../kernel/src/save.ts'
 import { lsGet, lsSet } from '../../kernel/src/storage.ts'
-import { startTheme } from '../../kernel/src/theme.ts'
+import { resolvedTheme, setTheme, startTheme } from '../../kernel/src/theme.ts'
 import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } from '../../kernel/src/autosave.ts'
 
 import { UNTITLED, planningFrom } from './boot.ts'
@@ -145,7 +145,20 @@ function planningView(doc: PlanningDoc): HTMLElement {
   historyButton.textContent = t('History')
   historyButton.setAttribute('aria-expanded', 'false')
 
-  bar.append(readout, unsaved, toggle, historyButton, button, status)
+  // Light or dark, remembered on this computer and never in the file: the
+  // button shows what a press would give, and the choice stops following the
+  // system once made (kernel/src/theme.ts)
+  const themeButton = document.createElement('button')
+  themeButton.className = 'picasso-theme'
+  const paintTheme = () => {
+    const dark = resolvedTheme() === 'dark'
+    themeButton.textContent = dark ? '☀' : '☾'
+    themeButton.title = themeButton.ariaLabel = dark ? t('Switch to light mode') : t('Switch to dark mode')
+  }
+  paintTheme()
+  themeButton.addEventListener('click', () => { setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); paintTheme() })
+
+  bar.append(readout, unsaved, toggle, historyButton, themeButton, button, status)
 
   // Show unless this machine last left THIS document in edit mode. Read once,
   // here: the preference records what the reader chose, it does not drive the
@@ -947,19 +960,19 @@ function planningView(doc: PlanningDoc): HTMLElement {
       goto.setAttribute('type', 'button')
       goto.setAttribute('tabindex', '-1')
       goto.setAttribute('aria-label', t('Edit {what}', { what: title }))
+      // the ↗ sits beside the label, once for the whole field (notes 215)
+      const labelled = el('span', 'activity-card-field-name')
+      labelled.append(el('span', '', title), goto)
       if (isList(name)) {
-        // one row per entry and a blank one, beside a label that carries the ↗
-        // once for the whole field (notes 205, 215)
+        // one row per entry and a blank one
         const column = el('div', 'activity-card-items')
         lists[name] = { column, rows: [] }
         row.classList.add('activity-card-field-list')
-        const labelled = el('span', 'activity-card-field-name')
-        labelled.append(el('span', '', title), goto)
         row.append(labelled, column)
       } else {
         inputs[name] = field(name, 'activity-card-input', title)
         holders[name] = row
-        row.append(el('span', 'activity-card-field-name', title), inputs[name], goto)
+        row.append(labelled, inputs[name])
       }
       node.append(row)
     }
@@ -994,6 +1007,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
       if (row !== null) store.editorPress({ kind: 'pick', index: Number(row.dataset.index) })
     })
     close.addEventListener('click', () => { store.commitEditor() })
+    // a press on the card's own furniture — a label, the space around a field —
+    // puts the open list away, as Escape would, and keeps the focus where it is
+    node.addEventListener('mousedown', (event) => {
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('input, button, .activity-card-list') ?? true) return
+      event.preventDefault()
+      if (store.editor?.suggestions != null) store.editorPress({ kind: 'escape' })
+    })
     // The card's keys, and ONLY the card's: nothing typed here reaches the
     // board's keymap, which is how `N` and `Backspace` can be letters
     // (notes 154). Ctrl+Z and the like stay the field's own.

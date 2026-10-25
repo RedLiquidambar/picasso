@@ -47,6 +47,8 @@ export const FR: Record<string, string> = {
   'Dismiss': 'Fermer',
   'Close': 'Fermer',
   'Remove': 'Retirer',
+  'Switch to light mode': 'Passer en mode clair',
+  'Switch to dark mode': 'Passer en mode sombre',
   'History': 'Historique',
   'Erase history and personal data from this computer': 'Effacer l’historique et les données personnelles de cet ordinateur',
   'Deletes every saved version and unsaved-work backup of this planning kept in this browser. The planning file itself is not touched.':
