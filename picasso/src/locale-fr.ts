@@ -47,6 +47,7 @@ export const FR: Record<string, string> = {
   'Dismiss': 'Fermer',
   'Close': 'Fermer',
   'Remove': 'Retirer',
+  'Add…': 'Ajouter…',
   'Switch to light mode': 'Passer en mode clair',
   'Switch to dark mode': 'Passer en mode sombre',
   'History': 'Historique',

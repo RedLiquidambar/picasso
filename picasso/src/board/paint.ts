@@ -225,8 +225,14 @@ function paintBox(box: BoardBox, selected: ReadonlySet<string>, editing: boolean
   // stack or share the width, by the box's own height (notes 204)
   const responsibles = box.responsibles.join(', ')
   const teams = box.teams.join(', ')
-  if (responsibles !== '') content.append(el('div', 'board-box-who board-box-responsibles', responsibles))
-  if (teams !== '') content.append(el('div', 'board-box-who board-box-teams', teams))
+  if (responsibles !== '' || teams !== '') {
+    // its own element: a container query styles what is INSIDE the container,
+    // never the container itself, and the arrangement is the people's
+    const people = el('div', 'board-box-people')
+    if (responsibles !== '') people.append(el('div', 'board-box-who board-box-responsibles', responsibles))
+    if (teams !== '') people.append(el('div', 'board-box-who board-box-teams', teams))
+    content.append(people)
+  }
   node.append(content)
   if (editing) paintHandles(node)
   // a short box clips its text; the whole of it is one hover away

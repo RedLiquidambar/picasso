@@ -601,13 +601,8 @@ body {
   overflow: hidden;
   /* the container the Responsibles/Teams blocks ask about their room (below) */
   container-type: size;
-  /* a grid, not a wrapping flex row: with a zero basis the two blocks would
-     slip onto the title's line and be given no width at all */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
 }
-.board-box-title { min-width: 0; }
+.board-box-people { display: grid; grid-template-columns: minmax(0, 1fr); }
 
 .board-box-number { font-weight: 700; }
 
@@ -649,10 +644,9 @@ body {
   text-overflow: ellipsis;
 }
 @container (max-height: 3.4em) {
-  .board-box-content { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .board-box-title { grid-column: 1 / -1; }
+  .board-box-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* a lone block has the whole width */
-  .board-box-who:last-child:nth-child(2) { grid-column: 1 / -1; }
+  .board-box-who:only-child { grid-column: 1 / -1; }
 }
 
 /* ── A gesture in flight ──
@@ -947,11 +941,15 @@ body {
   color: inherit;
   background: transparent;
   border: 0;
-  border-bottom: 1px solid var(--day-edge);
+  /* no line at rest: the field being worked in carries it, in the selection's
+     colour, and a hover hints at the others */
+  border-bottom: 1px solid transparent;
   line-height: 1.5;
   padding: 0.1rem 0;
 }
-.activity-card-input:focus { outline: none; border-bottom: 2px solid currentColor; }
+.activity-card-input:hover { border-bottom-color: var(--line); }
+.activity-card-input:focus { outline: none; border-bottom: 2px solid var(--selected); }
+.activity-card-input::placeholder { color: var(--muted); opacity: 0.8; }
 /* A list field (Responsible, Team): the label and its ↗ at the top, and beside
    them one row per entry — the full name and a ✕ — and a blank one at the end
    (notes 205, 215). Each row holds the suggestion list while it searches. */

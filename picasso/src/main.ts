@@ -1011,7 +1011,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // puts the open list away, as Escape would, and keeps the focus where it is
     node.addEventListener('mousedown', (event) => {
       const target = event.target instanceof Element ? event.target : null
-      if (target?.closest('input, button, .activity-card-list') ?? true) return
+      if (target === null || target.closest('input, button, .activity-card-list') !== null) return
       event.preventDefault()
       if (store.editor?.suggestions != null) store.editorPress({ kind: 'escape' })
     })
@@ -1143,7 +1143,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const text = i === current ? session.draft[name] : rowName(session.lists[name][i])
       if (row.input.value !== text && !(session.mixed[name] && !session.touched.has(name))) row.input.value = text
       const blank = i === rows.length - 1
-      row.input.placeholder = blank && i === 0 && session.mixed[name] && !session.touched.has(name) ? '—' : ''
+      row.input.placeholder = blank && i === 0 && session.mixed[name] && !session.touched.has(name) ? '—' : blank ? t('Add…') : ''
       row.remove.hidden = blank
       row.input.classList.toggle('activity-card-refused', session.refused && i === current)
     })
