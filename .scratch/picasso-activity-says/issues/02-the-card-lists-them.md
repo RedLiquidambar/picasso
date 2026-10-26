@@ -1,6 +1,6 @@
 # 02: The card's Responsible and Team become row lists
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-26)
 
 **Blocked by:** 01
 
@@ -44,32 +44,32 @@ menu's job, not the card's — ticket 03.
 One undo entry per card session, unchanged, now covering every row added and
 removed.
 
-- [ ] The session carries, per list field, the chosen ids and a row index; the
+- [x] The session carries, per list field, the chosen ids and a row index; the
       press vocabulary gains only `remove`
-- [ ] ↑/↓ walk the rows and wrap through the blank row with the list closed,
+- [x] ↑/↓ walk the rows and wrap through the blank row with the list closed,
       and walk the list with it open
-- [ ] Tab from a field with four rows goes to the next field, not to the next
+- [x] Tab from a field with four rows goes to the next field, not to the next
       row; Shift+Tab likewise backwards
-- [ ] Delete on a row removes it; Delete on the blank row does nothing
-- [ ] Typing on a row replaces that entry and opens the list
-- [ ] The blank row mints a Responsible and a Team on Enter, and a minted
+- [x] Delete on a row removes it; Delete on the blank row does nothing
+- [x] Typing on a row replaces that entry and opens the list
+- [x] The blank row mints a Responsible and a Team on Enter, and a minted
       entry only reaches the document on commit
-- [ ] Entries already on the Activity are absent from the list
-- [ ] Typing the exact name of an entry already on the Activity refuses:
+- [x] Entries already on the Activity are absent from the list
+- [x] Typing the exact name of an entry already on the Activity refuses:
       shaken, ringed, nothing written, the list unchanged
-- [ ] No « aucune … » row on Responsible or Team; Category still has one and
+- [x] No « aucune … » row on Responsible or Team; Category still has one and
       still clears with it
-- [ ] Over several Activities: `—` when the sets differ, no write when
+- [x] Over several Activities: `—` when the sets differ, no write when
       untouched, whole-list replacement when touched
-- [ ] One undo entry for a session that added two and removed one; none at all
+- [x] One undo entry for a session that added two and removed one; none at all
       for a session where nothing changed
-- [ ] Escape closes an open list, Escape again abandons the session — and
+- [x] Escape closes an open list, Escape again abandons the session — and
       abandons the create it was opened by, when it was
-- [ ] The card is re-placed when its height changes: adding a row must not
+- [x] The card is re-placed when its height changes: adding a row must not
       push it off the bottom of the viewport. Its placement already clamps on
       both axes from its real height, but only when it opens
-- [ ] **Browser pass:** rows render with full names; the ✕ removes; a click on
+- [x] **Browser pass:** rows render with full names; the ✕ removes; a click on
       a row opens its list; a click on the blank row opens the full list; the
       card grows downward with four rows and stays on screen near the board's
       bottom edge; the `↗` sits beside the label; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green

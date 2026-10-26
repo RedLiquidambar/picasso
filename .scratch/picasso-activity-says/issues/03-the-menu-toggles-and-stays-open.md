@@ -1,6 +1,6 @@
 # 03: The menu toggles, and stays open
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-26)
 
 **Blocked by:** 02
 
@@ -39,23 +39,23 @@ The keyboard follows the pointer: Enter on a toggle entry ticks it and leaves
 the menu open, which means the « any key closes the menu » rule has to let it
 through.
 
-- [ ] The menu's data gives Responsible and Team entries a three-state mark
+- [x] The menu's data gives Responsible and Team entries a three-state mark
       and the stay-open flag; Category's entries get neither
-- [ ] A toggle adds to Activities that lack the entry and removes from
+- [x] A toggle adds to Activities that lack the entry and removes from
       Activities that have it, over any selection
-- [ ] « No responsible » and « No team » clear the list on every selected
+- [x] « No responsible » and « No team » clear the list on every selected
       Activity
-- [ ] The document validates after every toggle
-- [ ] A run of ticks in one open menu is one undo entry; closing and
+- [x] The document validates after every toggle
+- [x] A run of ticks in one open menu is one undo entry; closing and
       reopening the menu starts a new one; a menu opened and closed with no
       tick costs no entry
-- [ ] The component takes fresh items while open and keeps the open submenu
+- [x] The component takes fresh items while open and keeps the open submenu
       and the active row
-- [ ] Picking a Category, or any root action, still closes the menu
-- [ ] Enter on a toggle entry ticks and keeps the menu open; Escape, a click
+- [x] Picking a Category, or any root action, still closes the menu
+- [x] Enter on a toggle entry ticks and keeps the menu open; Escape, a click
       away, a scroll and a resize all still close it
-- [ ] **Browser pass:** the marks update as entries are ticked; the submenu
+- [x] **Browser pass:** the marks update as entries are ticked; the submenu
       does not flicker or reposition on update; the three-state mark is
       legible in both themes; the board repaints under the open menu without
       taking it away
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green

@@ -302,8 +302,9 @@ module pur, l'état dans le store, la traduction dans l'adaptateur.
    heure).
 3. **L'adaptateur, dans `main.ts`** : il peint la fiche à partir de
    l'`EditorSession` que le store décrit (en-tête à la couleur de la
-   Catégorie, trois lignes, liste flottante ouverte au-dessus s'il manque de la
-   place dessous, anneau et secousse d'un refus), garde en vie une fiche qui se
+   Catégorie, une ligne de Catégorie et une colonne de lignes pour chaque
+   liste, la fiche replacée quand sa hauteur change, liste flottante ouverte
+   au-dessus s'il manque de la place dessous, anneau et secousse d'un refus), garde en vie une fiche qui se
    ferme le temps de son animation (le « fantôme »), et ne fait que traduire
    `event.key` en intentions. Il suspend le clavier du board en bloc tant
    qu'une fiche est ouverte. L'écouteur de clic extérieur tourne en
@@ -319,12 +320,17 @@ règles, elles, le sont (`card*.test.ts`, `chain.test.ts`).
 `menu.ts` projette le document en **éléments de menu** — des données, pas du
 balisage —, comme `board/blocks.ts` le projette en légende : selon la
 sélection et le point cliqué, `Éditer…`, les trois sous-menus (Catégorie,
-Responsable, Team, seule la première avec des pastilles de couleur), le
+Responsable, Team, seule la première avec des pastilles de couleur ; les deux
+autres **basculent** : une marque à trois états par entrée, `keepOpen` posé par
+les données, et une action `toggle` dont `on` est déjà décidé), le
 presse-papiers, l'extension au jour entier dans les deux sens (une seule
 activité), `Supprimer`, `Nouvelle activité ici` et une `Aide` inerte.
 `menu-ui.ts` est le composant, qui ne sait rien de la grille : positionnement
 contre les bords, sous-menus (délai à l'entrée, aucun à la sortie), navigation
-au clavier, fermeture au défilement ou à la perte de focus. `main.ts` ne fait
+au clavier, fermeture au défilement ou à la perte de focus, et `update(items)`
+qui rend un menu ouvert recalculé en gardant le sous-menu ouvert et la ligne
+active. Le store tient une **session de menu** (`beginMenu` / `endMenu`) : une
+série de coches est une seule entrée d'annulation. `main.ts` ne fait
 que l'écouteur `contextmenu` : il n'agit qu'en mode édition et sur la grille
 (sinon le menu du navigateur reste), garde la sélection si le clic tombe dedans
 et la remplace sinon, et lit le **point cliqué** pour `Nouvelle activité ici`

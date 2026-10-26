@@ -1,8 +1,30 @@
 # What an activity says — the design log
 
-Status: **designed, not built** (2026-10-24). The grilling session that
-settled it ran the same day, in four rounds; every decision below was put to
-Julien and answered. Numbers continue the project's one sequence: 1–80 are
+Status: **built and recorded** (2026-10-26). The grilling session of
+2026-10-24 settled it in four rounds; every decision below was put to Julien
+and answered. The four tickets in `issues/` are merged and tried by hand. The
+decisions are written where the next session will read them: `docs/DECISIONS.md`
+(2026-10-26), `docs/format.md`, `docs/architecture.md` §5, `CLAUDE.md`.
+`CONTEXT.md` gains nothing on purpose.
+
+**Shipped against this log** (read it with these in mind): 204 and 213
+**superseded after the build, on two throwaway prototypes** — the box's two
+blocks are always side by side in halves (Teams left, Responsibles right-
+aligned), the Teams 0.7em lower all-or-nothing, each block wrapping then
+ending in « … » through a ladder of `em` rungs; 212 (no count, no measuring)
+and the `em` unit hold. 211 reverses part of 192 as designed, and a list row
+left emptied is not removed (Delete's job). Entry lines are « calm » (no line
+at rest), the `↗` sits by every label, a click on the card's background
+closes the list, typing on a list row does not touch it (so Escape cannot
+flatten a mixed selection), `upgradePlanning` also runs on history restore, and
+a light/dark button joined the bar at Julien's request. 218's
+`MenuHandle.update` and the store's `beginMenu`/`endMenu` are as written; the
+press vocabulary grew a `row` on `focus` and a `field`/`row` on `remove`.
+
+**Deferred**: the grid's shape and the time axis (201a, 212's column-width
+escape hatch), the header (206), the three dedicated editors (203, 209, 215,
+216), the shortcut sheet (208's arrows and `remove`); `menu-ui.ts` and the
+DOM adapter still have no test seam. Numbers continue the project's one sequence: 1–80 are
 `.scratch/picasso-editing-foundation/notes.md`, 81–139
 `.scratch/picasso-create-resize-select/notes.md`, 140–200
 `.scratch/picasso-activity-editor/notes.md`, and 201–221 are this tree's.

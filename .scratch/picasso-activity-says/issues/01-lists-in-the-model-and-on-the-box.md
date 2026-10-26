@@ -1,6 +1,6 @@
 # 01: The model holds lists, and a box says several names
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-26)
 
 **Blocked by:** None (can start immediately)
 
@@ -46,34 +46,34 @@ The `em` threshold is not a stylistic choice: the next slice's zoom scales a
 box's height without scaling its font, and a pixel threshold would drift the
 first time anyone zooms.
 
-- [ ] The two list fields in the document types, with the comment rules
+- [x] The two list fields in the document types, with the comment rules
       (absent not empty, ordered, deduplicated) written where the next reader
       will see them
-- [ ] `doc.version` bumped; the documented format example regenerated and the
+- [x] `doc.version` bumped; the documented format example regenerated and the
       test that keeps it honest passing
-- [ ] `upgradePlanning` over: a legacy single id, a legacy `null`, both fields
+- [x] `upgradePlanning` over: a legacy single id, a legacy `null`, both fields
       at once, a document already in the new shape (unchanged), and a document
       holding neither
-- [ ] The loader calls it, and a file saved by an older build opens with its
+- [x] The loader calls it, and a file saved by an older build opens with its
       Responsible and Team intact
-- [ ] Validation rejects a non-array, an unknown id, a duplicate id and an
+- [x] Validation rejects a non-array, an unknown id, a duplicate id and an
       empty array, each at its own path, and accepts an absent field
-- [ ] `removeResponsible` and `removeTeam` filter every Activity's list, leave
+- [x] `removeResponsible` and `removeTeam` filter every Activity's list, leave
       an Activity that named nobody else with the field absent, and still
       clear header field values and `members` as they do today
-- [ ] The two setters take a list of ids over a list of Activities; the two
+- [x] The two setters take a list of ids over a list of Activities; the two
       toggles add-if-absent and remove-if-present over a list of Activities,
       and are no-ops on an unknown Activity id
-- [ ] The clipboard carries both lists, dropping only ids the target document
+- [x] The clipboard carries both lists, dropping only ids the target document
       no longer knows
-- [ ] `BoardBox` carries two arrays of display strings; a Responsible with no
+- [x] `BoardBox` carries two arrays of display strings; a Responsible with no
       abbreviation shows its name; a Team shows its name; a common activity and
       an Activity on a hidden Track behave as before
-- [ ] The show/edit add-only invariant test still passes — no field of the
+- [x] The show/edit add-only invariant test still passes — no field of the
       layout moved, widened or re-laned
-- [ ] The sample camp in `dev/` has an Activity with two Responsibles and two
+- [x] The sample camp in `dev/` has an Activity with two Responsibles and two
       Teams, every name invented
-- [ ] **Browser pass:** a tall box stacks the two blocks; a short box splits
-      the width in equal halves; a long list ends in an ellipsis; the hover
-      title carries the whole of it; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] **Browser pass:** tried by Julien (2026-10-26). The arrangement it asked
+      for was **re-decided** afterwards — see DECISIONS.md « Écarts »: the
+      blocks are always side by side, wrapping, the Teams 0.7em lower
+- [x] Four typecheck projects, tests, and build all green

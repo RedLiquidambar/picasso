@@ -102,6 +102,21 @@ throwaway prototype and its 62 checks stay in that tree as the record of what
 was judged by hand (two passes, 2026-10-22). The card's adapter in `main.ts`
 needs the same browser pass as any other change to it.
 
+**The fifth slice is in** (on `main`, 2026-10-25 to 2026-10-26): what an
+activity says. An Activity holds **lists** of Responsibles and Teams
+(`responsibleIds`, `teamIds`; format version 2, a pure `upgradePlanning` folds
+the old single ids at the file boundary and on history restore). A box shows
+them as two blocks — Teams left, Responsibles right-aligned, the Teams hanging
+0.7em lower when there is room, each wrapping then ending in « … ». The card's
+Responsible and Team become row lists (a row per entry, a ✕, a blank row; Tab
+between fields, arrows within); the context menu's two submenus toggle with a
+three-state mark and **stay open**, a run of ticks being one undo entry. One
+principle: **the card says what an Activity IS; the menu adds and removes.**
+The decisions are the 2026-10-26 entry of `docs/DECISIONS.md` — read its
+« Écarts » section, where the box's arrangement differs from the log — and the
+log behind them is `.scratch/picasso-activity-says/notes.md` (decisions
+201–221). A light/dark button joined the bar on the way.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -110,12 +125,14 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps continue that scope list**: the activity library (and its own
-Categories), the three dedicated editors the card's inert `↗` buttons point at
-(Responsible, Category, Team — a named follow-up, since the card mints
-Responsibles with no name), the shortcut sheet (the menu's `Aide` is inert),
-cross-document paste, and the header and time-axis context menus — and after
-those, phone mode, PDF export, live collaboration, and a "start a new
+**The next steps continue that scope list.** Two slices were scoped with the
+fifth and come first: **the grid's shape and the time axis** (per-Track column
+width — the escape hatch for long Team lists — row height, line density, zoom,
+the time-axis menu), then **the header** (fields, Tracks, Days). After them: the
+activity library (and its own Categories), the three dedicated editors the
+card's inert `↗` buttons point at (Responsible, Category, Team — a named
+follow-up, since the card mints Responsibles with no name), the shortcut sheet
+(the menu's `Aide` is inert), cross-document paste — and after those, phone mode, PDF export, live collaboration, and a "start a new
 planning from this one" template flow. `.scratch/picasso-editing-foundation/` and
 `.scratch/picasso-create-resize-select/` have the decision logs and their
 "Decided now, built later" tables: most of the above is already *designed*
@@ -297,7 +314,7 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 
 Past work, with the reasoning that produced it, is in `.scratch/`: the
 document-model, board-render, editing-foundation and create-resize-select
-trees are finished, as is `picasso-activity-editor`
+trees are finished, as are `picasso-activity-editor` and `picasso-activity-says`
 (their specs and tickets are worth reading before reopening a decision
 they settled), `picasso-board-render/notes.md` is the 42-point log of the
 design session behind the first two, and

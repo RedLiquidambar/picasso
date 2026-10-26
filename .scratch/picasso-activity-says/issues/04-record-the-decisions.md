@@ -1,6 +1,6 @@
 # 04: Record the decisions
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-26)
 
 **Blocked by:** 01, 02, 03
 
@@ -41,12 +41,12 @@ CONTEXT.md gains nothing, deliberately: « card », « row » and « menu » are
 not domain, and the domain words — Activity, Responsible, Team, team of
 leaders — did not change meaning.
 
-- [ ] The DECISIONS.md entries written, in French, each with its **Décision /
+- [x] The DECISIONS.md entries written, in French, each with its **Décision /
       Pourquoi / Portée** shape, and the notes-192 reversal flagged
-- [ ] `docs/format.md` describes both list fields, their rules and the version
-- [ ] `docs/architecture.md` matches what was built
-- [ ] `CLAUDE.md` names this slice as shipped and the next two as next
-- [ ] `notes.md` records what shipped against the log, anything that deviated
+- [x] `docs/format.md` describes both list fields, their rules and the version
+- [x] `docs/architecture.md` matches what was built
+- [x] `CLAUDE.md` names this slice as shipped and the next two as next
+- [x] `notes.md` records what shipped against the log, anything that deviated
       from it while building, and what stays deferred
-- [ ] Every ticket in this tree has its browser-pass box ticked, or says
+- [x] Every ticket in this tree has its browser-pass box ticked, or says
       plainly what is still unverified
