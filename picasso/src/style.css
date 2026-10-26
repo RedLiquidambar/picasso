@@ -650,8 +650,8 @@ body {
    first slice): two blocks under the title, each half the width — the Teams
    on the left, left-aligned, the Responsibles on the right, right-aligned —
    and a lone block takes the whole width on its own side. The Teams hang
-   0.7em lower than the Responsibles, and the offset gives way, down to none,
-   when the box has no room for it. Each block wraps over the room it has and
+   0.7em lower than the Responsibles, and the offset gives way entirely when
+   the box has no room for it. Each block wraps over the room it has and
    ends in an ellipsis when it cannot show all.
    The people are a container of their own, sized by what the title leaves, so
    that their room is known here in `em` of their own font: that is what the
@@ -681,10 +681,14 @@ body {
   min-width: 0;
   opacity: 0.75;
 }
-.board-box-teams { grid-column: 1; grid-row: 1; text-align: left; margin-top: clamp(0em, calc(100cqh - 1.15em), 0.7em); }
+.board-box-teams { grid-column: 1; grid-row: 1; text-align: left; }
 .board-box-responsibles { grid-column: 2; grid-row: 1; text-align: right; }
 .board-box-who:only-child { grid-column: 1 / -1; }
 .board-box-teams:only-child { margin-top: 0; }
+/* the Teams hang 0.7em lower only when that leaves them a whole line: a
+   partial offset would draw them half cut, where they belong on the
+   Responsibles' own line */
+@container (min-height: 1.9em) { .board-box-teams:not(:only-child) { margin-top: 0.7em; } }
 /* under a line of room, a line would be cut through: show none */
 @container (max-height: 1.05em) { .board-box-who { visibility: hidden; } }
 @container (min-height: 2.25em) { .board-box-responsibles { -webkit-line-clamp: 2; max-height: 2.3em; } }
