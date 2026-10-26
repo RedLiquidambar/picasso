@@ -1939,3 +1939,225 @@ main, et inversent ou précisent la lettre de `spec.md` :
 d'annulation par session), `main.ts` (la fiche, ses fantômes de fermeture, la
 traduction des touches), `menu.ts`, `menu-ui.ts`, `model/mutations.ts`
 (`setActivityLabel`, les trois réglages prennent une liste d'ids).
+
+## 2026-10-26 — Ce qu'une activité dit : des listes de Responsables et de Teams
+
+Cinquième tranche de l'éditeur : une activité nomme **plusieurs** Responsables
+et **plusieurs** Teams, et chaque surface qui les lit ou les écrit apprend le
+pluriel — le format, la boîte, la fiche, le menu. Le journal est
+`.scratch/picasso-activity-says/notes.md` (201–221) ; la spécification,
+`spec.md`, et ses quatre billets. La conversation de cadrage date du
+2026-10-24 ; les entrées ci-dessous disent ce qui est **livré**, y compris là
+où la construction a fini par s'écarter du journal (section « Écarts »).
+
+**Décision : une liste plate, sans chef — et `Responsible.members` reste à côté,
+avec sa propre raison d'être (201, 202, 203).**
+`Activity.responsibleIds?: string[]` : absent veut dire personne, jamais vide,
+aucun doublon, **dans l'ordre où on les a saisis** — ni trié à l'écriture ni à
+l'affichage, ni réordonné quand un quatrième nom arrive. Pas de « principal »
+à côté de la liste : dans les picassos Excel, une cellule porte des initiales
+côte à côte sans que rien n'en marque une, et un camp qui distingue
+« responsable » d'« aide » a `Responsible.role`. *Pourquoi :* un chef ne se
+rattrape pas sans relire chaque fichier et chaque boîte ; c'est la question
+dont le coût d'erreur était le plus haut, donc la première posée. `members`
+**survit** et ce journal dit à quoi chacun sert : un Responsable portant des
+`members` est une **équipe de responsables nommée et imprimable** (« Équipe
+Thème ») — une seule fois dans le bloc des responsables, une seule
+abréviation par boîte ; `responsibleIds` est l'appariement **de circonstance**
+qu'on ne veut pas nommer. Sans cette phrase, `members` se lit comme du poids
+mort. Les deux se mélangent sur une même activité, sans règle.
+**Portée :** `model/types.ts`, `validate.ts`, `mutations.ts`.
+
+**Décision : une Team est multiple aussi (207).**
+`teamIds?: string[]`, mêmes règles. *Pourquoi :* « les Écureuils et les Lynx
+font la vaisselle » est une phrase réelle d'un camp réel, et tout le
+mécanisme — liste dans le format, lignes dans la fiche, bascule dans le menu,
+jointure dans la boîte — se construit une fois de toute façon ; la laisser
+unique rouvrait cinq endroits pour un changement déjà conçu.
+
+**Décision : le format passe à la version 2, et un fichier plus ancien s'ouvre
+par un pli pur (220).**
+`FORMAT_VERSION = 2` (`model/types.ts`). `upgradePlanning` (`model/upgrade.ts`)
+plie un `responsibleId` / `teamId` de la version 1 en liste d'un élément (un
+`null` d'autrefois veut dire aucun) ; il est appelé **là où un fichier est
+lu** — `boot.ts` — et **à la restauration d'une entrée de l'historique**
+(`history.ts`), qui est l'autre endroit où un document ancien entre dans
+l'application. Un document déjà au nouveau format, ou d'une version plus
+récente, ressort inchangé. Les anciens champs **n'existent plus dans les
+types** : le compilateur a trouvé chaque site d'appel, et il n'y a aucune
+couche de compatibilité dans l'application. *Pourquoi :* c'est la règle
+additive de PLATFORM.md §3 honorée là où elle s'applique, à la frontière du
+fichier. **Ce n'est pas l'exception de l'autosauvegarde du 2026-10-18** : un
+fichier écrit par une version plus ancienne s'ouvre toujours.
+**Portée :** `model/upgrade.ts`, `boot.ts`, `history.ts`, `docs/format.md`.
+
+**Décision : les en-têtes restent à valeur unique (206).**
+Un champ d'en-tête de type `responsible` (le chef de jour) garde un seul id,
+comme un champ de Track. *Pourquoi :* un Jour a un chef de jour par
+définition, et un camp qui en veut deux déclare un second champ. Décidé ici
+plutôt que laissé ouvert, parce que l'en-tête est tout le sujet de la tranche
+suivante, et lui passer une moitié de décision sur la forme de la valeur est
+la façon dont une tranche hérite de l'argument d'une autre.
+
+**Décision : le bloc des responsables liste toujours tout le monde, utilisé ou
+non (216).**
+`blocks.ts` filtre la légende aux Catégories utilisées mais pas les
+responsables. *Pourquoi :* le bloc d'un vrai picasso liste le personnel du camp,
+dont certains ne mènent rien sur la grille ; filtrer a été recommandé puis
+refusé. Les fautes de frappe qu'on fabrique à la volée s'y impriment à côté
+des autres, coût accepté jusqu'à ce que l'éditeur de Responsables permette d'en
+supprimer.
+
+**Décision : la fiche dit ce qu'une activité EST ; le menu ajoute et retire
+(210).** C'est le principe, pas seulement la règle. Sur plusieurs activités,
+un champ liste affiche « — » quand les **ensembles** diffèrent (l'égalité de
+valeurs devient égalité d'ensembles : deux activités qui portent les mêmes
+personnes dans un autre ordre ne se contredisent pas), n'écrit rien tant qu'il
+n'est pas touché, et une fois touché **remplace la liste entière** sur chacune.
+*Pourquoi :* montrer l'intersection ou l'union avec des marques partielles par
+ligne demandait une notion à trois états que la fiche n'a jamais eue, et le
+menu couvre déjà ce à quoi elles serviraient. Chaque champ de la fiche reste
+l'énoncé d'une valeur entière, ce qui garde une sélection mixte utilisable.
+
+**Décision : les lignes de la fiche (205, 208, 209, 211, 214, 215, 221).**
+Responsable et Team deviennent des listes verticales : une ligne par entrée,
+le **nom complet**, une ✕ toujours visible, et une ligne vide à la fin qui
+cherche et fabrique comme le champ le faisait. Catégorie reste une valeur
+unique. **Tab va d'un champ à l'autre et ne parcourt jamais les lignes ; les
+flèches ↑/↓ sont à l'intérieur** (elles parcourent les lignes, en bouclant par
+la ligne vide, quand la liste de propositions est **fermée**, et les
+propositions quand elle est ouverte) — conséquence acceptée à voix haute :
+sur un champ de quatre responsables, Tab n'en visite qu'un. Suppr retire la
+ligne (rien sur la ligne vide), taper sur une ligne la remplace, un clic sur
+une ligne ouvre **sa** liste, un clic sur la ligne vide ouvre la liste
+entière. Les entrées déjà portées par l'activité sont **filtrées** de la
+liste, et le nom exact de l'une d'elles **refuse** (secousse, anneau
+d'alarme, rien d'écrit) au lieu de fabriquer un second Marion — « le seul
+résultat ici qui corrompe un document sans bruit ». Le vocabulaire des
+touches gagne `remove` ; `move` sert double usage ; `focus` et `remove`
+portent une ligne.
+**Renversement partiel de 192, à signaler comme tel :** 192 donnait à chaque
+champ de référence une ligne « aucune … ». **Elle disparaît pour Responsable et
+Team** (vider une liste, c'est supprimer ses lignes ; une ligne « aucune » dans
+une liste dont le travail est « lequel AJOUTER » est une erreur de catégorie)
+et **reste pour Catégorie**. Le pli de Tab sur un champ vidé change avec elle :
+laisser une ligne de liste vidée **ne la supprime pas** (Suppr est fait pour
+ça).
+**Portée :** `editor.ts` (`lists`, `rows`, `remove`, `settle` rend aussi
+`'none'`), `store.ts` (`commitEditor` n'écrit que les listes **touchées** et que
+si elles changent quelque chose ; les entrées à fabriquer arrivent avec le
+reste, dans la même entrée d'annulation), `main.ts` (colonne de lignes,
+`growList`, `paintRows`), `style.css`.
+
+**Décision : le menu bascule, reste ouvert, et une visite est une entrée
+d'annulation (205b, 217, 218, 54).**
+Les sous-menus Responsable et Team **cochent et décochent** au lieu de
+remplacer : un remplacement ferait mentir le menu dès qu'une activité tient
+une liste (cliquer Théo ôterait Marion en silence). Chaque entrée porte une
+marque à **trois états** (toutes les activités sélectionnées l'ont, certaines,
+aucune) — une case, pour dire « on peut en cocher plusieurs », là où
+Catégorie garde son ✓ « un parmi n ». « Aucun responsable » vide la liste et
+ferme le menu. **Un sous-menu à valeur unique se ferme au choix, un
+sous-menu à valeurs multiples reste ouvert** ; toute action de la racine ferme.
+Le drapeau « cette entrée laisse le menu ouvert » (`keepOpen`) et l'action
+(`toggle`, avec `on` déjà décidé) sont posés par **les données** de `menu.ts`,
+jamais dérivés dans le composant, qui reste ignorant du domaine. Le composant
+gagne `MenuHandle.update(items)` : le shell recalcule le menu depuis le
+document après chaque coche et le lui rend, et le composant garde le sous-menu
+ouvert et la ligne active, à leur place. Le store gagne une **session de menu**
+(`beginMenu` / `endMenu`) à côté de la session de fiche : une série de coches
+est **une** entrée d'annulation, un menu ouvert puis fermé sans coche n'en
+coûte aucune, le suivant en commence une nouvelle. *Pourquoi :* c'était le
+seul endroit de l'application où une opération visible aurait coûté quatre
+annulations.
+**Portée :** `menu.ts`, `menu-ui.ts`, `store.ts` (`toggleReference`,
+`beginMenu`, `endMenu`), `model/mutations.ts` (`toggleActivityResponsible`,
+`toggleActivityTeam`), `main.ts`.
+
+**Décision : la boîte dit ses personnes en deux blocs, sans compte et sans
+`+N` (204, 212, 213, 219) — et la disposition livrée n'est pas celle du
+journal : voir « Écarts ».**
+`layoutBoard` résout les deux listes en **chaînes d'affichage** (l'abréviation,
+sinon le nom pour un Responsable fabriqué sans initiales) et le peintre ne fait
+que `join(', ')` : la résolution ne vit pas là où il n'y a volontairement pas
+de couture de test. **Pas de compteur, pas de `+N`** : il aurait demandé la
+hauteur de ligne en JavaScript, donc la feuille de style et le peintre auraient
+été deux sources d'une même vérité, à côté d'une requête de conteneur qui
+décide déjà. Si un plafond devenait un jour nécessaire, la forme honnête est
+une constante poussée de JavaScript vers CSS en propriété personnalisée. La
+parade pour un camp aux longues listes de Teams est **la largeur de colonne**,
+dans la tranche de la forme de la grille — c'est une partie de la raison
+d'être de cette tranche. Les seuils sont en **`em`** : dans une requête de
+conteneur, il se résout contre la police du conteneur, de sorte que la règle
+suit la police et non les pixels, et reste juste le jour où un zoom met la
+hauteur d'une boîte à l'échelle sans la police.
+
+### Écarts : ce qui a été livré autrement que le journal ne l'écrivait
+
+- **La disposition des deux blocs a été re-décidée à la main, sur deux
+  prototypes d'artefact, après la livraison.** 204 disait « la hauteur choisit
+  entre empilé et côte à côte » et 213 « une ligne par bloc, l'ellipse ». Livré :
+  **toujours côte à côte, chacun à demi-largeur — les Teams à gauche, alignées à
+  gauche, les Responsables à droite, alignés à droite** (un bloc seul prend
+  toute la largeur, de son côté, sans décalage) ; les Teams pendent **0,7 em plus
+  bas**, **tout ou rien** — un décalage partiel les dessinait coupées en deux
+  sur une demi-heure, et ils prennent à la place la ligne des Responsables dès
+  qu'il ne reste pas une ligne entière sous le décalage (seuil 1,9 em) ;
+  chaque bloc **passe à la ligne** sur la place qu'il a et finit par « … »
+  quand il ne peut pas tout montrer. Les personnes forment un conteneur à elles
+  (une requête de conteneur ne style jamais le conteneur lui-même), dimensionné
+  par ce que le titre laisse ; le nombre de lignes est une **échelle de
+  seuils en `em`** (une ligne vaut 1,15 em), car `-webkit-line-clamp` prend un
+  entier — toujours sans JavaScript, sans mesure, et le `max-height` double le
+  clamp parce que certains moteurs peignent la ligne au-delà. 212 (ni compte
+  ni mesure) tient.
+- **Les lignes d'entrée de la fiche sont « calmes »** (option B de l'artefact) :
+  aucun trait au repos, un trait au survol, le champ actif souligné en couleur
+  de sélection, la ligne vide qui dit « Ajouter… » (« — » sur un champ mixte).
+  Le trait noir sous chaque champ, vides compris, faisait un formulaire à
+  trous.
+- **Le `↗` est à côté du libellé, une fois par champ**, pour les trois champs,
+  non plus à droite de l'entrée de Catégorie (215 ne le disait que des listes).
+- **Un clic sur le fond de la fiche** (un libellé, l'espace autour d'un champ)
+  **ferme la liste ouverte**, comme Échap, sans prendre le focus.
+- **Taper sur une ligne de liste ne la « touche » pas** : seule une ligne prise
+  ou retirée rend la liste à écrire. Sinon Échap après une frappe aurait aplati
+  les listes d'une sélection mixte.
+- **Une ligne ouverte par un clic, dont le texte n'a pas été tapé, n'est pas
+  remplacée par la première proposition** quand on la quitte : Tab ne prend la
+  première entrée que si l'on a tapé.
+- **Un bouton clair/sombre dans la barre** (`kernel/src/theme.ts`, préférence du
+  lecteur, jamais dans le fichier). Pas dans la portée de la tranche : demandé
+  par Julien pendant l'essai.
+- **Le préfixe d'un nom déjà porté fabrique encore** : seul le nom exact (nom,
+  libellé ou initiales) refuse. Taper `Mar` quand seul Marion est déjà là
+  propose « créer Mar ». Suit la lettre de 209 ; à rouvrir si cela piège.
+
+### Les règles que la tranche suivante est le plus susceptible de contredire
+
+- **Rien dans le format ne distingue un premier** parmi les Responsables : le
+  premier saisi est le premier affiché, c'est tout.
+- **Une liste ne dit jamais « aucun »** dans une fiche : vider, c'est supprimer
+  les lignes.
+- **Le menu ajoute et retire, la fiche remplace** (voir plus haut).
+- **La colonne de lignes grandit et rétrécit par la queue seulement**, et la
+  fiche est replacée quand sa hauteur change — elle ne l'était qu'à l'ouverture.
+
+### Reporté, pour qui reprend
+
+- **La forme de la grille et l'axe du temps** (largeur par Track, hauteur de
+  ligne, densité, zoom, menu de l'axe) : la prochaine tranche, qui règle le
+  plateau autour de ce contenu (201a, 201b).
+- **L'en-tête** (champs, Tracks, Jours) : la dernière tranche, qui voudra le
+  composant de recherche que celle-ci remodèle (206).
+- **Les trois éditeurs dédiés** que les `↗` désignent : le besoin s'aiguise,
+  fabriquer est maintenant plus fréquent et un Responsable sans nom ne se
+  corrige que là (203, 209, 215, 216).
+- **La feuille des raccourcis** : les flèches de 208 et `remove` rejoignent la
+  table unique.
+- Le composant du menu (`menu-ui.ts`) n'a toujours pas de couture de test ;
+  la fiche et le menu ont été essayés dans un navigateur.
+
+**Portée :** voir chaque décision ; au total `picasso/src/model/`,
+`board/layout.ts`, `board/paint.ts`, `editor.ts`, `menu.ts`, `menu-ui.ts`,
+`store.ts`, `main.ts`, `style.css`, `boot.ts`, `history.ts`.

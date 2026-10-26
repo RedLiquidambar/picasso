@@ -275,11 +275,16 @@ module pur, l'état dans le store, la traduction dans l'adaptateur.
    prend les activités dont la fiche parle (une ou plusieurs) et rend une
    `EditorSession` — brouillon des quatre champs (nom, Responsable, Catégorie,
    Team), champ courant, ensemble des champs **touchés**, liste de
-   propositions, ligne mise en évidence, drapeau de refus. `press(doc, session,
+   propositions, ligne mise en évidence, drapeau de refus, et, pour les deux
+   champs **liste** (Responsable, Team), les entrées choisies (`lists` : un id,
+   ou le nom d'une entrée à fabriquer) et la ligne courante (`rows` ; la
+   longueur de la liste est la ligne vide). `press(doc, session,
    key)` rend la session suivante et un résultat `stay` / `commit` / `cancel`.
    `key` est une **intention** (`text`, `move`, `complete`, `enter` avec son
    éventuel enchaînement, `escape`, `field`, `pick`, `focus`), jamais une
-   touche physique. Un champ non touché n'écrit rien, quelles que soient les
+   touche physique (`remove` y a été ajouté : Suppr et la ✕ ; `move` parcourt
+   les lignes d'une liste quand la liste de propositions est fermée, les
+   propositions sinon ; `focus` et `remove` peuvent nommer une ligne). Un champ non touché n'écrit rien, quelles que soient les
    valeurs qu'il montre (« — » pour des valeurs différentes). La recherche
    (`suggestNames`, `suggestReferences` : insensible à la casse et aux accents ;
    préfixe de `prefix`/`abbrev`, préfixe d'un mot, acronyme, sous-chaîne) y vit
