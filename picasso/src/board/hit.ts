@@ -109,7 +109,8 @@ function widthAt(edges: readonly number[], index: number): number {
   const last = edges.length - 2
   if (last < 0) return 1
   const at = Math.min(Math.max(index, 0), last)
-  return edges[at + 1] - edges[at]
+  // a column measured at nothing (not laid out yet) must not divide by zero
+  return edges[at + 1] - edges[at] || 1
 }
 
 /**
