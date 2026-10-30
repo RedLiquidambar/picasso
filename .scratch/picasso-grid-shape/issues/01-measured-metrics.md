@@ -41,23 +41,25 @@ delta of column *indices* and `landOnTrack` takes an index, both unit-free with
 respect to width. Its tests passing untouched is the evidence. If this ticket
 finds itself editing the landing, something has gone wrong upstream of it.
 
-- [ ] The metrics carry the columns' edges and the vertical scale, both read
+- [x] The metrics carry the columns' edges and the vertical scale, both read
       off the rendered board, once, at the grab
-- [ ] A point resolves to the right column: at the first and the last, past
+- [x] A point resolves to the right column: at the first and the last, past
       both edges (the board's edge is still a wall), and on a board with no
       column at all
-- [ ] A box's bounds, what a rectangle touches, and the nearest box to a point
+- [x] A box's bounds, what a rectangle touches, and the nearest box to a point
       all answer as they do today
-- [ ] The move delta, the Day-crossing by Day centres, the flip and the
+- [x] The move delta, the Day-crossing by Day centres, the flip and the
       create-spanning-a-Day test all answer as they do today
-- [ ] **The landing is untouched** and its tests pass unmodified
-- [ ] Autoscroll's maximum scroll is still the board's own edge
-- [ ] The pinning test (notes 240): a box's rows × the measured row height
+- [x] **The landing is untouched** and its tests pass unmodified
+- [x] Autoscroll's maximum scroll is still the board's own edge
+- [x] The pinning test (notes 240): a box's rows × the measured row height
       equals the inverse geometry's pixels, for an on-grid and an off-grid
       activity
-- [ ] Every existing gesture, lasso, selection, resize, create, group and
+- [x] Every existing gesture, lasso, selection, resize, create, group and
       autoscroll test passes **unmodified**; any test that had to change is
       reported in the ticket's comments with why
-- [ ] **Browser pass:** move, resize, whole-day extend, create, lasso,
+- [x] **Browser pass:** move, resize, whole-day extend, create, lasso,
       autoscroll and `D`/`E`/`C`+arrow all feel exactly as before
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+**Verified:** tests, typecheck and build by the agent; the browser pass by Julien (2026-10-27 to 2026-10-30), who reported it passing.

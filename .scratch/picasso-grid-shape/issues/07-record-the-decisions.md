@@ -47,15 +47,15 @@ trees use.
 CONTEXT.md gains nothing: Day, Track, Activity and the rest did not change
 meaning. A column's *width* is not domain vocabulary.
 
-- [ ] The DECISIONS.md entries written in French, each with its **Décision /
+- [x] The DECISIONS.md entries written in French, each with its **Décision /
       Pourquoi / Portée** shape
-- [ ] Both 2026-10-07 reversals stated as supersessions, with their reasons
+- [x] Both 2026-10-07 reversals stated as supersessions, with their reasons
       and with what is preserved
-- [ ] `docs/format.md` describes the three sizes, their units and the step's
+- [x] `docs/format.md` describes the three sizes, their units and the step's
       second meaning
-- [ ] `docs/architecture.md` matches what was built
-- [ ] `CLAUDE.md` names this slice shipped and the header slice as next
-- [ ] `notes.md` records what shipped against the log, anything that deviated
+- [x] `docs/architecture.md` matches what was built
+- [x] `CLAUDE.md` names this slice shipped and the header slice as next
+- [x] `notes.md` records what shipped against the log, anything that deviated
       while building, and what stays deferred
-- [ ] Every ticket in this tree has its browser-pass box ticked, or says
+- [x] Every ticket in this tree has its browser-pass box ticked, or says
       plainly what is still unverified

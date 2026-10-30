@@ -35,23 +35,25 @@ A hand-edited file holding an absurd or non-numeric size must be **reported**
 rather than drawn — the board's rule everywhere is that it keeps drawing
 everything else and says what it cannot.
 
-- [ ] The three sizes in the document's types, each optional, with their units
+- [x] The three sizes in the document's types, each optional, with their units
       written where the next reader will see them
-- [ ] Defaults resolved on read; a planning setting none of them renders
+- [x] Defaults resolved on read; a planning setting none of them renders
       byte-identically to today
-- [ ] A new Track gets the default width
-- [ ] Setters for each, pure, one undo entry each
-- [ ] Validation reports a non-numeric, zero, negative or absurd size at its
+- [x] A new Track gets the default width
+- [x] Setters for each, pure, one undo entry each
+- [x] Validation reports a non-numeric, zero, negative or absurd size at its
       own path, and accepts an absent one
-- [ ] The column template and the axis are built from the document's values
-- [ ] The documented format example and the round-trip test that keeps it
+- [x] The column template and the axis are built from the document's values
+- [x] The documented format example and the round-trip test that keeps it
       honest both updated
-- [ ] A column carries its width in the board's layout, additively — the
+- [x] A column carries its width in the board's layout, additively — the
       strict `show ≡ print` comparison still identical, and no box's offset,
       column, span or lane moved
-- [ ] The sample camp in `dev/` has two Tracks of deliberately different
+- [x] The sample camp in `dev/` has two Tracks of deliberately different
       widths and a non-default row height, every name invented
-- [ ] **Browser pass:** unequal columns draw correctly, header band and body
+- [x] **Browser pass:** unequal columns draw correctly, header band and body
       stay aligned, the axis is its own width, a long Track label ellipsizes
       in a narrow column; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+**Verified:** tests, typecheck and build by the agent; the browser pass by Julien (2026-10-27 to 2026-10-30), who reported it passing.

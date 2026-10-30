@@ -45,24 +45,26 @@ is where to start, being what was confirmed by hand. Julien's note sizes the
 risk: for the hand it makes little difference whether the flip is at 0.3 or
 0.5, since you keep moving until you get what you want.
 
-- [ ] A move's destination column is the one the subject's centre is over, at
+- [x] A move's destination column is the one the subject's centre is over, at
       a boundary between a wide and a narrow Track, in both directions
-- [ ] A block is aimed by its subject, keeps its shape, and still clamps as a
+- [x] A block is aimed by its subject, keeps its shape, and still clamps as a
       whole at the board's edges
-- [ ] The outline is drawn at the destination column's width; the clone keeps
+- [x] The outline is drawn at the destination column's width; the clone keeps
       its original dimensions throughout
-- [ ] A common activity still steps Day to Day by Day centres, and now agrees
+- [x] A common activity still steps Day to Day by Day centres, and now agrees
       with a timeline box at the same pointer position
-- [ ] The whole-day flip reads an absolute pixel travel, identical on a narrow
+- [x] The whole-day flip reads an absolute pixel travel, identical on a narrow
       and a wide Track, and the demotion still lands on the column under the
       pointer
-- [ ] The create-spanning-a-Day test still answers correctly on a Day whose
+- [x] The create-spanning-a-Day test still answers correctly on a Day whose
       columns differ in width, and still never on a Day showing one column
-- [ ] The lasso catches exactly the boxes it visibly touches across unequal
+- [x] The lasso catches exactly the boxes it visibly touches across unequal
       columns
-- [ ] **Browser pass:** drag from a 14-character Track to a 5-character one
+- [x] **Browser pass:** drag from a 14-character Track to a 5-character one
       and back; a block of three across the same boundary; a copy; the
       whole-day extend on the narrowest and the widest Track; and — called out
       specially — **a move on a uniform board, to feel the new crossing
       point**; at two zooms
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+**Verified:** tests, typecheck and build by the agent; the browser pass by Julien (2026-10-27 to 2026-10-30), who reported it passing.

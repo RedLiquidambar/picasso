@@ -32,20 +32,22 @@ The axis's edge is the same gesture against the view's own width rather than a
 Track's. It has no menu entry by decision (notes 235, 239) —
 the drag is its only route, so the drag has to be good.
 
-- [ ] A press on a header edge that does not travel eight pixels changes
+- [x] A press on a header edge that does not travel eight pixels changes
       nothing at all
-- [ ] A drag shows a guide line following the pointer with the width beside
+- [x] A drag shows a guide line following the pointer with the width beside
       it, and does not reflow the board until release
-- [ ] Escape abandons: no width written, nothing to undo
-- [ ] A release writes one undo entry, and undo restores the previous width
-- [ ] The floor is enforced, and a drag past it stops at the floor rather than
+- [x] Escape abandons: no width written, nothing to undo
+- [x] A release writes one undo entry, and undo restores the previous width
+- [x] The floor is enforced, and a drag past it stops at the floor rather than
       refusing or inverting
-- [ ] The time axis's edge resizes the axis the same way
-- [ ] The resize cursor appears on a Track header's edge and on the axis's,
+- [x] The time axis's edge resizes the axis the same way
+- [x] The resize cursor appears on a Track header's edge and on the axis's,
       and nowhere else
-- [ ] The gesture cannot start in show mode
-- [ ] **Browser pass:** resize a Track, the axis, and a Track at the board's
+- [x] The gesture cannot start in show mode
+- [x] **Browser pass:** resize a Track, the axis, and a Track at the board's
       right edge; resize while the board is scrolled horizontally; abandon
       with Escape mid-drag; lose the pointer to the system mid-drag; at two
       zooms; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+**Verified:** tests, typecheck and build by the agent; the browser pass by Julien (2026-10-27 to 2026-10-30), who reported it passing.

@@ -47,21 +47,23 @@ afternoon does not land the reader in Tuesday.
 A default `--row-height` standing in for the document's is enough here; the
 document owns it from ticket 03.
 
-- [ ] The painter emits row counts and no pixels; the stylesheet owns the
+- [x] The painter emits row counts and no pixels; the stylesheet owns the
       multiplication
-- [ ] An off-grid activity draws at a fractional row
-- [ ] Zoom runs 20% to 300% in steps of 10%, with a floor for correctness only
+- [x] An off-grid activity draws at a fractional row
+- [x] Zoom runs 20% to 300% in steps of 10%, with a floor for correctness only
       (a zoom reaching zero must not divide by zero in the metrics)
-- [ ] Zoom is one font-size multiplier: the grid, the band, the text and the
+- [x] Zoom is one font-size multiplier: the grid, the band, the text and the
       handles scale together
-- [ ] Zooming does not repaint the board
-- [ ] The zoom is remembered under one global key in the reader's storage,
+- [x] Zooming does not repaint the board
+- [x] The zoom is remembered under one global key in the reader's storage,
       driven through the passed-in storage interface so a test supplies a
       plain map; an absent, hand-written or nonsensical value reads as 100%
-- [ ] The strip is absent from print and absent from the saved file
-- [ ] A zoom change keeps the leftmost column and the topmost minute in place
-- [ ] **Browser pass:** drag, resize, create and lasso at 60% and at 250%;
+- [x] The strip is absent from print and absent from the saved file
+- [x] A zoom change keeps the leftmost column and the topmost minute in place
+- [x] **Browser pass:** drag, resize, create and lasso at 60% and at 250%;
       slice 1's name-clamping ladder lands on whole lines at every step; the
       strip sits under the horizontal scrollbar at the right; both themes;
       print shows no strip
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+**Verified:** tests, typecheck and build by the agent; the browser pass by Julien (2026-10-27 to 2026-10-30), who reported it passing.

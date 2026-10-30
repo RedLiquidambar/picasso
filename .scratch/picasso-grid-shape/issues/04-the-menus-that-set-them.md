@@ -46,20 +46,22 @@ for.
 
 Both reflows anchor on the top-left, as ticket 02 established.
 
-- [ ] A right-click on the time axis offers the span and the height, worded so
+- [x] A right-click on the time axis offers the span and the height, worded so
       the two cannot be confused with each other
-- [ ] A right-click on a Track's header cell offers its width as a number
-- [ ] The menu's target answers for the axis and for a Track header; a
+- [x] A right-click on a Track's header cell offers its width as a number
+- [x] The menu's target answers for the axis and for a Track header; a
       right-click on the grid is unchanged
-- [ ] Changing the span changes no activity's start or end, anywhere in the
+- [x] Changing the span changes no activity's start or end, anywhere in the
       document
-- [ ] An activity off the new grid keeps its time and draws at a fractional
+- [x] An activity off the new grid keeps its time and draws at a fractional
       row; its next move and resize snap to the new step
-- [ ] The height round-trips through points without drift, and the number
+- [x] The height round-trips through points without drift, and the number
       shown does not change with the zoom
-- [ ] Each change is one undo entry, and the document validates after each
-- [ ] A reflow from either keeps the leftmost column and the topmost minute
-- [ ] **Browser pass:** one row per hour makes the board four times shorter;
+- [x] Each change is one undo entry, and the document validates after each
+- [x] A reflow from either keeps the leftmost column and the topmost minute
+- [x] **Browser pass:** one row per hour makes the board four times shorter;
       the clamping ladder still lands on whole lines at the new height; the
       two items read unambiguously in French; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+**Verified:** tests, typecheck and build by the agent; the browser pass by Julien (2026-10-27 to 2026-10-30), who reported it passing.
