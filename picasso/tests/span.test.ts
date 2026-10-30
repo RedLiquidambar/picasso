@@ -89,16 +89,16 @@ test('either side edge pulled outward makes an activity common across its Day', 
   }
 })
 
-test('the flip is binary at 0.3 of a column of travel, and below it the outline is the activity unchanged', () => {
+test('the flip is binary at 34 pixels of travel, whatever the column, and below it the outline is the activity unchanged', () => {
   const { doc, id, days, tracks } = fixture()
   const column = columnOf(doc, days.day1, tracks.hiboux)
   const store = grabbing(doc, id.atelier, column, 'right', 150)
-  store.pointerAt({ x: 150 + 29, y: 0 }, NO_MODS)
+  store.pointerAt({ x: 150 + 33, y: 0 }, NO_MODS)
   assert.equal(store.preview?.crossedThreshold, true)
-  assert.equal(shown(store).landing.trackId, tracks.hiboux, 'decided at 0.29')
+  assert.equal(shown(store).landing.trackId, tracks.hiboux, 'decided at 33px')
   assert.equal(shown(store).outline.span, 1)
-  store.pointerAt({ x: 150 + 30, y: 0 }, NO_MODS)
-  assert.equal(shown(store).landing.trackId, null, 'not decided at 0.3')
+  store.pointerAt({ x: 150 + 34, y: 0 }, NO_MODS)
+  assert.equal(shown(store).landing.trackId, null, 'decided at 34px')
   assert.equal(shown(store).outline.span, 3, 'the outline is the whole Day')
   // and there is nothing in between: much further is the same answer
   store.pointerAt({ x: 150 + 900, y: 0 }, NO_MODS)

@@ -322,9 +322,13 @@ function lassoPreview(
   return { kind: 'lasso', crossedThreshold: gesture.moved, rect, to, ids }
 }
 
-/** How far, in column widths, the hand must travel along the axis before the
- *  whole-day extend decides — at or past it, and not below (notes 96). */
-export const SPAN_FLIP_COLUMNS = 0.3
+/** How far, in pixels, the hand must travel along the axis before the
+ *  whole-day extend decides — at or past it, and not below (notes 96). Pixels,
+ *  like the click threshold above it and for the same reason: a threshold is
+ *  a property of the hand, not of the grid, and under zoom and unequal
+ *  columns a fraction of a column means a different movement each time
+ *  (notes 226). 34px is the 0.3 of a column confirmed by hand. */
+export const SPAN_FLIP_PX = 34
 
 /**
  * The whole-day extend: a side edge pulled outward makes the activity common
@@ -353,12 +357,12 @@ function spanPreview(
     return { kind, crossedThreshold: gesture.moved, landings: [] }
   }
   const { metrics } = gesture
-  const outward = (gesture.subject.side === 'left' ? -1 : 1) * travelled(metrics, gesture.from.x, delta.dx)
+  const outward = gesture.subject.side === 'left' ? -delta.dx : delta.dx
   let landing = held.before
   if (gesture.moved) {
-    if (held.before.trackId !== null && outward >= SPAN_FLIP_COLUMNS) {
+    if (held.before.trackId !== null && outward >= SPAN_FLIP_PX) {
       landing = landWholeDay(doc, held.activityId) ?? landing
-    } else if (held.before.trackId === null && -outward >= SPAN_FLIP_COLUMNS) {
+    } else if (held.before.trackId === null && -outward >= SPAN_FLIP_PX) {
       const column = Math.floor(columnPosition(metrics, gesture.from.x + delta.dx))
       landing = landOnTrack(doc, layout, held.activityId, { column }) ?? landing
     }
@@ -437,7 +441,7 @@ function movePreview(
     ? gesture.held.map((held) => ({ activityId: held.activityId, landing: held.before }))
     : landGroup(doc, layout, gesture.held.map((held) => held.activityId), {
       minutes: snapToStep(doc, minutesOf(lead.before.start) + delta.dy / pxPerMinute) - minutesOf(lead.before.start),
-      columns: Math.round(travelled(metrics, gesture.from.x, delta.dx)),
+      columns: columnsOf(layout, metrics, lead, delta.dx),
       dayOf: (dayId) => dayAcross(layout, metrics, dayId, delta.dx),
     })
   return {
@@ -449,10 +453,32 @@ function movePreview(
   }
 }
 
-/** How many columns a hand has crossed going `dx` from `fromX`: the columns'
- *  own widths are the ruler, not their average. */
-function travelled(metrics: BoardMetrics, fromX: number, dx: number): number {
-  return columnPosition(metrics, fromX + dx) - columnPosition(metrics, fromX)
+/**
+ * How many columns a move carries every member of its block by, decided by
+ * its SUBJECT (notes 225, 229): the column the subject box's centre is over
+ * once the hand has carried it `dx`, less the column it was in. More than half
+ * the box drawn over another column makes that the destination, whatever the
+ * widths — which is the rule a band already follows between Days, by their
+ * centres. One number for the whole block, so reading the subject alone is
+ * what keeps the block's shape.
+ *
+ * A band leads by the centre of its Day's columns and rounds the travel in
+ * columns, as it always has: it has no single column of its own, and what
+ * its Day does is `dayAcross`'s business.
+ */
+function columnsOf(layout: BoardLayout, metrics: BoardMetrics, lead: Held, dx: number): number {
+  const box = layout.boxes.find((b) => b.activityId === lead.activityId)
+  if (box === undefined) return 0
+  if (box.common) {
+    const centre = edgeOf(metrics, box.column + box.span / 2)
+    return Math.round(columnPosition(metrics, centre + dx) - (box.column + box.span / 2))
+  }
+  // the box as drawn: its lane of its column
+  const first = box.column + (box.span * box.lane) / box.lanes
+  const centre = edgeOf(metrics, first + box.span / box.lanes / 2)
+  const over = Math.floor(columnPosition(metrics, centre + dx))
+  // the board's edge is a wall: past either end is the last column there
+  return Math.min(Math.max(over, 0), layout.columns.length - 1) - box.column
 }
 
 /**
