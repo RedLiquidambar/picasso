@@ -110,7 +110,14 @@ board/landing.ts  — où une activité se pose : l'aimantation au pas du
                     (`landWholeDay`) et le retour sur une Track
                     (`landOnTrack`)
 board/navigate.ts — marcher le board aux flèches
-board/paint.ts    — le Board à l'écran (une surface parmi d'autres)
+board/paint.ts    — le Board à l'écran (une surface parmi d'autres) ; il émet
+                    des **lignes** (`--offset-rows`, `--height-rows`), jamais
+                    de pixels ni de zoom : la feuille de style multiplie par
+                    `--row-height`
+board/units.ts    — la hauteur de ligne en `em` (le fichier) et en points
+                    (l'interface)
+zoom.ts           — le zoom du lecteur (20–300 %), un nombre au stockage
+                    local, jamais dans le fichier
 ```
 
 Ce que chacun des quatre modules possède, et ce qu'il ne possède pas :
@@ -135,7 +142,9 @@ Ce que chacun des quatre modules possède, et ce qu'il ne possède pas :
   `hitRect` lit un rectangle comme la liste des boîtes qu'il touche, contre
   le rectangle même de `boxRect` — le lasso et l'écran s'accordent par
   construction. Il n'**aimante pas** : voir [DECISIONS.md](DECISIONS.md)
-  (2026-10-07).
+  (2026-10-07). `boxRows` donne la même place verticale en lignes, pour le
+  peintre : lignes × hauteur de ligne = pixels de `boxRect`, épinglé par un
+  test (2026-10-30).
 - **`board/landing.ts`** est l'unique endroit où une heure s'aimante et où
   les bords de la grille deviennent des murs — donc la seule arithmétique
   que le clavier et le pointeur partagent *entièrement*. `landGroup` pose un
@@ -209,7 +218,12 @@ sous node :
    origines de contenu, la largeur d'une colonne, les pixels par minute)
    sont lues **une fois** par geste et exprimées en coordonnées de contenu,
    `rect.left + scrollLeft`, pour qu'un board qui défile ne les invalide
-   pas. `landGroup` borne un bloc d'activités (une seule, le plus souvent) aux heures
+   pas. Elles sont **mesurées sur le plateau rendu, dans les deux axes** : les
+   vrais bords des colonnes (`columnEdges`, qui n'ont plus à être égaux) et
+   l'échelle verticale (hauteur du corps ÷ minutes), jamais recalculées depuis
+   le document et le zoom ; `columnPosition` et `edgeOf` convertissent entre un
+   x et une position de colonne fractionnaire. La résolution (`landing.ts`)
+   n'en dépend pas : elle parle en indices de colonne. `landGroup` borne un bloc d'activités (une seule, le plus souvent) aux heures
    de la grille et aux colonnes du board, d'un seul tenant ; le pas du
    planning, lui, est appliqué par l'appelant.
 3. **L'adaptateur, dans `main.ts`** : capture du pointeur, clone flottant,
@@ -230,11 +244,16 @@ Les quatre contraintes qui ne se devinent pas :
 - **Le défilement de bord renourrit le geste avec la position inchangée du
   pointeur.** La main ne bouge pas ; la grille bouge. Zone de 40 px,
   vitesse proportionnelle à la profondeur, plafonnée, les deux axes.
+- **La destination d'un déplacement est la colonne où est le centre de la boîte
+  saisie** (un bloc se vise par son sujet et garde sa forme), et le seuil de la
+  bascule jour entier est en pixels : voir [DECISIONS.md](DECISIONS.md),
+  2026-10-30. Le clone garde sa taille, le contour prend celle de la
+  destination. Un glisser de colonne désactive le défilement vertical de bord.
 - **Huit pixels CSS** séparent un clic d'un glisser. Absolus, jamais mis à
   l'échelle du zoom : c'est une propriété de la main, pas de la grille.
 
-Six `GestureKind` existent — `'move'`, `'resize-start'`, `'resize-end'`,
-`'span'`, `'create'`, `'lasso'` — et **les six sont honorés**. Chacun a son
+Sept `GestureKind` existent — `'move'`, `'resize-start'`, `'resize-end'`,
+`'span'`, `'create'`, `'lasso'`, `'width'` — et **les sept sont honorés**. Chacun a son
 sujet (`GestureSubject`, une union) et son aperçu (`GesturePreview`, une union
 sur la même étiquette) :
 
@@ -245,6 +264,7 @@ sur la même étiquette) :
 | `span` (+ `side`) | une activité | un contour sur la colonne ou sur tout le Jour | bascule Track ↔ jour entier |
 | `create` | rien (un emplacement pressé) | un contour de l'activité à naître | `addActivity`, nue et sélectionnée |
 | `lasso` | rien | un rectangle, et ce qu'il prendrait | change la sélection, **aucune** annulation |
+| `width` | rien (un bord mesuré : sa place, la largeur en pixels, les pixels d'un `ch`) | une ligne guide et la largeur à côté ; **rien ne se reflue** | `setTrackWidth` ou `setAxisWidth`, une annulation |
 
 La table `ANSWERS` de `drag.ts` dit lesquels sont honorés, et c'est la même
 table qui les implémente : un genre qu'elle ignorerait serait refusé à la
@@ -345,7 +365,8 @@ Ces points **ne sont pas câblés** :
 - **Les indices de dépôt, le Jour fantôme et le marqueur de Track masquée**
   (« affordances du mode édition ») : créer un *Jour* est un changement de
   mise en page, pas un geste.
-- **Les menus de l'en-tête et de l'axe du temps**, la **feuille des
+- **L'enrichissement du menu de l'en-tête** (il existe, pour la largeur de la
+  Track sous le x du clic), la **feuille des
   raccourcis** (l'entrée « Aide » du menu est inerte), le **collage entre
   documents**, les **trois éditeurs dédiés** et la **bibliothèque**.
 - **L'aperçu ne montre pas la demi-largeur des couloirs** quand un dépôt

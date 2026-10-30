@@ -2161,3 +2161,289 @@ hauteur d'une boîte à l'échelle sans la police.
 **Portée :** voir chaque décision ; au total `picasso/src/model/`,
 `board/layout.ts`, `board/paint.ts`, `editor.ts`, `menu.ts`, `menu-ui.ts`,
 `store.ts`, `main.ts`, `style.css`, `boot.ts`, `history.ts`.
+
+## 2026-10-30 — La forme de la grille et l'axe du temps : deux renversements du 2026-10-07, et un plateau qui se règle
+
+Sixième tranche de l'éditeur : le plateau se règle autour de ce que les boîtes
+disent — largeur par Track, hauteur et durée des lignes, zoom. Le journal est
+`.scratch/picasso-grid-shape/notes.md` (222–245) ; la spécification, `spec.md`,
+et ses sept billets. Les entrées ci-dessous disent ce qui est **livré**, y
+compris là où la construction ou l'essai à la main ont écarté le journal
+(section « Écarts »). Le journal étant append-only, les deux renversements
+viennent **en premier** et pointent vers l'entrée qu'ils remplacent.
+
+### Les deux renversements
+
+**Décision : le pas d'aimantation EST la durée d'une ligne — un seul
+paramètre, pas deux (228). Ceci remplace l'entrée du 2026-10-07 « Le pas
+d'aimantation est celui du planning ; la densité des lignes est un autre
+réglage », qui n'est plus vraie.**
+`grid.slotMinutes` est la durée d'une ligne **et** le pas où l'on s'aimante, comme
+dans un tableur, où un contenu ne peut pas tomber hors de la grille.
+*Pourquoi :* la séparation de 2026-10-07 protégeait la possibilité de poser au
+quart d'heure en ne dessinant que les demi-heures. Il s'avère que ce n'est pas
+voulu : une ligne par heure veut dire qu'on place à l'heure, et deux nombres
+pour une seule chose visible sont deux nombres à garder en tête. *Ce qui est
+préservé, et ce qui rend le renversement sûr :* **aucune heure d'activité
+n'est jamais réécrite**. Une activité aimantée à 15:45 garde 15:45 quand les
+lignes passent à la demi-heure ; elle se dessine à une demi-ligne (rang 17,5),
+et seul son prochain déplacement ou redimensionnement s'aimante au nouveau
+pas — `stepFrom` fait déjà descendre une heure hors grille *sur* la grille, et
+elle atterrit à 16:00. Le code nécessaire fut nul : `gridlines()`,
+`snapToStep` et `stepFrom` lisaient déjà `slotMinutes`.
+**Portée :** `model/mutations.ts` (`setSlotMinutes`), `menu.ts`, `store.ts`.
+
+**Décision : les dimensions du plateau sont des données du DOCUMENT, pas du
+confort du lecteur ; seul le zoom est au lecteur (223). Ceci remplace, dans la
+même entrée du 2026-10-07, le placement de la densité et de la hauteur de
+créneau dans `localStorage`.**
+La largeur d'une Track, celle de l'axe, la hauteur d'une ligne et la durée d'une
+ligne voyagent dans le fichier ; `view.ts`, dont l'en-tête disait que le
+confort du lecteur « n'y entrera jamais », reste vrai pour ce qui l'est
+vraiment : le zoom.
+*Pourquoi :* l'ancienne raison — « deux chefs qui lisent le même fichier à deux
+zooms doivent imprimer le même picasso » — est **mieux** servie par le
+renversement. Elle datait d'avant que le zoom existe comme contrôle à part, et
+protégeait la fidélité d'impression contre un bouton qui faisait deux métiers.
+Séparés en *taille du document* et *zoom du lecteur*, la fidélité est protégée
+par les tailles qui voyagent dans le fichier ; le zoom ne change que l'écran.
+**Portée :** `model/types.ts`, `view.ts`, `validate.ts`, `docs/format.md`.
+
+### Le modèle
+
+**Décision : la largeur d'une Track se compte en largeurs de caractère (`ch`),
+et l'axe a la sienne dans `view` (222, 235).** `Track.width?` et
+`view.axisWidth?`, des nombres, `ch` sous-entendu comme `slotMinutes`
+sous-entend les minutes. *Pourquoi :* c'est l'unité d'Excel, et c'est elle qui
+rend « assez large pour *Patrouille des Écureuils* » vrai quand la police
+change. Écartés : le millimètre (il découple une largeur du texte qu'elle doit
+contenir : six noms à 10 pt, quatre à 14 pt, sans que rien avertisse), le `rem`,
+un multiplicateur sans unité. L'axe n'est pas une Track, donc il ne peut pas
+pendre à l'une d'elles ; `view` est l'intention de mise en page que le document
+possède, là où `grid` dit ce que le planning *peut exprimer*. Il ne porte
+aucune donnée de camp, ce qui plaiderait pour le lecteur, mais il décide où
+commence chaque colonne et donc ce qui tient sur une page imprimée.
+**Portée :** `Track.width`, `view.axisWidth`, plages 2 à 120 `ch`.
+
+**Décision : la hauteur d'une ligne est stockée relative à la police et affichée
+en points (242).** `view.rowHeight?` en `em` de la police du plateau (0,5 à 8) ;
+le menu montre des **points**, convertis au seul point d'entrée
+(`board/units.ts` : 1 em = 9,6 pt, soit 0,8 rem sur une racine de 16 px).
+*Pourquoi :* le nombre affiché est la taille imprimée de la ligne à 100 %, ce à
+quoi sert un point, et il ne change pas quand on zoome. Un pourcentage fut
+proposé et refusé. Aller-retour sans dérive (quatre décimales en `em`, un
+dixième de point affiché) ; un planning sans hauteur montre 13,5 pt.
+
+**Décision : tout est optionnel, résolu à la lecture, jamais écrit dans un
+planning neuf (234).** Une Track créée prend la valeur par défaut, **jamais
+celle de sa voisine** : hériter est le genre de commodité qui ne se distingue
+pas d'un bogue la première fois qu'elle surprend. Un fichier qui ne règle rien
+se dessine comme avant. Une valeur nulle, négative, absurde ou non numérique
+est **signalée** par la validation à son chemin et **lue comme absente** par le
+plateau, qui continue de tout dessiner d'autre : la règle du plateau partout
+est de dire ce qu'il ne peut pas dessiner.
+
+### Les gestes
+
+**Décision : la largeur se règle en tirant le bord, et par un nombre (224, 232,
+237).** Le glisser est **un genre de plus de la machine de gestes du plateau**
+(`'width'`), pas un gestionnaire à part : il hérite du seuil de huit pixels,
+d'Échap qui abandonne, de l'entrée d'annulation unique, et du principe qui
+traverse chaque tranche depuis la deuxième — **un toucher n'engage rien que la
+main n'ait confirmé en parcourant**. Un seul mécanisme de geste dans la coque,
+sinon ce principe cesse d'être vrai. Le nombre, lui, rend deux Tracks
+**exactement** de même largeur, ce qu'aucun glisser ne sait faire.
+**Une ligne guide suit le pointeur avec la largeur à côté, et le plateau ne se
+reflue qu'au lâcher :** c'est imposé autant que choisi, par la trouvaille 68 —
+rien ne se repeint pendant un geste, parce que l'élément tiré détient la
+capture du pointeur, et un reflux en direct repeindrait la bande qui porte la
+poignée tirée. La ligne donne aussi une place honnête au nombre. Un plancher
+(2 `ch`) existe pour la correction, pas pour le goût : une colonne de largeur
+nulle rend « quelle colonne est à cet x » ambigu ; tirer au-delà s'arrête au
+plancher, sans refuser ni inverser.
+
+**Décision : la destination d'un déplacement est la colonne où se trouve le
+CENTRE de la boîte-sujet ; un bloc se vise par son sujet (225, 229).** Quand plus
+de la moitié de la boîte est dessinée sur une autre colonne, c'est elle. Avant,
+c'était la distance arrondie en colonnes, qui n'a plus de référent dès que les
+largeurs diffèrent : on franchirait deux colonnes pour une de course entre une
+Track de 5 et une de 14. Cela **généralise** ce qui existait — une activité
+commune passait de Jour en Jour en comparant des *centres* —, donc boîtes de
+timeline et bandes s'accordent. C'est aussi un vrai changement de sensation sur
+un plateau qui n'a pas changé de forme : le franchissement se fait quand le
+centre passe le bord, et non plus à mi-course. Pour un bloc, **le centre du
+sujet décide** et chaque membre reçoit le même décalage de colonnes, de sorte
+que le bloc garde sa forme (la pire édition possible serait de le déformer) ;
+écartés : le membre le plus à gauche (le geste ne viserait plus rien) et le
+centre de l'englobant (la composition de la sélection changerait où il
+atterrit, à cause de l'activité oubliée à droite).
+**Le clone garde ses dimensions d'origine, le contour prend celles de la
+destination (230)** : les deux moitiés de l'aperçu répondent à deux questions —
+ce que la main tient, et l'emplacement où cela tombera — et la seconde réponse
+inclut maintenant « il y sera plus étroit ». L'écrire est ce qui empêche
+quelqu'un de réduire l'un à l'autre plus tard.
+
+**Décision : le seuil de la bascule jour entier devient absolu, en pixels
+(226).** `SPAN_FLIP_PX = 34`, là où c'était 0,3 colonne. `DRAG_THRESHOLD_PX`,
+quelques lignes plus haut, portait déjà le principe contraire, énoncé : un
+seuil est une propriété de la main, pas de la grille, parce que le zoom rend les
+unités de grille sans sens. Les largeurs variables finissent l'argument : 0,3
+d'une Track de 5 `ch` n'est pas le même mouvement de main que 0,3 d'une de 14.
+34 px = 0,3 × 7 rem, ce qui fut confirmé à la main.
+
+**Décision : le plateau est mesuré, jamais calculé (236).** `BoardMetrics`
+porte `columnEdges` — les vrais bords des colonnes — et `pxPerMinute`, tous deux
+**lus sur le plateau rendu**, une fois par geste (70), à la place d'un
+`colWidth` moyen. *Pourquoi :* reconstruire un bord à partir de
+`Track.width × ch × zoom` fait réinventer par JavaScript ce que le moteur de mise
+en page vient de décider, et les deux divergent sur l'arrondi, une police en
+chargement, ou un zoom du navigateur par-dessus. Le symptôme, un glisser qui
+tombe d'une colonne à côté seulement à certains zooms, est le pire à trouver à la
+main. Sept endroits divisaient par `colWidth` ; tous passent par
+`columnPosition` / `edgeOf` de `board/hit.ts`.
+**La résolution (`landing.ts`) n'a eu aucun changement (244)** : une trouvaille,
+pas une décision. `landGroup` prend un décalage d'*indices* de colonne et
+`landOnTrack` un indice, tous deux sans unité de largeur. C'est la séparation de
+la fondation qui encaisse ce qu'elle promettait.
+
+### La verticale et le zoom
+
+**Décision : le plateau devient plus COURT quand les lignes durent plus (231).**
+`pxPerMinute = hauteur de ligne / durée de ligne` : passer d'une ligne par
+quart d'heure à une par heure rend le plateau quatre fois plus court, chaque
+ligne gardant sa hauteur. C'est ce que fait un tableur, et c'est ce qui fait
+d'« une ligne par heure » un moyen de faire tenir douze jours sur une page.
+Écarté : garder la hauteur totale en étirant les lignes, ce qui ferait de la
+hauteur de ligne une conséquence et non un réglage.
+
+**Décision : le peintre émet des LIGNES, pas des pixels (240).** Une boîte porte
+`--offset-rows` et `--height-rows`, sans unité, fractionnaires (minutes ÷
+`slotMinutes` ; 15:45 sur une grille à la demi-heure est le rang 17,5) ; la
+feuille de style les multiplie par `--row-height`. Multiplication d'une longueur
+par un nombre, rien d'autre — ni `@property`, ni division par une variable. **Le
+peintre ne contient donc ni pixel ni zoom.** Trois choses en découlent : le zoom
+ne demande aucun repeint (une propriété se propage par CSS) ; l'impression aura
+son échelle en surchargeant une propriété dans `@media print`, au lieu de passer
+un second `pxPerMinute` à un second peintre ; et c'est ce que l'en-tête de
+`layout.ts` promettait déjà (« minutes et indices de colonne, jamais de pixels,
+chaque surface multiplie par sa propre échelle »). **Le coût, nommé pour qu'on
+ne le découvre pas :** la géométrie verticale existe désormais en deux unités —
+des lignes pour le peintre, des pixels pour le pointeur et le lasso, car
+`boxRect` répond en pixels. Ce n'est pas deux copies de la géométrie (les
+minutes restent à source unique) mais deux conversions, et la règle du dépôt est
+que deux choses qui doivent s'accorder ont besoin de quelque chose qui les tient
+ensemble : d'où `boxRows` à côté de `boxRect`, et le test qui épingle lignes ×
+hauteur de ligne = pixels de `boxRect`, pour une activité sur la grille et une
+hors grille (`tests/metrics.test.ts`).
+
+**Décision : le zoom est UN multiplicateur de taille de police sur la racine du
+plateau (241), de 20 % à 300 % par pas de 10 % (227).** `--u = 0,8 rem × --zoom`
+est la police du plateau et toute longueur est un multiple de `--u` ; `--px`
+est un pixel qui suit le zoom, pour ce qui se dessine en pixels (poignées,
+remplissage). Largeurs en `ch`, hauteur en `em` suivent donc sans facteur propre,
+et le zoom de l'application et le Ctrl+molette du navigateur deviennent la même
+chose pour la géométrie. **C'est porteur** pour la tranche précédente : le
+plateau de la boîte (Responsables et Teams côte à côte, chacun clampé par une
+**échelle d'une vingtaine de barreaux `@container` en `em`**, calés sur une ligne
+de 1,15 em) casse d'un coup si le zoom s'applique ailleurs que sur la taille de
+police. Un changement de hauteur de ligne fait aussi passer une boîte dans
+l'échelle : une ligne plus haute montre plus de lignes de noms, ce qui est voulu.
+Écarté : un `--zoom` séparé appliqué à la police, au gabarit et aux lignes
+indépendamment, trois endroits où oublier le facteur. Plancher à 20 % pour la
+correction seule (un zoom nul diviserait par zéro dans les métriques), sans
+bornage de mode d'édition : si l'on zoome jusqu'à ne plus pouvoir éditer, c'est
+l'affaire de chacun.
+
+**Décision : un seul zoom global, dans le stockage du lecteur (233), et sa
+bande hors du cadre (238).** `picasso-zoom`, un entier, par la même interface
+passée en paramètre que `mode.ts` (un test fournit une `Map`) ; absent,
+écrit à la main ou absurde se lit 100 %. Le zoom suit l'écran, pas un camp : le
+mode d'édition est par document parce qu'il porte sur la confiance dans un
+fichier précis. La bande (− curseur + valeur) est **sous le plateau, à droite**,
+hors du cadre dont la grille tient la légende et les responsables — du contenu
+que le document a placé, la seule chose qu'un mode ne doit jamais déranger —,
+masquée à l'impression, et construite par la coque, donc jamais dans le fichier.
+
+**Décision : un reflux s'ancre sur le coin HAUT-GAUCHE (243).** Changer le zoom,
+la hauteur ou la durée des lignes ou une largeur déplace chaque pixel ; la
+colonne la plus à gauche visible et la minute la plus haute visible restent où
+elles sont, comme dans un tableur, qu'une sélection existe ou non. Écartés : le
+centre de la vue (mieux pour un zoom, pire pour une hauteur de ligne) et la
+sélection (inopérante quand il n'y en a pas, le cas courant en mode lecture).
+Pour le zoom, comme tout change d'échelle ensemble, c'est une multiplication des
+décalages ; pour une forme qui change, `render()` mesure avant et après et
+repositionne par `columnPosition` / `edgeOf`.
+
+### Les menus
+
+**Décision : le menu de l'axe du temps survit, et la cible du menu gagne des
+genres (239, 245).** La largeur de l'axe est devenue un glisser et les largeurs
+de colonne le menu de la Track, ce qui l'a vidé à deux entrées — la durée d'une
+ligne (qui est le pas, 228) et sa hauteur en points. Gardé quand même : peu de
+lignes sur un composant qui existe et sert déjà la grille, la tranche reste
+vérifiable sans attendre le ruban, et c'est là qu'un chef cherche « combien dure
+une ligne ». `MenuTarget` ne distinguait que la boîte et l'emplacement vide ;
+il répond maintenant aussi pour l'axe et pour la Track de l'en-tête. Le
+composant n'a changé que d'une rangée numérique : il prend des éléments et un
+point d'ancrage et ignore tout de la grille, ce que la note 54 exigeait.
+
+### Écarts : ce qui a été construit autrement que le journal
+
+- **La durée d'une ligne n'est pas un nombre libre : cinq valeurs (10, 15, 20, 30
+  min, 1 h), dans un sous-menu** (demande de Julien à l'essai). `setSlotMinutes`
+  refuse toute autre ; un fichier qui en porte une autre reste lisible, il ne
+  peut simplement pas être réglé ainsi.
+- **Un nombre tapé dans un menu s'écrit à la fermeture du menu, sans Entrée**, de
+  quelque façon qu'il se ferme (Entrée, clic ailleurs, autre entrée, défilement…)
+  s'il est dans la plage et change quelque chose ; **Échap annule**. Une valeur
+  hors plage est abandonnée sans bruit.
+- **Le menu de la largeur vaut sur tout l'en-tête**, pas seulement sur le nom de
+  la Track : le x du clic dit quelle Track, et le coin au-dessus de l'axe répond
+  pour la première colonne visible. Pareil pour le glisser : **une poignée par
+  colonne, sur toute la hauteur de la bande**, posée sur le gabarit qu'elle
+  partage avec le corps, et non à côté des noms.
+- **Un glisser de colonne ne fait pas défiler le plateau vers le haut.** La main
+  est sur l'en-tête, donc au bord haut du plateau, que le défilement de bord lit
+  comme « monte » ; ce geste n'a pas d'affaire avec le défilement vertical
+  (`Grab.vertical`). Le défilement horizontal reste.
+- **La largeur par défaut n'est pas exprimée en `ch`** (234 disait « la valeur
+  actuelle de `--board-col-width` en `ch` ») : une Track sans largeur garde la
+  valeur de la feuille de style, ce qui garantit qu'un fichier qui ne règle rien
+  se dessine à l'identique ; le menu montre la largeur **mesurée** (une sonde
+  d'un `ch`) quand rien n'est réglé.
+- **Une boîte dans un couloir est visée par le centre de son couloir**, et un
+  bloc mené par une bande compte le décalage en colonnes par la course arrondie,
+  comme avant : une bande n'a pas de colonne à elle, c'est `dayAcross` qui règle
+  son Jour.
+- **Un glisser qui revient à sa place écrit quand même** une largeur explicite,
+  arrondie au dixième, si la main a parcouru huit pixels : seul un toucher qui ne
+  parcourt pas ne change rien.
+- **La bande de zoom** a un curseur en plus des deux boutons ; les ordres de
+  grandeur (20–300 %, pas de 10) sont ceux de 227.
+
+### Ce que la tranche suivante est le plus susceptible de contredire
+
+- **« Le pas est la durée de ligne »** : si l'on veut un jour poser au quart d'heure
+  sur des lignes d'une heure, c'est 228 qu'on rouvre, pas un réglage à côté.
+- **Les cinq valeurs de durée de ligne** sont une limite de l'interface et de
+  `setSlotMinutes`, pas de la validation du fichier.
+- **La hauteur par défaut** vit dans la feuille de style (`--row-height`) et dans
+  `board/units.ts` (`DEFAULT_ROW_HEIGHT_EM`, pour le nombre affiché) : deux
+  endroits qui doivent s'accorder.
+
+### Reporté, pour qui reprend
+
+- **L'en-tête** (champs, Tracks, Jours) : la dernière tranche. Elle hérite du
+  menu de l'en-tête, qui répond déjà pour tout l'en-tête et sera enrichi, et des
+  poignées de colonne ; les champs d'en-tête qui s'enroulent et gagnent de la
+  hauteur pour montrer leur titre (demande de Julien, 2026-10-26) y vivent.
+- **Le ruban** reprendra les deux réglages de l'axe et la bande de zoom (238).
+- **L'impression / PDF** : l'échelle à une propriété (240) et les tailles qui
+  voyagent (223).
+- Le composant du menu et l'adaptateur de `main.ts` n'ont toujours pas de couture
+  de test ; la tranche a été essayée à la main dans un navigateur, billet par
+  billet.
+
+**Portée :** `picasso/src/model/` (`types.ts`, `view.ts`, `mutations.ts`,
+`validate.ts`), `board/hit.ts`, `layout.ts`, `paint.ts`, `units.ts`, `drag.ts`,
+`store.ts`, `menu.ts`, `menu-ui.ts`, `main.ts`, `zoom.ts`, `style.css`.

@@ -190,7 +190,7 @@ camp`, `AC 2.1 Raid — départ`. Les dates des Jours sont `2026-07-05`,
 | `docId` | uuid créé une fois, jamais régénéré (voir [Invariants](#invariants)). |
 | `title` | Le titre du planning — une donnée, jamais traduite. |
 | `modified` | Horodatage ISO 8601, posé à la sauvegarde (`touchModified`). |
-| `grid` | L'axe du temps, commun à tous les Jours : `startTime`, `endTime` (`"HH:MM"`) et `slotMinutes`, le pas d'aimantation du glisser/redimensionner. Par défaut 07:00–23:00 au quart d'heure. |
+| `grid` | L'axe du temps, commun à tous les Jours : `startTime`, `endTime` (`"HH:MM"`) et `slotMinutes`, qui a **deux sens à la fois** : le pas d'aimantation du glisser/redimensionner *et* la durée d'une ligne dessinée (une seule valeur, comme dans un tableur). L'interface propose 10, 15, 20, 30 min ou 1 h. Changer ce pas ne réécrit **aucune** heure d'activité : une activité à 15:45 garde 15:45 et se dessine à une demi-ligne. Par défaut 07:00–23:00 au quart d'heure. |
 | `startDate` | Optionnel, `"YYYY-MM-DD"` : la date du premier Jour. Absent, le planning est **générique** et ses Jours n'ont pas de date. |
 | `days`, `tracks` | Voir ci-dessous. |
 | `activities`, `categories`, `library`, `responsibles`, `teams` | Les collections, chacune une liste d'objets à `id` unique dans la liste. |

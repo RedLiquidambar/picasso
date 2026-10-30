@@ -5,8 +5,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { readFileSync } from 'node:fs'
 import { snapToStep } from '../src/board/landing.ts'
-import { emOfPoints, pointsOfEm } from '../src/board/units.ts'
+import { DEFAULT_ROW_HEIGHT_EM, POINTS_PER_EM, emOfPoints, pointsOfEm } from '../src/board/units.ts'
 import { menuFor } from '../src/menu.ts'
 import type { MenuField, MenuLeaf, MenuSub } from '../src/menu.ts'
 import { setRowHeight, validatePlanning } from '../src/model.ts'
@@ -107,4 +108,17 @@ test('the height round-trips through points without drift', () => {
   const { doc } = fixture()
   const shown = (d: typeof doc) => fieldsOf(menuFor(d, { selected: [], pointing: 'axis', canPaste: false }))[0].value
   assert.equal(shown(setRowHeight(doc, emOfPoints(14))), 14)
+})
+
+test('the numbers the menu shows for an unset height are the stylesheet’s own', () => {
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')
+  assert.ok(css.includes(`--row-height: calc(${DEFAULT_ROW_HEIGHT_EM} * var(--u));`), 'the default row height')
+  assert.ok(css.includes(`--u: calc(${Math.round((POINTS_PER_EM / 0.75 / 16) * 1000) / 1000}rem * var(--zoom, 1));`), 'the board’s base font')
+})
+
+test('a grid that opens off the hour still labels its lines at an hour a row', () => {
+  let doc = camp(1, ['A'])
+  doc = { ...doc, grid: { startTime: '07:30', endTime: '12:30', slotMinutes: 60 } }
+  const lines = layoutBoard(doc, SHOW).gridlines
+  assert.ok(lines.length > 0 && lines.every((l) => l.hour))
 })

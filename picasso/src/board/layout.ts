@@ -190,7 +190,9 @@ function stepOf(slotMinutes: number): number {
 function gridlines(start: number, end: number, step: number): Gridline[] {
   const lines: Gridline[] = []
   for (let at = start; at < end; at += step) {
-    lines.push({ offset: at - start, time: timeOf(at), hour: at % 60 === 0 })
+    // A step of an hour or more labels every line: on a grid that opens at
+    // 07:30 no line would fall on the hour, and the axis would have no times.
+    lines.push({ offset: at - start, time: timeOf(at), hour: at % 60 === 0 || step >= 60 })
   }
   return lines
 }

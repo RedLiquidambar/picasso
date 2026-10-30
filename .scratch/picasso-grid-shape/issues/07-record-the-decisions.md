@@ -1,6 +1,6 @@
 # 07: Record the decisions
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-30)
 
 **Blocked by:** 01, 02, 03, 04, 05, 06
 

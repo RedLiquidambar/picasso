@@ -1,6 +1,6 @@
 # 03: The document owns the sizes
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-30)
 
 **Blocked by:** 02
 

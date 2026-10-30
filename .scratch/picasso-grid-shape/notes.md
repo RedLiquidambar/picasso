@@ -1,6 +1,6 @@
 # The grid's shape and the time axis — the design log
 
-Status: **designed, not built** (2026-10-26). The grilling session ran over
+Status: **built and recorded** (2026-10-30). Designed 2026-10-26. The grilling session ran over
 four rounds on 2026-10-25/26; every decision below was put to Julien and
 answered. Numbers continue the project's one sequence: 1–80
 `.scratch/picasso-editing-foundation/notes.md`, 81–139
@@ -12,6 +12,21 @@ The second of the three slices from the scoping session of 2026-10-24. It
 follows *what an activity says* because that slice changed what a box
 contains, and this one exists to let a leader tune the board around that
 content. The third is *the header*.
+
+**Shipped against this log.** All of 222–245 as written, except — see
+`docs/DECISIONS.md` 2026-10-30, « Écarts »: the row span is a **submenu of five
+values** (10/15/20/30/60) and not a free number; typed numbers in a menu are
+**written when it closes** (Escape cancels); the menu and the width drag apply
+to the **whole header** (the click's x picks the Track), with one grip per
+column over its whole height; a column drag **never autoscrolls vertically**;
+the **default width stays the stylesheet's** rather than being written in `ch`
+(234), the menu showing the measured one; a box in a lane is aimed by its
+lane's centre, and a block led by a band counts columns by rounded travel; the
+zoom strip has a slider. Ticket 05's flip threshold is 34px.
+**Deferred**: the header slice (fields, Tracks, Days), the ruban mirroring the
+axis settings and the zoom strip, print/PDF's one-property scale. The DOM
+adapter has no test seam; every ticket's browser pass was done by Julien
+(2026-10-27 to 2026-10-30).
 
 **Two written decisions are reversed here, 228 the more deeply.** Read 228
 and 223 before anything else, and before re-reading DECISIONS.md 2026-10-07.

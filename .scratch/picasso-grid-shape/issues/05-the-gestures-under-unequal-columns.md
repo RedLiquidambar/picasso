@@ -1,6 +1,6 @@
 # 05: The gestures under unequal columns
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-30)
 
 **Blocked by:** 04
 

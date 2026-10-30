@@ -117,6 +117,24 @@ The decisions are the 2026-10-26 entry of `docs/DECISIONS.md` — read its
 log behind them is `.scratch/picasso-activity-says/notes.md` (decisions
 201–221). A light/dark button joined the bar on the way.
 
+**The sixth slice is in** (on `main`, 2026-10-27 to 2026-10-30): the grid's
+shape and the time axis. The document now carries three optional sizes — a
+Track's `width` and the view's `axisWidth` (character widths, `ch`) and
+`rowHeight` (`em`, shown in points) — and `grid.slotMinutes` is **both the row
+span and the snap step** (one of 10, 15, 20, 30, 60 minutes from the menu).
+The board zooms from 20% to 300% by **one font-size multiplier** (a strip under
+the board, remembered on this machine, never in the file); the painter emits
+rows and no pixels. The gesture metrics are **measured off the rendered board**
+(`columnEdges`, in both axes), a move lands where its **subject box's centre**
+is, the whole-day flip is 34px, and a column's edge is pulled by a grip on the
+header (a new `'width'` gesture, guide line, one undo entry). A right-click on
+the hours or anywhere on the header opens the shape menu (the header's x picks
+the Track). **Two decisions of 2026-10-07 are reversed** (the snap step split
+from the line density, and the display sizes in `localStorage`) — read the
+2026-10-30 entry of `docs/DECISIONS.md` (its « Écarts » section especially);
+the log behind it is `.scratch/picasso-grid-shape/notes.md` (decisions
+222–245).
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -125,10 +143,9 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps continue that scope list.** Two slices were scoped with the
-fifth and come first: **the grid's shape and the time axis** (per-Track column
-width — the escape hatch for long Team lists — row height, line density, zoom,
-the time-axis menu), then **the header** (fields, Tracks, Days). After them: the
+**The next steps continue that scope list.** **The header** (fields, Tracks,
+Days) comes first — it inherits the shape menu and the column grips, and the
+header fields that wrap and grow to show their title. After it: the
 activity library (and its own Categories), the three dedicated editors the
 card's inert `↗` buttons point at (Responsible, Category, Team — a named
 follow-up, since the card mints Responsibles with no name), the shortcut sheet
@@ -314,7 +331,7 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 
 Past work, with the reasoning that produced it, is in `.scratch/`: the
 document-model, board-render, editing-foundation and create-resize-select
-trees are finished, as are `picasso-activity-editor` and `picasso-activity-says`
+trees are finished, as are `picasso-activity-editor`, `picasso-activity-says` and `picasso-grid-shape`
 (their specs and tickets are worth reading before reopening a decision
 they settled), `picasso-board-render/notes.md` is the 42-point log of the
 design session behind the first two, and

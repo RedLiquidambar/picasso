@@ -1,6 +1,6 @@
 # 04: The menus that set them
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-30)
 
 **Blocked by:** 03
 

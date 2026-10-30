@@ -1,6 +1,6 @@
 # 01: Measured metrics — the columns' real edges, in both axes
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-30)
 
 **Blocked by:** None (can start immediately)
 

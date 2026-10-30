@@ -1,6 +1,6 @@
 # 02: The rows, and the zoom
 
-**Status:** ready-for-agent
+**Status:** done (2026-10-30)
 
 **Blocked by:** 01
 

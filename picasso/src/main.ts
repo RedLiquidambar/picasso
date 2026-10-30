@@ -912,7 +912,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   const scrolledY = (): number => scroller()?.scrollTop ?? 0
 
   /** Everything a gesture needs to know about the board, read once. */
-  function measure(cols: Element): BoardMetrics {
+  function measure(cols: Element, spanMinutes = layout.spanMinutes): BoardMetrics {
     const rect = cols.getBoundingClientRect()
     // the columns' real edges, as the layout engine placed them
     const edges: number[] = []
@@ -927,7 +927,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       originX: rect.left + scrolledX(),
       originY: rect.top + scrolledY(),
       columnEdges: edges,
-      pxPerMinute: layout.spanMinutes > 0 && body > 0 ? body / layout.spanMinutes : 1,
+      pxPerMinute: spanMinutes > 0 && body > 0 ? body / spanMinutes : 1,
     }
   }
 
@@ -989,6 +989,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     box.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 
+  /** Everything of a layout that moves a pixel: a column's width, the axis's,
+   *  a row's height and span, and how many columns there are. */
+  const shapeOf = (l: BoardLayout): string =>
+    JSON.stringify([l.columns.map((c) => c.width), l.axisWidth, l.rowHeight, l.slotMinutes, l.spanMinutes])
+
   function render(): void {
     // Nothing repaints between the grab and the drop: the element being
     // dragged holds the pointer capture, and replacing it would kill the
@@ -1009,10 +1014,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const was = board.querySelector('.board')
     const left = was?.scrollLeft ?? 0
     const top = was?.scrollTop ?? 0
-    // the columns and the scale as they were, measured before they change
+    const wasLayout = layout
     const wasCols = board.querySelector<HTMLElement>('.board-cols')
-    const before = wasCols === null ? null : measure(wasCols)
     const next = paint()
+    // Only a change of SHAPE moves the pixels a scroll points at, so only then
+    // is the old board measured — before it leaves the document — and the new
+    // one after: two forced layouts are not paid on every edit.
+    const reshaped = wasCols !== null && shapeOf(wasLayout) !== shapeOf(layout)
+    const before = reshaped ? measure(wasCols, wasLayout.spanMinutes) : null
     board.replaceWith(next)
     board = next
     const now = next.querySelector('.board')
