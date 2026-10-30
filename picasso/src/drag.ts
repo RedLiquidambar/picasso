@@ -43,6 +43,7 @@ import type { BoardRect } from './board/hit.ts'
 import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
 import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
+import { WIDTH_RANGE } from './model.ts'
 import type { PlanningDoc } from './model.ts'
 
 /**
@@ -62,6 +63,14 @@ export type GestureSubject =
   | { kind: 'span'; id: string; side: 'left' | 'right' }
   | { kind: 'create'; spot: BoardSpot }
   | { kind: 'lasso' }
+  /**
+   * A column's edge dragged: a Track's (`trackId`), or the time axis's (null).
+   * It carries what the adapter measured at the grab, as `create` carries its
+   * spot — the edge's place on the board (`edgeX`, in content space), the
+   * width it has now in pixels, and the pixels of one character width — so
+   * that this stays arithmetic and no unit is guessed here (notes 236, 237).
+   */
+  | { kind: 'width'; trackId: string | null; edgeX: number; widthPx: number; chPx: number }
 
 /** What the hand is doing: the subject's own tag, so that the two can never
  *  name different sets. */
@@ -160,6 +169,17 @@ export type GesturePreview =
       outline: Outline
     }
   | {
+      kind: 'width'
+      crossedThreshold: boolean
+      trackId: string | null
+      /** Where the guide line is, in the board's content space: the edge as
+       *  the hand would leave it, floor and ceiling included. Nothing reflows
+       *  until the release (notes 232). */
+      guideX: number
+      /** The width that release would write, in character widths. */
+      width: number
+    }
+  | {
       kind: 'lasso'
       crossedThreshold: boolean
       rect: LassoRect
@@ -212,6 +232,7 @@ function holdOf(doc: PlanningDoc, layout: BoardLayout, subject: GestureSubject):
     }
     case 'create':
     case 'lasso':
+    case 'width':
       return []
   }
 }
@@ -295,6 +316,7 @@ const ANSWERS: Partial<Record<GestureKind, Answer>> = {
   'resize-end': (doc, layout, gesture, delta) => edgePreview(doc, layout, gesture, delta, 'end'),
   span: spanPreview,
   lasso: lassoPreview,
+  width: widthPreview,
 }
 
 /**
@@ -320,6 +342,34 @@ function lassoPreview(
   }
   const ids = gesture.moved ? hitRect(layout, gesture.metrics, rect) : []
   return { kind: 'lasso', crossedThreshold: gesture.moved, rect, to, ids }
+}
+
+/**
+ * A column's edge pulled: the width the release would write and the guide
+ * line that shows it. The width is the one the hand has dragged the edge to,
+ * to a tenth of a character, held to the floor and the ceiling a column can
+ * have — a drag past the floor stops there, it neither refuses nor inverts
+ * the column (a zero-width column would leave « which column is at this x »
+ * with no answer). Only the horizontal travel is read.
+ */
+function widthPreview(
+  _doc: PlanningDoc,
+  _layout: BoardLayout,
+  gesture: Gesture,
+  delta: { dx: number; dy: number },
+): GesturePreview {
+  const { subject } = gesture
+  if (subject.kind !== 'width') return { kind: 'width', crossedThreshold: false, trackId: null, guideX: 0, width: 0 }
+  const { chPx, widthPx } = subject
+  const wanted = Math.round(((widthPx + delta.dx) / chPx) * 10) / 10
+  const width = Math.min(Math.max(wanted, WIDTH_RANGE.min), WIDTH_RANGE.max)
+  return {
+    kind: 'width',
+    crossedThreshold: gesture.moved,
+    trackId: subject.trackId,
+    guideX: subject.edgeX + width * chPx - widthPx,
+    width,
+  }
 }
 
 /** How far, in pixels, the hand must travel along the axis before the

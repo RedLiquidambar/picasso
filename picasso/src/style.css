@@ -818,6 +818,44 @@ body {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2), 0 8px 18px rgb(0 0 0 / 0.4);
 }
 
+.board-body { position: relative; }
+
+/* The edge of a Track's name, and the axis's, where a column is pulled wider
+   or narrower (edit mode only: the painter makes none in show mode). Inside
+   the cell, which clips what overflows it, and nowhere else on the board. */
+.board-cell { position: relative; }
+.board-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: calc(6 * var(--px));
+  z-index: 1;
+  cursor: col-resize;
+}
+.board-grip-dragging { cursor: col-resize; }
+/* the line the edge would be left on, and the width said beside it */
+.board-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 0;
+  border-left: 2px solid var(--selected);
+  pointer-events: none;
+}
+.board-guide-width {
+  position: absolute;
+  top: 0.3em;
+  left: 0.4em;
+  padding: 0 0.4em;
+  white-space: nowrap;
+  border-radius: 3px;
+  color: var(--bg);
+  background: var(--selected);
+  font-weight: 600;
+}
+
 .board-outline {
   position: absolute;
   z-index: 6;

@@ -83,9 +83,23 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
       node.title = cell.text
       node.style.gridArea = `${r + 1} / ${cell.firstColumn + 1} / ${r + 2} / span ${cell.span}`
       if (opensDay(cell.firstColumn)) node.classList.add('board-day-start')
+      // a Track's name has an edge to pull, in edit mode only: which Track it
+      // belongs to, when the editor asks
+      const track = layout.columns[cell.firstColumn + cell.span - 1]
+      if (view.mode === 'edit' && row.kind === 'track' && track !== undefined) {
+        const grip = el('div', 'board-grip')
+        grip.dataset.trackId = track.trackId
+        node.append(grip)
+      }
       headCols.append(node)
     }
   })
+  // the time axis's own edge, pulled the same way
+  if (view.mode === 'edit') {
+    const grip = el('div', 'board-grip board-grip-axis')
+    grip.dataset.axis = ''
+    corner.append(grip)
+  }
   head.append(corner, headCols)
 
   // ── body: time axis + columns ──

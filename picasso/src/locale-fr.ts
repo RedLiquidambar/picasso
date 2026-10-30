@@ -51,6 +51,8 @@ export const FR: Record<string, string> = {
   'Switch to light mode': 'Passer en mode clair',
   'Switch to dark mode': 'Passer en mode sombre',
   'Zoom': 'Zoom',
+  '{n} characters': '{n} caractères',
+  'Column width: {n} characters': 'Largeur de colonne : {n} caractères',
   'Time per row': 'Durée d’une ligne',
   'Row height': 'Hauteur de ligne',
   'Column width': 'Largeur de colonne',

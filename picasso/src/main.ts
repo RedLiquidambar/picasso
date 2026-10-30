@@ -286,6 +286,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const at = event.target instanceof Element ? event.target : null
     // the card is its own world: a press in it is the card's
     if (at?.closest('.activity-card')) return
+    // the edge of a Track's name, or of the axis: a column to resize (notes 237)
+    const grip = at?.closest<HTMLElement>('.board-grip')
+    if (grip) { grabEdge(grip, event); return }
     const cols = at?.closest<HTMLElement>('.board-cols')
     // the header band, the time axis, the blocks, the bar: not the grid
     if (!cols || !at) {
@@ -380,6 +383,43 @@ function planningView(doc: PlanningDoc): HTMLElement {
     }
     finish(started)
   })
+
+  /**
+   * Take hold of a column's edge. Measured here, once, like every gesture: the
+   * edge's place, the column's width as drawn, and what one character width
+   * is in pixels — read off the board, never worked out from the document.
+   * A press that never travels writes nothing.
+   */
+  function grabEdge(grip: HTMLElement, event: PointerEvent): void {
+    if (store.editor !== null) store.commitEditor()
+    const cols = board.querySelector<HTMLElement>('.board-cols')
+    const head = grip.closest<HTMLElement>('.board-head')
+    if (cols === null || head === null) return
+    const metrics = measure(cols)
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch'
+    head.append(probe)
+    const chPx = probe.getBoundingClientRect().width
+    probe.remove()
+    if (!(chPx > 0)) return
+    let subject: GestureSubject
+    if (grip.dataset.trackId === undefined) {
+      // the axis: its right edge is where the columns begin
+      const widthPx = grip.closest('.board-corner')?.getBoundingClientRect().width ?? 0
+      subject = { kind: 'width', trackId: null, edgeX: 0, widthPx, chPx }
+    } else {
+      // the column whose right edge is this grip's: a Track heads one per Day
+      const edges = metrics.columnEdges
+      const x = grip.getBoundingClientRect().right + scrolledX() - metrics.originX
+      let at = -1
+      edges.slice(1).forEach((edge, i) => { if (at < 0 || Math.abs(edge - x) < Math.abs(edges[at + 1] - x)) at = i })
+      if (at < 0) return
+      subject = { kind: 'width', trackId: grip.dataset.trackId, edgeX: edges[at + 1], widthPx: edges[at + 1] - edges[at], chPx }
+    }
+    if (subject.widthPx > 0 && store.beginGesture(subject, metrics, pointIn(metrics, event))) {
+      hold(grip, metrics, cols, event, 'board-grip-dragging')
+    }
+  }
 
   /**
    * Take the pointer, and everything else a gesture in flight needs from the
@@ -617,6 +657,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the activity it would make, which is the whole of it
     if (shown.kind === 'create') { showCreating(grab, shown.outline, shown.landing); return }
     if (shown.kind === 'lasso') { showSweeping(grab, shown.rect, shown.ids); return }
+    if (shown.kind === 'width') { showGuide(grab, shown.guideX, shown.width); return }
     // the only kind left is a move, and it carries a BLOCK: a clone of every
     // activity in hand at the same free offset, and an outline at each of
     // their landings
@@ -686,6 +727,27 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // in words too: on a board as wide as a camp, "all day" versus "one
     // patrol" is not always something a reader can see
     readout.textContent = describe(landing)
+  }
+
+  /**
+   * A column's edge in flight: a guide line where the edge would be left and
+   * the width beside it. Nothing reflows until the release — the dragged
+   * handle sits in the very band a live reflow would repaint, and replacing it
+   * would kill the pointer capture (notes 68, 232). The line goes in the
+   * body, above the time axis, since the axis's own edge may sit under it.
+   */
+  function showGuide(held: Grab, guideX: number, width: number): void {
+    let guide = held.outlines[0]
+    if (!guide) {
+      guide = el('div', 'board-guide')
+      guide.append(el('span', 'board-guide-width'))
+      held.cols.parentElement?.append(guide)
+      held.outlines[0] = guide
+    }
+    guide.style.left = `${(held.cols as HTMLElement).offsetLeft + guideX}px`
+    const said = t('{n} characters', { n: width })
+    guide.firstElementChild!.textContent = said
+    readout.textContent = t('Column width: {n} characters', { n: width })
   }
 
   /**
@@ -759,7 +821,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab.scrolling !== null) cancelAnimationFrame(grab.scrolling)
     for (const clone of grab.clones.values()) clone.remove()
     for (const outline of grab.outlines) outline.remove()
-    grab.node.classList.remove('board-box-dragging', 'board-box-sizing', 'board-sweeping')
+    grab.node.classList.remove('board-box-dragging', 'board-box-sizing', 'board-sweeping', 'board-grip-dragging')
     // a block fades every member, not only the one under the hand
     for (const faint of board.querySelectorAll('.board-box-carried')) faint.classList.remove('board-box-carried')
     // cleared BEFORE the capture is released, not after: releasing it is

@@ -47,7 +47,7 @@ import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
-import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
+import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -1171,6 +1171,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // reader-local and never document data, so there is no undo entry to
       // push (notes 10, 92).
       if (shown.kind === 'lasso') { lassoed(held, shown.ids, shown.to); return }
+      // a column's edge let go of: one width, one undo entry — none when the
+      // hand brought it back to where it was
+      if (shown.kind === 'width') {
+        const next = shown.trackId === null ? setAxisWidth(current, shown.width) : setTrackWidth(current, shown.trackId, shown.width)
+        if (JSON.stringify(next) !== JSON.stringify(current)) commit(next, selection)
+        return
+      }
       // a drag pulled out of empty grid: one new activity, where the
       // gesture says, and nothing else to put back
       if (shown.kind === 'create') { createAt(shown.landing); return }
