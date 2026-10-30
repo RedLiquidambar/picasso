@@ -17,7 +17,8 @@
 
 import {
   addActivity, addCategory, addHeaderField, addResponsible, addTeam, addTrack, createPlanning,
-  hideTrack, renameTrack, setDayFieldValue, setPlanningFieldValue, setResponsibleMembers, setTrackFieldValue,
+  hideTrack, renameTrack, setAxisWidth, setDayFieldValue, setPlanningFieldValue, setResponsibleMembers, setRowHeight,
+  setTrackFieldValue, setTrackWidth,
 } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 
@@ -38,6 +39,12 @@ export function sampleCamp(): PlanningDoc {
   const [b1, b2, b3] = doc.tracks.map((t) => t.id)
   // the 1B join on day 4: until then the camp shows two timelines
   for (const day of doc.days.slice(0, 3)) doc = hideTrack(doc, day.id, b1)
+  // two Tracks of deliberately different widths, a row of its own height, and
+  // a narrower time axis: the board a leader shaped, not the default one
+  doc = setTrackWidth(doc, b2, 22)
+  doc = setTrackWidth(doc, b3, 12)
+  doc = setRowHeight(doc, 1.6)
+  doc = setAxisWidth(doc, 9)
 
   doc = addCategory(doc, { id: 'vie', name: 'Vie de camp', color: '#d9d4c7' })
   doc = addCategory(doc, { id: 'texte', name: 'Texte', color: 'transparent' })

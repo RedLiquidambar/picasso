@@ -23,6 +23,8 @@ test('a new planning carries no view block, and reads with the defaults', () => 
   assert.ok(!('view' in dated))
   assert.deepEqual(resolveView(dated), {
     dateFormat: 'Monday dd mmmm',
+    axisWidth: null,
+    rowHeight: null,
     blocks: {
       legend: { show: true, place: 'bottom', printOn: 'every-page' },
       responsibles: { show: true, place: 'bottom', printOn: 'first-page' },

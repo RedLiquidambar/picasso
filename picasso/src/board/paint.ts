@@ -61,7 +61,12 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   // one column template for header and body, so they can never disagree;
   // `repeat(0, …)` is invalid CSS, hence the guard
   const count = layout.columns.length
-  board.style.setProperty('--board-columns', count > 0 ? `repeat(${count}, var(--board-col-width))` : 'none')
+  // a width is the Track's own, in character widths; absent, the stylesheet's
+  board.style.setProperty('--board-columns', count > 0
+    ? layout.columns.map((c) => (c.width === null ? 'var(--board-col-width)' : `calc(${c.width} * 1ch)`)).join(' ')
+    : 'none')
+  if (layout.axisWidth !== null) board.style.setProperty('--board-axis-width', `calc(${layout.axisWidth} * 1ch)`)
+  if (layout.rowHeight !== null) board.style.setProperty('--row-height', `calc(${layout.rowHeight} * var(--u))`)
   const opensDay = (column: number) => layout.columns[column]?.dayStart === true
 
   // ── header band: row labels in the corner, cells over the columns ──

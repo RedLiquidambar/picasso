@@ -16,6 +16,12 @@ export type TimeOfDay = string
 export interface Track {
   id: string
   label: string
+  /** Its column's width in CHARACTER WIDTHS (`ch`) of the board's font —
+   *  Excel's own unit, so « wide enough for a patrol's name » stays true when
+   *  the font changes. Absent = the default width. The same on every Day,
+   *  since Tracks live at planning level; a new Track never inherits its
+   *  neighbour's (notes 222, 234). Read it through `trackWidthOf`. */
+  width?: number
 }
 
 /** One day of the planning. It carries no date and no title: its date comes

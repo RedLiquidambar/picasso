@@ -42,12 +42,22 @@ export interface BlockView {
 /** The `view` block as the file stores it — sparse, additive, optional. */
 export interface View {
   dateFormat?: DateFormat
+  /** The time axis's width, in character widths (`ch`) like a Track's — it is
+   *  not a Track, so it lives here (notes 235). Absent = the default. */
+  axisWidth?: number
+  /** One row's height in EM of the board's font, so the zoom carries it; a
+   *  leader reads it in points (notes 242). Absent = the default. */
+  rowHeight?: number
   blocks?: Partial<Record<ViewBlock, BlockView>>
 }
 
 /** The view with every default applied: what a renderer reads. */
 export interface ResolvedView {
   dateFormat: DateFormat
+  /** `ch`, or null for the board's own default width. */
+  axisWidth: number | null
+  /** `em`, or null for the board's own default row height. */
+  rowHeight: number | null
   blocks: Record<ViewBlock, Required<BlockView>>
 }
 
@@ -60,6 +70,18 @@ const DEFAULT_BLOCKS: Record<ViewBlock, Required<BlockView>> = {
   responsibles: { show: true, place: 'bottom', printOn: 'first-page' },
   metadata: { show: true, place: 'bottom', printOn: 'first-page' },
 }
+
+/** What a size may be: a hand-edited file holding more or less is reported
+ *  rather than drawn. Widths in `ch`, the row height in `em`. */
+export const WIDTH_RANGE = { min: 2, max: 120 } as const
+export const ROW_HEIGHT_RANGE = { min: 0.5, max: 8 } as const
+
+/** True for a width a column can have. */
+export const isWidth = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= WIDTH_RANGE.min && v <= WIDTH_RANGE.max
+/** True for a row height a grid can have. */
+export const isRowHeight = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= ROW_HEIGHT_RANGE.min && v <= ROW_HEIGHT_RANGE.max
 
 /**
  * The document's view with defaults filled in, field by field. The default
@@ -84,6 +106,11 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
   }
   return {
     dateFormat: view.dateFormat ?? (doc.startDate == null ? 'day N' : 'Monday dd mmmm'),
+    // no default is written here: the stylesheet owns the look of a planning
+    // that says nothing, which is what keeps such a file looking as it did
+    // a value out of range is the validator's to report, and reads as absent
+    axisWidth: isWidth(view.axisWidth) ? view.axisWidth : null,
+    rowHeight: isRowHeight(view.rowHeight) ? view.rowHeight : null,
     blocks,
   }
 }
@@ -136,4 +163,30 @@ export function setBlockView(doc: PlanningDoc, block: ViewBlock, change: BlockVi
   if (change.place !== undefined) defined.place = change.place
   if (change.printOn !== undefined) defined.printOn = change.printOn
   return withView(doc, { ...view, blocks: { ...blocks, [block]: { ...(blocks[block] ?? {}), ...defined } } })
+}
+
+function assertSize(ok: boolean, value: unknown, what: string, range: { min: number; max: number }): void {
+  if (!ok) throw new Error(`picasso model: ${what} ${JSON.stringify(value)} is not a number from ${range.min} to ${range.max}`)
+}
+
+/** The time axis's width in `ch`, or back to the default with null. */
+export function setAxisWidth(doc: PlanningDoc, width: number | null): PlanningDoc {
+  const view: View & Record<string, unknown> = { ...(doc.view ?? {}) }
+  if (width === null) delete view.axisWidth
+  else {
+    assertSize(isWidth(width), width, 'axis width', WIDTH_RANGE)
+    view.axisWidth = width
+  }
+  return withView(doc, view)
+}
+
+/** One row's height in `em`, or back to the default with null. */
+export function setRowHeight(doc: PlanningDoc, height: number | null): PlanningDoc {
+  const view: View & Record<string, unknown> = { ...(doc.view ?? {}) }
+  if (height === null) delete view.rowHeight
+  else {
+    assertSize(isRowHeight(height), height, 'row height', ROW_HEIGHT_RANGE)
+    view.rowHeight = height
+  }
+  return withView(doc, view)
 }

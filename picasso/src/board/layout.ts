@@ -13,7 +13,7 @@
 // the blocks have their own modules beside this one; this is the only
 // entry point.
 
-import { computeActivityPrefix, visibleTracks } from '../model.ts'
+import { computeActivityPrefix, isWidth, resolveView, visibleTracks } from '../model.ts'
 import type { PlanningDoc, TimeOfDay } from '../model.ts'
 import { boardBlocks } from './blocks.ts'
 import { minutesOf, timeOf } from './clock.ts'
@@ -69,6 +69,8 @@ export interface BoardColumn {
   dayOrdinal: number
   trackId: string
   trackLabel: string
+  /** The Track's width in `ch`, or null for the default (notes 222). */
+  width: number | null
   /** The first column of its Day: where the Day's edge is drawn. */
   dayStart: boolean
 }
@@ -145,6 +147,10 @@ export interface BoardLayout {
   /** Minutes in one row of the grid: the planning's step, or an hour where
    *  a hand-edited file carries one that cannot be a step. */
   slotMinutes: number
+  /** The time axis's width in `ch`, and a row's height in `em` of the board's
+   *  font; each null for the stylesheet's own default. */
+  axisWidth: number | null
+  rowHeight: number | null
   days: BoardDay[]
   columns: BoardColumn[]
   gridlines: Gridline[]
@@ -210,11 +216,13 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     tracks.forEach((track, t) => {
       columns.push({
         index: columns.length, dayId: day.id, dayOrdinal: ordinal,
-        trackId: track.id, trackLabel: track.label, dayStart: t === 0,
+        trackId: track.id, trackLabel: track.label, // an out-of-range width is reported by validation, never drawn
+        width: isWidth(track.width) ? track.width : null, dayStart: t === 0,
       })
     })
   })
 
+  const resolved = resolveView(doc)
   const start = minutesOf(doc.grid.startTime)
   const find = lookup(doc)
 
@@ -315,6 +323,8 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     endTime: doc.grid.endTime,
     spanMinutes: end - start,
     slotMinutes: stepOf(doc.grid.slotMinutes),
+    axisWidth: resolved.axisWidth,
+    rowHeight: resolved.rowHeight,
     days,
     columns,
     gridlines: gridlines(start, end, stepOf(doc.grid.slotMinutes)),

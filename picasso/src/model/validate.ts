@@ -5,7 +5,7 @@
 import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
-import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, VIEW_BLOCKS } from './view.ts'
+import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isRowHeight, isWidth } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
  *  `path` addresses the offending value the way you'd reach it in JS
@@ -122,6 +122,19 @@ function checkOneOf(
   fail(path, `expected one of ${set.map((v) => JSON.stringify(v)).join(', ')}, got ${JSON.stringify(value)}`)
 }
 
+/** An optional size: absent is fine, anything else must be in range — zero,
+ *  negative, absurd and non-numeric are each reported, never drawn. */
+function checkSize(
+  value: unknown,
+  path: string,
+  holds: (v: unknown) => boolean,
+  says: string,
+  fail: (path: string, message: string) => void,
+): void {
+  if (value === undefined || value === null || holds(value)) return
+  fail(path, `expected ${says}, got ${JSON.stringify(value)}`)
+}
+
 /** The optional `view` block: every KNOWN value within its closed set, so
  *  the Board is never handed a placement it cannot draw — while unknown
  *  fields, and blocks this build doesn't know, pass untouched (a field a
@@ -133,6 +146,8 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
     return
   }
   checkOneOf(view.dateFormat, 'view.dateFormat', DATE_FORMATS, fail)
+  checkSize(view.axisWidth, 'view.axisWidth', isWidth, `a width from ${WIDTH_RANGE.min} to ${WIDTH_RANGE.max}`, fail)
+  checkSize(view.rowHeight, 'view.rowHeight', isRowHeight, `a row height from ${ROW_HEIGHT_RANGE.min} to ${ROW_HEIGHT_RANGE.max}`, fail)
   const blocks = view.blocks
   if (blocks === undefined || blocks === null) return
   if (!isObject(blocks)) {
@@ -278,6 +293,9 @@ export function validatePlanning(doc: unknown): ValidationResult {
   }
   const days = collection('days', FIELDS.day)
   const tracks = collection('tracks', FIELDS.track)
+  tracks.forEach((track, i) => {
+    if (isObject(track)) checkSize(track.width, `tracks[${i}].width`, isWidth, `a width from ${WIDTH_RANGE.min} to ${WIDTH_RANGE.max}`, fail)
+  })
   // Checked only when `tracks` IS an array, so a missing list is reported
   // once, as a missing list.
   if (Array.isArray(doc.tracks) && tracks.length === 0) {

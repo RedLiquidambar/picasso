@@ -55,7 +55,7 @@ sorte, une équipe de responsables et une Team :
     { "id": "day-1" },
     { "id": "day-2" }
   ],
-  "tracks": [{ "id": "track-1b", "label": "1B" }, { "id": "track-2b", "label": "2B" }],
+  "tracks": [{ "id": "track-1b", "label": "1B" }, { "id": "track-2b", "label": "2B", "width": 18 }],
   "activities": [
     {
       "id": "act-1",
@@ -171,7 +171,7 @@ sorte, une équipe de responsables et une Team :
     { "id": "field-lieu", "type": "text", "name": "Lieu", "content": "Les Pléiades" },
     { "id": "field-coach", "type": "responsible", "name": "Coach", "content": "resp-ml" }
   ],
-  "view": { "blocks": { "legend": { "place": "right" } } }
+  "view": { "axisWidth": 8, "rowHeight": 1.6, "blocks": { "legend": { "place": "right" } } }
 }
 ```
 
@@ -219,12 +219,20 @@ partout sans migration.
 
 ## Tracks
 
-`tracks` est une liste de `{ id, label }`, **jamais vide** — il y a
+`tracks` est une liste de `{ id, label, width? }`, **jamais vide** — il y a
 toujours un endroit où poser une activité, et la dernière Track ne peut pas
 être supprimée. Le `label` peut être vide : un planning à une seule
 timeline n'a pas à lui inventer un nom. Supprimer une Track supprime ses
 activités et ses valeurs de champs ; la masquer sur un Jour ne supprime
 rien.
+
+`width` est la largeur de la colonne de la Track, en **largeurs de
+caractère** (`ch`, l'unité d'Excel) de la police du Board, de 2 à 120.
+Absente = la largeur par défaut ; elle n'est jamais écrite dans un
+planning neuf, et une Track créée n'hérite jamais de celle de sa voisine.
+Elle est la même sur tous les Jours. Une valeur nulle, négative, absurde
+ou non numérique est signalée par la validation, au chemin
+`tracks[i].width`, et la colonne se dessine à la largeur par défaut.
 
 ## Activités
 
@@ -344,6 +352,11 @@ défaut à la lecture.
   défaut `Monday dd mmmm` avec une `startDate`, `day N` sans. (Pour un
   planning sans date, le jour 1 sera traité comme un lundi — convention
   pour le Board, pas encore implémentée.)
+- `axisWidth` : la largeur de l'axe des heures, en `ch` (2 à 120), et
+  `rowHeight` : la hauteur d'une ligne, en `em` de la police du Board
+  (0,5 à 8) — relative à la police pour que le zoom l'emporte avec lui ;
+  un chef la lit en points. Absents = les valeurs par défaut de la feuille
+  de style ; jamais écrits dans un planning neuf.
 - `blocks.legend`, `blocks.responsibles`, `blocks.metadata`, chacun
   `{ show?, place?, printOn? }` : `place` ∈ `top` | `bottom` | `left` |
   `right` (la place *est* l'orientation : liste verticale sur le côté,

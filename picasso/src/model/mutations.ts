@@ -7,6 +7,7 @@ import type { Numbering } from './numbering.ts'
 import { fieldsWithoutDay, fieldsWithoutRef, fieldsWithoutTrack } from './fields.ts'
 import { checkResponsible, checkTeam, checkTrack, findDay } from './refs.ts'
 import { FORMAT_VERSION } from './types.ts'
+import { WIDTH_RANGE, isWidth } from './view.ts'
 import type { Activity, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
 /** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
@@ -88,6 +89,23 @@ function withDay(doc: PlanningDoc, dayId: string, change: (day: Day) => Day): Pl
  *  only what they hide, so none of them needs touching. */
 export function addTrack(doc: PlanningDoc, track: { label: string }): PlanningDoc {
   return { ...doc, tracks: [...doc.tracks, { id: crypto.randomUUID(), label: track.label }] }
+}
+
+/** A Track's width in `ch`, on every Day at once, or back to the default
+ *  with null. Pure; a width outside the range a column can have throws. */
+export function setTrackWidth(doc: PlanningDoc, trackId: string, width: number | null): PlanningDoc {
+  checkTrack(doc, trackId)
+  if (width !== null && !isWidth(width)) {
+    throw new Error(`picasso model: track width ${JSON.stringify(width)} is not a number from ${WIDTH_RANGE.min} to ${WIDTH_RANGE.max}`)
+  }
+  return {
+    ...doc,
+    tracks: doc.tracks.map((t) => {
+      if (t.id !== trackId) return t
+      const { width: _was, ...rest } = t
+      return width === null ? rest : { ...rest, width }
+    }),
+  }
 }
 
 /** Rename a Track, on every Day at once. The id — the Track's identity —
