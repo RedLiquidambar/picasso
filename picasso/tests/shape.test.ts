@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { snapToStep } from '../src/board/landing.ts'
 import { emOfPoints, pointsOfEm } from '../src/board/units.ts'
 import { menuFor } from '../src/menu.ts'
-import type { MenuField } from '../src/menu.ts'
+import type { MenuField, MenuLeaf, MenuSub } from '../src/menu.ts'
 import { setRowHeight, validatePlanning } from '../src/model.ts'
 import { createStore } from '../src/store.ts'
 import { SHOW, camp, place } from './board-fixtures.ts'
@@ -23,10 +23,15 @@ function fixture() {
   return { doc, id }
 }
 
-test('the hours offer the rows’ span and their height, worded apart', () => {
+test('the hours offer the rows’ span as five choices and their height as a number', () => {
   const { doc } = fixture()
-  const [span, height] = fieldsOf(menuFor(doc, { selected: [], pointing: 'axis', canPaste: false }))
-  assert.deepEqual([span.label, span.unit, span.value], ['Time per row', 'min', 15])
+  const items = menuFor(doc, { selected: [], pointing: 'axis', canPaste: false })
+  const span = items.find((i): i is MenuSub => i.type === 'submenu')!
+  const [height] = fieldsOf(items)
+  assert.equal(span.label, 'Time per row')
+  assert.deepEqual(span.items.map((i) => (i as MenuLeaf).label), ['10 min', '15 min', '20 min', '30 min', '1 h'])
+  assert.deepEqual(span.items.map((i) => (i as MenuLeaf).checked), [false, true, false, false, false])
+  assert.deepEqual(span.items.map((i) => (i as MenuLeaf).action), [10, 15, 20, 30, 60].map((value) => ({ kind: 'setting', setting: 'slot', value })))
   assert.deepEqual([height.label, height.unit], ['Row height', 'pt'])
   assert.notEqual(span.label, height.label)
 })
@@ -87,7 +92,7 @@ test('nothing is set in show mode, or to a value no board can have', () => {
   const { doc } = fixture()
   assert.equal(createStore(doc, 'show').setShape('slot', 30), false)
   const store = createStore(doc, 'edit')
-  for (const bad of [0, -5, 7.5, 1000, NaN]) assert.equal(store.setShape('slot', bad), false, String(bad))
+  for (const bad of [0, -5, 5, 7.5, 25, 45, 120, NaN]) assert.equal(store.setShape('slot', bad), false, String(bad))
   assert.equal(store.setShape('rowHeight', 0), false)
   assert.equal(store.setShape('trackWidth', 1, doc.tracks[0].id), false)
   assert.equal(store.doc, doc)
@@ -100,6 +105,6 @@ test('the height round-trips through points without drift', () => {
   // a document holding the default height shows the row's printed size
   assert.equal(pointsOfEm(1.40625), 13.5)
   const { doc } = fixture()
-  const shown = (d: typeof doc) => fieldsOf(menuFor(d, { selected: [], pointing: 'axis', canPaste: false }))[1].value
+  const shown = (d: typeof doc) => fieldsOf(menuFor(d, { selected: [], pointing: 'axis', canPaste: false }))[0].value
   assert.equal(shown(setRowHeight(doc, emOfPoints(14))), 14)
 })

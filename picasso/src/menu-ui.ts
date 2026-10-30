@@ -22,7 +22,8 @@ const MARGIN = 6
 
 export interface MenuHandle {
   /** Close the menu and everything it listens to. Safe to call twice. */
-  close(): void
+  /** Close the menu, writing what its number fields hold unless `cancel`. */
+  close(cancel?: boolean): void
   /** Hand the open menu fresh items — the marks after a tick — keeping the
    *  submenu that is open and the row that is active, in place (notes 218). */
   update(items: MenuItem[]): void
@@ -59,8 +60,9 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
   let timer: ReturnType<typeof setTimeout> | null = null
   let closed = false
 
-  /** What a field's input hands over, when it holds a number the field accepts. */
-  const commits = new WeakMap<HTMLInputElement, () => void>()
+  /** What each field's input would write now: its action when it holds a
+   *  number the field accepts that is not the value it opened with. */
+  const fields = new Map<HTMLInputElement, () => MenuAction | null>()
 
   const enabled = (item: MenuItem | undefined): item is MenuLeaf | MenuSub | MenuField =>
     item !== undefined && item.type !== 'separator' && !item.disabled
@@ -174,9 +176,9 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
   }
 
   /** A row holding a number to type: the label, the input, the unit said
-   *  small. Enter writes it — if it is a number the field accepts, and a
-   *  value outside the range keeps the menu open and says so — and a press on
-   *  the row is a press on the input. */
+   *  small. There is nothing to confirm: the number is written when the menu
+   *  closes, however it closes but by Escape — and only if it is one the field
+   *  accepts. A press on the row is a press on the input. */
   function paintField(level: Level, item: MenuField, index: number): HTMLElement {
     const row = el('li', 'picasso-menu-row picasso-menu-field')
     row.setAttribute('role', 'menuitem')
@@ -193,11 +195,10 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
     const unit = el('span', 'picasso-menu-hint')
     unit.textContent = options.say({ ...item, label: item.unit })
     row.append(text, input, unit)
-    commits.set(input, () => {
+    fields.set(input, () => {
       const value = input.valueAsNumber
       const ok = Number.isFinite(value) && value >= item.min && value <= item.max && (!item.whole || Number.isInteger(value))
-      input.classList.toggle('picasso-menu-invalid', !ok)
-      if (ok) finish({ ...item.action, value })
+      return ok && value !== item.value ? { ...item.action, value } : null
     })
     input.addEventListener('input', () => { input.classList.remove('picasso-menu-invalid') })
     row.addEventListener('pointerenter', () => {
@@ -254,8 +255,11 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
     options.onPick(action)
   }
 
-  function close(): void {
+  /** Close, and say what was typed: the numbers the fields hold at this
+   *  moment, unless `cancel`, handed on once the menu is gone. */
+  function close(cancel = false): void {
     if (closed) return
+    const typed = cancel ? [] : [...fields.values()].flatMap((read) => read() ?? [])
     closed = true
     if (timer !== null) clearTimeout(timer)
     document.removeEventListener('pointerdown', outside, true)
@@ -266,6 +270,8 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
     window.removeEventListener('blur', away)
     for (const level of levels) level.node.remove()
     levels.length = 0
+    fields.clear()
+    for (const written of typed) options.onPick(written)
     options.onClose?.()
   }
 
@@ -300,13 +306,12 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
   }
 
   function keys(event: KeyboardEvent): void {
-    // inside a number, the keys are the number's: Enter writes it, Escape
-    // closes, the arrows step it, and nothing else is the menu's business
+    // inside a number, the keys are the number's: Enter closes (and so writes it), Escape
+    // closes without, the arrows step it, and nothing else is the menu's business
     const typing = event.target instanceof HTMLInputElement && event.target.closest('.picasso-menu') !== null
     if (typing) {
-      const input = event.target as HTMLInputElement
-      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); commits.get(input)?.(); return }
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return }
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); close(); return }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return }
       if (event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); step(event.shiftKey ? -1 : 1); return }
       // the rows are still walked with the arrows' vertical pair only on a
       // row that is not a number: here Up and Down belong to the input
@@ -333,7 +338,7 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       case 'Escape':
         handled()
         if (levels.length > 1) trim(levels.length - 2)
-        else close()
+        else close(true)
         return
       case 'Enter':
       case ' ':

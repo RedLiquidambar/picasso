@@ -10,7 +10,7 @@
 // DOCUMENT's own words (a Category's name), marked `literal` because a
 // translation of a name someone typed would be a bug.
 
-import { ROW_HEIGHT_RANGE, SLOT_RANGE, WIDTH_RANGE, resolveView } from './model.ts'
+import { ROW_HEIGHT_RANGE, SLOT_CHOICES, WIDTH_RANGE, resolveView } from './model.ts'
 import type { PlanningDoc } from './model.ts'
 import { DEFAULT_ROW_HEIGHT_EM, pointsOfEm } from './board/units.ts'
 
@@ -198,12 +198,17 @@ const tenth = (n: number): number => Math.round(n * 10) / 10
  *  taken for each other: how much TIME a row covers, how TALL it is. */
 function axisMenu(doc: PlanningDoc): MenuItem[] {
   const height = resolveView(doc).rowHeight ?? DEFAULT_ROW_HEIGHT_EM
+  const span: MenuSub = {
+    type: 'submenu',
+    label: 'Time per row',
+    disabled: false,
+    items: SLOT_CHOICES.map((minutes): MenuLeaf => ({
+      ...leaf(minutes === 60 ? '1 h' : `${minutes} min`, { kind: 'setting', setting: 'slot', value: minutes }),
+      literal: true, checked: doc.grid.slotMinutes === minutes,
+    })),
+  }
   return [
-    {
-      type: 'field', label: 'Time per row', unit: 'min', whole: true, disabled: false,
-      value: doc.grid.slotMinutes, min: SLOT_RANGE.min, max: SLOT_RANGE.max,
-      action: { kind: 'setting', setting: 'slot', value: doc.grid.slotMinutes },
-    },
+    span,
     {
       type: 'field', label: 'Row height', unit: 'pt', whole: false, disabled: false,
       value: pointsOfEm(height), min: pointsOfEm(ROW_HEIGHT_RANGE.min), max: pointsOfEm(ROW_HEIGHT_RANGE.max),

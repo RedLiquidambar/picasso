@@ -452,12 +452,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (store.mode !== 'edit') return
     const at = event.target instanceof Element ? event.target : null
     if (at === null || at.closest('.activity-card')) return
-    // the hours, and a Track's name: menus of the board's shape (notes 239, 245)
+    // the hours, and the whole header band: menus of the board's shape
+    // (notes 239, 245). On the header the x of the click says which Track
     const axis = at.closest('.board-axis') !== null
-    const named = at.closest<HTMLElement>('.board-cell-track')
-    if (axis || named !== null) {
+    const head = at.closest<HTMLElement>('.board-head')
+    if (axis || head !== null) {
       event.preventDefault()
-      shapeMenu(event, axis ? null : layout.columns[Number(named?.dataset.column)]?.trackId ?? null, named)
+      shapeMenu(event, head)
       return
     }
     if (!at.closest('.board-cols')) return
@@ -501,21 +502,34 @@ function planningView(doc: PlanningDoc): HTMLElement {
     })
   })
 
-  /** The menu of the board's shape: the rows' span and height from the hours,
-   *  a column's width from its Track's name. A number typed, one undo entry. */
-  function shapeMenu(event: MouseEvent, trackId: string | null, header: HTMLElement | null): void {
+  /** The menu of the board's shape: the rows' span and height from the hours;
+   *  from anywhere on the header, the width of the Track under the pointer. A
+   *  number typed is written when the menu closes, as one undo entry. */
+  function shapeMenu(event: MouseEvent, header: HTMLElement | null): void {
     menu?.close()
     abandon()
     if (store.editor !== null) store.commitEditor()
+    let trackId: string | null = null
     let measuredWidth: number | undefined
-    if (header !== null) {
+    const cols = board.querySelector<HTMLElement>('.board-cols')
+    if (header !== null && cols !== null) {
+      const metrics = measure(cols)
+      // the corner is not over any column: it answers for the first one the
+      // reader can see, which is the one just past it
+      const corner = header.querySelector('.board-corner')?.getBoundingClientRect().right ?? 0
+      const x = Math.max(event.clientX, corner) + scrolledX() - metrics.originX
+      const column = layout.columns[Math.min(Math.max(Math.floor(columnPosition(metrics, x)), 0), layout.columns.length - 1)]
+      if (column === undefined) return
+      trackId = column.trackId
       // the width as drawn, in characters of the board's font: a probe one `ch` wide
       const probe = document.createElement('div')
       probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch'
       header.append(probe)
       const ch = probe.getBoundingClientRect().width
       probe.remove()
-      if (ch > 0) measuredWidth = header.getBoundingClientRect().width / ch
+      const edges = metrics.columnEdges
+      const at = column.index
+      if (ch > 0 && edges.length > at + 1) measuredWidth = (edges[at + 1] - edges[at]) / ch
     }
     const itemsNow = () => menuFor(store.doc, trackId === null
       ? { selected: [], pointing: 'axis', canPaste: false }

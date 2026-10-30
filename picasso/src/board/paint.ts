@@ -81,8 +81,6 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
       const node = el('div', `board-cell board-cell-${row.kind}`, cell.text)
       // a narrow cell ellipsizes; the whole value is one hover away
       node.title = cell.text
-      // which column it heads: a right-click on a Track's name asks for it
-      node.dataset.column = String(cell.firstColumn)
       node.style.gridArea = `${r + 1} / ${cell.firstColumn + 1} / ${r + 2} / span ${cell.span}`
       if (opensDay(cell.firstColumn)) node.classList.add('board-day-start')
       headCols.append(node)
