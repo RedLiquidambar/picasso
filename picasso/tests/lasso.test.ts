@@ -11,13 +11,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { createStore } from '../src/store.ts'
-import type { BoardMetrics, EditorStore } from '../src/store.ts'
+import type { EditorStore } from '../src/store.ts'
 import { layoutBoard } from '../src/board/layout.ts'
 import { hideTrack } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
-import { SHOW, camp, place } from './board-fixtures.ts'
+import { SHOW, camp, place, evenMetrics } from './board-fixtures.ts'
 
-const METRICS: BoardMetrics = { originX: 0, originY: 0, colWidth: 100, pxPerMinute: 1.2 }
+const METRICS = evenMetrics(100, 1.2)
 const NO_MODS = { copy: false }
 
 /** Pixels down for a time of day, on the default grid that starts at 07:00. */

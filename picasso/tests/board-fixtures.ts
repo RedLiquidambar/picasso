@@ -32,3 +32,19 @@ export function boxOf(doc: PlanningDoc, id: string) {
   assert.ok(box, `no box for activity ${id}`)
   return box
 }
+
+/**
+ * Metrics for a board whose columns are all `colWidth` wide — the tests'
+ * ruler. The edges are laid out for far more columns than any fixture has:
+ * the geometry clamps to the layout's own columns, so the surplus is never
+ * read as a column.
+ */
+export function evenMetrics(colWidth: number, pxPerMinute: number, columns = 40) {
+  return {
+    originX: 0,
+    originY: 0,
+    colWidth,
+    columnEdges: Array.from({ length: columns + 1 }, (_, i) => i * colWidth),
+    pxPerMinute,
+  }
+}

@@ -5,12 +5,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { createStore } from '../src/store.ts'
-import type { BoardMetrics } from '../src/store.ts'
 import { minutesOf } from '../src/board/clock.ts'
 import { layoutBoard } from '../src/board/layout.ts'
-import { SHOW, boxOf, camp, place } from './board-fixtures.ts'
+import { SHOW, boxOf, camp, place, evenMetrics } from './board-fixtures.ts'
 
-const METRICS: BoardMetrics = { originX: 0, originY: 0, colWidth: 112, pxPerMinute: 1.2 }
+const METRICS = evenMetrics(112, 1.2)
 const NO_MODS = { copy: false }
 
 function fixture() {

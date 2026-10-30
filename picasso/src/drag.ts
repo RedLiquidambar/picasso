@@ -38,7 +38,7 @@
 // the `ANSWERS` table here — never a restructuring.
 
 import { minutesOf } from './board/clock.ts'
-import { hitRect } from './board/hit.ts'
+import { columnPosition, edgeOf, hitRect } from './board/hit.ts'
 import type { BoardRect } from './board/hit.ts'
 import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
@@ -352,14 +352,14 @@ function spanPreview(
   if (held === undefined || gesture.subject.kind !== 'span') {
     return { kind, crossedThreshold: gesture.moved, landings: [] }
   }
-  const { colWidth } = gesture.metrics
-  const outward = (gesture.subject.side === 'left' ? -delta.dx : delta.dx) / colWidth
+  const { metrics } = gesture
+  const outward = (gesture.subject.side === 'left' ? -1 : 1) * travelled(metrics, gesture.from.x, delta.dx)
   let landing = held.before
   if (gesture.moved) {
     if (held.before.trackId !== null && outward >= SPAN_FLIP_COLUMNS) {
       landing = landWholeDay(doc, held.activityId) ?? landing
     } else if (held.before.trackId === null && -outward >= SPAN_FLIP_COLUMNS) {
-      const column = Math.floor((gesture.from.x + delta.dx) / colWidth)
+      const column = Math.floor(columnPosition(metrics, gesture.from.x + delta.dx))
       landing = landOnTrack(doc, layout, held.activityId, { column }) ?? landing
     }
   }
@@ -427,7 +427,8 @@ function movePreview(
   delta: { dx: number; dy: number },
   mods: Modifiers,
 ): GesturePreview {
-  const { colWidth, pxPerMinute } = gesture.metrics
+  const { metrics } = gesture
+  const { pxPerMinute } = metrics
   const [lead] = gesture.held
   // Below the threshold this is still a click: the landing is where each
   // activity already is, so an adapter that painted it anyway would paint
@@ -436,8 +437,8 @@ function movePreview(
     ? gesture.held.map((held) => ({ activityId: held.activityId, landing: held.before }))
     : landGroup(doc, layout, gesture.held.map((held) => held.activityId), {
       minutes: snapToStep(doc, minutesOf(lead.before.start) + delta.dy / pxPerMinute) - minutesOf(lead.before.start),
-      columns: Math.round(delta.dx / colWidth),
-      dayOf: (dayId) => dayAcross(layout, dayId, delta.dx, colWidth),
+      columns: Math.round(travelled(metrics, gesture.from.x, delta.dx)),
+      dayOf: (dayId) => dayAcross(layout, metrics, dayId, delta.dx),
     })
   return {
     kind: 'move',
@@ -446,6 +447,12 @@ function movePreview(
     landings: landings.map(({ activityId, landing }) => ({ activityId, landing, outline: outlineOf(layout, landing) })),
     copy: mods.copy,
   }
+}
+
+/** How many columns a hand has crossed going `dx` from `fromX`: the columns'
+ *  own widths are the ruler, not their average. */
+function travelled(metrics: BoardMetrics, fromX: number, dx: number): number {
+  return columnPosition(metrics, fromX + dx) - columnPosition(metrics, fromX)
 }
 
 /**
@@ -465,8 +472,8 @@ function movePreview(
  * A Day showing no column is not a candidate: a band there would be drawn
  * nowhere. It also has no width, so it never displaces the Days after it.
  */
-function dayAcross(layout: BoardLayout, fromDayId: string, dx: number, colWidth: number): string | null {
-  const centre = (day: BoardDay): number => (day.firstColumn + day.columnCount / 2) * colWidth
+function dayAcross(layout: BoardLayout, metrics: BoardMetrics, fromDayId: string, dx: number): string | null {
+  const centre = (day: BoardDay): number => edgeOf(metrics, day.firstColumn + day.columnCount / 2)
   const from = layout.days.find((d) => d.dayId === fromDayId)
   if (from === undefined) return null
   const landed = centre(from) + dx
@@ -506,7 +513,7 @@ function createPreview(
   const from = spot?.minutes ?? minutesOf(layout.startTime)
   const span = landBetween(doc, from, from + delta.dy / gesture.metrics.pxPerMinute)
   const across = spot !== null
-    && spansDay(layout, spot.dayId, gesture.from.x, gesture.from.x + delta.dx, gesture.metrics.colWidth)
+    && spansDay(layout, spot.dayId, gesture.from.x, gesture.from.x + delta.dx, gesture.metrics)
   const landing: Landing = {
     dayId: spot?.dayId ?? layout.days[0]?.dayId ?? '',
     // across the whole Day = a common activity, which has no Track at all
@@ -530,11 +537,11 @@ function createPreview(
  * Day, so the gesture's effect could not be seen. The create lands on the
  * Track, and the side handle or `E`+→ promotes it visibly later.
  */
-function spansDay(layout: BoardLayout, dayId: string, fromX: number, toX: number, colWidth: number): boolean {
+function spansDay(layout: BoardLayout, dayId: string, fromX: number, toX: number, metrics: BoardMetrics): boolean {
   const day = layout.days.find((d) => d.dayId === dayId)
   if (day === undefined || day.columnCount < 2) return false
-  const first = (day.firstColumn + 0.5) * colWidth
-  const last = (day.firstColumn + day.columnCount - 0.5) * colWidth
+  const first = edgeOf(metrics, day.firstColumn + 0.5)
+  const last = edgeOf(metrics, day.firstColumn + day.columnCount - 0.5)
   return Math.min(fromX, toX) <= first && Math.max(fromX, toX) >= last
 }
 

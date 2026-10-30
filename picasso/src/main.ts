@@ -24,6 +24,7 @@ import { FIELDS, LIST_ROWS, isList } from './editor.ts'
 import { setActivityCategory } from './model.ts'
 import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
+import { edgeOf } from './board/hit.ts'
 import type { BoardRect, BoardSpot } from './board/hit.ts'
 import { menuFor } from './menu.ts'
 import type { MenuAction } from './menu.ts'
@@ -563,10 +564,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  the same way. */
   function showLanding(held: Grab, landed: PreviewLanding | undefined, index = 0): void {
     if (landed === undefined) return
-    const { colWidth, pxPerMinute } = held.metrics
+    const { pxPerMinute } = held.metrics
     const edge = outlining(held, index)
-    edge.style.left = `${landed.outline.column * colWidth}px`
-    edge.style.width = `${landed.outline.span * colWidth}px`
+    const left = edgeOf(held.metrics, landed.outline.column)
+    edge.style.left = `${left}px`
+    edge.style.width = `${edgeOf(held.metrics, landed.outline.column + landed.outline.span) - left}px`
     edge.style.top = `${landed.outline.offsetMinutes * pxPerMinute}px`
     edge.style.height = `${landed.outline.heightMinutes * pxPerMinute}px`
     readout.textContent = describe(landed.landing)
@@ -579,10 +581,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
    * be left behind.
    */
   function showCreating(held: Grab, outline: Outline, landing: Landing): void {
-    const { colWidth, pxPerMinute } = held.metrics
+    const { pxPerMinute } = held.metrics
     const edge = outlining(held)
-    edge.style.left = `${outline.column * colWidth}px`
-    edge.style.width = `${outline.span * colWidth}px`
+    const left = edgeOf(held.metrics, outline.column)
+    edge.style.left = `${left}px`
+    edge.style.width = `${edgeOf(held.metrics, outline.column + outline.span) - left}px`
     edge.style.top = `${outline.offsetMinutes * pxPerMinute}px`
     edge.style.height = `${outline.heightMinutes * pxPerMinute}px`
     // in words too: on a board as wide as a camp, "all day" versus "one
@@ -753,13 +756,20 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** Everything a gesture needs to know about the board, read once. */
   function measure(cols: Element): BoardMetrics {
     const rect = cols.getBoundingClientRect()
-    const count = cols.querySelectorAll('.board-col').length
+    // the columns' real edges, as the layout engine placed them
+    const edges: number[] = []
+    for (const col of cols.querySelectorAll('.board-col')) {
+      const at = col.getBoundingClientRect()
+      if (edges.length === 0) edges.push(at.left - rect.left)
+      edges.push(at.right - rect.left)
+    }
+    const body = cols.parentElement?.getBoundingClientRect().height ?? 0
     return {
       // scroll-independent on purpose: see BoardMetrics
       originX: rect.left + scrolledX(),
       originY: rect.top + scrolledY(),
-      colWidth: rect.width / Math.max(1, count),
-      pxPerMinute: PX_PER_MINUTE,
+      columnEdges: edges,
+      pxPerMinute: layout.spanMinutes > 0 && body > 0 ? body / layout.spanMinutes : PX_PER_MINUTE,
     }
   }
 

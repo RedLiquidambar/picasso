@@ -90,8 +90,55 @@ export function boxRect(box: BoardBox, pxPerMinute: number): BoxRect {
 export interface BoardMetrics {
   originX: number
   originY: number
-  colWidth: number
+  /**
+   * Where each column starts, in the board's content space, and where the
+   * last one ends: one more edge than there are columns, none at all on a
+   * board with no column. READ OFF THE RENDERED BOARD, never computed from
+   * the document (notes 236): the layout engine decides the widths, and a
+   * second opinion from JavaScript would disagree over rounding, a loading
+   * font or a browser zoom. Columns need not be the same width.
+   */
+  columnEdges: readonly number[]
+  /** The vertical scale, likewise measured: the body's height over its span. */
   pxPerMinute: number
+}
+
+/** The width of the column at `index`, or of the nearest one past either
+ *  end — a hand that leaves the board is measured by the ruler it left on. */
+function widthAt(edges: readonly number[], index: number): number {
+  const last = edges.length - 2
+  if (last < 0) return 1
+  const at = Math.min(Math.max(index, 0), last)
+  return edges[at + 1] - edges[at]
+}
+
+/**
+ * A point's place on the columns, as a column index plus the fraction of that
+ * column it has crossed: 2.5 is the middle of the third. Past either edge it
+ * keeps going at the width of the column it left, so that a distance
+ * travelled is still measurable out there. Inverse of `edgeOf`.
+ */
+export function columnPosition(metrics: BoardMetrics, x: number): number {
+  const edges = metrics.columnEdges
+  if (edges.length < 2) return x
+  if (x < edges[0]) return (x - edges[0]) / widthAt(edges, 0)
+  const last = edges.length - 1
+  if (x >= edges[last]) return last + (x - edges[last]) / widthAt(edges, last - 1)
+  let index = 0
+  while (edges[index + 1] <= x) index++
+  return index + (x - edges[index]) / (edges[index + 1] - edges[index])
+}
+
+/** Where a column position falls, in pixels: `columnPosition` the other way
+ *  round. A whole number is a column's left edge, a half its centre. */
+export function edgeOf(metrics: BoardMetrics, position: number): number {
+  const edges = metrics.columnEdges
+  if (edges.length < 2) return position
+  const index = Math.floor(position)
+  const last = edges.length - 1
+  if (index < 0) return edges[0] + position * widthAt(edges, 0)
+  if (index >= last) return edges[last] + (position - last) * widthAt(edges, last - 1)
+  return edges[index] + (position - index) * (edges[index + 1] - edges[index])
 }
 
 /** A point in the board's own content space — what the conversion above
@@ -128,7 +175,7 @@ export interface BoardSpot {
  */
 export function hitBoard(layout: BoardLayout, metrics: BoardMetrics, point: BoardPoint): BoardSpot | null {
   if (layout.columns.length === 0) return null
-  const index = Math.floor(point.x / metrics.colWidth)
+  const index = Math.floor(columnPosition(metrics, point.x))
   const column = layout.columns[Math.min(Math.max(index, 0), layout.columns.length - 1)]
   const top = minutesOf(layout.startTime)
   const minutes = Math.min(Math.max(top + point.y / metrics.pxPerMinute, top), top + layout.spanMinutes)
@@ -152,10 +199,11 @@ export interface BoardRect {
  */
 function boundsOf(box: BoardBox, metrics: BoardMetrics): BoardRect {
   const rect = boxRect(box, metrics.pxPerMinute)
-  const left = (rect.column + (rect.span * rect.lane) / rect.lanes) * metrics.colWidth
+  const first = rect.column + (rect.span * rect.lane) / rect.lanes
+  const left = edgeOf(metrics, first)
   return {
     left,
-    right: left + (rect.span / rect.lanes) * metrics.colWidth,
+    right: edgeOf(metrics, first + rect.span / rect.lanes),
     top: rect.top,
     bottom: rect.top + rect.height,
   }

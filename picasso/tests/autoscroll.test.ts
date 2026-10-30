@@ -29,7 +29,7 @@ import { AUTOSCROLL_EDGE_PX, AUTOSCROLL_MAX_PX, autoscrollBy } from '../src/drag
 import { createStore } from '../src/store.ts'
 import type { BoardMetrics, EditorStore } from '../src/store.ts'
 import { layoutBoard } from '../src/board/layout.ts'
-import { SHOW, camp, place } from './board-fixtures.ts'
+import { SHOW, camp, place, evenMetrics } from './board-fixtures.ts'
 
 /** The single landing of the move in flight.
  *
@@ -88,7 +88,7 @@ test('both edges of both axes, and a corner travels diagonally', () => {
 
 // ── and now the part that only matters while the board is moving ──
 
-const METRICS: BoardMetrics = { originX: 0, originY: 0, colWidth: 112, pxPerMinute: 1.2 }
+const METRICS = evenMetrics(112, 1.2)
 
 /** A camp of six Days — wider than any window — with one workshop on the
  *  first Day's first timeline. */
