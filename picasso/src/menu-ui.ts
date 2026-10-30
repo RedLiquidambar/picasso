@@ -10,7 +10,7 @@
 // Not tested, like the rest of the DOM adapter: what it does is translate a
 // description into nodes. The description is tested (`menu.ts`).
 
-import type { MenuAction, MenuItem, MenuLeaf, MenuSub } from './menu.ts'
+import type { MenuAction, MenuField, MenuItem, MenuLeaf, MenuSub } from './menu.ts'
 
 /** How long a pointer must rest on a submenu's row before it opens. The delay
  *  exists only on the way IN: it is what stops the flicker as a pointer
@@ -30,7 +30,7 @@ export interface MenuHandle {
 
 export interface MenuOptions {
   /** A label as it is shown: translated, unless the document's own. */
-  say: (item: MenuLeaf | MenuSub) => string
+  say: (item: MenuLeaf | MenuSub | MenuField) => string
   /** The action chosen. The menu has closed by then — except for an item
    *  that `keepOpen`s it, after which the shell calls `update`. */
   onPick: (action: MenuAction) => void
@@ -59,7 +59,10 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
   let timer: ReturnType<typeof setTimeout> | null = null
   let closed = false
 
-  const enabled = (item: MenuItem | undefined): item is MenuLeaf | MenuSub =>
+  /** What a field's input hands over, when it holds a number the field accepts. */
+  const commits = new WeakMap<HTMLInputElement, () => void>()
+
+  const enabled = (item: MenuItem | undefined): item is MenuLeaf | MenuSub | MenuField =>
     item !== undefined && item.type !== 'separator' && !item.disabled
 
   function rowsOf(level: Level): HTMLElement[] {
@@ -70,6 +73,9 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
   function activate(level: Level, index: number): void {
     level.active = index
     rowsOf(level).forEach((row, i) => { row.classList.toggle('picasso-menu-on', i === index) })
+    // a row holding a number is typed into the moment the keyboard arrives
+    const input = rowsOf(level)[index]?.querySelector('input')
+    if (input instanceof HTMLInputElement && document.activeElement !== input) { input.focus(); input.select() }
   }
 
   /** Close every panel deeper than `depth`. Immediate, always. */
@@ -102,6 +108,10 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
         const rule = el('li', 'picasso-menu-rule')
         rule.setAttribute('role', 'separator')
         node.append(rule)
+        return
+      }
+      if (item.type === 'field') {
+        node.append(paintField(level, item, i))
         return
       }
       const row = el('li', 'picasso-menu-row')
@@ -161,6 +171,41 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       node.append(row)
     })
     return level
+  }
+
+  /** A row holding a number to type: the label, the input, the unit said
+   *  small. Enter writes it — if it is a number the field accepts, and a
+   *  value outside the range keeps the menu open and says so — and a press on
+   *  the row is a press on the input. */
+  function paintField(level: Level, item: MenuField, index: number): HTMLElement {
+    const row = el('li', 'picasso-menu-row picasso-menu-field')
+    row.setAttribute('role', 'menuitem')
+    const text = el('span', 'picasso-menu-text')
+    text.textContent = options.say(item)
+    const input = document.createElement('input')
+    input.type = 'number'
+    input.className = 'picasso-menu-number'
+    input.min = String(item.min)
+    input.max = String(item.max)
+    input.step = item.whole ? '1' : '0.5'
+    input.value = String(item.value)
+    input.ariaLabel = text.textContent
+    const unit = el('span', 'picasso-menu-hint')
+    unit.textContent = options.say({ ...item, label: item.unit })
+    row.append(text, input, unit)
+    commits.set(input, () => {
+      const value = input.valueAsNumber
+      const ok = Number.isFinite(value) && value >= item.min && value <= item.max && (!item.whole || Number.isInteger(value))
+      input.classList.toggle('picasso-menu-invalid', !ok)
+      if (ok) finish({ ...item.action, value })
+    })
+    input.addEventListener('input', () => { input.classList.remove('picasso-menu-invalid') })
+    row.addEventListener('pointerenter', () => {
+      const depth = levels.indexOf(level)
+      if (depth >= 0) { if (timer !== null) { clearTimeout(timer); timer = null }; activate(level, index); trim(depth) }
+    })
+    row.addEventListener('click', (event) => { event.stopPropagation(); input.focus(); input.select() })
+    return row
   }
 
   /** Open the submenu of `level`'s row `index`, if it is not already. */
@@ -255,6 +300,19 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
   }
 
   function keys(event: KeyboardEvent): void {
+    // inside a number, the keys are the number's: Enter writes it, Escape
+    // closes, the arrows step it, and nothing else is the menu's business
+    const typing = event.target instanceof HTMLInputElement && event.target.closest('.picasso-menu') !== null
+    if (typing) {
+      const input = event.target as HTMLInputElement
+      if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); commits.get(input)?.(); return }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return }
+      if (event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); step(event.shiftKey ? -1 : 1); return }
+      // the rows are still walked with the arrows' vertical pair only on a
+      // row that is not a number: here Up and Down belong to the input
+      event.stopPropagation()
+      return
+    }
     const level = levels[levels.length - 1]
     const item = level.items[level.active]
     const handled = (): void => { event.preventDefault(); event.stopPropagation() }
@@ -282,6 +340,7 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
         handled()
         if (!enabled(item)) return
         if (item.type === 'submenu') { openSub(level, level.active); step(1) }
+        else if (item.type === 'field') { rowsOf(level)[level.active]?.querySelector('input')?.focus() }
         else if (item.keepOpen === true) options.onPick(item.action)
         else finish(item.action)
         return

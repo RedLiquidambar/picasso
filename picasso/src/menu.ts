@@ -10,7 +10,9 @@
 // DOCUMENT's own words (a Category's name), marked `literal` because a
 // translation of a name someone typed would be a bug.
 
+import { ROW_HEIGHT_RANGE, SLOT_RANGE, WIDTH_RANGE, resolveView } from './model.ts'
 import type { PlanningDoc } from './model.ts'
+import { DEFAULT_ROW_HEIGHT_EM, pointsOfEm } from './board/units.ts'
 
 /** What choosing an item does. The shell turns each into a store call; the
  *  menu itself does none of them. */
@@ -29,6 +31,10 @@ export type MenuAction =
   | { kind: 'delete' }
   | { kind: 'create' }
   | { kind: 'help' }
+  /** A number the board's shape is set by, in the unit its menu row shows:
+   *  minutes, points or characters. The component fills `value` in from what
+   *  was typed; the template carries the current one. */
+  | { kind: 'setting'; setting: 'slot' | 'rowHeight' | 'trackWidth'; trackId?: string; value: number }
 
 export interface MenuLeaf {
   type: 'item'
@@ -67,15 +73,36 @@ export interface MenuRule {
   type: 'separator'
 }
 
-export type MenuItem = MenuLeaf | MenuSub | MenuRule
+/** A row that holds a number to type instead of a choice to make. */
+export interface MenuField {
+  type: 'field'
+  label: string
+  /** The current value, and how it is read: a unit said small after it. */
+  value: number
+  unit: string
+  min: number
+  max: number
+  /** Whole numbers only (minutes), or any (points, characters). */
+  whole: boolean
+  action: Extract<MenuAction, { kind: 'setting' }>
+  disabled: boolean
+}
+
+export type MenuItem = MenuLeaf | MenuSub | MenuRule | MenuField
 
 /** What was right-clicked, as the menu needs to know it. */
 export interface MenuTarget {
   /** The activities the menu acts on: the selection, which the shell has
    *  already made to include what was pointed at (notes 57). */
   selected: readonly string[]
-  /** An activity's box, or a slot of empty grid. */
-  pointing: 'activity' | 'slot'
+  /** An activity's box, a slot of empty grid, the time axis, or a Track's
+   *  header cell (notes 245). */
+  pointing: 'activity' | 'slot' | 'axis' | 'track'
+  /** For `track`: which Track, and its width as drawn now in characters —
+   *  measured by the shell, since the default is the stylesheet's and the
+   *  document does not know it. */
+  trackId?: string
+  measuredWidth?: number
   /** Whether the clipboard holds anything. */
   canPaste: boolean
 }
@@ -94,6 +121,8 @@ const leaf = (label: string, action: MenuAction, disabled = false): MenuLeaf =>
  * day` for one on a Track. Everything else that can apply to many does.
  */
 export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
+  if (target.pointing === 'axis') return axisMenu(doc)
+  if (target.pointing === 'track') return trackMenu(doc, target)
   const chosen = doc.activities.filter((a) => target.selected.includes(a.id))
   const paste = leaf('Paste', { kind: 'paste' }, !target.canPaste)
   const here = leaf('New activity here', { kind: 'create' })
@@ -162,3 +191,36 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
 }
 
 const rule = (): MenuRule => ({ type: 'separator' })
+
+const tenth = (n: number): number => Math.round(n * 10) / 10
+
+/** The two things a right-click on the hours sets, worded so they cannot be
+ *  taken for each other: how much TIME a row covers, how TALL it is. */
+function axisMenu(doc: PlanningDoc): MenuItem[] {
+  const height = resolveView(doc).rowHeight ?? DEFAULT_ROW_HEIGHT_EM
+  return [
+    {
+      type: 'field', label: 'Time per row', unit: 'min', whole: true, disabled: false,
+      value: doc.grid.slotMinutes, min: SLOT_RANGE.min, max: SLOT_RANGE.max,
+      action: { kind: 'setting', setting: 'slot', value: doc.grid.slotMinutes },
+    },
+    {
+      type: 'field', label: 'Row height', unit: 'pt', whole: false, disabled: false,
+      value: pointsOfEm(height), min: pointsOfEm(ROW_HEIGHT_RANGE.min), max: pointsOfEm(ROW_HEIGHT_RANGE.max),
+      action: { kind: 'setting', setting: 'rowHeight', value: pointsOfEm(height) },
+    },
+  ]
+}
+
+/** What a right-click on a Track's name sets: the column's width, as a
+ *  number — which is what two Tracks of exactly the same width need. */
+function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
+  const track = doc.tracks.find((t) => t.id === target.trackId)
+  if (track === undefined) return []
+  const value = tenth(track.width ?? target.measuredWidth ?? 16)
+  return [{
+    type: 'field', label: 'Column width', unit: 'characters', whole: false, disabled: false,
+    value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
+    action: { kind: 'setting', setting: 'trackWidth', trackId: track.id, value },
+  }]
+}

@@ -91,6 +91,23 @@ export function addTrack(doc: PlanningDoc, track: { label: string }): PlanningDo
   return { ...doc, tracks: [...doc.tracks, { id: crypto.randomUUID(), label: track.label }] }
 }
 
+/** The rows' span in minutes — which is also the snap step (notes 228). */
+export const SLOT_RANGE = { min: 1, max: 240 } as const
+
+/**
+ * The span of one row, in minutes: the snap step and the line density at
+ * once. NO activity is rewritten: one at 15:45 keeps 15:45 when the rows
+ * become half-hours and is drawn at half a row; only its next move or resize
+ * snaps to the new step. Pure; a span that is not a whole number of minutes
+ * in range throws.
+ */
+export function setSlotMinutes(doc: PlanningDoc, minutes: number): PlanningDoc {
+  if (!Number.isInteger(minutes) || minutes < SLOT_RANGE.min || minutes > SLOT_RANGE.max) {
+    throw new Error(`picasso model: row span ${JSON.stringify(minutes)} is not a whole number of minutes from ${SLOT_RANGE.min} to ${SLOT_RANGE.max}`)
+  }
+  return { ...doc, grid: { ...doc.grid, slotMinutes: minutes } }
+}
+
 /** A Track's width in `ch`, on every Day at once, or back to the default
  *  with null. Pure; a width outside the range a column can have throws. */
 export function setTrackWidth(doc: PlanningDoc, trackId: string, width: number | null): PlanningDoc {

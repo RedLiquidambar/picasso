@@ -25,7 +25,7 @@ import { FIELDS, LIST_ROWS, isList } from './editor.ts'
 import { setActivityCategory } from './model.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
-import { edgeOf } from './board/hit.ts'
+import { columnPosition, edgeOf } from './board/hit.ts'
 import type { BoardRect, BoardSpot } from './board/hit.ts'
 import { menuFor } from './menu.ts'
 import type { MenuAction } from './menu.ts'
@@ -451,7 +451,16 @@ function planningView(doc: PlanningDoc): HTMLElement {
   view.addEventListener('contextmenu', (event) => {
     if (store.mode !== 'edit') return
     const at = event.target instanceof Element ? event.target : null
-    if (at === null || at.closest('.activity-card') || !at.closest('.board-cols')) return
+    if (at === null || at.closest('.activity-card')) return
+    // the hours, and a Track's name: menus of the board's shape (notes 239, 245)
+    const axis = at.closest('.board-axis') !== null
+    const named = at.closest<HTMLElement>('.board-cell-track')
+    if (axis || named !== null) {
+      event.preventDefault()
+      shapeMenu(event, axis ? null : layout.columns[Number(named?.dataset.column)]?.trackId ?? null, named)
+      return
+    }
+    if (!at.closest('.board-cols')) return
     event.preventDefault()
     menu?.close()
     // a Ctrl-click (a right-click on a Mac) pressed as a left button first:
@@ -492,6 +501,34 @@ function planningView(doc: PlanningDoc): HTMLElement {
     })
   })
 
+  /** The menu of the board's shape: the rows' span and height from the hours,
+   *  a column's width from its Track's name. A number typed, one undo entry. */
+  function shapeMenu(event: MouseEvent, trackId: string | null, header: HTMLElement | null): void {
+    menu?.close()
+    abandon()
+    if (store.editor !== null) store.commitEditor()
+    let measuredWidth: number | undefined
+    if (header !== null) {
+      // the width as drawn, in characters of the board's font: a probe one `ch` wide
+      const probe = document.createElement('div')
+      probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch'
+      header.append(probe)
+      const ch = probe.getBoundingClientRect().width
+      probe.remove()
+      if (ch > 0) measuredWidth = header.getBoundingClientRect().width / ch
+    }
+    const itemsNow = () => menuFor(store.doc, trackId === null
+      ? { selected: [], pointing: 'axis', canPaste: false }
+      : { selected: [], pointing: 'track', canPaste: false, trackId, ...(measuredWidth === undefined ? {} : { measuredWidth }) })
+    if (itemsNow().length === 0) return
+    menu = showMenu(itemsNow(), { x: event.clientX, y: event.clientY }, {
+      say: (item) => 'literal' in item && item.literal === true ? item.label : t(item.label),
+      onPick: (action) => {
+        if (action.kind === 'setting') store.setShape(action.setting, action.value, action.trackId)
+      },
+    })
+  }
+
   function doMenuAction(action: MenuAction, spot: BoardSpot): void {
     switch (action.kind) {
       case 'edit': store.openEditor(store.selection.ids); break
@@ -504,7 +541,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'contract': store.spanSelection('left'); break
       case 'delete': store.deleteSelection(); break
       case 'create': store.createHere(spot); break
-      case 'help': break
+      case 'help': case 'setting': break
     }
   }
 
@@ -895,11 +932,29 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const was = board.querySelector('.board')
     const left = was?.scrollLeft ?? 0
     const top = was?.scrollTop ?? 0
+    // the columns and the scale as they were, measured before they change
+    const wasCols = board.querySelector<HTMLElement>('.board-cols')
+    const before = wasCols === null ? null : measure(wasCols)
     const next = paint()
     board.replaceWith(next)
     board = next
     const now = next.querySelector('.board')
     if (now) { now.scrollLeft = left; now.scrollTop = top }
+    // A change of the board's SHAPE — a column's width, the rows' span or
+    // height — moves every pixel offset, so the same scroll would point
+    // somewhere else. The leftmost visible column and the topmost visible
+    // minute stay where they are (notes 243).
+    const nowCols = next.querySelector<HTMLElement>('.board-cols')
+    if (now && before !== null && nowCols !== null) {
+      const after = measure(nowCols)
+      const moved = after.columnEdges.length !== before.columnEdges.length
+        || after.columnEdges.some((edge, i) => Math.abs(edge - before.columnEdges[i]) > 0.5)
+        || Math.abs(after.pxPerMinute - before.pxPerMinute) > 1e-6
+      if (moved) {
+        now.scrollLeft = edgeOf(after, columnPosition(before, left))
+        now.scrollTop = (top / before.pxPerMinute) * after.pxPerMinute
+      }
+    }
     // after the scroll is carried over, so that what the reader was looking
     // at is the starting point and only a selection off-screen moves it
     reveal()

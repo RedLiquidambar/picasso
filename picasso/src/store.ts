@@ -46,7 +46,8 @@ import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
-import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
+import { emOfPoints } from './board/units.ts'
+import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -254,6 +255,11 @@ export interface EditorStore {
    *  as a step of its one. Nothing when already so. False in show mode, with
    *  nothing selected, or for an entry the planning does not hold. */
   toggleReference(field: 'responsible' | 'team', id: string, on: boolean): boolean
+  /** Set one number of the board's shape — the rows' span in minutes, their
+   *  height in points, a Track's width in characters — as ONE undo entry, and
+   *  none when it is already so. No activity's time is touched. False in show
+   *  mode, mid-gesture, with a card open, or for a value out of range. */
+  setShape(setting: 'slot' | 'rowHeight' | 'trackWidth', value: number, trackId?: string): boolean
   /** A context menu opened and one closed: whatever changed between them is
    *  ONE undo entry, and an open that changed nothing costs none (notes 218). */
   beginMenu(): void
@@ -961,6 +967,22 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (!current.activities.some((a) => ids.includes(a.id) && held(a).includes(id) !== on)) return true
       commit(field === 'responsible' ? toggleActivityResponsible(current, ids, id, on) : toggleActivityTeam(current, ids, id, on), selection)
       if (menuTicks !== null) menuTicks += 1
+      return true
+    },
+
+    setShape(setting, value, trackId) {
+      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      let next: PlanningDoc
+      try {
+        next = setting === 'slot' ? setSlotMinutes(current, value)
+          : setting === 'rowHeight' ? setRowHeight(current, emOfPoints(value))
+          : setTrackWidth(current, trackId ?? '', value)
+      } catch {
+        return false
+      }
+      // already so: the menu was answered, and nothing is an edit
+      if (JSON.stringify(next) === JSON.stringify(current)) return true
+      commit(next, selection)
       return true
     },
 
