@@ -408,16 +408,16 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const widthPx = grip.closest('.board-corner')?.getBoundingClientRect().width ?? 0
       subject = { kind: 'width', trackId: null, edgeX: 0, widthPx, chPx }
     } else {
-      // the column whose right edge is this grip's: a Track heads one per Day
       const edges = metrics.columnEdges
-      const x = grip.getBoundingClientRect().right + scrolledX() - metrics.originX
-      let at = -1
-      edges.slice(1).forEach((edge, i) => { if (at < 0 || Math.abs(edge - x) < Math.abs(edges[at + 1] - x)) at = i })
-      if (at < 0) return
+      const at = Number(grip.dataset.column)
+      if (!(at >= 0) || edges.length <= at + 1) return
       subject = { kind: 'width', trackId: grip.dataset.trackId, edgeX: edges[at + 1], widthPx: edges[at + 1] - edges[at], chPx }
     }
     if (subject.widthPx > 0 && store.beginGesture(subject, metrics, pointIn(metrics, event))) {
       hold(grip, metrics, cols, event, 'board-grip-dragging')
+      // the hand is on the header, at the board's top edge: the board must not
+      // scroll up from under it, which is all that edge would ask of it
+      if (grab !== null) grab.vertical = false
     }
   }
 
@@ -446,6 +446,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       pointer: { clientX: event.clientX, clientY: event.clientY },
       mods: { copy: copying(event) },
       scrolling: null,
+      vertical: true,
       // no scroller yet means nothing to scroll, which is a limit of zero
       maxLeft: scrolling === null ? 0 : Math.max(0, scrolling.scrollWidth - scrolling.clientWidth),
       maxTop: scrolling === null ? 0 : Math.max(0, scrolling.scrollHeight - scrolling.clientHeight),
@@ -879,8 +880,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
    */
   /** Where the board is scrolled now, against the limits taken at the grab. */
   const roomOf = (scrolling: Element, held: Grab): ScrollRoom => ({
-    left: scrolling.scrollLeft, top: scrolling.scrollTop,
-    maxLeft: held.maxLeft, maxTop: held.maxTop,
+    left: scrolling.scrollLeft, top: held.vertical ? scrolling.scrollTop : 0,
+    maxLeft: held.maxLeft, maxTop: held.vertical ? held.maxTop : 0,
   })
 
   function keepUp(): void {
@@ -1697,6 +1698,9 @@ interface Grab {
    *  measured against (see `ScrollRoom`). */
   maxLeft: number
   maxTop: number
+  /** False for a gesture that has no business with the board's vertical scroll
+   *  — a column pulled by the header, whose hand sits at the top edge. */
+  vertical: boolean
 }
 
 /** The planning currently on screen and the way to write it back. ONE

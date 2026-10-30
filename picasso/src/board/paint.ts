@@ -83,17 +83,24 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
       node.title = cell.text
       node.style.gridArea = `${r + 1} / ${cell.firstColumn + 1} / ${r + 2} / span ${cell.span}`
       if (opensDay(cell.firstColumn)) node.classList.add('board-day-start')
-      // a Track's name has an edge to pull, in edit mode only: which Track it
-      // belongs to, when the editor asks
-      const track = layout.columns[cell.firstColumn + cell.span - 1]
-      if (view.mode === 'edit' && row.kind === 'track' && track !== undefined) {
-        const grip = el('div', 'board-grip')
-        grip.dataset.trackId = track.trackId
-        node.append(grip)
-      }
       headCols.append(node)
     }
   })
+  // The edges to pull, in edit mode only: one per column, over the band's
+  // whole height rather than beside a name, on the very template the band
+  // and the body share. Each says which Track it belongs to and which column
+  // it ends, when the editor asks.
+  if (view.mode === 'edit') {
+    const grips = el('div', 'board-grips')
+    for (const column of layout.columns) {
+      const grip = el('div', 'board-grip')
+      grip.dataset.trackId = column.trackId
+      grip.dataset.column = String(column.index)
+      grip.style.gridColumn = `${column.index + 1}`
+      grips.append(grip)
+    }
+    headCols.append(grips)
+  }
   // the time axis's own edge, pulled the same way
   if (view.mode === 'edit') {
     const grip = el('div', 'board-grip board-grip-axis')

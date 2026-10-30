@@ -823,7 +823,18 @@ body {
 /* The edge of a Track's name, and the axis's, where a column is pulled wider
    or narrower (edit mode only: the painter makes none in show mode). Inside
    the cell, which clips what overflows it, and nowhere else on the board. */
-.board-cell { position: relative; }
+.board-head-cols { position: relative; }
+/* the same template as the band, laid over it: a grip per column, at its
+   right edge, down the band's whole height */
+.board-grips {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: var(--board-columns);
+  pointer-events: none;
+  z-index: 2;
+}
+.board-grips > .board-grip { justify-self: end; }
 .board-grip {
   position: absolute;
   top: 0;
@@ -832,7 +843,9 @@ body {
   width: calc(6 * var(--px));
   z-index: 1;
   cursor: col-resize;
+  pointer-events: auto;
 }
+.board-grips > .board-grip { position: relative; grid-row: 1; }
 .board-grip-dragging { cursor: col-resize; }
 /* the line the edge would be left on, and the width said beside it */
 .board-guide {
