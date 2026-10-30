@@ -198,6 +198,23 @@ body {
   min-width: 0;
 }
 
+/* The zoom, under the board's scrollbar at the right (notes 238). */
+.picasso-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  padding: 0.15rem 0.75rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.picasso-zoom-range { width: 9rem; }
+.picasso-zoom-value { min-width: 3.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.picasso-zoom-step { padding: 0 0.5rem; }
+
+@media print { .picasso-zoom { display: none; } }
+
 /* Floats over the planning rather than taking room from it: the board keeps
    its width, and the panel leaves when the pointer does. */
 .picasso-history {
@@ -400,12 +417,22 @@ body {
 
 .board {
   grid-area: board;
-  --board-axis-width: 6.5rem;
-  --board-col-width: 7rem;
-  --board-row-height: 1.5rem;
+  /* ZOOM IS ONE FONT-SIZE MULTIPLIER (notes 241): `--u` is the board's font
+     size and every length below is a multiple of it, so one property on the
+     root (`--zoom`, set by the shell) scales the grid, the header band, the
+     text and the handles together — and the container rungs further down,
+     which are `em` of the boxes' own font, keep landing on whole lines.
+     `--px` is a pixel that follows the zoom, for what is drawn in pixels. */
+  --u: calc(0.8rem * var(--zoom, 1));
+  --px: calc(1px * var(--zoom, 1));
+  --board-axis-width: calc(8.125 * var(--u));
+  --board-col-width: calc(8.75 * var(--u));
+  --board-row-height: calc(1.875 * var(--u));
+  /* one row of the grid: 18px at the default step and 100% */
+  --row-height: calc(1.40625 * var(--u));
   min-height: 0;
   overflow: auto;
-  font-size: 0.8rem;
+  font-size: var(--u);
   line-height: 1.2;
 }
 
@@ -414,6 +441,8 @@ body {
   display: flex;
   width: max-content;
 }
+
+.board-body { height: calc(var(--height-rows) * var(--row-height)); }
 
 .board-head {
   position: sticky;
@@ -458,7 +487,7 @@ body {
      text, and a single-timeline Day's date must end in "…", not be cut */
   display: block;
   line-height: var(--board-row-height);
-  padding: 0 0.35rem;
+  padding: 0 calc(0.4375 * var(--u));
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -469,7 +498,7 @@ body {
   text-align: right;
   color: var(--muted);
   font-weight: 700;
-  font-size: 0.75rem;
+  font-size: 0.9375em;
 }
 
 .board-cell {
@@ -522,6 +551,7 @@ body {
   position: absolute;
   left: 0;
   right: 0;
+  top: calc(var(--offset-rows) * var(--row-height));
   /* the steps between the hours are dashed */
   border-top: 1px dashed var(--rule-hour);
 }
@@ -530,8 +560,9 @@ body {
 
 .board-time {
   position: absolute;
-  right: 0.35rem;
-  padding-top: 0.1rem;
+  top: calc(var(--offset-rows) * var(--row-height));
+  right: calc(0.4375 * var(--u));
+  padding-top: calc(0.125 * var(--u));
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -572,13 +603,15 @@ body {
   --lanes: 1;
   --gutter: 1px;
   --edge: 0px;
+  --offset: calc(var(--offset-rows) * var(--row-height));
+  --height: calc(var(--height-rows) * var(--row-height));
   margin-left: calc(100% * var(--lane) / var(--lanes) + var(--edge) + var(--gutter));
   width: calc(100% / var(--lanes) - var(--edge) - 2 * var(--gutter));
   /* the same gutter above and below, so the margin is even on every side */
   margin-top: calc(var(--offset) + var(--gutter));
   height: calc(var(--height) - 2 * var(--gutter));
   min-width: 0;
-  padding: 2px 4px 1px;
+  padding: calc(2 * var(--px)) calc(4 * var(--px)) var(--px);
   /* NOT overflow: hidden — the edge handles overflow this box by three
      pixels, and a box that clipped itself would clip them away with the
      words (notes 78). The text is clipped by .board-box-content instead. */
@@ -588,7 +621,7 @@ body {
     inset 0 0 0 1px rgb(0 0 0 / 0.14),
     inset 0 1px 0 rgb(255 255 255 / 0.3),
     0 1px 1px rgb(0 0 0 / 0.2);
-  font-size: 0.75rem;
+  font-size: 0.9375em;
   line-height: 1.15;
   /* a long name wraps inside its box instead of widening the column —
      hyphenated first (French rules: the shell's <html lang="fr">), broken
@@ -643,7 +676,7 @@ body {
 
 .board-box-inset {
   z-index: 2;
-  --gutter: 6px;
+  --gutter: calc(6 * var(--px));
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2), 0 1px 3px rgb(0 0 0 / 0.35);
 }
 /* The Responsibles and the Teams (notes 204, 212; re-decided by hand after the
@@ -667,7 +700,7 @@ body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 0.4em;
   align-content: start;
-  font-size: 0.7rem;
+  font-size: 0.9333em;
   line-height: 1.15;
   overflow: hidden;
 }
@@ -741,25 +774,25 @@ body {
 
 .board-handle-top,
 .board-handle-bottom {
-  left: -3px;
-  right: -3px;
-  height: calc(3px + min(12px, 30%));
+  left: calc(-3 * var(--px));
+  right: calc(-3 * var(--px));
+  height: calc(3 * var(--px) + min(12 * var(--px), 30%));
   cursor: ns-resize;
 }
 
-.board-handle-top { top: -3px; }
-.board-handle-bottom { bottom: -3px; }
+.board-handle-top { top: calc(-3 * var(--px)); }
+.board-handle-bottom { bottom: calc(-3 * var(--px)); }
 
 .board-handle-left,
 .board-handle-right {
-  top: -3px;
-  bottom: -3px;
-  width: calc(3px + min(14px, 25%));
+  top: calc(-3 * var(--px));
+  bottom: calc(-3 * var(--px));
+  width: calc(3 * var(--px) + min(14 * var(--px), 25%));
   cursor: ew-resize;
 }
 
-.board-handle-left { left: -3px; }
-.board-handle-right { right: -3px; }
+.board-handle-left { left: calc(-3 * var(--px)); }
+.board-handle-right { right: calc(-3 * var(--px)); }
 
 .board-box-float {
   position: absolute !important;

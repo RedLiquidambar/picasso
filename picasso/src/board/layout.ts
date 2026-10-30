@@ -31,7 +31,7 @@ export { ENGLISH_NAMES } from './header.ts'
 export type { DateNames, HeaderCell, HeaderRow } from './header.ts'
 // the forward half of the board's geometry: where a box is drawn, at a
 // scale its surface owns. Its inverse joins it here when the drag needs it.
-export { boxRect, hitBoard } from './hit.ts'
+export { boxRect, boxRows, hitBoard } from './hit.ts'
 export type { BoardMetrics, BoardPoint, BoardSpot, BoxRect } from './hit.ts'
 export type { Ink } from './ink.ts'
 
@@ -142,6 +142,9 @@ export interface BoardLayout {
   endTime: TimeOfDay
   /** The grid's height, in minutes. */
   spanMinutes: number
+  /** Minutes in one row of the grid: the planning's step, or an hour where
+   *  a hand-edited file carries one that cannot be a step. */
+  slotMinutes: number
   days: BoardDay[]
   columns: BoardColumn[]
   gridlines: Gridline[]
@@ -174,8 +177,11 @@ export interface OutOfBounds {
  * 0 or negative step falls back to one line an hour rather than looping
  * forever — a board with coarser lines beats a frozen tab.
  */
-function gridlines(start: number, end: number, slotMinutes: number): Gridline[] {
-  const step = Number.isFinite(slotMinutes) && slotMinutes > 0 ? slotMinutes : 60
+function stepOf(slotMinutes: number): number {
+  return Number.isFinite(slotMinutes) && slotMinutes > 0 ? slotMinutes : 60
+}
+
+function gridlines(start: number, end: number, step: number): Gridline[] {
   const lines: Gridline[] = []
   for (let at = start; at < end; at += step) {
     lines.push({ offset: at - start, time: timeOf(at), hour: at % 60 === 0 })
@@ -308,9 +314,10 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     startTime: doc.grid.startTime,
     endTime: doc.grid.endTime,
     spanMinutes: end - start,
+    slotMinutes: stepOf(doc.grid.slotMinutes),
     days,
     columns,
-    gridlines: gridlines(start, end, doc.grid.slotMinutes),
+    gridlines: gridlines(start, end, stepOf(doc.grid.slotMinutes)),
     headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
     boxes,
     blocks: boardBlocks(doc, find),

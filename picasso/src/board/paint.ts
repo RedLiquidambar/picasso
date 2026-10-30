@@ -20,16 +20,12 @@
 // with a sticky piece whose containing block spans the whole board.
 
 import { t } from '../i18n.ts'
-import { boxRect } from './layout.ts'
+import { boxRect, boxRows } from './layout.ts'
 import type { BoardBlock, BoardBox, BoardLayout, BoardMode, OutOfBounds } from './layout.ts'
 
-/** The on-screen scale: 18px for a fifteen-minute step, the height of a
- *  spreadsheet row the reader already knows. Exported because a gesture has
- *  to turn pixels back into minutes with the very same number — this is the
- *  screen surface's scale, and print and phone mode each own theirs. */
-export const PX_PER_MINUTE = 1.2
-
-const px = (minutes: number) => `${minutes * PX_PER_MINUTE}px`
+/** A count of rows, as the stylesheet's own vocabulary: it multiplies by
+ *  `--row-height` (notes 240), so this file holds no pixels and no zoom. */
+const rows = (n: number) => String(n)
 
 function el(tag: string, className: string, text?: string): HTMLElement {
   const node = document.createElement(tag)
@@ -89,18 +85,18 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
 
   // ── body: time axis + columns ──
   const body = el('div', 'board-body')
-  body.style.height = px(layout.spanMinutes)
+  body.style.setProperty('--height-rows', rows(layout.spanMinutes / layout.slotMinutes))
 
   const axis = el('div', 'board-axis')
   const lines = el('div', 'board-lines')
   for (const line of layout.gridlines) {
     const rule = el('div', line.hour ? 'board-line board-line-hour' : 'board-line')
-    rule.style.top = px(line.offset)
+    rule.style.setProperty('--offset-rows', rows(line.offset / layout.slotMinutes))
     lines.append(rule)
     axis.append(rule.cloneNode())
     if (line.hour) {
       const label = el('div', 'board-time', line.time)
-      label.style.top = px(line.offset)
+      label.style.setProperty('--offset-rows', rows(line.offset / layout.slotMinutes))
       axis.append(label)
     }
   }
@@ -116,7 +112,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
     cols.append(col)
   }
   const selected = new Set(view.selected ?? [])
-  for (const box of layout.boxes) cols.append(paintBox(box, selected, view.mode === 'edit'))
+  for (const box of layout.boxes) cols.append(paintBox(box, layout.slotMinutes, selected, view.mode === 'edit'))
   body.append(axis, cols)
   board.append(head, body)
 
@@ -183,8 +179,11 @@ function paintNotice(layout: BoardLayout): HTMLElement | null {
  *  Where it goes is `boxRect`'s answer, not this function's; what is left
  *  here is the stylesheet's own vocabulary — CSS counts its grid lines from
  *  1, and its columns carry a 1px rule the first lane has to clear. */
-function paintBox(box: BoardBox, selected: ReadonlySet<string>, editing: boolean): HTMLElement {
-  const rect = boxRect(box, PX_PER_MINUTE)
+function paintBox(box: BoardBox, slotMinutes: number, selected: ReadonlySet<string>, editing: boolean): HTMLElement {
+  // only the columns and the lane come from the rectangle: its pixels are
+  // the stylesheet's, from the rows below
+  const rect = boxRect(box, 1)
+  const at = boxRows(box, slotMinutes)
   const node = el('div', box.ink === null ? 'board-box board-box-plain' : `board-box board-ink-${box.ink}`)
   // what did I grab, when the editor asks: a DOM question, answered by the
   // DOM — where it lands is arithmetic and stays arithmetic
@@ -194,8 +193,8 @@ function paintBox(box: BoardBox, selected: ReadonlySet<string>, editing: boolean
   if (box.common) node.classList.add('board-box-band')
   if (box.inset) node.classList.add('board-box-inset')
   // the stylesheet trims a gutter off every side of this rectangle
-  node.style.setProperty('--offset', `${rect.top}px`)
-  node.style.setProperty('--height', `${rect.height}px`)
+  node.style.setProperty('--offset-rows', rows(at.top))
+  node.style.setProperty('--height-rows', rows(at.height))
   // its lane, as a fraction of its span: percentages of a grid item's
   // margin and width resolve against its grid area, i.e. its columns
   node.style.setProperty('--lane', String(rect.lane))

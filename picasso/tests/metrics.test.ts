@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { boxRect, hitBoard, layoutBoard } from '../src/board/layout.ts'
+import { boxRect, boxRows, hitBoard, layoutBoard } from '../src/board/layout.ts'
 import type { BoardMetrics } from '../src/board/layout.ts'
 import { columnPosition, edgeOf, hitRect, nearestBox } from '../src/board/hit.ts'
 import { SHOW, boxOf, camp, evenMetrics, place } from './board-fixtures.ts'
@@ -71,4 +71,14 @@ test('rows times the row height are the inverse geometry’s pixels (notes 240)'
     assert.ok(Math.abs((box.offset / step) * rowHeight - rect.top) < 1e-9)
     assert.ok(Math.abs((box.height / step) * rowHeight - rect.height) < 1e-9)
   }
+})
+
+test('the painter’s rows are the minutes over the step, fractional off the grid (notes 240)', () => {
+  let doc = camp(1, ['A'])
+  doc = { ...doc, grid: { ...doc.grid, slotMinutes: 30 } }
+  let id: string
+  ;[doc, id] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '15:45', end: '16:30', label: 'Jeu' })
+  const rows = boxRows(boxOf(doc, id), layoutBoard(doc, SHOW).slotMinutes)
+  // the grid opens at 07:00: 15:45 is 525 minutes down, row 17.5 of 30
+  assert.deepEqual([rows.top, rows.height], [17.5, 1.5])
 })

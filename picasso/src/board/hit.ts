@@ -76,6 +76,17 @@ export function boxRect(box: BoardBox, pxPerMinute: number): BoxRect {
 }
 
 /**
+ * A box's place down the grid in ROWS of `slotMinutes`, fractional where an
+ * activity sits off the grid (15:45 on a half-hour grid is row 17.5). What
+ * the painter hands the stylesheet, which owns the one multiplication by the
+ * row height: the painter holds no pixels and no zoom (notes 240). Pinned
+ * to `boxRect` by a test, since the two are the same minutes in two units.
+ */
+export function boxRows(box: BoardBox, slotMinutes: number): { top: number; height: number } {
+  return { top: box.offset / slotMinutes, height: box.height / slotMinutes }
+}
+
+/**
  * What a surface measured off its own board, ONCE, at the start of a
  * gesture (notes 70). Plain numbers, so a test supplies them and phone mode
  * and the print path supply their own.

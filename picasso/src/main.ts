@@ -15,6 +15,7 @@ import { UNTITLED, planningFrom } from './boot.ts'
 import { createHistory } from './history.ts'
 import type { HistoryEntry } from './history.ts'
 import { openingMode, rememberMode } from './mode.ts'
+import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, clampZoom, openingZoom, rememberZoom } from './zoom.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
@@ -22,7 +23,7 @@ import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
 import { setActivityCategory } from './model.ts'
-import { PX_PER_MINUTE, markSelection, paintBoard } from './board/paint.ts'
+import { markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import { edgeOf } from './board/hit.ts'
 import type { BoardRect, BoardSpot } from './board/hit.ts'
@@ -184,7 +185,50 @@ function planningView(doc: PlanningDoc): HTMLElement {
   panel.hidden = true
   panel.setAttribute('aria-label', t('History'))
   body.append(panel, board)
-  view.append(bar, body)
+  // The zoom strip: outside the board's frame, which holds what the document
+  // placed (notes 238), under the board's own scrollbar and at the right, where
+  // a spreadsheet keeps its status bar. Chrome — never printed, never saved.
+  const strip = el('div', 'picasso-zoom')
+  const zoomOut = el('button', 'picasso-zoom-step', '−')
+  const zoomIn = el('button', 'picasso-zoom-step', '+')
+  const zoomRange = document.createElement('input')
+  zoomRange.type = 'range'
+  zoomRange.min = String(ZOOM_MIN)
+  zoomRange.max = String(ZOOM_MAX)
+  zoomRange.step = String(ZOOM_STEP)
+  zoomRange.className = 'picasso-zoom-range'
+  const zoomValue = el('span', 'picasso-zoom-value')
+  zoomOut.title = zoomOut.ariaLabel = t('Zoom out')
+  zoomIn.title = zoomIn.ariaLabel = t('Zoom in')
+  zoomRange.ariaLabel = t('Zoom')
+  strip.append(zoomOut, zoomRange, zoomIn, zoomValue)
+  let zoom = openingZoom(modeMemory)
+  /** Zoom is one property on the root, so the board is never repainted: the
+   *  stylesheet reflows it. The view keeps its top-left (notes 243) — every
+   *  length scales together, so scaling the offsets keeps the same column and
+   *  the same minute in the corner. */
+  function setZoom(percent: number): void {
+    const next = clampZoom(percent)
+    const ratio = next / zoom
+    // read before the reflow, written after it
+    const scrolling = ratio === 1 ? null : scroller()
+    const left = scrolling?.scrollLeft ?? 0
+    const top = scrolling?.scrollTop ?? 0
+    zoom = next
+    document.documentElement.style.setProperty('--zoom', String(zoom / 100))
+    zoomRange.value = String(zoom)
+    zoomValue.textContent = `${zoom} %`
+    if (scrolling !== null) {
+      scrolling.scrollLeft = left * ratio
+      scrolling.scrollTop = top * ratio
+    }
+    rememberZoom(modeMemory, zoom)
+  }
+  zoomOut.addEventListener('click', () => setZoom(zoom - ZOOM_STEP))
+  zoomIn.addEventListener('click', () => setZoom(zoom + ZOOM_STEP))
+  zoomRange.addEventListener('input', () => setZoom(Number(zoomRange.value)))
+  view.append(bar, body, strip)
+  setZoom(zoom)
   sayWhichMode()
 
   mounted = { store, save: run, abandon, keyed }
@@ -769,7 +813,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       originX: rect.left + scrolledX(),
       originY: rect.top + scrolledY(),
       columnEdges: edges,
-      pxPerMinute: layout.spanMinutes > 0 && body > 0 ? body / layout.spanMinutes : PX_PER_MINUTE,
+      pxPerMinute: layout.spanMinutes > 0 && body > 0 ? body / layout.spanMinutes : 1,
     }
   }
 
