@@ -57,6 +57,16 @@ export function insertDay(doc: PlanningDoc, position: number): PlanningDoc {
   return { ...doc, days }
 }
 
+/** Add a Day at the beginning, and move `startDate` back a day with it, so
+ *  every existing Day keeps its date — one mutation, so one undo entry. An
+ *  undated planning gains the Day and no date. A Category anchored on the old
+ *  first Day keeps counting from it: the new Day numbers as -1. The caller
+ *  reads the new id at `days[0]`. */
+export function insertDayAtStart(doc: PlanningDoc): PlanningDoc {
+  const next = insertDay(doc, 0)
+  return doc.startDate == null ? next : { ...next, startDate: addDays(doc.startDate, -1) }
+}
+
 /** Remove a Day, and every activity on it — common or on a Track — since
  *  nothing could display them again. The Days after it move up a date, as
  *  a date is a position. Its values leave every header field, and a
@@ -85,10 +95,33 @@ function withDay(doc: PlanningDoc, dayId: string, change: (day: Day) => Day): Pl
   return { ...doc, days: doc.days.map((d) => (d.id === dayId ? change(d) : d)) }
 }
 
-/** Add a Track to the camp. It is visible on every Day at once — Days list
- *  only what they hide, so none of them needs touching. */
-export function addTrack(doc: PlanningDoc, track: { label: string }): PlanningDoc {
-  return { ...doc, tracks: [...doc.tracks, { id: crypto.randomUUID(), label: track.label }] }
+/** Throws unless `position` is a place among the camp's Tracks, `length`
+ *  (after the last) included when `past` says so. */
+function checkTrackPosition(doc: PlanningDoc, position: number, past: boolean): void {
+  if (!Number.isInteger(position) || position < 0 || position > doc.tracks.length - (past ? 0 : 1)) {
+    throw new Error(`picasso model: no position ${position} among ${doc.tracks.length} Tracks`)
+  }
+}
+
+/** Add a Track to the camp, at `position` (0 = before the first) or after the
+ *  last. It is visible on every Day at once — Days list only what they hide,
+ *  so none of them needs touching. */
+export function addTrack(doc: PlanningDoc, track: { label: string }, position: number = doc.tracks.length): PlanningDoc {
+  checkTrackPosition(doc, position, true)
+  const tracks = [...doc.tracks]
+  tracks.splice(position, 0, { id: crypto.randomUUID(), label: track.label })
+  return { ...doc, tracks }
+}
+
+/** Move a Track so it sits at `position` among the camp's Tracks. Only the
+ *  columns' order changes: activities hold a `trackId`, not an index. */
+export function moveTrack(doc: PlanningDoc, trackId: string, position: number): PlanningDoc {
+  checkTrack(doc, trackId)
+  checkTrackPosition(doc, position, false)
+  const tracks = [...doc.tracks]
+  const [moved] = tracks.splice(tracks.findIndex((t) => t.id === trackId), 1)
+  tracks.splice(position, 0, moved)
+  return { ...doc, tracks }
 }
 
 /** The spans a row may have, in minutes — also the snap step (notes 228):

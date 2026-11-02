@@ -168,6 +168,45 @@ export function setPlanningFieldValue(doc: PlanningDoc, fieldId: string, value: 
   }
 }
 
+/** How many values a field holds: a Day field's Days, a Track field's
+ *  (Day, Track) cells, a planning field's one. What a retype would drop,
+ *  so a caller can say so before it does. */
+export function headerFieldValueCount(doc: PlanningDoc, fieldId: string): number {
+  const field = [...doc.dayFields, ...doc.trackFields, ...doc.planningFields].find((f) => f.id === fieldId)
+  if (!field) throw new Error(`picasso model: no header field with id ${fieldId}`)
+  if (!('content' in field) || field.content === undefined) return 0
+  if (typeof field.content === 'string') return 1
+  return Object.values(field.content).reduce<number>(
+    (n, v) => n + (typeof v === 'string' ? 1 : Object.keys(v).length), 0)
+}
+
+/** Change what a field holds. The values go: a text field's strings are not
+ *  ids, and matching them against Responsibles would link some Days and not
+ *  others with nothing to show which. Retyping to the same type changes
+ *  nothing. The scope never changes — a Day field stays a Day field. */
+export function setHeaderFieldType(doc: PlanningDoc, fieldId: string, type: FieldType): PlanningDoc {
+  if (!FIELD_TYPES.includes(type)) throw new Error(`picasso model: no field type ${JSON.stringify(type)}`)
+  const key = listOf(doc, fieldId)
+  if (doc[key].find((f) => f.id === fieldId)!.type === type) return doc
+  return withField(doc, fieldId, (f) => {
+    const { content: _dropped, ...rest } = f
+    return { ...rest, type, ...(key === 'planningFields' ? {} : { content: {} }) } as typeof f
+  })
+}
+
+/** Move a field one place up (-1) or down (1) in the list declaring it —
+ *  never across lists: the band draws every Day field and then every Track
+ *  field. At either end nothing happens. */
+export function moveHeaderField(doc: PlanningDoc, fieldId: string, direction: -1 | 1): PlanningDoc {
+  const key = listOf(doc, fieldId)
+  const list = [...doc[key]]
+  const from = list.findIndex((f) => f.id === fieldId)
+  const to = from + direction
+  if (to < 0 || to >= list.length) return doc
+  list.splice(to, 0, ...list.splice(from, 1))
+  return { ...doc, [key]: list }
+}
+
 /** Delete a field, wherever it is declared, and every value entered under
  *  it — an idea that didn't work out leaves nothing behind. */
 export function removeHeaderField(doc: PlanningDoc, fieldId: string): PlanningDoc {

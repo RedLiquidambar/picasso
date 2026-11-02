@@ -1,6 +1,6 @@
 # 01: The model's five additions
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Blocked by:** None (can start immediately)
 
@@ -39,20 +39,20 @@ Days don't shift every number », so a Category anchored on the old first Day
 keeps counting from it and the new Day numbers as -1. A test should pin that
 rather than assume it.
 
-- [ ] A field's type changes and its values are dropped; the count of dropped
+- [x] A field's type changes and its values are dropped; the count of dropped
       values is available to a caller before and after
-- [ ] Retyping to the same type is a no-op that drops nothing
-- [ ] A field moves up and down within its list; at either end nothing
+- [x] Retyping to the same type is a no-op that drops nothing
+- [x] A field moves up and down within its list; at either end nothing
       happens; a Day field never reaches the Track fields' list
-- [ ] `addTrack` inserts at a position, and at the ends; an out-of-range
+- [x] `addTrack` inserts at a position, and at the ends; an out-of-range
       position throws as the model's other position arguments do
-- [ ] Tracks reorder, and every activity stays on the Track it was on
-- [ ] A Day added at the beginning moves `startDate` back one day, so every
+- [x] Tracks reorder, and every activity stays on the Track it was on
+- [x] A Day added at the beginning moves `startDate` back one day, so every
       existing Day keeps its date, in one call
-- [ ] A Category anchored on the old first Day still counts from it, and the
+- [x] A Category anchored on the old first Day still counts from it, and the
       new Day numbers as -1
-- [ ] An undated planning gains a Day at the beginning without inventing a
+- [x] An undated planning gains a Day at the beginning without inventing a
       start date
-- [ ] Every existing cascade still cascades: a removed Day, Track,
+- [x] Every existing cascade still cascades: a removed Day, Track,
       Responsible or Team leaves no value behind in any field
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
