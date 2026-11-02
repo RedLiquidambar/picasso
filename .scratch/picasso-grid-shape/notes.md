@@ -293,7 +293,7 @@ and 223 before anything else, and before re-reading DECISIONS.md 2026-10-07.
 
 | Later slice | Carries |
 |---|---|
-| The header | the header fields wrapping and gaining height to show their title (Julien, 2026-10-26); the header's hit-testing, which this slice starts for the Track edges |
+| The header | the header's hit-testing, which this slice starts for the Track edges. (An earlier version of this line recorded « the header fields wrapping and gaining height to show their title » as a decision of 2026-10-26. That was a misreading: Julien confirmed on 2026-11-01 that the remark was not about the header, which stays nowrap with short values. See the header slice's notes 248.) |
 | The ruban | mirroring 239's two settings; re-homing the zoom strip (238) |
 | Print / PDF | 240's one-property scale, 223's travelling sizes |
 | Phone mode | nothing — explicitly not a consideration of 227 |
