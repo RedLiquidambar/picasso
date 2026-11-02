@@ -71,6 +71,8 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
 
   // ── header band: row labels in the corner, cells over the columns ──
   const head = el('div', 'board-head')
+  // the band owns the rows: the corner and the cells are subgrids of them
+  head.style.setProperty('--header-rows', String(Math.max(layout.headerRows.length, 1)))
   const corner = el('div', 'board-corner')
   const headCols = el('div', 'board-head-cols')
   layout.headerRows.forEach((row, r) => {

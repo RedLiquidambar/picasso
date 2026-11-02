@@ -451,13 +451,22 @@ body {
 
 .board-head,
 .board-body {
-  display: flex;
   width: max-content;
 }
 
+.board-body { display: flex; }
+
 .board-body { height: calc(var(--height-rows) * var(--row-height)); }
 
+/* The band owns the rows; the corner and the cells are subgrids of them, so
+   a row's label and its cells are level by structure, not by two elements
+   agreeing on a height. The corner spans every column and is only as wide as
+   the axis: a sticky item is confined to its grid area, and an area as
+   narrow as the axis would pin it nowhere. */
 .board-head {
+  display: grid;
+  grid-template-columns: var(--board-axis-width) auto;
+  grid-template-rows: repeat(var(--header-rows, 1), var(--board-row-height));
   position: sticky;
   top: 0;
   z-index: 3;
@@ -478,16 +487,20 @@ body {
 /* the same rules, carried across the time axis */
 .board-axis .board-line { z-index: 0; }
 
-.board-corner { z-index: 4; }
+.board-corner {
+  z-index: 4;
+  grid-area: 1 / 1 / -1 / -1;
+  justify-self: start;
+}
 .board-axis { z-index: 2; }
 
-/* One fixed row height, shared by the corner's labels and the band's
-   cells: they are two elements, and only a common height keeps them level. */
 .board-corner,
 .board-head-cols {
   display: grid;
-  grid-auto-rows: var(--board-row-height);
+  grid-template-rows: subgrid;
 }
+
+.board-head-cols { grid-area: 1 / 2 / -1 / -1; }
 
 .board-head-cols,
 .board-cols {

@@ -1,6 +1,6 @@
 # 02: The band becomes a subgrid
 
-**Status:** ready-for-agent
+**Status:** done, browser pass for Julien
 
 **Blocked by:** 01
 
@@ -35,14 +35,28 @@ writing the heights — two sources of one truth and a forced reflow per paint,
 which is why it is the fallback and not the plan. Decide by the browser pass,
 and if the fallback is taken, say so in the ticket's comments.
 
-- [ ] The band's rows come from the band, with both children as row subgrids
-- [ ] The corner is still sticky at the left across a horizontally scrolled
+- [x] The band's rows come from the band, with both children as row subgrids
+- [x] The corner is still sticky at the left across a horizontally scrolled
       board, and the band still sticky at the top of a vertically scrolled one
-- [ ] Every row's label is level with its cells, with one row, with six, and
+- [x] Every row's label is level with its cells, with one row, with six, and
       with none but the date row
-- [ ] A row with a long value still ellipsizes on one line
-- [ ] The board's measured header height is unchanged, so the scroll margins
+- [x] A row with a long value still ellipsizes on one line
+- [x] The board's measured header height is unchanged, so the scroll margins
       and the card's placement still land right
 - [ ] **Browser pass:** the band is pixel-identical to before at 100%, and at
       20% and 300% zoom; the corner sticks on both axes; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+## Comments
+
+Built as planned, no fallback. One refinement the ticket did not foresee: the
+corner's grid area spans every column (`grid-area: 1 / 1 / -1 / -1`,
+`justify-self: start`, axis-wide), because a sticky item is confined to its
+grid area and an area only as wide as the axis would pin it nowhere. The cells'
+subgrid sits in column 2. `--header-rows` is set by the painter.
+
+Checked by an agent in headless Firefox only: the sample camp's band at 100%
+is byte-identical to the previous build's screenshot, and the corner stays at
+the left over a board that opens scrolled. **Not done, left to Julien's
+browser pass:** 20% / 300% zoom, vertical stickiness, both themes, edit mode's
+grips, a long value's ellipsis.
