@@ -36,7 +36,7 @@ which is why it is the fallback and not the plan. Decide by the browser pass,
 and if the fallback is taken, say so in the ticket's comments.
 
 - [x] The band's rows come from the band, with both children as row subgrids
-- [x] The corner is still sticky at the left across a horizontally scrolled
+- [ ] The corner is still sticky at the left across a horizontally scrolled
       board, and the band still sticky at the top of a vertically scrolled one
 - [x] Every row's label is level with its cells, with one row, with six, and
       with none but the date row
