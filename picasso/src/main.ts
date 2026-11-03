@@ -620,6 +620,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  one arrives. */
   function doFieldAction(action: MenuAction): void {
     switch (action.kind) {
+      case 'date-format': store.setDateFormat(action.format); break
+      case 'tracks-dialog': openTracksDialog(); break
       case 'field-add': askNewField(action.scope); break
       case 'field-rename': store.openCell({ kind: 'field-name', fieldId: action.fieldId }); break
       case 'field-move': store.moveField(action.fieldId, action.step); break
@@ -644,6 +646,141 @@ function planningView(doc: PlanningDoc): HTMLElement {
       }
       default: break
     }
+  }
+
+  /** The camp's Tracks, in a modal list: add, rename (double-click), reorder
+   *  (drag, or the buttons), remove. Every change is written at once, so the
+   *  dirty flag and the autosave follow; the board does not repaint until it
+   *  closes, and the whole visit is ONE undo entry — `beginMenu` / `endMenu`,
+   *  the context menu's own mechanism. A removal's warning comes at closure,
+   *  naming the total, while the dialog is still open behind it (notes 261,
+   *  264, 269). */
+  function openTracksDialog(): void {
+    if (store.mode !== 'edit' || tracksOpen) return
+    const before = store.doc
+    store.beginMenu()
+    tracksOpen = true
+    let selected = store.doc.tracks[0].id
+    let dragging: string | null = null
+
+    const dialog = document.createElement('dialog')
+    dialog.className = 'picasso-dialog picasso-tracks-dialog'
+    const head = el('div', 'picasso-tracks-head')
+    const close = el('button', 'picasso-tracks-close', '✕')
+    close.setAttribute('aria-label', t('Close'))
+    head.append(el('h2', 'picasso-dialog-title', t('Columns')), close)
+    const list = el('ul', 'picasso-tracks-list')
+    const hint = el('p', 'picasso-tracks-hint', t('The last column cannot be removed.'))
+    const add = el('button', '', t('Add'))
+    const remove = el('button', '', t('Remove'))
+    const up = el('button', '', t('Move up'))
+    const down = el('button', '', t('Move down'))
+    const actions = el('div', 'picasso-tracks-actions')
+    actions.append(add, remove, up, down)
+    for (const button of [add, remove, up, down, close]) (button as HTMLButtonElement).type = 'button'
+    dialog.append(head, list, hint, actions)
+
+    const indexOf = (id: string) => store.doc.tracks.findIndex((x) => x.id === id)
+
+    function paintTracks(): void {
+      const tracks = store.doc.tracks
+      if (indexOf(selected) < 0) selected = tracks[0].id
+      list.replaceChildren()
+      for (const track of tracks) {
+        const row = el('li', track.id === selected ? 'picasso-tracks-row picasso-tracks-on' : 'picasso-tracks-row')
+        row.draggable = true
+        row.dataset.trackId = track.id
+        const name = el('span', track.label === '' ? 'picasso-tracks-name picasso-tracks-unnamed' : 'picasso-tracks-name', track.label === '' ? t('(unnamed)') : track.label)
+        row.append(el('span', 'picasso-tracks-grip', '⠿'), name)
+        row.addEventListener('click', () => { selected = track.id; paintTracks() })
+        row.addEventListener('dblclick', () => { selected = track.id; paintTracks(); rename(track.id) })
+        row.addEventListener('dragstart', (event) => { dragging = track.id; event.dataTransfer?.setData('text/plain', track.id) })
+        row.addEventListener('dragover', (event) => { if (dragging !== null) { event.preventDefault(); row.classList.add('picasso-tracks-over') } })
+        row.addEventListener('dragleave', () => { row.classList.remove('picasso-tracks-over') })
+        row.addEventListener('drop', (event) => {
+          event.preventDefault()
+          if (dragging !== null) { store.moveTrack(dragging, indexOf(track.id)); selected = dragging }
+          dragging = null
+          paintTracks()
+        })
+        row.addEventListener('dragend', () => { dragging = null; paintTracks() })
+        list.append(row)
+      }
+      const at = indexOf(selected)
+      const last = tracks.length === 1
+      ;(remove as HTMLButtonElement).disabled = last
+      ;(up as HTMLButtonElement).disabled = at <= 0
+      ;(down as HTMLButtonElement).disabled = at >= tracks.length - 1
+      hint.hidden = !last
+    }
+
+    /** The name of a Track, edited where it stands. */
+    function rename(id: string): void {
+      const row = list.querySelector<HTMLElement>(`[data-track-id="${CSS.escape(id)}"] .picasso-tracks-name`)
+      const track = store.doc.tracks.find((x) => x.id === id)
+      if (row === null || track === undefined) return
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.className = 'picasso-tracks-input'
+      input.value = track.label
+      let done = false
+      const finish = (write: boolean): void => {
+        if (done) return
+        done = true
+        if (write) store.renameTrack(id, input.value)
+        paintTracks()
+        list.querySelector<HTMLElement>('.picasso-tracks-on')?.focus()
+      }
+      input.addEventListener('keydown', (event) => {
+        event.stopPropagation()
+        if (event.key === 'Enter') { event.preventDefault(); finish(true) }
+        else if (event.key === 'Escape') { event.preventDefault(); finish(false) }
+      })
+      input.addEventListener('blur', () => { finish(true) })
+      row.replaceChildren(input)
+      input.focus()
+      input.select()
+    }
+
+    add.addEventListener('click', () => {
+      // after the selected one, rather than only at the end
+      const id = store.addTrack('', indexOf(selected) + 1)
+      if (id === null) return
+      selected = id
+      paintTracks()
+      rename(id)
+    })
+    remove.addEventListener('click', () => {
+      const at = indexOf(selected)
+      if (!store.removeTrack(selected)) return
+      selected = store.doc.tracks[Math.min(at, store.doc.tracks.length - 1)].id
+      paintTracks()
+    })
+    up.addEventListener('click', () => { store.moveTrack(selected, indexOf(selected) - 1); paintTracks() })
+    down.addEventListener('click', () => { store.moveTrack(selected, indexOf(selected) + 1); paintTracks() })
+
+    const finishVisit = (): void => {
+      store.endMenu()
+      tracksOpen = false
+      dialog.close()
+      render()
+    }
+    // The warning is true only now: a removal could still be undone by the
+    // hand that made it, and a visit that only renamed or reordered says
+    // nothing. The dialog stays open behind the question.
+    const closeVisit = (): void => {
+      const lost = before.activities.length - store.doc.activities.length
+      if (lost <= 0) { finishVisit(); return }
+      ask(lost === 1 ? t('Delete 1 activity?') : t('Delete {n} activities?', { n: String(lost) }),
+        t('The removed columns take the activities on them with them.'), t('Delete'), finishVisit)
+    }
+    close.addEventListener('click', closeVisit)
+    // Escape is the ✕, not a way to lose the visit
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeVisit() })
+    dialog.addEventListener('close', () => { dialog.remove() })
+    view.append(dialog)
+    paintTracks()
+    dialog.showModal()
   }
 
   /** A modal question with two buttons. */
@@ -1133,7 +1270,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
   const shapeOf = (l: BoardLayout): string =>
     JSON.stringify([l.columns.map((c) => c.width), l.axisWidth, l.rowHeight, l.slotMinutes, l.spanMinutes])
 
+  /** True while the Tracks dialog is open: the data is ahead of the paint, and
+   *  the board repaints once, on close (notes 264). */
+  let tracksOpen = false
+
   function render(): void {
+    if (tracksOpen) return
     // Nothing repaints between the grab and the drop: the element being
     // dragged holds the pointer capture, and replacing it would kill the
     // gesture at the next movement (notes 68). The store refuses everything

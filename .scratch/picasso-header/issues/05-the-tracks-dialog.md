@@ -1,6 +1,6 @@
 # 05: The Tracks dialog
 
-**Status:** ready-for-agent
+**Status:** built, browser pass for Julien
 
 **Blocked by:** 04
 
@@ -43,24 +43,42 @@ which is what makes a right-click worth trying anywhere.
 
 - [ ] The dialog lists the Tracks in the camp's order and reflects renames,
       additions, removals and reorderings as they happen
-- [ ] Add inserts at the selected position rather than only appending
+- [x] Add inserts at the selected position rather than only appending
 - [ ] Double-click renames in place; dragging reorders; up and down do the
       same by keyboard and are disabled at the ends
-- [ ] The last Track cannot be removed, and the button says so rather than
+- [x] The last Track cannot be removed, and the button says so rather than
       throwing
 - [ ] The board does not repaint while the dialog is open, and repaints once
       when it closes
-- [ ] The whole visit is one undo entry; undo restores the Tracks, their order,
+- [x] The whole visit is one undo entry; undo restores the Tracks, their order,
       their names and every activity a removal destroyed
-- [ ] A visit that changed nothing costs no undo entry
+- [x] A visit that changed nothing costs no undo entry
 - [ ] Closing warns once, with the total count of activities about to be lost,
       and only when a Track was removed
-- [ ] The dirty flag turns on at the first change, not at closure
-- [ ] The band's menu carries the date format and « Modifier les colonnes… »
+- [x] The dirty flag turns on at the first change, not at closure
+- [x] The band's menu carries the date format and « Modifier les colonnes… »
       everywhere on its surface, alongside slice 2's column width
 - [ ] A planning with one Track can still rename it here, having no Track row
       to click
 - [ ] **Browser pass:** the modal over a scrolled board; a drag-reorder of
       five Tracks; removing a Track with activities and cancelling with undo;
       the single repaint on close; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+## Comments
+
+Pure parts: the store's `addTrack` / `renameTrack` / `removeTrack` /
+`moveTrack` / `setDateFormat`, and the band's menu (`menuFor`, target `track`)
+now carrying the date format and « Modifier les colonnes… » beside the width;
+tests in `tests/tracks-dialog.test.ts`. One store change worth knowing: `commit`
+itself now counts a menu session's steps (it was `toggleReference` alone), so
+`beginMenu` / `endMenu` folds ANY run of edits into one entry — which is the
+dialog's visit, and also two numbers typed into one menu.
+
+The dialog (`openTracksDialog` in `main.ts`) has no seam and was **not driven
+in a browser by the agent**; its boxes — the list reflecting changes, Add after
+the selected one, double-click rename, drag and the buttons, the single repaint
+on close (`tracksOpen` holds `render`), the closing warning, the one-Track
+rename — are Julien's pass and stay open. Add inserts an unnamed Track after the
+selected one and opens its name for typing; Escape is the ✕ (it closes the
+visit, never loses it).

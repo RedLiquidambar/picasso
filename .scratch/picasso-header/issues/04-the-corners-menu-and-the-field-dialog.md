@@ -1,6 +1,6 @@
 # 04: The corner's menu, and the field dialog
 
-**Status:** built, browser pass for Julien
+**Status:** done
 
 **Blocked by:** 03
 
@@ -42,16 +42,16 @@ than by letting it silently fail.
       it also offers rename, retype, remove, up and down
 - [x] A right-click on the corner carries none of the band's structural items,
       and the band's menu carries none of the corner's
-- [ ] The dialog creates a field at the scope the menu item named, with the
+- [x] The dialog creates a field at the scope the menu item named, with the
       chosen type, and focuses its first cell
-- [ ] An empty title is refused, shaken and ringed, and creates nothing
-- [ ] Enter creates; Escape abandons and leaves no field behind
+- [x] An empty title is refused, shaken and ringed, and creates nothing
+- [x] Enter creates; Escape abandons and leaves no field behind
 - [x] Retyping warns with the count of values it will drop, and dropping them
       is one undo entry with the retype
 - [x] Removing a field asks a plain question and takes its values with it
 - [x] Up and down are disabled at the ends of a field's own list
 - [x] Renaming a field keeps its id and so keeps every value entered under it
-- [ ] **Browser pass:** the dialog over a scrolled board; the corner's menu on
+- [x] **Browser pass:** the dialog over a scrolled board; the corner's menu on
       a row label and between labels; a new row appearing without the band
       jumping; both themes
 - [x] Four typecheck projects, tests, and build all green

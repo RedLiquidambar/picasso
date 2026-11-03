@@ -10,8 +10,8 @@
 // DOCUMENT's own words (a Category's name), marked `literal` because a
 // translation of a name someone typed would be a bug.
 
-import { ROW_HEIGHT_RANGE, SLOT_CHOICES, WIDTH_RANGE, resolveView } from './model.ts'
-import type { FieldType, PlanningDoc } from './model.ts'
+import { DATE_FORMATS, ROW_HEIGHT_RANGE, SLOT_CHOICES, WIDTH_RANGE, resolveView } from './model.ts'
+import type { DateFormat, FieldType, PlanningDoc } from './model.ts'
 import { DEFAULT_ROW_HEIGHT_EM, pointsOfEm } from './board/units.ts'
 
 /** What choosing an item does. The shell turns each into a store call; the
@@ -32,6 +32,8 @@ export type MenuAction =
   | { kind: 'create' }
   | { kind: 'help' }
   /** The corner's verbs on the band's rows (notes 260–266). */
+  | { kind: 'date-format'; format: DateFormat }
+  | { kind: 'tracks-dialog' }
   | { kind: 'field-add'; scope: 'day' | 'track' }
   | { kind: 'field-rename'; fieldId: string }
   | { kind: 'field-type'; fieldId: string; type: FieldType }
@@ -264,9 +266,18 @@ function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const track = doc.tracks.find((t) => t.id === target.trackId)
   if (track === undefined) return []
   const value = tenth(track.width ?? target.measuredWidth ?? 16)
+  const current = resolveView(doc).dateFormat
+  const formats: Record<DateFormat, string> = {
+    'dd/mm/yyyy': 'Numeric date', 'Monday dd mmmm': 'Weekday and date', 'day N': 'Day number', 'Monday': 'Weekday',
+  }
+  // the band's menu is the same everywhere on its surface: the column under
+  // the pointer's width, then what is the camp's (notes 255, 266)
   return [{
     type: 'field', label: 'Column width', unit: 'characters', whole: false, disabled: false,
     value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
     action: { kind: 'setting', setting: 'trackWidth', trackId: track.id, value },
-  }]
+  }, rule(), {
+    type: 'submenu', label: 'Date format', disabled: false,
+    items: DATE_FORMATS.map((format): MenuLeaf => ({ ...leaf(formats[format], { kind: 'date-format', format }), checked: current === format })),
+  }, leaf('Edit columns…', { kind: 'tracks-dialog' })]
 }

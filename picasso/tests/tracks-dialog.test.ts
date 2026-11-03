@@ -1,0 +1,108 @@
+// The Tracks dialog's seam (spec: .scratch/picasso-header/, ticket 05): the
+// store's Track verbs, which write at once, and the menu session that makes a
+// whole visit ONE undo entry; and the band's menu as data.
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { menuFor } from '../src/menu.ts'
+import type { MenuItem, MenuLeaf, MenuSub } from '../src/menu.ts'
+import { createStore } from '../src/store.ts'
+import { camp, place } from './board-fixtures.ts'
+
+function fixture() {
+  let doc = camp(2, ['A', 'B', 'C'], '2026-07-06')
+  const [a, b, c] = doc.tracks.map((t) => t.id)
+  let x: string, y: string
+  ;[doc, x] = place(doc, { dayId: doc.days[0].id, trackId: b, start: '09:00', end: '10:00', label: 'On B' })
+  ;[doc, y] = place(doc, { dayId: doc.days[1].id, trackId: b, start: '09:00', end: '10:00', label: 'On B again' })
+  return { doc, a, b, c, x, y }
+}
+const names = (store: ReturnType<typeof createStore>) => store.doc.tracks.map((t) => t.label).join('')
+const undos = (store: ReturnType<typeof createStore>) => { let n = 0; while (store.undo()) n++; return n }
+
+test('addTrack inserts at a position and says which Track it made', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  const id = store.addTrack('X', 1)
+  assert.equal(names(store), 'AXBC')
+  assert.equal(store.doc.tracks[1].id, id)
+  assert.equal(store.addTrack('Y', 99), null)
+  assert.equal(names(store), 'AXBC')
+  assert.equal(store.addTrack('', 4), store.doc.tracks[4].id, 'an unnamed Track is allowed, and goes at the end')
+})
+
+test('rename, move and remove write at once; the last Track cannot go', () => {
+  const { doc, a, b, c } = fixture()
+  const store = createStore(doc, 'edit')
+  assert.equal(store.renameTrack(a, 'Loutres'), true)
+  assert.equal(store.moveTrack(a, 2), true)
+  assert.equal(names(store), 'BCLoutres')
+  assert.equal(store.moveTrack(a, 2), false, 'already there: no entry')
+  assert.equal(store.removeTrack(b), true)
+  assert.equal(store.removeTrack(c), true)
+  assert.equal(store.removeTrack(a), false)
+  assert.deepEqual(store.doc.tracks.map((t) => t.id), [a])
+  assert.equal(store.removeTrack('nope'), false)
+})
+
+test('the verbs are inert in show mode, and while a card or a cell is open', () => {
+  const { doc, a } = fixture()
+  const show = createStore(doc, 'show')
+  assert.deepEqual([show.addTrack('X', 0), show.renameTrack(a, 'X'), show.removeTrack(a), show.moveTrack(a, 1)], [null, false, false, false])
+  const store = createStore(doc, 'edit')
+  store.openCell({ kind: 'track', trackId: a, column: 0 })
+  assert.equal(store.addTrack('X', 0), null)
+})
+
+test('a whole visit is one undo entry, and undo gives back every activity a removal destroyed', () => {
+  const { doc, b, x, y } = fixture()
+  const store = createStore(doc, 'edit')
+  store.beginMenu()
+  store.addTrack('Z', 0)
+  store.renameTrack(b, 'Castors')
+  store.removeTrack(b)
+  store.moveTrack(store.doc.tracks[0].id, 2)
+  store.endMenu()
+  assert.equal(store.doc.activities.length, 0)
+  assert.equal(undos(store), 1)
+  assert.deepEqual(store.doc, doc)
+  assert.deepEqual(store.doc.activities.map((act) => act.id), [x, y])
+})
+
+test('a visit that changed nothing costs no entry, and the dirty flag turns on at the first change', () => {
+  const { doc, a } = fixture()
+  const store = createStore(doc, 'edit')
+  store.beginMenu()
+  store.endMenu()
+  assert.equal(store.canUndo, false)
+  store.beginMenu()
+  assert.equal(store.dirty, false)
+  store.renameTrack(a, 'Loutres')
+  assert.equal(store.dirty, true, 'before the dialog closes')
+  store.endMenu()
+  assert.equal(undos(store), 1)
+})
+
+test('the band’s menu carries the width, the date format and the columns dialog', () => {
+  const { doc, a } = fixture()
+  const items = menuFor(doc, { selected: [], pointing: 'track', canPaste: false, trackId: a, measuredWidth: 15 })
+  const labels = (list: MenuItem[]) => list.flatMap((i) => (i.type === 'separator' ? [] : [i.label]))
+  assert.deepEqual(labels(items), ['Column width', 'Date format', 'Edit columns…'])
+  const format = items.find((i): i is MenuSub => i.type === 'submenu')!
+  assert.deepEqual(format.items.map((i) => (i as MenuLeaf).action), [
+    { kind: 'date-format', format: 'dd/mm/yyyy' }, { kind: 'date-format', format: 'Monday dd mmmm' },
+    { kind: 'date-format', format: 'day N' }, { kind: 'date-format', format: 'Monday' },
+  ])
+  assert.deepEqual(format.items.map((i) => (i as MenuLeaf).checked), [false, true, false, false])
+  assert.deepEqual((items.at(-1) as MenuLeaf).action, { kind: 'tracks-dialog' })
+})
+
+test('the date format is one undo entry, none when it is already so', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  assert.equal(store.setDateFormat('day N'), true)
+  assert.equal(store.setDateFormat('day N'), true)
+  assert.equal(store.doc.view?.dateFormat, 'day N')
+  assert.equal(undos(store), 1)
+})

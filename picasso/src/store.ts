@@ -50,6 +50,8 @@ import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
+import { addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
+import type { DateFormat } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldType } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
@@ -283,6 +285,19 @@ export interface EditorStore {
   moveField(fieldId: string, step: -1 | 1): boolean
   /** How many values a row holds: what a retype would drop, said before it. */
   fieldValueCount(fieldId: string): number
+  /** The Tracks dialog's verbs (notes 261, 264): each writes at once, and the
+   *  dialog's visit is wrapped in `beginMenu` / `endMenu` so that it is ONE
+   *  undo entry. Inert in show mode, mid-gesture and with a card or cell open. */
+  /** Add a Track at `position` (0 = before the first). Its id, or null for a
+   *  position the camp does not have. */
+  addTrack(label: string, position: number): string | null
+  renameTrack(trackId: string, label: string): boolean
+  /** Remove a Track with everything on it. False for the last one. */
+  removeTrack(trackId: string): boolean
+  /** Put a Track at `position`. False, and no entry, when it is already there. */
+  moveTrack(trackId: string, position: number): boolean
+  /** The format Days are headed in. None when already so. */
+  setDateFormat(format: DateFormat): boolean
   /** A context menu opened and one closed: whatever changed between them is
    *  ONE undo entry, and an open that changed nothing costs none (notes 218). */
   beginMenu(): void
@@ -460,13 +475,16 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * never builds one, which is what keeps every invariant the model enforces
    * out of reach of a convenience (spec, story 62).
    */
-  /** Steps taken since the open context menu began, or null with none open. */
+  /** Steps taken since the open context menu — or the Tracks dialog — began,
+   *  or null with none open. */
   let menuTicks: number | null = null
 
   function commit(next: PlanningDoc, nextSelection: Selection): void {
     // the state as it was, so that undo restores what was selected at the
     // time and not merely what the document said (notes 7)
     past.push({ doc: current, selection })
+    // an open menu or dialog counts every step it takes, to fold them into one
+    if (menuTicks !== null) menuTicks += 1
     // a new edit after an undo abandons the branch that was undone — and if
     // the saved state was on it, it can never be returned to, so the document
     // is dirty from here on whatever the stack's length says (notes 8)
@@ -1039,7 +1057,6 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // already so everywhere: nothing is an edit
       if (!current.activities.some((a) => ids.includes(a.id) && held(a).includes(id) !== on)) return true
       commit(field === 'responsible' ? toggleActivityResponsible(current, ids, id, on) : toggleActivityTeam(current, ids, id, on), selection)
-      if (menuTicks !== null) menuTicks += 1
       return true
     },
 
@@ -1087,6 +1104,34 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     moveField(fieldId, step) {
       if (!canEdit()) return false
       return changeField(() => moveHeaderField(current, fieldId, step)) === true
+    },
+
+    addTrack(label, position) {
+      if (!canEdit()) return null
+      let next: PlanningDoc
+      try { next = addTrack(current, { label }, position) } catch { return null }
+      commit(next, selection)
+      return next.tracks[position].id
+    },
+
+    renameTrack(trackId, label) {
+      if (!canEdit()) return false
+      return changeField(() => renameTrack(current, trackId, label)) !== null
+    },
+
+    removeTrack(trackId) {
+      if (!canEdit()) return false
+      return changeField(() => removeTrack(current, trackId)) === true
+    },
+
+    moveTrack(trackId, position) {
+      if (!canEdit()) return false
+      return changeField(() => moveTrack(current, trackId, position)) === true
+    },
+
+    setDateFormat(format) {
+      if (!canEdit()) return false
+      return changeField(() => setDateFormat(current, format)) !== null
     },
 
     fieldValueCount(fieldId) {
