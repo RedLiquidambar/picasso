@@ -49,13 +49,13 @@ test('on a row’s label the corner also offers rename, retype, remove, up and d
   const { doc, chef, garde } = fixture()
   const items = corner(doc, chef)
   assert.deepEqual(labels(items), [
-    'Time column width', 'Add a Day row', 'Add a Track row', 'Rename', 'Change type', 'Move up', 'Move down', 'Remove',
+    'Time column width', 'Add a Day row', 'Add a Track row', 'Rename', 'Restrict values', 'Move up', 'Move down', 'Remove',
   ])
   assert.deepEqual(leafOf(items, 'Rename').action, { kind: 'field-rename', fieldId: chef })
   assert.deepEqual(leafOf(items, 'Remove').action, { kind: 'field-remove', fieldId: chef })
   const type = items.find((i): i is MenuSub => i.type === 'submenu')!
   assert.deepEqual(type.items.map((i) => [(i as MenuLeaf).label, (i as MenuLeaf).checked]), [
-    ['Free text', true], ['A responsible', false], ['A team', false],
+    ['Free text', true], ['Responsibles', false], ['Teams', false],
   ])
   assert.deepEqual((type.items[1] as MenuLeaf).action, { kind: 'field-type', fieldId: chef, type: 'responsible' })
   // up and down are disabled at the ends of the field's own list, not across scopes

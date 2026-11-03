@@ -243,12 +243,12 @@ function cornerMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const field = list?.find((f) => f.id === id)
   if (id === undefined || list === undefined || field === undefined) return items
   const at = list.indexOf(field)
-  const types: [FieldType, string][] = [['text', 'Free text'], ['responsible', 'A responsible'], ['team', 'A team']]
+  const types: [FieldType, string][] = [['text', 'Free text'], ['responsible', 'Responsibles'], ['team', 'Teams']]
   return [
     ...items, rule(),
     leaf('Rename', { kind: 'field-rename', fieldId: id }),
     {
-      type: 'submenu', label: 'Change type', disabled: false,
+      type: 'submenu', label: 'Restrict values', disabled: false,
       items: types.map(([type, label]): MenuLeaf => ({ ...leaf(label, { kind: 'field-type', fieldId: id, type }), checked: field.type === type })),
     },
     // a row only moves within its own list: the band draws every Day row, then every Track row
