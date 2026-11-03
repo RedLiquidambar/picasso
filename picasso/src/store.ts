@@ -50,6 +50,8 @@ import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
+import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
+import type { FieldType } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -263,6 +265,24 @@ export interface EditorStore {
    *  none when it is already so. No activity's time is touched. False in show
    *  mode, mid-gesture, with a card open, or for a value out of range. */
   setShape(setting: 'slot' | 'rowHeight' | 'trackWidth' | 'axisWidth', value: number, trackId?: string): boolean
+  /** Declare a row of the band, at the scope the menu item named — a Day's or
+   *  a Track's — as ONE undo entry. Returns the new field's id, or null: in
+   *  show mode, mid-gesture or with a card or cell open, or for a title that
+   *  is empty once trimmed (notes 260). */
+  addField(scope: 'day' | 'track', title: string, type: FieldType): string | null
+  /** Rename a row; its id, and so every value under it, stays. False for an
+   *  empty name or a field the planning does not hold. */
+  renameField(fieldId: string, name: string): boolean
+  /** Change what a row holds. The values go, with the retype, as one entry;
+   *  none at all when the type is already so (notes 252). */
+  retypeField(fieldId: string, type: FieldType): boolean
+  /** Remove a row and every value under it, as one entry (notes 262). */
+  removeField(fieldId: string): boolean
+  /** Move a row one place up (-1) or down (1) within its own list. False,
+   *  and no entry, at the list's end (notes 263). */
+  moveField(fieldId: string, step: -1 | 1): boolean
+  /** How many values a row holds: what a retype would drop, said before it. */
+  fieldValueCount(fieldId: string): number
   /** A context menu opened and one closed: whatever changed between them is
    *  ONE undo entry, and an open that changed nothing costs none (notes 218). */
   beginMenu(): void
@@ -460,6 +480,20 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     current = next
     selection = nextSelection
     announce()
+  }
+
+  /** Whether the editor may change the planning now. */
+  const canEdit = (): boolean => currentMode === 'edit' && gesture === null && session === null && cell === null
+
+  /** One undo entry for a change of a header field, none when it changes
+   *  nothing. Null when the planning holds no such field, else whether
+   *  anything changed. */
+  function changeField(change: () => PlanningDoc): boolean | null {
+    let next: PlanningDoc
+    try { next = change() } catch { return null }
+    if (JSON.stringify(next) === JSON.stringify(current)) return false
+    commit(next, selection)
+    return true
   }
 
   /** Write the open cell as one undo entry — none when it changes nothing —
@@ -1024,6 +1058,39 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (JSON.stringify(next) === JSON.stringify(current)) return true
       commit(next, selection)
       return true
+    },
+
+    addField(scope, title, type) {
+      const name = title.trim()
+      if (name === '' || !canEdit()) return null
+      const next = addHeaderField(current, scope, { name, type })
+      commit(next, selection)
+      return (scope === 'day' ? next.dayFields : next.trackFields).at(-1)!.id
+    },
+
+    renameField(fieldId, name) {
+      const trimmed = name.trim()
+      if (trimmed === '' || !canEdit()) return false
+      return changeField(() => renameHeaderField(current, fieldId, trimmed)) !== null
+    },
+
+    retypeField(fieldId, type) {
+      if (!canEdit()) return false
+      return changeField(() => setHeaderFieldType(current, fieldId, type)) !== null
+    },
+
+    removeField(fieldId) {
+      if (!canEdit()) return false
+      return changeField(() => removeHeaderField(current, fieldId)) !== null
+    },
+
+    moveField(fieldId, step) {
+      if (!canEdit()) return false
+      return changeField(() => moveHeaderField(current, fieldId, step)) === true
+    },
+
+    fieldValueCount(fieldId) {
+      try { return headerFieldValueCount(current, fieldId) } catch { return 0 }
     },
 
     beginMenu() { menuTicks = 0 },

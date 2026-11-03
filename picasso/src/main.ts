@@ -40,7 +40,7 @@ import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
 import { dateNames, t } from './i18n.ts'
-import type { PlanningDoc, ValidationProblem } from './model.ts'
+import type { FieldType, PlanningDoc, ValidationProblem } from './model.ts'
 
 // 1. Identity first: appConfig() throws if a kernel module is used before
 //    this, and a loud failure at boot beats checking updates against the
@@ -519,7 +519,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const head = at.closest<HTMLElement>('.board-head')
     if (axis || head !== null) {
       event.preventDefault()
-      shapeMenu(event, head)
+      shapeMenu(event, head, at.closest<HTMLElement>('[data-field-id]')?.dataset.fieldId)
       return
     }
     if (!at.closest('.board-cols')) return
@@ -566,7 +566,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The menu of the board's shape: the rows' span and height from the hours;
    *  from anywhere on the header, the width of the Track under the pointer. A
    *  number typed is written when the menu closes, as one undo entry. */
-  function shapeMenu(event: MouseEvent, header: HTMLElement | null): void {
+  function shapeMenu(event: MouseEvent, header: HTMLElement | null, fieldId?: string): void {
     menu?.close()
     abandon()
     if (store.editor !== null) store.commitEditor()
@@ -602,7 +602,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       if (ch > 0 && edges.length > at + 1) measuredWidth = (edges[at + 1] - edges[at]) / ch
     }
     const itemsNow = () => menuFor(store.doc, overCorner
-      ? { selected: [], pointing: 'corner', canPaste: false, ...(measuredWidth === undefined ? {} : { measuredWidth }) }
+      ? { selected: [], pointing: 'corner', canPaste: false, ...(measuredWidth === undefined ? {} : { measuredWidth }), ...(fieldId === undefined ? {} : { fieldId }) }
       : trackId === null
       ? { selected: [], pointing: 'axis', canPaste: false }
       : { selected: [], pointing: 'track', canPaste: false, trackId, ...(measuredWidth === undefined ? {} : { measuredWidth }) })
@@ -611,8 +611,116 @@ function planningView(doc: PlanningDoc): HTMLElement {
       say: (item) => 'literal' in item && item.literal === true ? item.label : t(item.label),
       onPick: (action) => {
         if (action.kind === 'setting') store.setShape(action.setting, action.value, action.trackId)
+        else doFieldAction(action)
       },
     })
+  }
+
+  /** The corner's verbs on the band's rows. The menu has closed by the time
+   *  one arrives. */
+  function doFieldAction(action: MenuAction): void {
+    switch (action.kind) {
+      case 'field-add': askNewField(action.scope); break
+      case 'field-rename': store.openCell({ kind: 'field-name', fieldId: action.fieldId }); break
+      case 'field-move': store.moveField(action.fieldId, action.step); break
+      case 'field-type': {
+        const { fieldId, type } = action
+        const held = [...store.doc.dayFields, ...store.doc.trackFields].find((f) => f.id === fieldId)
+        if (held === undefined || held.type === type) break
+        const n = store.fieldValueCount(fieldId)
+        // nothing to lose, nothing to ask
+        if (n === 0) { store.retypeField(fieldId, type); break }
+        ask(t('Change the type?'), n === 1 ? t('This change will delete 1 value.') : t('This change will delete {n} values.', { n: String(n) }),
+          t('Change'), () => { store.retypeField(fieldId, type) })
+        break
+      }
+      case 'field-remove': {
+        const { fieldId } = action
+        const held = [...store.doc.dayFields, ...store.doc.trackFields].find((f) => f.id === fieldId)
+        if (held === undefined) break
+        // a plain question, with no count (notes 262)
+        ask(t('Delete the row “{name}”?', { name: held.name }), '', t('Delete'), () => { store.removeField(fieldId) })
+        break
+      }
+      default: break
+    }
+  }
+
+  /** A modal question with two buttons. */
+  function ask(title: string, text: string, yes: string, onYes: () => void): void {
+    const dialog = document.createElement('dialog')
+    dialog.className = 'picasso-dialog'
+    dialog.append(el('h2', 'picasso-dialog-title', title))
+    if (text !== '') dialog.append(el('p', 'picasso-dialog-text', text))
+    const cancel = document.createElement('button')
+    cancel.textContent = t('Cancel')
+    const confirm = document.createElement('button')
+    confirm.textContent = yes
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(cancel, confirm)
+    dialog.append(actions)
+    cancel.addEventListener('click', () => { dialog.close() })
+    confirm.addEventListener('click', () => { dialog.close(); onYes() })
+    dialog.addEventListener('close', () => { dialog.remove() })
+    view.append(dialog)
+    dialog.showModal()
+  }
+
+  /** The dialog that declares a row: a title and a kind, which is all a row
+   *  cannot be made without. Enter creates, Escape abandons, an empty title
+   *  is refused with the card's shake and ring (notes 260). The scope was
+   *  chosen by the menu item, and cannot change afterwards. */
+  function askNewField(scope: 'day' | 'track'): void {
+    const dialog = document.createElement('dialog')
+    dialog.className = 'picasso-dialog picasso-field-dialog'
+    const form = document.createElement('form')
+    form.method = 'dialog'
+    const name = document.createElement('input')
+    name.type = 'text'
+    name.autocomplete = 'off'
+    const kind = document.createElement('select')
+    for (const [value, label] of [['text', t('Free text')], ['responsible', t('A responsible')], ['team', t('A team')]] as const) {
+      const option = document.createElement('option')
+      option.value = value
+      option.textContent = label
+      kind.append(option)
+    }
+    const titled = el('label', '', t('Title'))
+    titled.append(name)
+    const kinded = el('label', '', t('Kind'))
+    kinded.append(kind)
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.textContent = t('Cancel')
+    const create = document.createElement('button')
+    create.type = 'submit'
+    create.textContent = t('Create')
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(cancel, create)
+    form.append(el('h2', 'picasso-dialog-title', t('New row')), titled, kinded, actions)
+    dialog.append(form)
+    cancel.addEventListener('click', () => { dialog.close() })
+    // the ring is the state and stays until the next keystroke; the shake only says it
+    name.addEventListener('input', () => { name.classList.remove('activity-card-refused') })
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      if (name.value.trim() === '') {
+        name.classList.remove('activity-card-refused')
+        void name.offsetWidth
+        name.classList.add('activity-card-refused')
+        name.focus()
+        return
+      }
+      const id = store.addField(scope, name.value, kind.value as FieldType)
+      dialog.close()
+      // the new row appears with its name in place and its first cell ready
+      const first = id === null ? undefined : layout.headerRows.find((r) => r.fieldId === id)?.cells.find((c) => c.edit !== undefined)?.edit
+      if (first !== undefined) store.openCell(first)
+    })
+    dialog.addEventListener('close', () => { dialog.remove() })
+    view.append(dialog)
+    dialog.showModal()
+    name.focus()
   }
 
   function doMenuAction(action: MenuAction, spot: BoardSpot): void {
@@ -1145,7 +1253,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The node showing `key`: each drawn cell has a target of its own, so there
    *  is one. */
   function cellNodeFor(key: string): HTMLElement | null {
-    return [...board.querySelectorAll<HTMLElement>('[data-cell]')].find((n) => n.dataset.cell === key) ?? null
+    return [...board.querySelectorAll<HTMLElement>('[data-cell], [data-label-cell]')]
+      .find((n) => (n.dataset.cell ?? n.dataset.labelCell) === key) ?? null
   }
 
   function openCellEditor(session: CellSession, key: string): void {

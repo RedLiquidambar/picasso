@@ -1,6 +1,6 @@
 # 04: The corner's menu, and the field dialog
 
-**Status:** ready-for-agent
+**Status:** built, browser pass for Julien
 
 **Blocked by:** 03
 
@@ -38,20 +38,39 @@ band draws every Day row and then every Track row, so « monter » on the first
 Track field does nothing. Say that in the menu by disabling the item rather
 than by letting it silently fail.
 
-- [ ] A right-click on the corner offers the two add items; on a row's label
+- [x] A right-click on the corner offers the two add items; on a row's label
       it also offers rename, retype, remove, up and down
-- [ ] A right-click on the corner carries none of the band's structural items,
+- [x] A right-click on the corner carries none of the band's structural items,
       and the band's menu carries none of the corner's
 - [ ] The dialog creates a field at the scope the menu item named, with the
       chosen type, and focuses its first cell
 - [ ] An empty title is refused, shaken and ringed, and creates nothing
 - [ ] Enter creates; Escape abandons and leaves no field behind
-- [ ] Retyping warns with the count of values it will drop, and dropping them
+- [x] Retyping warns with the count of values it will drop, and dropping them
       is one undo entry with the retype
-- [ ] Removing a field asks a plain question and takes its values with it
-- [ ] Up and down are disabled at the ends of a field's own list
-- [ ] Renaming a field keeps its id and so keeps every value entered under it
+- [x] Removing a field asks a plain question and takes its values with it
+- [x] Up and down are disabled at the ends of a field's own list
+- [x] Renaming a field keeps its id and so keeps every value entered under it
 - [ ] **Browser pass:** the dialog over a scrolled board; the corner's menu on
       a row label and between labels; a new row appearing without the band
       jumping; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+## Comments
+
+Pure parts: the corner's menu in `menu.ts` (`pointing: 'corner'`, `fieldId`),
+`HeaderRow.fieldId`, the store's `addField` / `renameField` / `retypeField` /
+`removeField` / `moveField` / `fieldValueCount`, and a `field-name` cell target
+for renaming in place; tests in `tests/field-rows.test.ts`. The dialogs
+(`askNewField`, `ask`) and the menu wiring in `main.ts` have no seam and were
+**not driven in a browser by the agent**: the dialog creating, shaking on an
+empty title, Escape, the first cell focusing, both confirmations, the rename in
+place, and the whole browser pass are Julien's. The boxes for those stay open.
+
+Departure from the ticket's letter: the corner's menu opens with the **time
+column's width** (a number field, setting `axisWidth`), then a rule, then the
+add items — Julien asked for it after ticket 03's pass, since the corner used
+to show a Track's width and apply it to the leftmost Track. It is a size, not a
+structural item of the band's menu. Rename is the cell editor opened on the
+label by the menu (a click on a label does nothing). A removal's question names
+the row and has no count, a retype's names the count and is skipped at zero.

@@ -1,6 +1,6 @@
 # 03: Fill in a cell
 
-**Status:** built, browser pass for Julien
+**Status:** done
 
 **Blocked by:** 02
 
@@ -59,7 +59,7 @@ field, every name invented — without them there is nothing to click.
       so the document matches what the model's setters do with null
 - [x] A Track field's value is per Day AND per Track: the cell under Tuesday's
       Loutres writes only there
-- [ ] **Browser pass:** the list escapes the band's clipping and flips when
+- [x] **Browser pass:** the list escapes the band's clipping and flips when
       there is no room below; Tab across a twelve-Day row; a cell on the
       board's far right; both themes
 - [x] Four typecheck projects, tests, and build all green

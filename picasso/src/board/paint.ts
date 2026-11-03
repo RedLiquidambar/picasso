@@ -78,6 +78,12 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   layout.headerRows.forEach((row, r) => {
     const label = el('div', 'board-row-label', row.label)
     label.title = row.label
+    // in edit mode the corner can say which row a right-click is on, and the
+    // menu's rename edits the label where it stands
+    if (view.mode === 'edit' && row.fieldId !== undefined) {
+      label.dataset.fieldId = row.fieldId
+      label.dataset.labelCell = JSON.stringify({ kind: 'field-name', fieldId: row.fieldId })
+    }
     corner.append(label)
     for (const cell of row.cells) {
       const node = el('div', `board-cell board-cell-${row.kind}`, cell.text)

@@ -13,7 +13,7 @@ import { lookup } from './board/lookup.ts'
 import type { CellTarget } from './board/header.ts'
 import { newResponsible, suggestReferences } from './editor.ts'
 import type { Entry, Item } from './editor.ts'
-import { addResponsible, addTeam, renameTrack, setDayFieldValue, setTrackFieldValue } from './model.ts'
+import { addResponsible, addTeam, renameHeaderField, renameTrack, setDayFieldValue, setTrackFieldValue } from './model.ts'
 import type { FieldType, PlanningDoc } from './model.ts'
 
 /** What the cell holds: free text, or the id of a Responsible or a Team. */
@@ -68,6 +68,7 @@ function kindOf(doc: PlanningDoc, target: CellTarget): CellKind | undefined {
         && doc.tracks.some((t) => t.id === target.trackId) ? field.type : undefined
     }
     case 'track': return doc.tracks.some((t) => t.id === target.trackId) ? 'text' : undefined
+    case 'field-name': return [...doc.dayFields, ...doc.trackFields, ...doc.planningFields].some((f) => f.id === target.fieldId) ? 'text' : undefined
   }
 }
 
@@ -81,6 +82,7 @@ function valueOf(doc: PlanningDoc, target: CellTarget): string | undefined {
       return byTrack === undefined ? undefined : own(byTrack, target.trackId)
     }
     case 'track': return doc.tracks.find((t) => t.id === target.trackId)!.label
+    case 'field-name': return [...doc.dayFields, ...doc.trackFields, ...doc.planningFields].find((f) => f.id === target.fieldId)!.name
   }
 }
 
@@ -169,6 +171,11 @@ export function writeCell(doc: PlanningDoc, session: CellSession): PlanningDoc {
   if (kindOf(doc, target) === undefined) return doc
   const held = valueOf(doc, target)
   if (target.kind === 'track') return session.draft === held ? doc : renameTrack(doc, target.trackId, session.draft)
+  // a row needs a name: an emptied one is left as it was
+  if (target.kind === 'field-name') {
+    const name = session.draft.trim()
+    return name === '' || name === held ? doc : renameHeaderField(doc, target.fieldId, name)
+  }
   let next = doc
   let value: string | null
   if (session.kind === 'text') {

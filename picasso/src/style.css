@@ -520,6 +520,7 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
+.board-row-label[data-label-cell] { position: relative; }
 .board-row-label {
   text-align: right;
   color: var(--muted);
@@ -552,6 +553,21 @@ body {
   outline-offset: -2px;
   padding: 0 calc(0.4375 * var(--u));
 }
+/* the dialog that declares a row: a title and a kind, nothing else */
+.picasso-field-dialog form { display: flex; flex-direction: column; gap: 0.75rem; min-width: 18rem; }
+.picasso-field-dialog label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+.picasso-field-dialog input,
+.picasso-field-dialog select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+}
+.picasso-field-dialog input:focus,
+.picasso-field-dialog select:focus { outline: 2px solid var(--selected); outline-offset: 1px; }
+
 /* the selection keeps the text's own colour, as the browser's default turns
    it grey on a blue ground in the dark theme */
 .cell-input::selection {

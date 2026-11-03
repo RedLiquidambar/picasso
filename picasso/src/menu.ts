@@ -11,7 +11,7 @@
 // translation of a name someone typed would be a bug.
 
 import { ROW_HEIGHT_RANGE, SLOT_CHOICES, WIDTH_RANGE, resolveView } from './model.ts'
-import type { PlanningDoc } from './model.ts'
+import type { FieldType, PlanningDoc } from './model.ts'
 import { DEFAULT_ROW_HEIGHT_EM, pointsOfEm } from './board/units.ts'
 
 /** What choosing an item does. The shell turns each into a store call; the
@@ -31,6 +31,12 @@ export type MenuAction =
   | { kind: 'delete' }
   | { kind: 'create' }
   | { kind: 'help' }
+  /** The corner's verbs on the band's rows (notes 260–266). */
+  | { kind: 'field-add'; scope: 'day' | 'track' }
+  | { kind: 'field-rename'; fieldId: string }
+  | { kind: 'field-type'; fieldId: string; type: FieldType }
+  | { kind: 'field-remove'; fieldId: string }
+  | { kind: 'field-move'; fieldId: string; step: -1 | 1 }
   /** A number the board's shape is set by, in the unit its menu row shows:
    *  minutes, points or characters. The component fills `value` in from what
    *  was typed; the template carries the current one. */
@@ -103,6 +109,8 @@ export interface MenuTarget {
    *  document does not know it. */
   trackId?: string
   measuredWidth?: number
+  /** For `corner`: the header field whose label was pointed at, if one was. */
+  fieldId?: string
   /** Whether the clipboard holds anything. */
   canPaste: boolean
 }
@@ -218,14 +226,36 @@ function axisMenu(doc: PlanningDoc): MenuItem[] {
   ]
 }
 
-/** What a right-click on the header's corner sets: the time column's width. */
+/** The header's corner: the time column's width, the two ways to declare a
+ *  row, and — on a row's label — what can be done to that row. Fields only:
+ *  the band's own structure is the band's menu (notes 266). */
 function cornerMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const value = tenth(resolveView(doc).axisWidth ?? target.measuredWidth ?? 8)
-  return [{
+  const items: MenuItem[] = [{
     type: 'field', label: 'Time column width', unit: 'characters', whole: false, disabled: false,
     value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
     action: { kind: 'setting', setting: 'axisWidth', value },
-  }]
+  }, rule(),
+  leaf('Add a Day row', { kind: 'field-add', scope: 'day' }),
+  leaf('Add a Track row', { kind: 'field-add', scope: 'track' })]
+  const id = target.fieldId
+  const list: { id: string; type: FieldType }[] | undefined = [doc.dayFields, doc.trackFields].find((l) => l.some((f) => f.id === id))
+  const field = list?.find((f) => f.id === id)
+  if (id === undefined || list === undefined || field === undefined) return items
+  const at = list.indexOf(field)
+  const types: [FieldType, string][] = [['text', 'Free text'], ['responsible', 'A responsible'], ['team', 'A team']]
+  return [
+    ...items, rule(),
+    leaf('Rename', { kind: 'field-rename', fieldId: id }),
+    {
+      type: 'submenu', label: 'Change type', disabled: false,
+      items: types.map(([type, label]): MenuLeaf => ({ ...leaf(label, { kind: 'field-type', fieldId: id, type }), checked: field.type === type })),
+    },
+    // a row only moves within its own list: the band draws every Day row, then every Track row
+    leaf('Move up', { kind: 'field-move', fieldId: id, step: -1 }, at === 0),
+    leaf('Move down', { kind: 'field-move', fieldId: id, step: 1 }, at === list.length - 1),
+    leaf('Remove', { kind: 'field-remove', fieldId: id }),
+  ]
 }
 
 /** What a right-click on a Track's name sets: the column's width, as a

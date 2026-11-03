@@ -38,6 +38,9 @@ export type CellTarget =
   | { kind: 'day'; fieldId: string; dayId: string }
   | { kind: 'track-field'; fieldId: string; dayId: string; trackId: string }
   | { kind: 'track'; trackId: string; column: number }
+  /** A row's label, from the corner's menu: not a click away, since a click
+   *  on a label is no gesture of its own. */
+  | { kind: 'field-name'; fieldId: string }
 
 export interface HeaderCell {
   firstColumn: number
@@ -54,6 +57,8 @@ export interface HeaderRow {
   /** What the row is, for its label beside the band: the field's name, or
    *  '' for the band's own rows, which need none. */
   label: string
+  /** Which header field a `field` row is, for the corner's menu to act on. */
+  fieldId?: string
   cells: HeaderCell[]
 }
 
@@ -102,7 +107,7 @@ export function headerRows(
     rows.push({ kind: 'track', label: '', cells: perColumn((column) => column.trackLabel, (column) => ({ kind: 'track', trackId: column.trackId, column: column.index })) })
   }
   for (const field of doc.dayFields) {
-    rows.push({ kind: 'field', label: field.name, cells: perDay(
+    rows.push({ kind: 'field', label: field.name, fieldId: field.id, cells: perDay(
       (day) => find.fieldText(field.type, own(field.content, day.dayId)),
       (day) => ({ kind: 'day', fieldId: field.id, dayId: day.dayId }),
     ) })
@@ -111,6 +116,7 @@ export function headerRows(
     rows.push({
       kind: 'field',
       label: field.name,
+      fieldId: field.id,
       cells: perColumn(
         (column) => find.fieldText(field.type, own(own(field.content, column.dayId) ?? {}, column.trackId)),
         (column) => ({ kind: 'track-field', fieldId: field.id, dayId: column.dayId, trackId: column.trackId }),
