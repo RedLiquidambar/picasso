@@ -47,6 +47,22 @@ test('a Track’s name offers its width, as it is drawn when none is set', () =>
   assert.equal(fieldsOf(menuFor(set.doc, target))[0].value, 22)
 })
 
+test('the header’s corner offers the time column’s width, not a Track’s', () => {
+  const { doc } = fixture()
+  const target = { selected: [], pointing: 'corner', canPaste: false, measuredWidth: 8.04 } as const
+  const [width] = fieldsOf(menuFor(doc, target))
+  assert.deepEqual([width.label, width.unit, width.value], ['Time column width', 'characters', 8])
+  assert.deepEqual(width.action, { kind: 'setting', setting: 'axisWidth', value: 8 })
+  const set = createStore(doc, 'edit')
+  assert.equal(set.setShape('axisWidth', 12), true)
+  assert.equal(set.doc.view?.axisWidth, 12)
+  assert.deepEqual(set.doc.tracks.map((t) => t.width), [undefined, undefined])
+  assert.equal(fieldsOf(menuFor(set.doc, target))[0].value, 12)
+  assert.equal(set.setShape('axisWidth', 1), false)
+  assert.equal(set.undo(), true)
+  assert.equal(set.doc.view?.axisWidth, undefined)
+})
+
 test('the grid and an empty slot are menus as before', () => {
   const { doc, id } = fixture()
   assert.ok(fieldsOf(menuFor(doc, { selected: [id], pointing: 'activity', canPaste: false })).length === 0)

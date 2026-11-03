@@ -57,6 +57,7 @@ export const FR: Record<string, string> = {
   'Time per row': 'Durée d’une ligne',
   'Row height': 'Hauteur de ligne',
   'Column width': 'Largeur de colonne',
+  'Time column width': 'Largeur de la colonne des heures',
   'min': 'min',
   'pt': 'pt',
   'characters': 'caractères',

@@ -262,7 +262,7 @@ export interface EditorStore {
    *  height in points, a Track's width in characters — as ONE undo entry, and
    *  none when it is already so. No activity's time is touched. False in show
    *  mode, mid-gesture, with a card open, or for a value out of range. */
-  setShape(setting: 'slot' | 'rowHeight' | 'trackWidth', value: number, trackId?: string): boolean
+  setShape(setting: 'slot' | 'rowHeight' | 'trackWidth' | 'axisWidth', value: number, trackId?: string): boolean
   /** A context menu opened and one closed: whatever changed between them is
    *  ONE undo entry, and an open that changed nothing costs none (notes 218). */
   beginMenu(): void
@@ -1015,6 +1015,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       try {
         next = setting === 'slot' ? setSlotMinutes(current, value)
           : setting === 'rowHeight' ? setRowHeight(current, emOfPoints(value))
+          : setting === 'axisWidth' ? setAxisWidth(current, value)
           : setTrackWidth(current, trackId ?? '', value)
       } catch {
         return false
@@ -1584,9 +1585,7 @@ function neighbouringDay(layout: BoardLayout, dayId: string, step: 1 | -1): stri
 function neighbourCell(layout: BoardLayout, target: CellTarget, step: 1 | -1): CellTarget | null {
   const same = (a: CellTarget, b: CellTarget) => JSON.stringify(a) === JSON.stringify(b)
   for (const row of layout.headerRows) {
-    // a Track's name is drawn on every Day: one stop per Track, not per drawing
     const cells = row.cells.flatMap((c) => (c.edit === undefined ? [] : [c.edit]))
-      .filter((c, i, all) => all.findIndex((x) => same(x, c)) === i)
     const at = cells.findIndex((c) => same(c, target))
     if (at >= 0) return cells[at + step] ?? null
   }

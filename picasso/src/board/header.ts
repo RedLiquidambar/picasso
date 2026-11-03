@@ -37,7 +37,7 @@ export const ENGLISH_NAMES: DateNames = {
 export type CellTarget =
   | { kind: 'day'; fieldId: string; dayId: string }
   | { kind: 'track-field'; fieldId: string; dayId: string; trackId: string }
-  | { kind: 'track'; trackId: string }
+  | { kind: 'track'; trackId: string; column: number }
 
 export interface HeaderCell {
   firstColumn: number
@@ -99,7 +99,7 @@ export function headerRows(
   ]
   // (a file with no Track at all is invalid; it gets no row either)
   if (doc.tracks.length > 1 || (doc.tracks.length === 1 && doc.tracks[0].label !== '')) {
-    rows.push({ kind: 'track', label: '', cells: perColumn((column) => column.trackLabel, (column) => ({ kind: 'track', trackId: column.trackId })) })
+    rows.push({ kind: 'track', label: '', cells: perColumn((column) => column.trackLabel, (column) => ({ kind: 'track', trackId: column.trackId, column: column.index })) })
   }
   for (const field of doc.dayFields) {
     rows.push({ kind: 'field', label: field.name, cells: perDay(

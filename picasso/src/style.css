@@ -544,13 +544,19 @@ body {
   box-sizing: border-box;
   width: 100%;
   font: inherit;
-  color: var(--fg);
+  color: inherit;
   text-align: center;
   background: var(--surface);
   border: 0;
   outline: 2px solid var(--selected);
   outline-offset: -2px;
   padding: 0 calc(0.4375 * var(--u));
+}
+/* the selection keeps the text's own colour, as the browser's default turns
+   it grey on a blue ground in the dark theme */
+.cell-input::selection {
+  color: inherit;
+  background: color-mix(in srgb, var(--fg) 28%, transparent);
 }
 /* the list lives on the page, not in the band that would clip it */
 .cell-list {

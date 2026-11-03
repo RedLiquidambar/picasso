@@ -34,7 +34,7 @@ export type MenuAction =
   /** A number the board's shape is set by, in the unit its menu row shows:
    *  minutes, points or characters. The component fills `value` in from what
    *  was typed; the template carries the current one. */
-  | { kind: 'setting'; setting: 'slot' | 'rowHeight' | 'trackWidth'; trackId?: string; value: number }
+  | { kind: 'setting'; setting: 'slot' | 'rowHeight' | 'trackWidth' | 'axisWidth'; trackId?: string; value: number }
 
 export interface MenuLeaf {
   type: 'item'
@@ -96,9 +96,9 @@ export interface MenuTarget {
    *  already made to include what was pointed at (notes 57). */
   selected: readonly string[]
   /** An activity's box, a slot of empty grid, the time axis, or a Track's
-   *  header cell (notes 245). */
-  pointing: 'activity' | 'slot' | 'axis' | 'track'
-  /** For `track`: which Track, and its width as drawn now in characters —
+   *  header cell (notes 245), or the header's corner over the time axis. */
+  pointing: 'activity' | 'slot' | 'axis' | 'track' | 'corner'
+  /** For `track`: which Track, and (with `corner`) its width as drawn now in characters —
    *  measured by the shell, since the default is the stylesheet's and the
    *  document does not know it. */
   trackId?: string
@@ -123,6 +123,7 @@ const leaf = (label: string, action: MenuAction, disabled = false): MenuLeaf =>
 export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   if (target.pointing === 'axis') return axisMenu(doc)
   if (target.pointing === 'track') return trackMenu(doc, target)
+  if (target.pointing === 'corner') return cornerMenu(doc, target)
   const chosen = doc.activities.filter((a) => target.selected.includes(a.id))
   const paste = leaf('Paste', { kind: 'paste' }, !target.canPaste)
   const here = leaf('New activity here', { kind: 'create' })
@@ -215,6 +216,16 @@ function axisMenu(doc: PlanningDoc): MenuItem[] {
       action: { kind: 'setting', setting: 'rowHeight', value: pointsOfEm(height) },
     },
   ]
+}
+
+/** What a right-click on the header's corner sets: the time column's width. */
+function cornerMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
+  const value = tenth(resolveView(doc).axisWidth ?? target.measuredWidth ?? 8)
+  return [{
+    type: 'field', label: 'Time column width', unit: 'characters', whole: false, disabled: false,
+    value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
+    action: { kind: 'setting', setting: 'axisWidth', value },
+  }]
 }
 
 /** What a right-click on a Track's name sets: the column's width, as a

@@ -572,13 +572,22 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (store.editor !== null) store.commitEditor()
     let trackId: string | null = null
     let measuredWidth: number | undefined
+    let overCorner = false
     const cols = board.querySelector<HTMLElement>('.board-cols')
-    if (header !== null && cols !== null) {
+    // the corner is the time axis's column, carried up the header: it answers
+    // for the axis's width, not for a Track's
+    const cornerBox = header?.querySelector('.board-corner')?.getBoundingClientRect()
+    if (header !== null && cornerBox !== undefined && event.clientX < cornerBox.right) {
+      overCorner = true
+      const probe = document.createElement('div')
+      probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch'
+      header.append(probe)
+      const ch = probe.getBoundingClientRect().width
+      probe.remove()
+      if (ch > 0) measuredWidth = cornerBox.width / ch
+    } else if (header !== null && cols !== null) {
       const metrics = measure(cols)
-      // the corner is not over any column: it answers for the first one the
-      // reader can see, which is the one just past it
-      const corner = header.querySelector('.board-corner')?.getBoundingClientRect().right ?? 0
-      const x = Math.max(event.clientX, corner) + scrolledX() - metrics.originX
+      const x = event.clientX + scrolledX() - metrics.originX
       const column = layout.columns[Math.min(Math.max(Math.floor(columnPosition(metrics, x)), 0), layout.columns.length - 1)]
       if (column === undefined) return
       trackId = column.trackId
@@ -592,7 +601,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const at = column.index
       if (ch > 0 && edges.length > at + 1) measuredWidth = (edges[at + 1] - edges[at]) / ch
     }
-    const itemsNow = () => menuFor(store.doc, trackId === null
+    const itemsNow = () => menuFor(store.doc, overCorner
+      ? { selected: [], pointing: 'corner', canPaste: false, ...(measuredWidth === undefined ? {} : { measuredWidth }) }
+      : trackId === null
       ? { selected: [], pointing: 'axis', canPaste: false }
       : { selected: [], pointing: 'track', canPaste: false, trackId, ...(measuredWidth === undefined ? {} : { measuredWidth }) })
     if (itemsNow().length === 0) return
@@ -1131,17 +1142,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     cellEditor = null
   }
 
-  /** The node showing `key`: a Track's name is drawn on every Day, so the one
-   *  on screen is preferred to the first. */
+  /** The node showing `key`: each drawn cell has a target of its own, so there
+   *  is one. */
   function cellNodeFor(key: string): HTMLElement | null {
-    const matches = [...board.querySelectorAll<HTMLElement>('[data-cell]')].filter((n) => n.dataset.cell === key)
-    const frame = scroller()?.getBoundingClientRect()
-    const corner = board.querySelector('.board-corner')?.getBoundingClientRect().right ?? 0
-    const seen = matches.find((n) => {
-      const r = n.getBoundingClientRect()
-      return frame !== undefined && r.right > Math.max(frame.left, corner) && r.left < frame.right
-    })
-    return seen ?? matches[0] ?? null
+    return [...board.querySelectorAll<HTMLElement>('[data-cell]')].find((n) => n.dataset.cell === key) ?? null
   }
 
   function openCellEditor(session: CellSession, key: string): void {

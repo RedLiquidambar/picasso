@@ -45,7 +45,7 @@ test('the band says which cells can be edited, and a date cell is not one', () =
   const by = (kind: string, label = '') => rows.find((r) => r.kind === kind && r.label === label)!
   assert.ok(by('date').cells.every((c) => c.edit === undefined))
   assert.deepEqual(by('track').cells.slice(0, 2).map((c) => c.edit), [
-    { kind: 'track', trackId: loutres }, { kind: 'track', trackId: castors },
+    { kind: 'track', trackId: loutres, column: 0 }, { kind: 'track', trackId: castors, column: 1 },
   ])
   assert.deepEqual(by('field', 'Chef de jour').cells.slice(0, 2).map((c) => c.edit), [day(chef, d1), day(chef, d2)])
   assert.deepEqual(by('field', 'Équipe').cells[1].edit, { kind: 'track-field', fieldId: equipe, dayId: d1, trackId: castors })
@@ -182,12 +182,12 @@ test('a Track field’s value is per Day and per Track', () => {
 test('a Track’s name is edited in place, for every Day, and may be emptied', () => {
   const { doc, loutres } = fixture()
   const store = createStore(doc, 'edit')
-  open(store, { kind: 'track', trackId: loutres })
+  open(store, { kind: 'track', trackId: loutres, column: 0 })
   assert.equal(cell(store).draft, 'Loutres')
   type(store, 'Otters')
   enter(store)
   assert.equal(store.doc.tracks[0].label, 'Otters')
-  open(store, { kind: 'track', trackId: loutres })
+  open(store, { kind: 'track', trackId: loutres, column: 0 })
   type(store, '')
   enter(store)
   assert.equal(store.doc.tracks[0].label, '')
@@ -270,12 +270,15 @@ test('commitCell writes what is typed, as a click away does; cancelCell puts it 
   assert.deepEqual(store.doc.dayFields[1].content, { [d1]: 'b' })
 })
 
-test('Tab on a Track’s name walks the Tracks once each, whatever Day it was clicked on', () => {
+test('Tab on a Track’s name walks the drawn cells, the same Track on the next Day included', () => {
   const { doc, loutres, castors } = fixture()
   const store = createStore(doc, 'edit')
-  open(store, { kind: 'track', trackId: loutres })
+  open(store, { kind: 'track', trackId: castors, column: 1 })
   tab(store)
-  assert.deepEqual(cell(store).target, { kind: 'track', trackId: castors })
-  tab(store)
+  assert.deepEqual(cell(store).target, { kind: 'track', trackId: loutres, column: 2 })
+  tab(store, -1)
+  tab(store, -1)
+  assert.deepEqual(cell(store).target, { kind: 'track', trackId: loutres, column: 0 })
+  tab(store, -1)
   assert.equal(store.cell, null)
 })
