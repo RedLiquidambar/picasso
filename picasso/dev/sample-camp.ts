@@ -76,6 +76,11 @@ export function sampleCamp(): PlanningDoc {
   const chefDeJour = last(doc.trackFields).id
   doc = addHeaderField(doc, 'day', { name: 'Shabbat', type: 'text' })
   const shabbat = last(doc.dayFields).id
+  // the two kinds the first pair lacks, so every kind of cell can be clicked
+  doc = addHeaderField(doc, 'day', { name: 'Permanence', type: 'responsible' })
+  const permanence = last(doc.dayFields).id
+  doc = addHeaderField(doc, 'track', { name: 'Remarque', type: 'text' })
+  const remarque = last(doc.trackFields).id
   doc = addHeaderField(doc, 'planning', { name: 'Thème', type: 'text' })
   doc = setPlanningFieldValue(doc, last(doc.planningFields).id, 'Western')
   doc = addHeaderField(doc, 'planning', { name: 'Lieu', type: 'text' })
@@ -90,6 +95,8 @@ export function sampleCamp(): PlanningDoc {
     doc.tracks.forEach((track, t) => {
       if (d >= 3 || t > 0) doc = setTrackFieldValue(doc, chefDeJour, day.id, track.id, leaders[(d + t) % leaders.length])
     })
+    if (d % 2 === 0) doc = setDayFieldValue(doc, permanence, day.id, leaders[(d + 2) % leaders.length])
+    if (d % 4 === 1) doc = setTrackFieldValue(doc, remarque, day.id, doc.tracks[d % doc.tracks.length].id, 'Sortie à la journée')
     if (d % 3 === 1) doc = setDayFieldValue(doc, shabbat, day.id, `Matin : ${people[d % 8][0]} / Aprem : ${people[(d + 3) % 8][0]}`)
   })
 

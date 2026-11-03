@@ -48,6 +48,7 @@ export const FR: Record<string, string> = {
   'Close': 'Fermer',
   'Remove': 'Retirer',
   'Add…': 'Ajouter…',
+  'Header cell': 'Cellule d’en-tête',
   'Switch to light mode': 'Passer en mode clair',
   'Switch to dark mode': 'Passer en mode sombre',
   'Zoom': 'Zoom',

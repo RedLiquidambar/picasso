@@ -25,6 +25,8 @@ import { FIELDS, LIST_ROWS, isList } from './editor.ts'
 import { setActivityCategory } from './model.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
+import type { CellTarget } from './board/header.ts'
+import type { CellSession } from './cell.ts'
 import { columnPosition, edgeOf } from './board/hit.ts'
 import type { BoardRect, BoardSpot } from './board/hit.ts'
 import { menuFor } from './menu.ts'
@@ -289,6 +291,17 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the edge of a Track's name, or of the axis: a column to resize (notes 237)
     const grip = at?.closest<HTMLElement>('.board-grip')
     if (grip) { grabEdge(grip, event); return }
+    // a cell of the band that can be typed into: the one being edited keeps
+    // its caret, any other opens (the one open is written first)
+    const cellNode = at?.closest<HTMLElement>('[data-cell]')
+    if (cellNode && !at?.closest('.cell-input')) {
+      const target = JSON.parse(cellNode.dataset.cell!) as CellTarget
+      store.commitEditor()
+      store.commitCell()
+      store.openCell(target)
+      return
+    }
+    if (at?.closest('.cell-input')) return
     const cols = at?.closest<HTMLElement>('.board-cols')
     // the header band, the time axis, the blocks, the bar: not the grid
     if (!cols || !at) {
@@ -465,11 +478,18 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // Anything outside the board and the card — the bar, the History panel —
   // is a click away too: the name is written before that button acts.
   window.addEventListener('pointerdown', (event) => {
-    if (store.editor === null) return
     const at = event.target instanceof Element ? event.target : null
+    if (store.cell !== null && !at?.closest('.cell-input, .cell-list')) store.commitCell()
+    if (store.editor === null) return
     if (at?.closest('.activity-card, .board-cols')) return
     store.commitEditor()
   }, true)
+
+  // pressing a cell must not take the focus the editor is about to ask for
+  view.addEventListener('mousedown', (event) => {
+    const at = event.target instanceof Element ? event.target : null
+    if (at?.closest('[data-cell]') && !at.closest('.cell-input')) event.preventDefault()
+  })
 
   // A double-click opens the card, as `Enter` does: the first click of it
   // has already selected the box (notes 195).
@@ -1003,6 +1023,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       markSelection(board, store.selection.ids)
       reveal()
       syncCard()
+      syncCell()
       return
     }
     painted = { doc: store.doc, mode: store.mode }
@@ -1045,6 +1066,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // at is the starting point and only a selection off-screen moves it
     reveal()
     syncCard()
+    syncCell()
   }
 
   /** The card on screen: its node, and the session it was built for — told
@@ -1082,6 +1104,139 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  removal is a timer, so that an animation which never runs can leave
    *  nothing invisible behind (notes 175, 183). */
   const CARD_CLOSING_MS = 160
+
+  // ── a header cell, edited where it stands ──
+
+  /** The input over the cell being edited, the node it sits in, and the
+   *  list — which lives on the page, not in the band: the band is sticky and
+   *  clips what overflows it. Told apart by the target, since every key makes
+   *  a new session value. */
+  let cellEditor: { key: string; node: HTMLElement; input: HTMLInputElement; list: HTMLElement } | null = null
+
+  function syncCell(): void {
+    // a repaint of the board takes the input with it; the session lives on
+    if (cellEditor !== null && !board.contains(cellEditor.node)) { cellEditor.list.remove(); cellEditor = null }
+    const session = store.cell
+    if (session === null) { closeCellEditor(); return }
+    const key = JSON.stringify(session.target)
+    if (cellEditor !== null && cellEditor.key === key) { updateCell(session); return }
+    closeCellEditor()
+    openCellEditor(session, key)
+  }
+
+  function closeCellEditor(): void {
+    if (cellEditor === null) return
+    cellEditor.list.remove()
+    cellEditor.input.remove()
+    cellEditor = null
+  }
+
+  /** The node showing `key`: a Track's name is drawn on every Day, so the one
+   *  on screen is preferred to the first. */
+  function cellNodeFor(key: string): HTMLElement | null {
+    const matches = [...board.querySelectorAll<HTMLElement>('[data-cell]')].filter((n) => n.dataset.cell === key)
+    const frame = scroller()?.getBoundingClientRect()
+    const corner = board.querySelector('.board-corner')?.getBoundingClientRect().right ?? 0
+    const seen = matches.find((n) => {
+      const r = n.getBoundingClientRect()
+      return frame !== undefined && r.right > Math.max(frame.left, corner) && r.left < frame.right
+    })
+    return seen ?? matches[0] ?? null
+  }
+
+  function openCellEditor(session: CellSession, key: string): void {
+    const node = cellNodeFor(key)
+    if (node === null) return
+    const input = el('input', 'cell-input') as HTMLInputElement
+    input.type = 'text'
+    input.spellcheck = false
+    input.autocomplete = 'off'
+    input.setAttribute('aria-label', t('Header cell'))
+    const list = el('ul', 'activity-card-list cell-list')
+    list.hidden = true
+    list.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+      const row = event.target instanceof Element ? event.target.closest<HTMLElement>('.activity-card-row[data-index]') : null
+      if (row !== null) store.cellPress({ kind: 'pick', index: Number(row.dataset.index) })
+    })
+    input.addEventListener('input', () => { store.cellPress({ kind: 'text', value: input.value }) })
+    // the cell's keys, and ONLY the cell's: nothing typed here reaches the
+    // board's keymap, as with the card
+    input.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) { store.commitCell(); void mounted?.save() }
+        return
+      }
+      event.stopPropagation()
+      const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+      if (plain && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        if ((store.cell?.suggestions?.length ?? 0) > 0) {
+          event.preventDefault()
+          store.cellPress({ kind: 'move', step: event.key === 'ArrowDown' ? 1 : -1 })
+        }
+      } else if (event.key === 'Escape') { event.preventDefault(); store.cellPress({ kind: 'escape' }) }
+      else if (event.key === 'Tab') { event.preventDefault(); store.cellPress({ kind: 'tab', step: event.shiftKey ? -1 : 1 }) }
+      else if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); store.cellPress({ kind: 'enter' }) }
+    })
+    // the cell the hand is in must be on screen, clear of the sticky corner
+    const corner = board.querySelector('.board-corner')
+    node.style.scrollMarginLeft = `${corner === null ? 0 : corner.getBoundingClientRect().width}px`
+    node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    node.append(input)
+    document.body.append(list)
+    cellEditor = { key, node, input, list }
+    input.value = session.draft
+    input.focus()
+    input.select()
+    showCellList(session)
+  }
+
+  function updateCell(session: CellSession): void {
+    if (cellEditor === null) return
+    if (cellEditor.input.value !== session.draft) cellEditor.input.value = session.draft
+    if (document.activeElement !== cellEditor.input) cellEditor.input.focus()
+    showCellList(session)
+  }
+
+  /** What a reference list's special rows say. */
+  function cellEntryText(entry: Entry, session: CellSession): string {
+    if (entry.kind === 'create') return t('create “{name}”', { name: entry.label })
+    if (entry.kind === 'clear') return session.kind === 'team' ? t('no team') : t('no responsible')
+    return entry.label
+  }
+
+  /** The list under the input, on the page: below it, or above when that side
+   *  has more room, capped by rows and by that room. */
+  function showCellList(session: CellSession): void {
+    if (cellEditor === null) return
+    const { list, input } = cellEditor
+    const rows = session.suggestions ?? []
+    list.replaceChildren()
+    list.hidden = rows.length === 0
+    if (list.hidden) return
+    rows.forEach((row, i) => {
+      const item = el('li', i === session.highlighted ? 'activity-card-row activity-card-row-on' : 'activity-card-row')
+      item.setAttribute('role', 'option')
+      item.dataset.index = String(i)
+      item.append(el('span', 'activity-card-row-text', cellEntryText(row, session)))
+      list.append(item)
+    })
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const at = input.getBoundingClientRect()
+    list.style.maxHeight = 'none'
+    list.style.left = `${Math.max(0, Math.min(at.left, window.innerWidth - 12 * rem))}px`
+    list.style.width = `${Math.max(at.width, 12 * rem)}px`
+    const rowHeight = (list.firstElementChild as HTMLElement).offsetHeight || 28
+    const below = window.innerHeight - at.bottom
+    const flip = at.top > below
+    const fit = Math.max(LIST_MIN_ROWS, Math.min(LIST_ROWS, Math.floor(Math.max(below, at.top) / rowHeight) - 1))
+    list.style.maxHeight = `${fit * rowHeight}px`
+    list.style.top = flip ? 'auto' : `${at.bottom + 2}px`
+    list.style.bottom = flip ? `${window.innerHeight - at.top + 2}px` : 'auto'
+    list.querySelector('.activity-card-row-on')?.scrollIntoView({ block: 'nearest' })
+  }
 
   /** Bring the card in line with the store's session: build it when one has
    *  opened, let it go when it has closed. The text being typed is the
@@ -1841,7 +1996,7 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     // While a card is open the board's keymap is suspended wholesale: the
     // card handles its own keys and every letter types (notes 154). The card
     // stops its keys here already; this is the belt beside that brace.
-    if (mounted.store.editor !== null) return
+    if (mounted.store.editor !== null || mounted.store.cell !== null) return
     // a bare `C` is held like `D` and `E`: remembered before the drag in
     // flight, if any, is told, so it reads the key it was just told about
     if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.metaKey && !event.altKey) held.add('c')

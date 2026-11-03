@@ -83,6 +83,12 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
       const node = el('div', `board-cell board-cell-${row.kind}`, cell.text)
       // a narrow cell ellipsizes; the whole value is one hover away
       node.title = cell.text
+      // a cell that can be typed into, in edit mode only: the shell reads the
+      // target off the node it was pressed on
+      if (view.mode === 'edit' && cell.edit !== undefined) {
+        node.dataset.cell = JSON.stringify(cell.edit)
+        node.classList.add('board-cell-editable')
+      }
       node.style.gridArea = `${r + 1} / ${cell.firstColumn + 1} / ${r + 2} / span ${cell.span}`
       if (opensDay(cell.firstColumn)) node.classList.add('board-day-start')
       headCols.append(node)

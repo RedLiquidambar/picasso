@@ -1,6 +1,6 @@
 # 02: The band becomes a subgrid
 
-**Status:** done, browser pass for Julien
+**Status:** done
 
 **Blocked by:** 01
 
@@ -36,14 +36,14 @@ which is why it is the fallback and not the plan. Decide by the browser pass,
 and if the fallback is taken, say so in the ticket's comments.
 
 - [x] The band's rows come from the band, with both children as row subgrids
-- [ ] The corner is still sticky at the left across a horizontally scrolled
+- [x] The corner is still sticky at the left across a horizontally scrolled
       board, and the band still sticky at the top of a vertically scrolled one
 - [x] Every row's label is level with its cells, with one row, with six, and
       with none but the date row
 - [x] A row with a long value still ellipsizes on one line
 - [x] The board's measured header height is unchanged, so the scroll margins
       and the card's placement still land right
-- [ ] **Browser pass:** the band is pixel-identical to before at 100%, and at
+- [x] **Browser pass:** the band is pixel-identical to before at 100%, and at
       20% and 300% zoom; the corner sticks on both axes; both themes
 - [x] Four typecheck projects, tests, and build all green
 

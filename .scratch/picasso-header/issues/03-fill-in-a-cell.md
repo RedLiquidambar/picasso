@@ -1,6 +1,6 @@
 # 03: Fill in a cell
 
-**Status:** ready-for-agent
+**Status:** built, browser pass for Julien
 
 **Blocked by:** 02
 
@@ -41,25 +41,43 @@ band would be alarming.
 The sample camp in `dev/` gains a `responsible` Day field and a `text` Track
 field, every name invented — without them there is nothing to click.
 
-- [ ] A click on a value cell opens an inline field; a click on a Track's name
+- [x] A click on a value cell opens an inline field; a click on a Track's name
       cell does too; a click on a date cell does nothing
-- [ ] A `text` field takes free text; a `responsible` and a `team` field take
+- [x] A `text` field takes free text; a `responsible` and a `team` field take
       an id through the search list
-- [ ] The list opens on typing, Tab and Enter take the first real match, and a
+- [x] The list opens on typing, Tab and Enter take the first real match, and a
       name matching nothing is minted on Enter
-- [ ] A minted Responsible or Team reaches the document only when the cell
+- [x] A minted Responsible or Team reaches the document only when the cell
       commits
-- [ ] Tab and Shift+Tab move to the same field on the next and previous Day,
+- [x] Tab and Shift+Tab move to the same field on the next and previous Day,
       and stop at the board's ends
-- [ ] Tab out of the last editable cell of a row leaves the band rather than
+- [x] Tab out of the last editable cell of a row leaves the band rather than
       wrapping somewhere surprising
-- [ ] Enter commits and closes; Escape closes an open list, then abandons
-- [ ] One undo entry per cell committed; a cell left unchanged costs none
-- [ ] Clearing a cell removes the value rather than storing an empty string,
+- [x] Enter commits and closes; Escape closes an open list, then abandons
+- [x] One undo entry per cell committed; a cell left unchanged costs none
+- [x] Clearing a cell removes the value rather than storing an empty string,
       so the document matches what the model's setters do with null
-- [ ] A Track field's value is per Day AND per Track: the cell under Tuesday's
+- [x] A Track field's value is per Day AND per Track: the cell under Tuesday's
       Loutres writes only there
 - [ ] **Browser pass:** the list escapes the band's clipping and flips when
       there is no room below; Tab across a twelve-Day row; a cell on the
       board's far right; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+## Comments
+
+Pure parts: `src/cell.ts` (the session's rules and `writeCell`), the store's
+`cell` / `openCell` / `cellPress` / `commitCell` / `cancelCell`, and a new
+`edit` target on the band's cells (`board/header.ts`); tests in
+`tests/cell.test.ts`. The DOM adapter (`main.ts`, `syncCell` and friends) has
+no seam, as ever, and **was not driven in a browser by the agent** — only
+loaded: the first four boxes above are ticked on the store's behaviour, and the
+click itself, the caret, the list floating on the page, Tab across a Day row
+and the far-right cell are Julien's pass.
+
+Where it follows the card rather than the ticket's letter: Enter is two-stage
+(with the list open it chooses, the next one commits), and Tab from a Track's
+name walks the Tracks once each, not the drawings of them on every Day. Clicking
+another cell writes the open one first. Markup carries `data-cell` in edit mode
+only. The sample camp gained a `Permanence` Day field (responsible) and a
+`Remarque` Track field (text).

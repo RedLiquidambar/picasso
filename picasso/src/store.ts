@@ -43,6 +43,9 @@ import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
 import { columnPath, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
+import { openCellSession, pressCell, writeCell } from './cell.ts'
+import type { CellPress, CellSession } from './cell.ts'
+import type { CellTarget } from './board/header.ts'
 import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
@@ -280,6 +283,22 @@ export interface EditorStore {
   commitEditor(): void
   /** Escape: close the card and put everything back. */
   cancelEditor(): void
+  /** The header cell being edited in place, or null. Like the card, one at a
+   *  time, and while it is open the board's own verbs are inert. */
+  readonly cell: CellSession | null
+  /** Open the header cell `target`: a Day or Track field's value, or a
+   *  Track's name. False in show mode, mid-gesture, with a card or another
+   *  cell open, or when the planning holds no such cell. Nothing is written
+   *  until it closes (notes 247, 265). */
+  openCell(target: CellTarget): boolean
+  /** One key of the cell. Tab writes the cell — ONE undo entry, none when it
+   *  changed nothing — and opens the same field on the next or previous Day,
+   *  or closes at the row's end. True when a cell was open to take it. */
+  cellPress(key: CellPress): boolean
+  /** A click away: write what was typed, as one undo entry. */
+  commitCell(): void
+  /** Escape on a closed list: close and put everything back. */
+  cancelCell(): void
   /** Step back through this session's edits, and forward again. True when
    *  there was something to do. */
   undo(): boolean
@@ -371,6 +390,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** The card's session while one is open. Held as a value, replaced as a
    *  whole; the document is not touched until it commits. */
   let session: EditorSession | null = null
+  /** The header cell's session while one is open, held the same way. */
+  let cell: CellSession | null = null
   const listeners = new Set<() => void>()
   /** What this session did, oldest first: the state BEFORE each edit. Empty
    *  at open, which is what makes undo stop at the moment the file was
@@ -441,6 +462,23 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     announce()
   }
 
+  /** Write the open cell as one undo entry — none when it changes nothing —
+   *  and, for a Tab, open the cell `walk` away along the same row: one session
+   *  per cell, so a chain is not one entry (notes 265). Past the row's end
+   *  nothing opens: the hand leaves the band, it does not wrap. */
+  function finishCell(walk?: 1 | -1): void {
+    if (cell === null) return
+    const closing = cell
+    cell = null
+    const next = writeCell(current, closing)
+    if (next !== current) commit(next, selection)
+    if (walk !== undefined) {
+      const target = neighbourCell(board(), closing.target, walk)
+      if (target !== null) cell = openCellSession(current, target)
+    }
+    announce()
+  }
+
   /** After a chained commit: select and open the activity `step` away from
    *  `from` in the board's reading order — Day by Day, Track by Track, then
    *  time, the whole board — and open its card. A common activity is read
@@ -464,7 +502,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 
   function copySelection(): boolean {
-    if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+    if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
     const taken = current.activities.filter((a) => selection.ids.includes(a.id))
     if (taken.length === 0) return false
     clipboard = taken
@@ -605,6 +643,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // leaving edit mode is a click away from the card: what was typed is
       // written, not lost
       store.commitEditor()
+      store.commitCell()
       currentMode = next
       // the cursor stays: it is where this reader's keyboard was, and
       // nothing about it is visible. What goes is the ring.
@@ -628,7 +667,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     restoreDoc(next) {
-      if (gesture !== null || session !== null) return
+      if (gesture !== null || session !== null || cell !== null) return
       const alive = new Set(next.activities.map((a) => a.id))
       const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
       commit(next, {
@@ -643,7 +682,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // A gesture in flight owns the board: a selection change would be
       // honoured by a repaint, and the repaint would replace the element
       // holding the pointer capture (notes 68).
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return
       pressedInside = null
       const layout = board()
       const column = hit.column === null ? undefined : layout.columns[hit.column]
@@ -710,7 +749,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     walk(direction, extend = false) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       // from the HEAD — the activity last chosen, which while only one is
       // selected is that one (notes 106)
       const id = selection.headId ?? selection.ids[0]
@@ -780,7 +819,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     moveSelection: moveSelected,
 
     copyStep(direction) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       // a run goes on moving its copy for as long as the copy is exactly what
       // is selected; anything else — an undo, a click elsewhere — ends it
       const running = copyRun !== null && copyRun.length === selection.ids.length
@@ -799,7 +838,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     endCopy() { copyRun = null },
 
     deleteSelection() {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       // the document is the authority on what exists: an id the planning no
       // longer has — a hand-edited file, a document replaced under the
       // selection — is not an activity to delete, and a selection holding
@@ -830,7 +869,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     resizeSelection(edge, direction) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       // One activity or nothing: a group is never resized, and quietly
       // collapsing a selection a leader built one click at a time is not
       // something a key may do (notes 11, 104).
@@ -855,7 +894,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     spanSelection(direction) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       if (selection.ids.length > 1) return false
       const id = selection.headId ?? selection.ids[0]
       if (id === undefined) return false
@@ -870,7 +909,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     createAfterSelection() {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const after = lastEnding(selection.ids)
       // nothing selected is not a place: a Day, a Track and an hour guessed
       // from an empty selection would put an activity where nobody asked
@@ -900,7 +939,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     pasteClipboard() {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const after = lastEnding(selection.ids)
       if (after === undefined) return false
       return pasteAt(after.dayId, minutesOf(after.end), (layout) => {
@@ -917,14 +956,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     pasteAt(spot) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       return pasteAt(spot.dayId, snapToStep(current, spot.minutes), () => spot.column)
     },
 
     get canPaste() { return clipboard.length > 0 },
 
     createHere(spot) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       createAt({
         dayId: spot.dayId,
         trackId: spot.trackId,
@@ -934,7 +973,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     setReference(field, id) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const ids = selection.ids.filter((m) => current.activities.some((a) => a.id === m))
       if (ids.length === 0) return false
       const pool = field === 'category' ? current.categories : field === 'responsible' ? current.responsibles : current.teams
@@ -958,7 +997,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     toggleReference(field, id, on) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const ids = selection.ids.filter((m) => current.activities.some((a) => a.id === m))
       if (ids.length === 0) return false
       if (!(field === 'responsible' ? current.responsibles : current.teams).some((e) => e.id === id)) return false
@@ -971,7 +1010,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     setShape(setting, value, trackId) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       let next: PlanningDoc
       try {
         next = setting === 'slot' ? setSlotMinutes(current, value)
@@ -998,7 +1037,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     get editor() { return session },
 
     openEditor(activityIds) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const activities = current.activities.filter((a) => activityIds.includes(a.id))
       if (activities.length === 0) return false
       session = openSession(current, activities)
@@ -1074,6 +1113,35 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       } else announce()
     },
 
+    get cell() { return cell },
+
+    openCell(target) {
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
+      const opened = openCellSession(current, target)
+      if (opened === null) return false
+      cell = opened
+      announce()
+      return true
+    },
+
+    cellPress(key) {
+      if (cell === null) return false
+      const result = pressCell(current, cell, key)
+      cell = result.session
+      if (result.outcome === 'stay') announce()
+      else if (result.outcome === 'cancel') store.cancelCell()
+      else finishCell(result.walk)
+      return true
+    },
+
+    commitCell() { finishCell() },
+
+    cancelCell() {
+      if (cell === null) return
+      cell = null
+      announce()
+    },
+
     cancelEditor() {
       if (session === null) return
       const closing = session
@@ -1092,7 +1160,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // show mode is inert for the keyboard too (spec, story 50): what it
       // promises is that nothing can be changed while reading, and undo
       // changes the planning like any other edit
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const back = past.pop()
       if (back === undefined) return false
       copyRun = null
@@ -1104,7 +1172,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     redo() {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const forward = future.pop()
       if (forward === undefined) return false
       copyRun = null
@@ -1116,7 +1184,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     beginGesture(subject, metrics, at) {
-      if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+      if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
       const started = beginGesture(current, board(), subject, metrics, at)
       if (started === null) return false
       gesture = started
@@ -1247,7 +1315,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 
   function moveSelected(direction: WalkDirection): boolean {
-    if (currentMode !== 'edit' || gesture !== null || session !== null) return false
+    if (currentMode !== 'edit' || gesture !== null || session !== null || cell !== null) return false
     // what is selected AND still in the planning moves, as a block — the
     // document is the authority on what exists
     const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
@@ -1507,6 +1575,20 @@ function neighbouringDay(layout: BoardLayout, dayId: string, step: 1 | -1): stri
   if (at < 0) return null
   for (let i = at + step; i >= 0 && i < layout.days.length; i += step) {
     if (layout.days[i].columnCount > 0) return layout.days[i].dayId
+  }
+  return null
+}
+
+/** The editable cell `step` away from `target` along its own row of the band:
+ *  the next Day's, or the next column's for a Track's. Null at the row's end. */
+function neighbourCell(layout: BoardLayout, target: CellTarget, step: 1 | -1): CellTarget | null {
+  const same = (a: CellTarget, b: CellTarget) => JSON.stringify(a) === JSON.stringify(b)
+  for (const row of layout.headerRows) {
+    // a Track's name is drawn on every Day: one stop per Track, not per drawing
+    const cells = row.cells.flatMap((c) => (c.edit === undefined ? [] : [c.edit]))
+      .filter((c, i, all) => all.findIndex((x) => same(x, c)) === i)
+    const at = cells.findIndex((c) => same(c, target))
+    if (at >= 0) return cells[at + step] ?? null
   }
   return null
 }

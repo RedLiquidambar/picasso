@@ -533,6 +533,32 @@ body {
 }
 
 .board-cell-date { font-weight: 600; }
+
+/* a cell that can be typed into, and the input that takes its place */
+.board-editing .board-cell-editable { position: relative; cursor: text; }
+.board-editing .board-cell-editable:hover { background: var(--day-tint); }
+.cell-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  color: var(--fg);
+  text-align: center;
+  background: var(--surface);
+  border: 0;
+  outline: 2px solid var(--selected);
+  outline-offset: -2px;
+  padding: 0 calc(0.4375 * var(--u));
+}
+/* the list lives on the page, not in the band that would clip it */
+.cell-list {
+  position: fixed;
+  right: auto;
+  margin: 0;
+  z-index: 60;
+}
 .board-cell-track { color: var(--muted); }
 
 .board-day-start { border-left: 1px solid var(--day-edge); }

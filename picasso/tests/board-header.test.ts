@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 
 import { layoutBoard } from '../src/board/layout.ts'
 import type { DateNames } from '../src/board/layout.ts'
+import type { HeaderCell } from '../src/board/header.ts'
 import {
   addHeaderField, addResponsible, addTeam, createPlanning, hideTrack, setDateFormat, setDayFieldValue,
   setTrackFieldValue,
@@ -15,6 +16,8 @@ import type { DateFormat, PlanningDoc } from '../src/model.ts'
 import { SHOW, camp, last } from './board-fixtures.ts'
 
 const rowsOf = (doc: PlanningDoc) => layoutBoard(doc, SHOW).headerRows
+/** The cells' place and words, without what they say about editing (cell.test.ts). */
+const placed = (cells: HeaderCell[] | undefined) => cells?.map(({ edit: _edit, ...rest }) => rest)
 const texts = (doc: PlanningDoc, kind: string) => rowsOf(doc).find((r) => r.kind === kind)?.cells.map((c) => c.text)
 
 test('the first row dates each Day, spanning its Day’s columns', () => {
@@ -84,7 +87,7 @@ test('each Day field is its own row, on every Day, its value spanning the Day', 
   const rows = rowsOf(doc).filter((r) => r.kind === 'field')
   assert.deepEqual(rows.map((r) => r.label), ['Shabbat', 'Remarque'])
   // one Day fills it; the row is there for all three, empty where unset
-  assert.deepEqual(rows[0].cells, [
+  assert.deepEqual(placed(rows[0].cells), [
     { firstColumn: 0, span: 2, text: '' },
     { firstColumn: 2, span: 2, text: 'Matin : ElJ' },
     { firstColumn: 4, span: 2, text: '' },
@@ -97,7 +100,7 @@ test('a Track field’s value sits in its own column only', () => {
   doc = addHeaderField(doc, 'track', { name: 'Chef de jour', type: 'text' })
   doc = setTrackFieldValue(doc, last(doc.trackFields).id, doc.days[1].id, doc.tracks[0].id, 'HuR')
   const row = rowsOf(doc).find((r) => r.kind === 'field')
-  assert.deepEqual(row?.cells, [
+  assert.deepEqual(placed(row?.cells), [
     { firstColumn: 0, span: 1, text: '' },
     { firstColumn: 1, span: 1, text: '' },
     { firstColumn: 2, span: 1, text: 'HuR' },

@@ -30,10 +30,21 @@ export const ENGLISH_NAMES: DateNames = {
   day: (n) => `Day ${n}`,
 }
 
+/** What a cell of the band stands for, when it can be edited in place: a
+ *  Day field's value on a Day, a Track field's on a Day AND a Track, or a
+ *  Track's name (one Track, however many Days show it). A date cell has none:
+ *  a Day's heading is derived from the start date and its position. */
+export type CellTarget =
+  | { kind: 'day'; fieldId: string; dayId: string }
+  | { kind: 'track-field'; fieldId: string; dayId: string; trackId: string }
+  | { kind: 'track'; trackId: string }
+
 export interface HeaderCell {
   firstColumn: number
   span: number
   text: string
+  /** Absent on a cell that is not editable. */
+  edit?: CellTarget
 }
 
 export interface HeaderRow {
@@ -71,10 +82,16 @@ export function headerRows(
 ): HeaderRow[] {
   // a Day showing no Track has nowhere to put a cell
   const shown = days.filter((d) => d.columnCount > 0)
-  const perDay = (text: (day: BoardDay) => string): HeaderCell[] =>
-    shown.map((day) => ({ firstColumn: day.firstColumn, span: day.columnCount, text: text(day) }))
-  const perColumn = (text: (column: BoardColumn) => string): HeaderCell[] =>
-    columns.map((column) => ({ firstColumn: column.index, span: 1, text: text(column) }))
+  const perDay = (text: (day: BoardDay) => string, edit?: (day: BoardDay) => CellTarget): HeaderCell[] =>
+    shown.map((day) => ({
+      firstColumn: day.firstColumn, span: day.columnCount, text: text(day),
+      ...(edit === undefined ? {} : { edit: edit(day) }),
+    }))
+  const perColumn = (text: (column: BoardColumn) => string, edit?: (column: BoardColumn) => CellTarget): HeaderCell[] =>
+    columns.map((column) => ({
+      firstColumn: column.index, span: 1, text: text(column),
+      ...(edit === undefined ? {} : { edit: edit(column) }),
+    }))
 
   const { dateFormat } = resolveView(doc)
   const rows: HeaderRow[] = [
@@ -82,16 +99,22 @@ export function headerRows(
   ]
   // (a file with no Track at all is invalid; it gets no row either)
   if (doc.tracks.length > 1 || (doc.tracks.length === 1 && doc.tracks[0].label !== '')) {
-    rows.push({ kind: 'track', label: '', cells: perColumn((column) => column.trackLabel) })
+    rows.push({ kind: 'track', label: '', cells: perColumn((column) => column.trackLabel, (column) => ({ kind: 'track', trackId: column.trackId })) })
   }
   for (const field of doc.dayFields) {
-    rows.push({ kind: 'field', label: field.name, cells: perDay((day) => find.fieldText(field.type, own(field.content, day.dayId))) })
+    rows.push({ kind: 'field', label: field.name, cells: perDay(
+      (day) => find.fieldText(field.type, own(field.content, day.dayId)),
+      (day) => ({ kind: 'day', fieldId: field.id, dayId: day.dayId }),
+    ) })
   }
   for (const field of doc.trackFields) {
     rows.push({
       kind: 'field',
       label: field.name,
-      cells: perColumn((column) => find.fieldText(field.type, own(own(field.content, column.dayId) ?? {}, column.trackId))),
+      cells: perColumn(
+        (column) => find.fieldText(field.type, own(own(field.content, column.dayId) ?? {}, column.trackId)),
+        (column) => ({ kind: 'track-field', fieldId: field.id, dayId: column.dayId, trackId: column.trackId }),
+      ),
     })
   }
   return rows
