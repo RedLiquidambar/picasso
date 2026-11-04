@@ -450,7 +450,7 @@ body {
   --u: calc(0.8rem * var(--zoom, 1));
   --px: calc(1px * var(--zoom, 1));
   --board-axis-width: calc(8.125 * var(--u));
-  --board-phantom-width: calc(2.4 * var(--u));
+  --board-phantom-width: calc(4.8 * var(--u));
   --board-col-width: calc(8.75 * var(--u));
   --board-row-height: calc(1.875 * var(--u));
   /* one row of the grid: 18px at the default step and 100% */
@@ -527,21 +527,25 @@ body {
 .board-head .board-phantom-after { grid-area: 1 / 4 / -1 / 5; border-right: 1px solid var(--day-edge); }
 .board-body .board-phantom { flex: none; width: var(--board-phantom-width); }
 .board-body .board-phantom-after { border-right: 1px solid var(--day-edge); }
+.board-phantom { cursor: pointer; }
+.board-phantom:hover { background: color-mix(in srgb, var(--day-tint) 70%, var(--fg) 8%); }
+/* the + stays at the middle of what is in view: a sticky offset in % is read
+   against the scroller's own height, so it does not follow the vertical scroll */
 .board-phantom-plus {
+  position: sticky;
+  top: calc(50% - 0.9em);
   display: block;
-  width: 1.5em;
-  height: 1.5em;
-  margin: 0.3em auto;
-  padding: 0;
-  font: inherit;
-  line-height: 1;
+  width: 1.8em;
+  height: 1.8em;
+  margin: 0 auto;
+  font-size: 1.2em;
+  line-height: 1.7;
+  text-align: center;
   color: var(--muted);
-  background: none;
   border: 1px dashed var(--muted);
   border-radius: 50%;
-  cursor: pointer;
 }
-.board-phantom-plus:hover { color: var(--fg); border-color: var(--fg); }
+.board-phantom:hover .board-phantom-plus { color: var(--fg); border-color: var(--fg); }
 
 .board-head-cols,
 .board-cols {

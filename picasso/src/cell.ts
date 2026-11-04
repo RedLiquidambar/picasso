@@ -103,6 +103,17 @@ function textOf(doc: PlanningDoc, session: CellSession): string {
   return typeof choice === 'string' ? lookup(doc).fieldText(session.kind, choice, 'name') : choice.create
 }
 
+/** The choice a reference cell would write: the one made, or — when text was
+ *  typed since — the one Tab would make from it: the « none » of an emptied
+ *  text, the first real match, or the name to mint. A click away is a Tab that
+ *  goes nowhere, and must not lose what was typed. */
+function effectiveChoice(doc: PlanningDoc, session: CellSession): Item | null | undefined {
+  if (session.kind === 'text' || session.draft === textOf(doc, session)) return session.choice
+  if (session.draft.trim() === '') return null
+  const [first] = suggestReferences(doc, session.kind, session.draft)
+  return first?.id ?? { create: session.draft.trim() }
+}
+
 /** The rows for `text`: « none » then everything on an empty text; the real
  *  matches; or, for a name matching nothing, the one row that mints it. */
 function rowsFor(doc: PlanningDoc, kind: 'responsible' | 'team', text: string): Entry[] {
@@ -181,7 +192,7 @@ export function writeCell(doc: PlanningDoc, session: CellSession): PlanningDoc {
   if (session.kind === 'text') {
     value = session.draft.trim() === '' ? null : session.draft.trim()
   } else {
-    const { choice } = session
+    const choice = effectiveChoice(doc, session)
     if (choice === undefined) return doc
     if (choice === null) value = null
     else if (typeof choice === 'string') {

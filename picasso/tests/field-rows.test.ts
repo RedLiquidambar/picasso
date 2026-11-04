@@ -91,18 +91,11 @@ test('addField refuses an empty title, and everything outside edit mode', () => 
   assert.equal(store.addField('day', 'X', 'text'), null)
 })
 
-test('a title is trimmed; renaming keeps the id and every value', () => {
-  const { doc, chef } = fixture()
+test('a title is trimmed on creation', () => {
+  const { doc } = fixture()
   const store = createStore(doc, 'edit')
   const id = store.addField('day', '  Matin  ', 'text')!
   assert.equal(store.doc.dayFields.find((f) => f.id === id)!.name, 'Matin')
-  assert.equal(store.renameField(chef, 'Chef de jour'), true)
-  const renamed = store.doc.dayFields.find((f) => f.id === chef)!
-  assert.equal(renamed.name, 'Chef de jour')
-  assert.deepEqual(Object.values(renamed.content), ['Marion', 'Paul'])
-  assert.equal(store.renameField(chef, '  '), false)
-  assert.equal(store.renameField(chef, 'Chef de jour'), true)
-  assert.equal(undos(store), 2, 'the unchanged rename cost none')
 })
 
 test('retyping drops the values with the retype in one undo entry, and counts them first', () => {

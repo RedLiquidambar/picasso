@@ -127,3 +127,9 @@ test('the band’s menu adds and deletes a Day through submenus of the two ends,
   const single = bandMenu(camp(1, ['A', 'B']))
   assert.deepEqual(sub(single, 'Delete a day').items.map((i) => (i as MenuLeaf).disabled), [true, true])
 })
+
+test('over a phantom stub the band’s menu is the camp’s, with no Track and no Day to speak for', () => {
+  const { doc } = fixture()
+  const labels = (items: MenuItem[]) => items.flatMap((i) => (i.type === 'separator' ? [] : [i.label]))
+  assert.deepEqual(labels(menuFor(doc, { selected: [], pointing: 'camp', canPaste: false })), ['Add a day', 'Delete a day', 'Date format', 'Edit columns…'])
+})

@@ -137,22 +137,19 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   // among them — they are no `.board-col`, so nothing that measures the real
   // columns can take one for a column (notes 257).
   const phantoms = layout.phantomDays ?? []
-  const stub = (place: 'before' | 'after', inBand: boolean): HTMLElement => {
+  const stub = (place: 'before' | 'after', withPlus: boolean): HTMLElement => {
     const node = el('div', `board-phantom board-phantom-${place}`)
-    if (inBand) {
-      const plus = el('button', 'board-phantom-plus', '+')
-      plus.dataset.place = place
-      plus.title = place === 'before' ? t('Add a day at the beginning') : t('Add a day at the end')
-      plus.setAttribute('aria-label', plus.title)
-      node.append(plus)
-    }
+    node.dataset.place = place
+    node.title = place === 'before' ? t('Add a day at the beginning') : t('Add a day at the end')
+    // the + lives in the planning's part, where it stays centred in the view
+    if (withPlus) node.append(el('span', 'board-phantom-plus', '+'))
     return node
   }
   if (phantoms.length > 0) head.classList.add('board-head-phantoms')
   head.append(corner)
-  if (phantoms.some((p) => p.place === 'before')) head.append(stub('before', true))
+  if (phantoms.some((p) => p.place === 'before')) head.append(stub('before', false))
   head.append(headCols)
-  if (phantoms.some((p) => p.place === 'after')) head.append(stub('after', true))
+  if (phantoms.some((p) => p.place === 'after')) head.append(stub('after', false))
 
   // ── body: time axis + columns ──
   const body = el('div', 'board-body')
@@ -185,9 +182,9 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   const selected = new Set(view.selected ?? [])
   for (const box of layout.boxes) cols.append(paintBox(box, layout.slotMinutes, selected, view.mode === 'edit'))
   body.append(axis)
-  if (phantoms.some((p) => p.place === 'before')) body.append(stub('before', false))
+  if (phantoms.some((p) => p.place === 'before')) body.append(stub('before', true))
   body.append(cols)
-  if (phantoms.some((p) => p.place === 'after')) body.append(stub('after', false))
+  if (phantoms.some((p) => p.place === 'after')) body.append(stub('after', true))
   board.append(head, body)
 
   // ── blocks, each in the area the document placed it ──

@@ -282,3 +282,23 @@ test('Tab on a Track’s name walks the drawn cells, the same Track on the next 
   tab(store, -1)
   assert.equal(store.cell, null)
 })
+
+test('a click away from a reference cell takes what was typed as Tab would: the first match, or a minted name', () => {
+  const { doc, d1, d2, chef, soline } = fixture()
+  const store = createStore(doc, 'edit')
+  open(store, day(chef, d1))
+  type(store, 'so')
+  store.commitCell()
+  assert.deepEqual(store.doc.dayFields[0].content, { [d1]: soline })
+  open(store, day(chef, d2))
+  type(store, 'Zoé Lenoir')
+  store.commitCell()
+  assert.equal(store.doc.responsibles.at(-1)!.name, 'Zoé Lenoir')
+  assert.deepEqual(store.doc.dayFields[0].content[d2], store.doc.responsibles.at(-1)!.id)
+  // an opened and untouched cell, or one whose list was escaped, writes nothing
+  open(store, day(chef, d1))
+  type(store, 'zzz')
+  store.cellPress({ kind: 'escape' })
+  store.commitCell()
+  assert.equal(undos(store), 2)
+})

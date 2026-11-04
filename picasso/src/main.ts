@@ -291,12 +291,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the edge of a Track's name, or of the axis: a column to resize (notes 237)
     const grip = at?.closest<HTMLElement>('.board-grip')
     if (grip) { grabEdge(grip, event); return }
-    // the + of a stub of Day at an end of the camp
-    const plus = at?.closest<HTMLElement>('.board-phantom-plus')
-    if (plus) {
+    // a stub of Day at an end of the camp, anywhere on it, adds one there
+    const stubNode = at?.closest<HTMLElement>('.board-phantom')
+    if (stubNode) {
       store.commitEditor()
       store.commitCell()
-      addDayAt(plus.dataset.place === 'before' ? 'start' : 'end')
+      addDayAt(stubNode.dataset.place === 'before' ? 'start' : 'end')
       return
     }
     // a cell of the band that can be typed into: the one being edited keeps
@@ -527,7 +527,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const head = at.closest<HTMLElement>('.board-head')
     if (axis || head !== null) {
       event.preventDefault()
-      shapeMenu(event, head, at.closest<HTMLElement>('[data-field-id]')?.dataset.fieldId)
+      shapeMenu(event, head, at.closest<HTMLElement>('[data-field-id]')?.dataset.fieldId, at.closest('.board-phantom') !== null)
       return
     }
     if (!at.closest('.board-cols')) return
@@ -574,7 +574,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The menu of the board's shape: the rows' span and height from the hours;
    *  from anywhere on the header, the width of the Track under the pointer. A
    *  number typed is written when the menu closes, as one undo entry. */
-  function shapeMenu(event: MouseEvent, header: HTMLElement | null, fieldId?: string): void {
+  function shapeMenu(event: MouseEvent, header: HTMLElement | null, fieldId?: string, overPhantom = false): void {
     menu?.close()
     abandon()
     if (store.editor !== null) store.commitEditor()
@@ -586,7 +586,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the corner is the time axis's column, carried up the header: it answers
     // for the axis's width, not for a Track's
     const cornerBox = header?.querySelector('.board-corner')?.getBoundingClientRect()
-    if (header !== null && cornerBox !== undefined && event.clientX < cornerBox.right) {
+    if (overPhantom) {
+      // a stub of Day is no Day and no Track: only the camp's own items
+    } else if (header !== null && cornerBox !== undefined && event.clientX < cornerBox.right) {
       overCorner = true
       const probe = document.createElement('div')
       probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch'
@@ -611,7 +613,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const at = column.index
       if (ch > 0 && edges.length > at + 1) measuredWidth = (edges[at + 1] - edges[at]) / ch
     }
-    const itemsNow = () => menuFor(store.doc, overCorner
+    const itemsNow = () => menuFor(store.doc, overPhantom
+      ? { selected: [], pointing: 'camp', canPaste: false }
+      : overCorner
       ? { selected: [], pointing: 'corner', canPaste: false, ...(measuredWidth === undefined ? {} : { measuredWidth }), ...(fieldId === undefined ? {} : { fieldId }) }
       : trackId === null
       ? { selected: [], pointing: 'axis', canPaste: false }
@@ -1985,24 +1989,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** Erasing is not undoable and the history holds the names of real people,
    *  so it asks — in words that say what goes, where, and what stays. */
   function confirmErase(): void {
-    const dialog = document.createElement('dialog')
-    dialog.className = 'picasso-dialog'
-    dialog.append(
-      el('h2', 'picasso-dialog-title', t('Erase history and personal data?')),
-      el('p', 'picasso-dialog-text', t('This deletes every saved version and unsaved-work backup of this planning from this computer, including the names of people in past versions. The planning file itself is not touched. This cannot be undone.')),
-    )
-    const cancel = document.createElement('button')
-    cancel.textContent = t('Cancel')
-    const confirm = document.createElement('button')
-    confirm.textContent = t('Erase')
-    const actions = el('div', 'picasso-dialog-actions')
-    actions.append(cancel, confirm)
-    dialog.append(actions)
-    cancel.addEventListener('click', () => { dialog.close() })
-    confirm.addEventListener('click', () => { dialog.close(); void history.erase() })
-    dialog.addEventListener('close', () => { dialog.remove() })
-    view.append(dialog)
-    dialog.showModal()
+    ask(t('Erase history and personal data?'),
+      t('This deletes every saved version and unsaved-work backup of this planning from this computer, including the names of people in past versions. The planning file itself is not touched. This cannot be undone.'),
+      t('Erase'), () => { void history.erase() })
   }
 
   /** Unsaved work from an earlier session was left behind, and the file has

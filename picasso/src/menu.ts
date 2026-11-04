@@ -113,7 +113,7 @@ export interface MenuTarget {
   selected: readonly string[]
   /** An activity's box, a slot of empty grid, the time axis, or a Track's
    *  header cell (notes 245), or the header's corner over the time axis. */
-  pointing: 'activity' | 'slot' | 'axis' | 'track' | 'corner'
+  pointing: 'activity' | 'slot' | 'axis' | 'track' | 'corner' | 'camp'
   /** For `track`: which Track, and (with `corner`) its width as drawn now in characters —
    *  measured by the shell, since the default is the stylesheet's and the
    *  document does not know it. */
@@ -144,6 +144,7 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   if (target.pointing === 'axis') return axisMenu(doc)
   if (target.pointing === 'track') return trackMenu(doc, target)
   if (target.pointing === 'corner') return cornerMenu(doc, target)
+  if (target.pointing === 'camp') return campMenu(doc)
   const chosen = doc.activities.filter((a) => target.selected.includes(a.id))
   const paste = leaf('Paste', { kind: 'paste' }, !target.canPaste)
   const here = leaf('New activity here', { kind: 'create' })
@@ -310,22 +311,33 @@ function dayMenus(doc: PlanningDoc): MenuItem[] {
   }, rule()]
 }
 
-function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
-  const track = doc.tracks.find((t) => t.id === target.trackId)
-  if (track === undefined) return []
-  const value = tenth(track.width ?? target.measuredWidth ?? 16)
+/** What the camp itself offers, for a right-click on no Day and no Track — a
+ *  stub of Day at an end: the Day verbs, the date format, the Tracks dialog. */
+function campMenu(doc: PlanningDoc): MenuItem[] {
+  return [...dayMenus(doc).slice(0, -1), dateFormatMenu(doc), leaf('Edit columns…', { kind: 'tracks-dialog' })]
+}
+
+function dateFormatMenu(doc: PlanningDoc): MenuSub {
   const current = resolveView(doc).dateFormat
   const formats: Record<DateFormat, string> = {
     'dd/mm/yyyy': 'Numeric date', 'Monday dd mmmm': 'Weekday and date', 'day N': 'Day number', 'Monday': 'Weekday',
   }
-  // the band's menu is the same everywhere on its surface: the column under
-  // the pointer's width, then what is the camp's (notes 255, 266)
+  return {
+    type: 'submenu', label: 'Date format', disabled: false,
+    items: DATE_FORMATS.map((format): MenuLeaf => ({ ...leaf(formats[format], { kind: 'date-format', format }), checked: current === format })),
+  }
+}
+
+/** What a right-click on the band sets, the same everywhere on its surface: the
+ *  width of the Track under the pointer, which of the Day's Tracks it shows,
+ *  and what is the camp's (notes 255, 266). */
+function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
+  const track = doc.tracks.find((t) => t.id === target.trackId)
+  if (track === undefined) return []
+  const value = tenth(track.width ?? target.measuredWidth ?? 16)
   return [{
     type: 'field', label: 'Column width', unit: 'characters', whole: false, disabled: false,
     value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
     action: { kind: 'setting', setting: 'trackWidth', trackId: track.id, value },
-  }, rule(), ...visibilityMenus(doc, target), ...dayMenus(doc), {
-    type: 'submenu', label: 'Date format', disabled: false,
-    items: DATE_FORMATS.map((format): MenuLeaf => ({ ...leaf(formats[format], { kind: 'date-format', format }), checked: current === format })),
-  }, leaf('Edit columns…', { kind: 'tracks-dialog' })]
+  }, rule(), ...visibilityMenus(doc, target), ...dayMenus(doc), dateFormatMenu(doc), leaf('Edit columns…', { kind: 'tracks-dialog' })]
 }
