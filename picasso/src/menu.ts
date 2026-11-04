@@ -34,6 +34,9 @@ export type MenuAction =
   /** The corner's verbs on the band's rows (notes 260–266). */
   /** Hide (or show) a Track on one Day. */
   | { kind: 'track-visibility'; trackId: string; dayId: string; hidden: boolean }
+  /** A Day at one end of the camp, or the Day at one end — never the middle. */
+  | { kind: 'day-add'; at: 'start' | 'end' }
+  | { kind: 'day-remove'; at: 'start' | 'end' }
   | { kind: 'date-format'; format: DateFormat }
   | { kind: 'tracks-dialog' }
   | { kind: 'field-add'; scope: 'day' | 'track' }
@@ -294,6 +297,19 @@ function visibilityMenus(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   }, rule()]
 }
 
+/** Adding and deleting a Day, at the ends only (notes 257): the middle of a
+ *  camp is not touched from here. The only Day cannot be deleted. */
+function dayMenus(doc: PlanningDoc): MenuItem[] {
+  const only = doc.days.length === 1
+  return [{
+    type: 'submenu', label: 'Add a day', disabled: false,
+    items: [leaf('At the beginning', { kind: 'day-add', at: 'start' }), leaf('At the end', { kind: 'day-add', at: 'end' })],
+  }, {
+    type: 'submenu', label: 'Delete a day', disabled: false,
+    items: [leaf('The first day', { kind: 'day-remove', at: 'start' }, only), leaf('The last day', { kind: 'day-remove', at: 'end' }, only)],
+  }, rule()]
+}
+
 function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const track = doc.tracks.find((t) => t.id === target.trackId)
   if (track === undefined) return []
@@ -308,7 +324,7 @@ function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     type: 'field', label: 'Column width', unit: 'characters', whole: false, disabled: false,
     value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
     action: { kind: 'setting', setting: 'trackWidth', trackId: track.id, value },
-  }, rule(), ...visibilityMenus(doc, target), {
+  }, rule(), ...visibilityMenus(doc, target), ...dayMenus(doc), {
     type: 'submenu', label: 'Date format', disabled: false,
     items: DATE_FORMATS.map((format): MenuLeaf => ({ ...leaf(formats[format], { kind: 'date-format', format }), checked: current === format })),
   }, leaf('Edit columns…', { kind: 'tracks-dialog' })]

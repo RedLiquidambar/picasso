@@ -84,12 +84,12 @@ test('a visit that changed nothing costs no entry, and the dirty flag turns on a
   assert.equal(undos(store), 1)
 })
 
-test('the band’s menu carries the width, the date format and the columns dialog', () => {
+test('the band’s menu carries the width, the Day verbs, the date format and the columns dialog', () => {
   const { doc, a } = fixture()
   const items = menuFor(doc, { selected: [], pointing: 'track', canPaste: false, trackId: a, measuredWidth: 15 })
   const labels = (list: MenuItem[]) => list.flatMap((i) => (i.type === 'separator' ? [] : [i.label]))
-  assert.deepEqual(labels(items), ['Column width', 'Date format', 'Edit columns…'])
-  const format = items.find((i): i is MenuSub => i.type === 'submenu')!
+  assert.deepEqual(labels(items), ['Column width', 'Add a day', 'Delete a day', 'Date format', 'Edit columns…'])
+  const format = items.find((i): i is MenuSub => i.type === 'submenu' && i.label === 'Date format')!
   assert.deepEqual(format.items.map((i) => (i as MenuLeaf).action), [
     { kind: 'date-format', format: 'dd/mm/yyyy' }, { kind: 'date-format', format: 'Monday dd mmmm' },
     { kind: 'date-format', format: 'day N' }, { kind: 'date-format', format: 'Monday' },

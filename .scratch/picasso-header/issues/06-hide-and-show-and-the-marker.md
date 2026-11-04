@@ -1,6 +1,6 @@
 # 06: Hide and show, and the marker
 
-**Status:** built, browser pass for Julien
+**Status:** done
 
 **Blocked by:** 05
 
@@ -47,7 +47,7 @@ vanishes is how work is lost.
       its counterpart shows on every Day
 - [x] What sits on a hidden Track stays in the document and comes back
       unchanged when it is shown
-- [ ] A hidden Track draws a hatched marker carrying its label, inside the
+- [x] A hidden Track draws a hatched marker carrying its label, inside the
       Day's header span, adding no column
 - [x] The marker is absent in show mode, and the strict `show ≡ print`
       comparison is still identical
@@ -55,7 +55,7 @@ vanishes is how work is lost.
 - [x] A Day hiding every Track still says so, as the board already reports
 - [x] A hidden Track is not a drop target, and a drag releases onto the
       nearest visible one as it does today
-- [ ] **Browser pass:** hide one Track on one Day, then on all; the marker on
+- [x] **Browser pass:** hide one Track on one Day, then on all; the marker on
       a Day showing one remaining Track and on a Day showing none; the
       submenu's marks updating as you toggle; both themes
 - [x] Four typecheck projects, tests, and build all green

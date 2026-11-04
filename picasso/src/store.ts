@@ -50,7 +50,7 @@ import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
-import { hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
+import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldType } from './model.ts'
@@ -300,6 +300,16 @@ export interface EditorStore {
    *  nothing changes. What sits on the Track stays in the document. Hiding the
    *  last Track a Day shows is refused: there is always at least one. */
   setTrackHidden(trackId: string, dayId: string, hidden: boolean): boolean
+  /** A Day at the beginning (the start date moves back a day, so every Day
+   *  keeps its date) or the end of the camp: ONE undo entry (notes 250, 257). */
+  addDay(at: 'start' | 'end'): boolean
+  /** Remove the first or the last Day, with its activities, as ONE entry; at the
+   *  front the start date moves forward so the others keep their dates. False
+   *  for the only Day, which a planning must keep. */
+  removeDay(at: 'start' | 'end'): boolean
+  /** How many activities `removeDay(at)` would destroy: the count the shell
+   *  names before asking (notes 251). */
+  dayActivityCount(at: 'start' | 'end'): number
   /** The format Days are headed in. None when already so. */
   setDateFormat(format: DateFormat): boolean
   /** A context menu opened and one closed: whatever changed between them is
@@ -1141,6 +1151,23 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (!current.days.some((d) => d.id === dayId)) return false
       if (hidden && visibleTracks(current, dayId).filter((t) => t.id !== trackId).length === 0) return false
       return changeField(() => (hidden ? hideTrack(current, dayId, trackId) : showTrack(current, dayId, trackId))) !== null
+    },
+
+    addDay(at) {
+      if (!canEdit()) return false
+      commit(at === 'start' ? insertDayAtStart(current) : insertDay(current, current.days.length), selection)
+      return true
+    },
+
+    removeDay(at) {
+      if (!canEdit() || current.days.length < 2) return false
+      commit(at === 'start' ? removeDayAtStart(current) : removeDay(current, current.days[current.days.length - 1].id), selection)
+      return true
+    },
+
+    dayActivityCount(at) {
+      const day = at === 'start' ? current.days[0] : current.days[current.days.length - 1]
+      return day === undefined ? 0 : current.activities.filter((a) => a.dayId === day.id).length
     },
 
     setDateFormat(format) {

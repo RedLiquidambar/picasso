@@ -148,7 +148,7 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
         // required, not merely unavailable: a padlock in the box, and the reason on hover
         if (item.locked === true) {
           mark.className = 'picasso-menu-box picasso-menu-box-locked'
-          mark.textContent = '🔒'
+          mark.replaceChildren(padlock())
           row.title = options.say({ ...item, label: 'A day keeps at least one track' })
         }
       }
@@ -185,6 +185,30 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
    *  small. There is nothing to confirm: the number is written when the menu
    *  closes, however it closes but by Escape — and only if it is one the field
    *  accepts. A press on the row is a press on the input. */
+  /** A small padlock in the text colour, so it follows the theme. */
+  function padlock(): SVGElement {
+    const ns = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(ns, 'svg')
+    svg.setAttribute('viewBox', '0 0 10 12')
+    svg.setAttribute('width', '10')
+    svg.setAttribute('height', '12')
+    svg.setAttribute('aria-hidden', 'true')
+    const shackle = document.createElementNS(ns, 'path')
+    shackle.setAttribute('d', 'M2.5 5.5V3.5a2.5 2.5 0 0 1 5 0v2')
+    shackle.setAttribute('fill', 'none')
+    shackle.setAttribute('stroke', 'currentColor')
+    shackle.setAttribute('stroke-width', '1.3')
+    const body = document.createElementNS(ns, 'rect')
+    body.setAttribute('x', '1')
+    body.setAttribute('y', '5.5')
+    body.setAttribute('width', '8')
+    body.setAttribute('height', '6')
+    body.setAttribute('rx', '1')
+    body.setAttribute('fill', 'currentColor')
+    svg.append(shackle, body)
+    return svg
+  }
+
   function paintField(level: Level, item: MenuField, index: number): HTMLElement {
     const row = el('li', 'picasso-menu-row picasso-menu-field')
     row.setAttribute('role', 'menuitem')

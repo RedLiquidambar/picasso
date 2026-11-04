@@ -133,7 +133,26 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
     grip.dataset.axis = ''
     corner.append(grip)
   }
-  head.append(corner, headCols)
+  // The stubs of Day at each end, edit mode only: beside the columns, never
+  // among them — they are no `.board-col`, so nothing that measures the real
+  // columns can take one for a column (notes 257).
+  const phantoms = layout.phantomDays ?? []
+  const stub = (place: 'before' | 'after', inBand: boolean): HTMLElement => {
+    const node = el('div', `board-phantom board-phantom-${place}`)
+    if (inBand) {
+      const plus = el('button', 'board-phantom-plus', '+')
+      plus.dataset.place = place
+      plus.title = place === 'before' ? t('Add a day at the beginning') : t('Add a day at the end')
+      plus.setAttribute('aria-label', plus.title)
+      node.append(plus)
+    }
+    return node
+  }
+  if (phantoms.length > 0) head.classList.add('board-head-phantoms')
+  head.append(corner)
+  if (phantoms.some((p) => p.place === 'before')) head.append(stub('before', true))
+  head.append(headCols)
+  if (phantoms.some((p) => p.place === 'after')) head.append(stub('after', true))
 
   // ── body: time axis + columns ──
   const body = el('div', 'board-body')
@@ -165,7 +184,10 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   }
   const selected = new Set(view.selected ?? [])
   for (const box of layout.boxes) cols.append(paintBox(box, layout.slotMinutes, selected, view.mode === 'edit'))
-  body.append(axis, cols)
+  body.append(axis)
+  if (phantoms.some((p) => p.place === 'before')) body.append(stub('before', false))
+  body.append(cols)
+  if (phantoms.some((p) => p.place === 'after')) body.append(stub('after', false))
   board.append(head, body)
 
   // ── blocks, each in the area the document placed it ──

@@ -291,6 +291,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the edge of a Track's name, or of the axis: a column to resize (notes 237)
     const grip = at?.closest<HTMLElement>('.board-grip')
     if (grip) { grabEdge(grip, event); return }
+    // the + of a stub of Day at an end of the camp
+    const plus = at?.closest<HTMLElement>('.board-phantom-plus')
+    if (plus) {
+      store.commitEditor()
+      store.commitCell()
+      addDayAt(plus.dataset.place === 'before' ? 'start' : 'end')
+      return
+    }
     // a cell of the band that can be typed into: the one being edited keeps
     // its caret, any other opens (the one open is written first)
     const cellNode = at?.closest<HTMLElement>('[data-cell]')
@@ -630,6 +638,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function doFieldAction(action: MenuAction): void {
     switch (action.kind) {
       case 'date-format': store.setDateFormat(action.format); break
+      case 'day-add': addDayAt(action.at); break
+      case 'day-remove': askRemoveDay(action.at); break
       case 'tracks-dialog': openTracksDialog(); break
       case 'field-add': askNewField(action.scope); break
       case 'field-rename': store.openCell({ kind: 'field-name', fieldId: action.fieldId }); break
@@ -803,6 +813,27 @@ function planningView(doc: PlanningDoc): HTMLElement {
     view.append(dialog)
     paintTracks()
     dialog.showModal()
+  }
+
+  /** A Day at an end of the camp. At the front it pushes every column right by
+   *  the new Day's, which the repaint is told, or the reader would find the
+   *  board showing another Day. */
+  function addDayAt(at: 'start' | 'end'): void {
+    carriedColumns = at === 'start' ? store.doc.tracks.length : 0
+    store.addDay(at)
+    carriedColumns = 0
+  }
+
+  /** Deleting the first or last Day. An empty one goes without a word; one
+   *  holding activities says how many go with it — undo is a net only for a
+   *  hand that notices (notes 251). */
+  function askRemoveDay(at: 'start' | 'end'): void {
+    const held = store.dayActivityCount(at)
+    const remove = (): void => { store.removeDay(at) }
+    if (held === 0) { remove(); return }
+    ask(t('Delete this day?'),
+      held === 1 ? t('This day holds 1 activity, which goes with it.') : t('This day holds {n} activities, which go with it.', { n: String(held) }),
+      t('Delete'), remove)
   }
 
   /** A modal question with two buttons. */
@@ -1290,11 +1321,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** Everything of a layout that moves a pixel: a column's width, the axis's,
    *  a row's height and span, and how many columns there are. */
   const shapeOf = (l: BoardLayout): string =>
-    JSON.stringify([l.columns.map((c) => c.width), l.axisWidth, l.rowHeight, l.slotMinutes, l.spanMinutes])
+    JSON.stringify([l.columns.map((c) => c.width), l.axisWidth, l.rowHeight, l.slotMinutes, l.spanMinutes, l.phantomDays?.length ?? 0])
 
   /** True while the Tracks dialog is open: the data is ahead of the paint, and
    *  the board repaints once, on close (notes 264). */
   let tracksOpen = false
+  /** Columns a Day added at the front has pushed the rest by, for one repaint. */
+  let carriedColumns = 0
 
   function render(): void {
     if (tracksOpen) return
@@ -1341,7 +1374,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
         || after.columnEdges.some((edge, i) => Math.abs(edge - before.columnEdges[i]) > 0.5)
         || Math.abs(after.pxPerMinute - before.pxPerMinute) > 1e-6
       if (moved) {
-        now.scrollLeft = edgeOf(after, columnPosition(before, left))
+        // a Day added in front pushes everything right: the same Day stays in view
+        now.scrollLeft = edgeOf(after, columnPosition(before, left) + carriedColumns)
         now.scrollTop = (top / before.pxPerMinute) * after.pxPerMinute
       }
     }

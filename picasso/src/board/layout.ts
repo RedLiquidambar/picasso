@@ -165,6 +165,15 @@ export interface BoardLayout {
   /** Edit mode only: where a hidden Track is said to be hidden. Absent in
    *  show mode, so that `show ≡ print` stays strict. */
   hiddenMarkers?: HiddenMarker[]
+  /** Edit mode only: the stubs at both ends of the camp. */
+  phantomDays?: PhantomDay[]
+}
+
+/** A grey stub of a Day at one end of the board, carrying a `+`: an edit-mode
+ *  affordance in a field of its own. It is never a column — no `columns` index,
+ *  no box, no measured edge — so nothing the document holds is moved by it. */
+export interface PhantomDay {
+  place: 'before' | 'after'
 }
 
 /** What a Day does not show, said at the end of its Track row — an edit-mode
@@ -347,7 +356,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     boxes,
     blocks: boardBlocks(doc, find),
     outOfBounds,
-    ...(options.mode === 'edit' ? { hiddenMarkers: hiddenMarkers(doc, days) } : {}),
+    ...(options.mode === 'edit' ? { hiddenMarkers: hiddenMarkers(doc, days), phantomDays: [{ place: 'before' }, { place: 'after' }] satisfies PhantomDay[] } : {}),
   }
 }
 

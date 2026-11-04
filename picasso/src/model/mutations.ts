@@ -67,6 +67,16 @@ export function insertDayAtStart(doc: PlanningDoc): PlanningDoc {
   return doc.startDate == null ? next : { ...next, startDate: addDays(doc.startDate, -1) }
 }
 
+/** Remove the first Day, and move `startDate` forward a day with it, so every
+ *  Day that stays keeps its date — the mirror of `insertDayAtStart`, and one
+ *  mutation for the same reason. An undated planning stays undated. The last
+ *  Day is refused: a planning always has somewhere to plan. */
+export function removeDayAtStart(doc: PlanningDoc): PlanningDoc {
+  if (doc.days.length === 1) throw new Error('picasso model: the last Day cannot be removed')
+  const next = removeDay(doc, doc.days[0].id)
+  return doc.startDate == null ? next : { ...next, startDate: addDays(doc.startDate, 1) }
+}
+
 /** Remove a Day, and every activity on it — common or on a Track — since
  *  nothing could display them again. The Days after it move up a date, as
  *  a date is a position. Its values leave every header field, and a
