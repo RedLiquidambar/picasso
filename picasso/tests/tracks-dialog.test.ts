@@ -106,3 +106,30 @@ test('the date format is one undo entry, none when it is already so', () => {
   assert.equal(store.doc.view?.dateFormat, 'day N')
   assert.equal(undos(store), 1)
 })
+
+test('cancelling a visit takes back everything it did, with no entry and nothing to redo', () => {
+  const { doc, b } = fixture()
+  const store = createStore(doc, 'edit')
+  store.beginMenu()
+  store.renameTrack(b, 'Castors')
+  store.removeTrack(b)
+  store.cancelMenu()
+  assert.deepEqual(store.doc, doc)
+  assert.equal(store.canUndo, false)
+  assert.equal(store.canRedo, false)
+  assert.equal(store.dirty, false)
+  store.beginMenu()
+  store.cancelMenu()
+  assert.equal(store.doc, doc)
+})
+
+test('with a single Track there is no field per Track to add and nothing to extend to', () => {
+  let doc = camp(1, ['Seule'])
+  let id: string
+  ;[doc, id] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'Jeu' })
+  const labels = (items: MenuItem[]) => items.flatMap((i) => (i.type === 'separator' ? [] : [i.label]))
+  assert.ok(!labels(menuFor(doc, { selected: [id], pointing: 'activity', canPaste: false })).includes('Extend to whole day'))
+  assert.deepEqual(labels(menuFor(doc, { selected: [], pointing: 'corner', canPaste: false })), ['Time column width', 'Add a Day row'])
+  const { doc: many, x } = fixture()
+  assert.ok(labels(menuFor(many, { selected: [x], pointing: 'activity', canPaste: false })).includes('Extend to whole day'))
+})

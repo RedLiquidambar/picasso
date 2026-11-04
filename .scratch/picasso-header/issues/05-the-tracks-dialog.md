@@ -82,3 +82,22 @@ on close (`tracksOpen` holds `render`), the closing warning, the one-Track
 rename — are Julien's pass and stay open. Add inserts an unnamed Track after the
 selected one and opens its name for typing; Escape is the ✕ (it closes the
 visit, never loses it).
+
+### Amended after Julien's first browser pass (2026-11-04)
+
+The dialog now ends in **OK / Cancel**. OK keeps the visit as one undo entry;
+Cancel (and Escape) takes all of it back (`store.cancelMenu`: no entry, nothing
+to redo). The removal question moved from closure to the **Remove button**, and
+only when the Track holds activities — refusing leaves the Track in the list,
+which the closure warning did not. The ✕ and the closing warning are gone, so
+the « warns once at closure » box no longer describes the design (notes 264
+superseded on that point; to record in ticket 08). Button row replaced by small
+coloured icons (+ − ▲ ▼) above the list; dialog about 20% narrower, tighter
+title; the menu entry and title say « Pistes ».
+
+With a single Track the corner's menu drops « add a Track field » and an
+activity's menu drops « Extend to whole day » (« Contract in track » stays, to
+repair a whole-day activity). **Not changed:** a single *named* Track still
+shows its Track row — that is the board's rule since the render slice (the row
+is omitted only for one *unnamed* Track); emptying the name in the dialog hides
+it.

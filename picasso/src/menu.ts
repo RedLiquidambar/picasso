@@ -193,9 +193,10 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     leaf('Edit…', { kind: 'edit' }), category, responsible, team, rule(),
     leaf('Cut', { kind: 'cut' }), leaf('Copy selection', { kind: 'copy' }), paste, rule(),
     ...(sole === null ? []
-      : [sole.trackId === undefined
-        ? leaf('Contract in track', { kind: 'contract' })
-        : leaf('Extend to whole day', { kind: 'extend' })]),
+      : sole.trackId === undefined
+        ? [leaf('Contract in track', { kind: 'contract' })]
+        // with a single Track the whole day IS the Track: nothing to extend to
+        : doc.tracks.length > 1 ? [leaf('Extend to whole day', { kind: 'extend' })] : []),
     leaf('Delete', { kind: 'delete' }), rule(),
     here, help,
   ]
@@ -239,7 +240,8 @@ function cornerMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     action: { kind: 'setting', setting: 'axisWidth', value },
   }, rule(),
   leaf('Add a Day row', { kind: 'field-add', scope: 'day' }),
-  leaf('Add a Track row', { kind: 'field-add', scope: 'track' })]
+  // with a single Track a field per Track is a field per Day
+  ...(doc.tracks.length > 1 ? [leaf('Add a Track row', { kind: 'field-add', scope: 'track' })] : [])]
   const id = target.fieldId
   const list: { id: string; type: FieldType }[] | undefined = [doc.dayFields, doc.trackFields].find((l) => l.some((f) => f.id === id))
   const field = list?.find((f) => f.id === id)

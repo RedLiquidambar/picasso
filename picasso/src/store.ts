@@ -302,6 +302,9 @@ export interface EditorStore {
    *  ONE undo entry, and an open that changed nothing costs none (notes 218). */
   beginMenu(): void
   endMenu(): void
+  /** Close the session AND take back everything it did, leaving no entry
+   *  and nothing to redo — the Tracks dialog's Cancel. */
+  cancelMenu(): void
   /** The activity card's session, or null when no card is open. While one is
    *  open the board's own verbs are inert: only `editorPress`,
    *  `commitEditor` and `cancelEditor` act (notes 154). */
@@ -1139,6 +1142,12 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     beginMenu() { menuTicks = 0 },
+
+    cancelMenu() {
+      const steps = menuTicks ?? 0
+      store.endMenu()
+      if (steps > 0 && store.undo()) future.pop()
+    },
 
     endMenu() {
       // each step pushed the state before it: the first is the one to undo

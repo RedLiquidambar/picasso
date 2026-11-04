@@ -649,15 +649,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
   }
 
   /** The camp's Tracks, in a modal list: add, rename (double-click), reorder
-   *  (drag, or the buttons), remove. Every change is written at once, so the
-   *  dirty flag and the autosave follow; the board does not repaint until it
-   *  closes, and the whole visit is ONE undo entry — `beginMenu` / `endMenu`,
-   *  the context menu's own mechanism. A removal's warning comes at closure,
-   *  naming the total, while the dialog is still open behind it (notes 261,
-   *  264, 269). */
+   *  (drag, or the icons above the list), remove. Every change is written at
+   *  once, so the dirty flag and the autosave follow; the board does not
+   *  repaint until the dialog closes. OK keeps the visit as ONE undo entry —
+   *  `beginMenu` / `endMenu`, the context menu's own mechanism — and Cancel
+   *  takes all of it back. Removing a Track that holds activities asks first,
+   *  at the button, where refusing leaves everything as it was (notes 261, 264,
+   *  269, amended by Julien after the first browser pass). */
   function openTracksDialog(): void {
     if (store.mode !== 'edit' || tracksOpen) return
-    const before = store.doc
     store.beginMenu()
     tracksOpen = true
     let selected = store.doc.tracks[0].id
@@ -665,20 +665,32 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
     const dialog = document.createElement('dialog')
     dialog.className = 'picasso-dialog picasso-tracks-dialog'
-    const head = el('div', 'picasso-tracks-head')
-    const close = el('button', 'picasso-tracks-close', '✕')
-    close.setAttribute('aria-label', t('Close'))
-    head.append(el('h2', 'picasso-dialog-title', t('Columns')), close)
+    const icon = (glyph: string, tone: string, label: string): HTMLButtonElement => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = `picasso-tracks-icon picasso-tracks-icon-${tone}`
+      button.textContent = glyph
+      button.title = label
+      button.setAttribute('aria-label', label)
+      return button
+    }
+    const add = icon('+', 'add', t('Add a column'))
+    const remove = icon('−', 'remove', t('Remove the column'))
+    const up = icon('▲', 'move', t('Move the column up'))
+    const down = icon('▼', 'move', t('Move the column down'))
+    const tools = el('div', 'picasso-tracks-tools')
+    tools.append(el('h2', 'picasso-tracks-title', t('Columns')), add, remove, up, down)
     const list = el('ul', 'picasso-tracks-list')
     const hint = el('p', 'picasso-tracks-hint', t('The last column cannot be removed.'))
-    const add = el('button', '', t('Add'))
-    const remove = el('button', '', t('Remove'))
-    const up = el('button', '', t('Move up'))
-    const down = el('button', '', t('Move down'))
-    const actions = el('div', 'picasso-tracks-actions')
-    actions.append(add, remove, up, down)
-    for (const button of [add, remove, up, down, close]) (button as HTMLButtonElement).type = 'button'
-    dialog.append(head, list, hint, actions)
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.textContent = t('Cancel')
+    const ok = document.createElement('button')
+    ok.type = 'button'
+    ok.textContent = t('OK')
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(cancel, ok)
+    dialog.append(tools, list, hint, actions)
 
     const indexOf = (id: string) => store.doc.tracks.findIndex((x) => x.id === id)
 
@@ -708,9 +720,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       }
       const at = indexOf(selected)
       const last = tracks.length === 1
-      ;(remove as HTMLButtonElement).disabled = last
-      ;(up as HTMLButtonElement).disabled = at <= 0
-      ;(down as HTMLButtonElement).disabled = at >= tracks.length - 1
+      remove.disabled = last
+      up.disabled = at <= 0
+      down.disabled = at >= tracks.length - 1
       hint.hidden = !last
     }
 
@@ -729,7 +741,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
         done = true
         if (write) store.renameTrack(id, input.value)
         paintTracks()
-        list.querySelector<HTMLElement>('.picasso-tracks-on')?.focus()
       }
       input.addEventListener('keydown', (event) => {
         event.stopPropagation()
@@ -750,33 +761,35 @@ function planningView(doc: PlanningDoc): HTMLElement {
       paintTracks()
       rename(id)
     })
-    remove.addEventListener('click', () => {
-      const at = indexOf(selected)
-      if (!store.removeTrack(selected)) return
+    const removeSelected = (): void => {
+      const id = selected
+      const at = indexOf(id)
+      if (!store.removeTrack(id)) return
       selected = store.doc.tracks[Math.min(at, store.doc.tracks.length - 1)].id
       paintTracks()
+    }
+    remove.addEventListener('click', () => {
+      // the question comes now, while refusing still leaves the Track in the list
+      const held = store.doc.activities.filter((a) => a.trackId === selected).length
+      if (held === 0) { removeSelected(); return }
+      ask(t('Remove the column?'),
+        held === 1 ? t('This column holds 1 activity, which goes with it.') : t('This column holds {n} activities, which go with it.', { n: String(held) }),
+        t('Remove'), removeSelected)
     })
     up.addEventListener('click', () => { store.moveTrack(selected, indexOf(selected) - 1); paintTracks() })
     down.addEventListener('click', () => { store.moveTrack(selected, indexOf(selected) + 1); paintTracks() })
 
-    const finishVisit = (): void => {
-      store.endMenu()
+    const finishVisit = (keep: boolean): void => {
+      if (keep) store.endMenu()
+      else store.cancelMenu()
       tracksOpen = false
       dialog.close()
       render()
     }
-    // The warning is true only now: a removal could still be undone by the
-    // hand that made it, and a visit that only renamed or reordered says
-    // nothing. The dialog stays open behind the question.
-    const closeVisit = (): void => {
-      const lost = before.activities.length - store.doc.activities.length
-      if (lost <= 0) { finishVisit(); return }
-      ask(lost === 1 ? t('Delete 1 activity?') : t('Delete {n} activities?', { n: String(lost) }),
-        t('The removed columns take the activities on them with them.'), t('Delete'), finishVisit)
-    }
-    close.addEventListener('click', closeVisit)
-    // Escape is the ✕, not a way to lose the visit
-    dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeVisit() })
+    ok.addEventListener('click', () => { finishVisit(true) })
+    cancel.addEventListener('click', () => { finishVisit(false) })
+    // Escape is Cancel
+    dialog.addEventListener('cancel', (event) => { event.preventDefault(); finishVisit(false) })
     dialog.addEventListener('close', () => { dialog.remove() })
     view.append(dialog)
     paintTracks()
