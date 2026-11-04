@@ -2447,3 +2447,297 @@ point d'ancrage et ignore tout de la grille, ce que la note 54 exigeait.
 **Portée :** `picasso/src/model/` (`types.ts`, `view.ts`, `mutations.ts`,
 `validate.ts`), `board/hit.ts`, `layout.ts`, `paint.ts`, `units.ts`, `drag.ts`,
 `store.ts`, `menu.ts`, `menu-ui.ts`, `main.ts`, `zoom.ts`, `style.css`.
+
+## 2026-11-04 — L'en-tête : on y écrit, on y déclare des lignes, on y gère les Tracks et les Jours
+
+Septième et dernière tranche de la séance de cadrage du 2026-10-24 : la bande
+d'en-tête, qui n'avait jusque-là aucun événement, devient le lieu où l'on
+remplit les champs, déclare des lignes, règle les Tracks et agrandit le camp.
+Le journal est `.scratch/picasso-header/notes.md` (246–270) ; la spécification,
+`spec.md`, et ses huit billets. Les entrées ci-dessous disent ce qui est
+**livré**, y compris là où l'essai à la main de Julien a écarté le journal
+(section « Écarts »). Le modèle n'a presque rien gagné (billet 01) : ce que la
+tranche ajoute vit dans le store, les menus et l'adaptateur.
+
+### Une cellule s'édite en place
+
+**Décision : cliquer une cellule de valeur (champ de Jour, champ de Track, nom
+de Track) en fait un champ de saisie ; pour un Responsable ou une Team, la
+liste de recherche est celle de la fiche (`suggestReferences`), posée sur la
+page et non dans la bande ; Tab marche le long de la ligne ; une entrée
+d'annulation par cellule (247, 265).**
+
+*Pourquoi.* Remplir douze jours de « chef de jour » doit être une seule passe,
+sans boîte de dialogue : c'est tout l'argument ergonomique. La liste est posée
+sur la page (`position: fixed`) parce que la bande est collante et
+`overflow: hidden` : elle la rognerait — c'est le même problème que le menu
+contextuel, résolu de la même façon. Une entrée par cellule, et non par course
+de Tab, suit la fiche : une fiche enchaînée écrit puis ouvre la suivante, une
+chaîne n'est pas une session ; qui se trompe au jour 9 sur 12 n'annule que
+celui-là. Une cellule laissée telle quelle ne coûte aucune entrée. Le nom
+tapé qui ne correspond à rien est **créé** (Responsable : 3 lettres ou moins =
+initiales, plus = nom ; comme la fiche), mais seulement à l'écriture de la
+cellule : abandonner ne laisse rien derrière soi.
+
+*Portée.* `src/cell.ts` (règles pures : `openCellSession`, `pressCell`,
+`writeCell`), `store.ts` (`cell`, `openCell`, `cellPress`, `commitCell`,
+`cancelCell` ; tant qu'une cellule est ouverte, les verbes du plateau sont
+inertes), `board/header.ts` (`HeaderCell.edit`, la cible), `main.ts`
+(`syncCell`, l'entrée et la liste).
+
+### Une cellule de date est dérivée, donc pas éditable
+
+**Décision : le titre d'un Jour vient de `startDate` et de sa position ; il n'y
+a rien par Jour à y taper. Le clic gauche ne fait rien ; le clic droit offre le
+format de date, sur l'ensemble fermé de quatre (255).**
+
+*Pourquoi.* Un clic qui réécrirait en silence la date de début du camp depuis le
+milieu de la bande serait alarmant. Le format est un vrai choix « ici » et un
+seul appel à `setDateFormat`. La date de début elle-même attend le ruban.
+
+*Portée.* `HeaderCell.edit` absent sur la ligne des dates ; `menu.ts`
+(`dateFormatMenu`) ; `store.setDateFormat`.
+
+### Le type d'un champ peut changer, ses valeurs partent ; sa portée jamais
+
+**Décision : `setHeaderFieldType` change le type et jette les valeurs, avec leur
+nombre annoncé avant ; la portée (Jour, Track, planning) ne change jamais
+(252).** Le menu dit « Restreindre les valeurs » : texte libre, responsables,
+équipes/groupes.
+
+*Pourquoi.* Refuser de changer de type était le plus petit chantier et un piège :
+on tape « chef de jour » en texte libre pour tout un camp, puis on veut le vrai
+lien, et la réponse serait « recommencez ». Apparier les anciennes chaînes aux
+Responsables était le choix dangereux : une correspondance partielle silencieuse
+laisse un champ lié certains jours et vide d'autres, sans rien qui dise
+lesquels. Jeter, en disant combien (et en ne demandant rien quand il n'y a rien à
+perdre), est honnête et annulable. La portée est le choix irréversible, c'est
+pourquoi c'est l'entrée de menu qu'on clique qui la fixe, pas la boîte de dialogue.
+
+*Portée.* `model/fields.ts` (`setHeaderFieldType`, `headerFieldValueCount`,
+`moveHeaderField`), `store.ts` (`addField`, `retypeField`, `removeField`,
+`moveField`), `menu.ts` (`cornerMenu`), `main.ts` (`askNewField`, `ask`).
+
+### La bande est un sous-grille, et elle reste `nowrap`
+
+**Décision : la bande possède les lignes et ses deux enfants, le coin et les
+cellules, sont des sous-grilles de lignes (`grid-template-rows: subgrid`) en
+gardant leurs colonnes (248). Les valeurs restent `nowrap` avec une ellipse.**
+
+*Pourquoi.* Un seul grillage était exclu par la feuille de style elle-même : le
+coin doit rester collé à gauche et un élément collant est confiné à sa zone de
+grille. Le coin couvre donc toutes les colonnes de la bande (`justify-self:
+start`, large comme l'axe) : une zone aussi étroite que l'axe ne l'aurait collé
+nulle part. Le sous-grille remplace une hauteur codée en dur, partagée par
+deux éléments, par une structure que le navigateur tient d'accord, et ferait de
+l'enroulement un changement d'une ligne si Julien le veut un jour.
+
+**Correction à ne pas perdre.** Une remarque de Julien du 2026-10-26 avait été
+consignée comme la décision de faire s'enrouler les champs d'en-tête. Ce n'en
+était pas une ; il l'a confirmé le 2026-11-01. Le journal de la tranche de la
+grille a été corrigé ; la bande reste `nowrap`.
+
+*Portée.* `style.css` (`.board-head`, `--header-rows`), `board/paint.ts`.
+
+### La boîte de dialogue des Tracks : modale, immédiate, repeinte à la fermeture
+
+**Décision : « Modifier les pistes » ouvre une boîte modale qui liste les Tracks
+(ajouter après la sélectionnée, retirer, monter, descendre, renommer au
+double-clic, glisser) ; chaque changement s'écrit tout de suite, le plateau ne se
+repeint qu'à la fermeture, et toute la visite est UNE entrée d'annulation par la
+session de menu de la tranche 1 (`beginMenu` / `endMenu`) (261, 264, 269).**
+
+*Pourquoi.* Retirer une Track reconstruit le gabarit de colonnes et refait la
+mise en page de chaque boîte d'un camp de douze jours : le faire trois fois
+pendant qu'on tripote une liste est coûteux et violent. Ce report **impose** la
+boîte modale : rien derrière ne doit être interactif pendant que les données sont
+en avance sur la peinture. Le drapeau « modifié » et l'enregistrement
+automatique restent vivants dès le premier changement — le fichier a bel et bien
+du travail non enregistré. Aucun mécanisme nouveau : « écrire tout de suite,
+valider une entrée à la fermeture » est exactement la session de menu.
+
+*Écart de l'essai.* La décision 264 avait écarté OK/Annuler au profit d'un ✕ et
+de changements vifs, avec une alerte **à la fermeture**. Julien a trouvé cela
+contre nature : il y a maintenant **OK / Annuler** (Échap = Annuler), et la
+question « retirer cette piste et ses N activités ? » vient **au bouton Retirer**,
+quand on peut encore refuser en laissant la Track dans la liste — l'alerte de
+fermeture ne laissait en pratique que le choix d'accepter. Annuler défait toute
+la visite (`cancelMenu` : ni entrée, ni refaire perdu, ni état enregistré
+déplacé). Une visite qui n'a fait que renommer ou réordonner ne demande rien.
+Pendant une session, annuler/refaire sont inertes : le pliage de `endMenu`
+suppose que les dernières entrées sont celles de la session.
+
+*Portée.* `main.ts` (`openTracksDialog`, `tracksOpen` qui retient `render`),
+`store.ts` (`addTrack`, `renameTrack`, `removeTrack`, `moveTrack`, `cancelMenu`,
+`commit` qui compte les pas d'une session), `model/mutations.ts` (`addTrack` à
+une position, `moveTrack`).
+
+### Masquer appartient au Jour ; le marqueur est livré ; un Jour garde au moins une Track
+
+**Décision : masquer est une propriété d'une paire (Jour, Track), atteinte par
+un sous-menu « Afficher/masquer des pistes » du menu de la bande, qui RESTE
+OUVERT sur une coche (256, 259, suivant 217). Une Track masquée laisse un
+marqueur hachuré « +N » à la fin de la ligne des Tracks de ce Jour (258).**
+
+*Pourquoi.* Le format masque une paire ; il n'y a pas de drapeau au niveau de la
+Track, et la tranche n'en invente pas. Cocher trois Tracks sur un Jour est la
+même forme que cocher trois Responsables sur une activité : la mécanique existe
+et est testée. Le marqueur n'est pas optionnel : le sous-menu le dit à qui va
+voir, le marqueur est ce qui fait aller voir — le cas décisif est le fichier
+envoyé à un co-chef, un mercredi étroit sans rien qui dise pourquoi. Il est dans
+la cellule, donc ne crée aucune colonne (une colonne réservée à l'en-tête
+désaccorderait la bande et le corps, qui partagent un gabarit) ; il est en
+mode édition seulement, dans un champ à lui (`hiddenMarkers`), à l'invariant
+gradué `show ≡ print` strict, `edit ⊇ show` additif.
+
+*Écarts de l'essai.* (1) Le marqueur n'affiche que le **nombre** (« +1 »), les
+noms sont dans l'infobulle. (2) « Masquer sur tous les jours » est **supprimé**
+(inutile), et la décision 259/le billet qui le prévoyaient sont dépassés. (3)
+**Un Jour garde toujours au moins une Track** : la dernière affichée est cochée
+d'un cadenas, non modifiable (le store refuse aussi) ; le modèle, lui, accepte
+toujours un Jour sans Track — un fichier existant peut en porter un, et le
+plateau le signale comme avant. Les Tracks masquées restent des cibles de dépôt
+impossibles, comme tranché en 27 : il n'y a pas de colonne où déposer.
+
+*Portée.* `store.setTrackHidden`, `menu.ts` (`visibilityMenus`, `locked`),
+`menu-ui.ts` (cadenas SVG monochrome), `board/layout.ts` (`HiddenMarker`),
+`board/paint.ts`.
+
+### Le Jour fantôme vit dans un champ à lui et n'entre jamais dans `columns`
+
+**Décision : un Jour fantôme gris, étroit, à chaque extrémité du camp, en mode
+édition seulement ; il n'est jamais une colonne ; cliquer n'importe où dessus
+ajoute un Jour de ce côté (257).**
+
+*Pourquoi — le seul risque entre tranches.* La note 34 disait que le fantôme
+« occupe une colonne » ; la 35 interdit à toute affordance de changer la
+`column` de ce que le document contient. Les deux ne tiennent que si le fantôme
+est dans un champ à lui (`BoardLayout.phantomDays`, absent en mode montrer). Et
+`measure` de la tranche 2 **lit les rectangles réels** des éléments
+`.board-col` pour bâtir les arêtes des métriques : un fantôme rendu comme une
+colonne ordinaire serait mesuré comme une autre et décalerait d'un cran
+« quelle colonne est à cet x », posant chaque geste une colonne à côté dès qu'un
+fantôme est à l'écran — un « le glisser est parfois faux » sans rien qui
+désigne les fantômes. Donc : dans le corps les fantômes sont des **frères** de
+`.board-cols` dans la ligne flex, dans la bande ils prennent deux colonnes du
+gabarit propre à la bande ; `measure` ne lit que `.board-col` relativement à
+`.board-cols`. Quiconque touche aux métriques doit garder cela : un test
+(`tests/days-ends.test.ts`) fixe l'arithmétique côté données, l'essai à la main
+le reste. Apparaître ou disparaître compte comme un changement de forme
+(`shapeOf`), et un Jour ajouté devant dit au repeint de garder le même Jour à
+l'écran (`carriedColumns`).
+
+*Écarts de l'essai.* Le « + » est dans la partie planning, centré dans la zone
+visible **sous** la bande et immobile au défilement vertical (une coordonnée
+collante en %, lue contre la hauteur du défilant, plus la demi-bande) ; les
+fantômes sont deux fois plus larges ; la bande a ses fantômes vides, sans « + ».
+Un clic droit sur un fantôme ouvre un menu du camp (Jours, format de date,
+Tracks), pas celui d'une Track qui n'est pas là. Ils ne sont pas des cibles de
+dépôt dans cette tranche.
+
+*Portée.* `board/layout.ts` (`PhantomDay`), `board/paint.ts`, `style.css`,
+`main.ts` (`addDayAt`, `shapeOf`), `tests/days-ends.test.ts`.
+
+### Des Jours seulement aux extrémités ; ajouter devant déplace la date de début
+
+**Décision : « Ajouter un jour » et « Supprimer un jour » sont des sous-menus
+« au début / à la fin », « le premier / le dernier » ; on n'insère ni ne supprime
+au milieu (257). Ajouter au début recule `startDate` d'un jour, et supprimer le
+premier l'avance d'un : chaque Jour garde sa date (250).**
+
+*Pourquoi.* `insertDay(doc, 0)` laisse volontairement `startDate` en place
+(« une date est une position ») : insérer devant redaterait tout le camp et les
+activités du lundi deviendraient celles du mardi. D'où `insertDayAtStart` et
+`removeDayAtStart`, **une seule mutation** chacune, donc une entrée d'annulation
+— deux appels laisseraient l'annulation re-dater le camp. La numérotation est
+déjà sûre : `Numbering.anchorDayId` existe « pour que les Jours d'avant-camp ne
+décalent pas tous les numéros » (un test le fixe : le Jour ajouté devant porte
+-1). Supprimer un Jour non vide annonce le **nombre** de ses activités ; un Jour
+vide part sans un mot — une alerte à chaque fois apprendrait à passer outre.
+**Supprimer l'unique Jour est refusé** (entrées désactivées, le modèle lève),
+délibérément et comme pour la dernière Track : un planning a toujours de quoi
+planifier.
+
+*Portée.* `model/mutations.ts`, `store.ts` (`addDay`, `removeDay`,
+`dayActivityCount`), `menu.ts` (`dayMenus`).
+
+### Deux écarts délibérés entre cette tranche et les autres
+
+- **Retirer un champ pose une question simple, sans nombre ; retirer un Jour dit
+  combien d'activités partent (262 contre 251).** Un champ est plus léger qu'un
+  jour d'un camp : la question simple suffit. Retirer une Track, elle, dit le
+  nombre d'activités, comme un Jour.
+- **La bande reste `nowrap` là où la boîte d'activité s'enroule et se tronque
+  (248 contre l'échelle livrée à la tranche 1).** Une cellule de bande est une
+  étiquette, pas un texte.
+
+### Deux menus
+
+**Décision : le menu du **coin** (la colonne des noms de lignes) est celui des
+champs ; le menu de la **bande** est celui de la structure (266, 267).** Le coin
+offre « Ajouter un champ journalier » / « Ajouter un champ de piste » partout, et
+sur le nom d'une ligne : renommer (en place), restreindre les valeurs, monter,
+descendre (désactivés aux bouts de LEUR liste : la bande dessine tous les champs
+de Jour puis tous ceux de Track, jamais entremêlés), retirer. La bande offre,
+partout sur sa surface, la largeur de la colonne sous le pointeur, les Tracks du
+Jour, les verbes Jour, le format de date et « Modifier les pistes ». Les verbes
+Jour, que la liste finale de Julien omettait en disant « si je n'oublie rien »,
+sont dans la bande : la 257 était explicite et détaillée, elle prime.
+
+*Écarts de l'essai.* Le coin ouvre par la **largeur de la colonne des heures**
+(l'ancienne version montrait la largeur de la première Track) ; avec une seule
+Track, le coin n'offre plus « champ de piste » et le menu d'une activité plus
+« Étendre à toute la journée » (« Contracter » reste, pour réparer une activité
+déjà étendue) ; **une seule Track n'a plus de ligne de Tracks**, nommée ou non
+(cela renverse la règle du rendu de 2026-09 : omise seulement pour une Track
+unique *sans nom*) — le nom se change dans la boîte de dialogue. Les libellés
+français de la tranche sont ceux de Julien : « champ journalier », « champ de
+piste », « Modifier les pistes », « Afficher/masquer des pistes ».
+
+*Portée.* `menu.ts` (`cornerMenu`, `trackMenu`, `campMenu`), `menu-ui.ts`
+(`locked`, rangée numérique : le titre puis le nombre et l'unité sur une ligne),
+`main.ts` (`shapeMenu`, `doFieldAction`).
+
+### Écarts : ce qui a été construit autrement que le journal
+
+- **Entrée est en deux temps dans une cellule**, comme dans la fiche : avec la
+  liste ouverte elle choisit, la suivante écrit ; Tab fait les deux. Un clic
+  ailleurs écrit ce qui est tapé comme le ferait Tab (premier résultat, ou nom
+  créé), il n'abandonne pas.
+- **Tab dans une ligne de noms de Track marche de dessin en dessin** (la même
+  Track à droite compte), et une cellule de nom de Track s'ouvre à l'endroit où
+  l'on a cliqué : chaque dessin est sa propre cible.
+- **Le sélectionné du champ de saisie garde la couleur du texte** (le défaut du
+  navigateur le rendait gris sur bleu en thème sombre).
+- **Une cellule de nom de ligne se renomme depuis le menu du coin**, par le même
+  éditeur en place : un clic sur un nom de ligne ne fait rien. Un nom vide est
+  ignoré.
+- **`commit` compte les pas d'une session de menu** pour tout (c'était le seul
+  basculement de la tranche 1) : une série de n'importe quelles modifications
+  entre `beginMenu` et `endMenu` est une entrée — deux nombres tapés dans un même
+  menu aussi.
+- **Les types de champ dans la boîte de « nouvelle ligne »** disent « texte
+  libre / un responsable / une équipe » ; dans le menu : « Texte libre /
+  Responsables / Équipes/groupes ».
+
+### Ce que la tranche suivante est le plus susceptible de contredire
+
+- **Un Jour sans Track est toléré par le modèle et refusé par l'interface** : si
+  une tranche veut s'en servir (un Jour « de repos »), c'est le plancher du
+  store et du menu qu'il faut rouvrir, pas le modèle.
+- **Le fantôme n'est pas une cible de dépôt** : les indices de dépôt de la note 34
+  l'attendent ; ils devront passer par `phantomDays`, jamais par `columns`.
+- **Le « + » collant** repose sur un pourcentage de coordonnée collante lu contre
+  le défilant ; si le plateau change de conteneur, le recalculer.
+
+### Reporté, pour qui reprend
+
+- Le ruban (date de début, réglages de l'axe, zoom), les champs du planning
+  (note 249), les trois éditeurs dédiés (un Responsable créé depuis une cellule
+  n'a pas de nom), la feuille des raccourcis (Tab le long d'une ligne y entre),
+  la bibliothèque d'activités, le collage entre documents, puis le mode
+  téléphone, le PDF et la collaboration.
+
+**Portée :** `picasso/src/cell.ts`, `store.ts`, `menu.ts`, `menu-ui.ts`,
+`main.ts`, `board/header.ts`, `layout.ts`, `paint.ts`, `model/fields.ts`,
+`model/mutations.ts`, `style.css`, `locale-fr.ts`, `dev/sample-camp.ts`.

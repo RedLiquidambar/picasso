@@ -1,13 +1,33 @@
 # The header — the design log
 
-Status: **designed, not built** (2026-11-02). The grilling session ran over
-four rounds on 2026-10-30 to 11-02; every decision below was put to Julien and
-answered. Numbers continue the project's one sequence: 1–80
+Status: **built and recorded** (2026-11-04). Designed 2026-11-02. The grilling
+session ran over four rounds on 2026-10-30 to 11-02; every decision below was
+put to Julien and answered. Numbers continue the project's one sequence: 1–80
 `.scratch/picasso-editing-foundation/notes.md`, 81–139
 `.scratch/picasso-create-resize-select/notes.md`, 140–200
 `.scratch/picasso-activity-editor/notes.md`, 201–221
 `.scratch/picasso-activity-says/notes.md`, 222–245
 `.scratch/picasso-grid-shape/notes.md`, 246–270 this tree's.
+
+**Shipped against this log.** All of 246–270 as written, except — see
+`docs/DECISIONS.md` 2026-11-04, « Écarts »: the Tracks dialog has **OK /
+Cancel** and asks about a removal **at the Remove button** (264's ✕ and closing
+warning replaced; Cancel undoes the visit and Escape is Cancel); hiding offers
+**no « on every day »** and a Day **always keeps one Track** (padlock in the
+menu), the marker shows **+N**; **a single Track has no Track row**, named or
+not (reverses the render slice's rule); the corner's menu opens with the **time
+column's width**, and with one Track drops « Track field » and « Extend to whole
+day »; Enter in a cell is two-stage, a click away writes what was typed, and a
+Track name is its own cell per drawing with Tab walking them; phantoms are
+twice as wide, clickable anywhere, the + sits centred below the band, and a
+right-click on one opens the camp's menu; removing the first Day moves the start
+date forward (the mirror of 250); **deleting the only Day is refused**. The model
+gained only 268's five additions plus `removeDayAtStart`; no file format changed
+(everything written was already in the format).
+**Deferred**: the ruban, planning fields (249), the three dedicated editors, the
+shortcut sheet, the phantom as a drop target. The DOM adapter has no test seam;
+Julien tried tickets 02–06 by hand as they were built and amended them (see each
+ticket's Comments); ticket 07's browser pass is the one still to do.
 
 The third and last slice of the scoping session of 2026-10-24. It follows
 *the grid's shape and the time axis*, which starts the header's hit-testing

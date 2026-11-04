@@ -1,6 +1,6 @@
 # 08: Record the decisions
 
-**Status:** ready-for-agent
+**Status:** done, except ticket 07's browser pass (below)
 
 **Blocked by:** 01, 02, 03, 04, 05, 06, 07
 
@@ -54,15 +54,29 @@ CONTEXT.md gains nothing: Day, Track, Activity, Header field, Day leader,
 Responsible and Team did not change meaning, and « row », « cell », « corner »
 and « dialog » are UI.
 
-- [ ] The DECISIONS.md entries written in French, in the house shape
-- [ ] Both deliberate divergences recorded as divergences, with their reasons
-- [ ] The phantom Day's cross-slice hazard written down where someone
+- [x] The DECISIONS.md entries written in French, in the house shape
+- [x] Both deliberate divergences recorded as divergences, with their reasons
+- [x] The phantom Day's cross-slice hazard written down where someone
       touching the metrics will find it
-- [ ] The 2026-10-26 misrecording noted, so the correction is not lost
-- [ ] `docs/architecture.md` matches what was built
-- [ ] `CLAUDE.md` names this slice shipped, the scoping session closed, and
+- [x] The 2026-10-26 misrecording noted, so the correction is not lost
+- [x] `docs/architecture.md` matches what was built
+- [x] `CLAUDE.md` names this slice shipped, the scoping session closed, and
       what genuinely remains
-- [ ] `notes.md` records what shipped against the log, what deviated while
+- [x] `notes.md` records what shipped against the log, what deviated while
       building, and what stays deferred
 - [ ] Every ticket in this tree has its browser-pass box ticked, or says
-      plainly what is still unverified
+      plainly what is still unverified — **07's browser pass is still to do** (a
+      phantom on screen at each end: drag, resize, create, lasso at 100% and
+      300%, add and delete at both ends, both themes); the others were tried by
+      Julien and amended, as their Comments say
+
+## Comments
+
+Written 2026-11-04 as `docs/DECISIONS.md`'s entry « L'en-tête », with an
+« Écarts » section for what Julien's hand-trials changed (the Tracks dialog's
+OK/Cancel and its question at Remove, the removed « on every day », the
+last-Track padlock, the single-Track rule reversal, the phantom's final look).
+`docs/format.md` is unchanged on purpose: no stored shape moved. The three
+dead-end remarks of the code review that were fixed with it: `commitChange`
+(was `changeField`, a tri-state), a cancelled visit restoring redo and the saved
+state, no undo inside a menu/dialog session, shared dialog scaffolding.

@@ -94,9 +94,13 @@ model/      — ses morceaux (types, mutations, validation), importés via model
 store.ts    — l'état de l'éditeur, un seul propriétaire (voir plus bas)
 drag.ts     — la machine à états du geste, pure, et la vitesse du
               défilement automatique
+cell.ts     — une cellule d'en-tête éditée en place : les règles d'une
+              session de cellule (touches, choix, écriture), pures
 mode.ts     — en quel mode un document s'ouvre, et où ce choix est retenu
 board/layout.ts   — la géométrie du Board, en données : partagée par
                     toutes les surfaces
+board/header.ts   — la bande d'en-tête en lignes de cellules ; une cellule
+                    qu'on peut éditer porte sa cible (`CellTarget`)
 board/clock.ts    — `minutesOf` / `timeOf`, les deux seules conversions
                     entre "HH:MM" et les minutes
 board/hit.ts      — la géométrie dans les deux sens : `boxRect` (une boîte
@@ -358,15 +362,47 @@ et `Coller` (`pasteAt`) — alors que `N` et Ctrl+V gardent la règle du clavier
 après la sélection. Le presse-papiers est celui du document (`copySelection`,
 `cutSelection`, `pasteClipboard` du store) : aucune donnée hors du planning.
 
+### L'en-tête, comme les autres surfaces
+
+La bande d'en-tête est une **grille qui possède ses lignes** : le coin (les noms
+de lignes, collé à gauche) et les cellules en sont deux sous-grilles de lignes,
+chacune gardant ses colonnes (le coin couvre toutes les colonnes de la bande,
+large comme l'axe, car un élément collant est confiné à sa zone de grille). Les
+valeurs restent `nowrap`. Elle a maintenant des événements, tous lus dans
+`main.ts` sur des attributs posés par le painter **en mode édition seulement** :
+
+- **Une cellule se tape en place** (`data-cell` → `store.openCell`, règles dans
+  `cell.ts`). Le store tient la session de cellule comme celle de la fiche — une
+  valeur remplacée, rien d'écrit avant la fermeture, une entrée d'annulation —,
+  `Tab` ouvre la cellule voisine de la même ligne (`neighbourCell`, lu dans les
+  `headerRows` de la mise en page). Pour un Responsable ou une Team la liste est
+  celle de la fiche (`suggestReferences`), posée sur la **page** : la bande est
+  collante et rognerait.
+- **Deux menus d'un même composant** (`menu.ts` / `menu-ui.ts`) : le coin pour les
+  champs (ajouter une ligne de Jour ou de Track, puis renommer, restreindre les
+  valeurs, déplacer, retirer sur un nom de ligne), la bande pour la structure
+  (largeur de colonne, Tracks du Jour, ajouter/supprimer un Jour aux extrémités,
+  format de date, « Modifier les pistes »). Au-dessus d'un fantôme : le menu du
+  camp.
+- **La boîte des Tracks** est modale ; ses changements s'écrivent tout de suite
+  dans le store mais `render` est retenu (`tracksOpen`) jusqu'à la fermeture ;
+  OK garde la visite en **une** entrée (`beginMenu` / `endMenu`), Annuler la
+  défait (`cancelMenu`). Pendant la session, annuler/refaire sont inertes.
+- **Le marqueur de Track masquée** (`hiddenMarkers`) et **les Jours fantômes**
+  (`phantomDays`) sont des champs de la mise en page **à eux**, présents en mode
+  édition seulement. Les fantômes ne sont jamais des colonnes : dans le corps ils
+  sont des frères de `.board-cols`, dans la bande ils ont deux colonnes du gabarit
+  de la bande, et `measure` ne lit que les `.board-col` — c'est ce qui garde les
+  arêtes des métriques justes (voir DECISIONS.md, 2026-11-04).
+
 ### Ce qui reste à écrire, et ce qui en est déjà tranché
 
 Ces points **ne sont pas câblés** :
 
-- **Les indices de dépôt, le Jour fantôme et le marqueur de Track masquée**
-  (« affordances du mode édition ») : créer un *Jour* est un changement de
-  mise en page, pas un geste.
-- **L'enrichissement du menu de l'en-tête** (il existe, pour la largeur de la
-  Track sous le x du clic), la **feuille des
+- **Les indices de dépôt** (« affordances du mode édition ») : le Jour fantôme
+  et le marqueur de Track masquée existent, mais le fantôme n'est pas une cible
+  de dépôt.
+- **Le ruban**, les **champs du planning**, la **feuille des
   raccourcis** (l'entrée « Aide » du menu est inerte), le **collage entre
   documents**, les **trois éditeurs dédiés** et la **bibliothèque**.
 - **L'aperçu ne montre pas la demi-largeur des couloirs** quand un dépôt

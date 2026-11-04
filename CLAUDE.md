@@ -135,6 +135,29 @@ from the line density, and the display sizes in `localStorage`) — read the
 the log behind it is `.scratch/picasso-grid-shape/notes.md` (decisions
 222–245).
 
+**The seventh slice is in** (on `main`, 2026-11-02 to 2026-11-04): the header,
+the last of the three slices of the scoping session of 2026-10-24 — all three
+are now closed. The band is a subgrid that owns its rows (still `nowrap`), and
+it has events. A **cell is typed in place** (a Day or Track field's value, a
+Track's name; a Responsible or Team through the card's own search, its list on
+the page; Tab along the row, one undo entry per cell — `src/cell.ts`). A
+**right-click on the corner** declares rows (« champ journalier », « champ de
+piste ») and renames, retypes (values dropped, counted), moves and removes them;
+a **right-click on the band** carries the column's width, which Tracks a Day
+shows (the list stays open; a Day keeps at least one; the hatched marker says
+« +N »), adding and deleting a Day at the ends only, the date format and
+« Modifier les pistes », a modal **Tracks dialog** with OK / Cancel (one undo
+entry for the visit, the board repainting once on close). Adding a Day at the
+front moves `startDate` back so every Day keeps its date. **Phantom Days** sit
+at both ends in edit mode — in a field of their own, never in `columns`, never
+read by `measure`: that is the slice's one cross-slice hazard, written down in
+`docs/DECISIONS.md`'s 2026-11-04 entry (read its « Écarts », which records
+several amendments from Julien's hand-trials, among them a reversal of the
+render slice's single-Track rule). The log is `.scratch/picasso-header/notes.md`
+(decisions 246–270); no file format changed. Julien tried tickets 02–06 by
+hand; ticket 07's browser pass (drag, resize, create and lasso with a phantom
+on screen, at 100% and 300%) is still to do.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -143,17 +166,18 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps continue that scope list.** **The header** (fields, Tracks,
-Days) comes first — it inherits the shape menu and the column grips, and the
-header fields that wrap and grow to show their title. After it: the
-activity library (and its own Categories), the three dedicated editors the
-card's inert `↗` buttons point at (Responsible, Category, Team — a named
-follow-up, since the card mints Responsibles with no name), the shortcut sheet
-(the menu's `Aide` is inert), cross-document paste — and after those, phone mode, PDF export, live collaboration, and a "start a new
-planning from this one" template flow. `.scratch/picasso-editing-foundation/` and
-`.scratch/picasso-create-resize-select/` have the decision logs and their
-"Decided now, built later" tables: most of the above is already *designed*
-there, which is what a slice should read before re-deciding it.
+**The next steps.** The scoping session is finished; what remains, roughly in
+order: **the ruban** (the camp's start date as a labelled field, the grid's two
+axis settings and the zoom strip), **planning fields** (place, theme, coach,
+edited in the metadata block — note 249), the three dedicated editors the card's
+inert `↗` buttons point at (Responsible, Category, Team — a named follow-up,
+since the card and a header cell mint Responsibles with no name), the activity
+library (and its own Categories), the shortcut sheet (the menu's `Aide` is
+inert; Tab along a header row belongs there), cross-document paste — and after
+those, phone mode, PDF export, live collaboration, and a "start a new planning
+from this one" template flow. The trees under `.scratch/` have the decision logs
+and their "Decided now, built later" tables: most of the above is already
+*designed* there, which is what a slice should read before re-deciding it.
 
 The two questions this file used to flag as open are **settled** and
 recorded in `docs/DECISIONS.md` (2026-10-07): edit state lives in
@@ -300,7 +324,9 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
    Breaking one doesn't break the build, it bricks files already on
    someone's disk.
 3. [docs/DECISIONS.md](docs/DECISIONS.md) — append-only log, most
-   recently the 2026-10-18 entries of the third slice (one timeline instead
+   recently the 2026-11-04 entry of the header slice (cells typed in place, the
+   Tracks dialog, hiding per Day, the phantom Day's hazard, Days at the ends),
+   before it the 2026-10-18 entries of the third slice (one timeline instead
    of a backup beside versions, the kernel exception, the content-hash rule,
    restore and discard, the thinning, the history that stays on this
    computer), before them those of the second editing slice (a
@@ -331,7 +357,7 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 
 Past work, with the reasoning that produced it, is in `.scratch/`: the
 document-model, board-render, editing-foundation and create-resize-select
-trees are finished, as are `picasso-activity-editor`, `picasso-activity-says` and `picasso-grid-shape`
+trees are finished, as are `picasso-activity-editor`, `picasso-activity-says`, `picasso-grid-shape` and `picasso-header`
 (their specs and tickets are worth reading before reopening a decision
 they settled), `picasso-board-render/notes.md` is the 42-point log of the
 design session behind the first two, and
