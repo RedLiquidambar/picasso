@@ -5,7 +5,7 @@
 // THE ROW RULE: a row needed by any Day is drawn for every Day, empty
 // where that Day has nothing — that is what keeps the band one height
 // across the board, so the grid below lines up. The one omission is the
-// timeline-name row of a planning with a single, unnamed Track.
+// timeline-name row of a planning with a single Track.
 
 import { calendarParts, dateOfDay, resolveView } from '../model.ts'
 import type { DateFormat, PlanningDoc } from '../model.ts'
@@ -102,8 +102,9 @@ export function headerRows(
   const rows: HeaderRow[] = [
     { kind: 'date', label: '', cells: perDay((day) => heading(dateFormat, dateOfDay(doc, day.dayId), day.ordinal, names)) },
   ]
-  // (a file with no Track at all is invalid; it gets no row either)
-  if (doc.tracks.length > 1 || (doc.tracks.length === 1 && doc.tracks[0].label !== '')) {
+  // one Track has nothing to be told apart from, named or not; two or more
+  // do, even unnamed. (A file with no Track at all is invalid.)
+  if (doc.tracks.length > 1) {
     rows.push({ kind: 'track', label: '', cells: perColumn((column) => column.trackLabel, (column) => ({ kind: 'track', trackId: column.trackId, column: column.index })) })
   }
   for (const field of doc.dayFields) {

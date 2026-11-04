@@ -310,11 +310,15 @@ body {
 
 .picasso-dialog {
   max-width: 28rem;
+  padding: 0.7rem 0.9rem 0.8rem;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+.picasso-dialog-text { margin: 0 0 0.7rem; }
+.picasso-dialog-title { margin: 0 0 0.5rem; font-size: 0.95rem; font-weight: 600; }
 
 .picasso-dialog-actions {
   display: flex;
@@ -574,7 +578,7 @@ body {
 .picasso-field-dialog select:focus { outline: 2px solid var(--selected); outline-offset: 1px; }
 
 /* The Tracks dialog: the camp's columns as a list, reordered by hand */
-.picasso-tracks-dialog { min-width: 17.5rem; padding: 0.7rem 0.9rem 0.8rem; }
+.picasso-tracks-dialog { min-width: 17.5rem; }
 .picasso-tracks-tools { display: flex; align-items: center; gap: 0.35rem; }
 .picasso-tracks-title { flex: 1; margin: 0; font-size: 0.95rem; font-weight: 600; }
 .picasso-dialog button.picasso-tracks-icon {

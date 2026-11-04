@@ -66,7 +66,7 @@ export const FR: Record<string, string> = {
   'Weekday and date': 'Jour et date',
   'Day number': 'Numéro du jour',
   'Weekday': 'Jour de la semaine',
-  'Edit columns…': 'Pistes…',
+  'Edit columns…': 'Modifier les pistes',
   'Columns': 'Pistes',
   'The last column cannot be removed.': 'La dernière piste ne peut pas être retirée.',
   'Add a column': 'Ajouter une piste',

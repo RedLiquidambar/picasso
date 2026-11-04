@@ -62,9 +62,10 @@ test('the names come from the reader’s surface, the format from the document',
   assert.equal(numbered.cells[0].text, 'Jour 1')
 })
 
-test('the timeline-name row is omitted only for a single unnamed Track', () => {
+test('the timeline-name row is omitted for a single Track, named or not', () => {
   assert.equal(texts(camp(2, ['']), 'track'), undefined)
-  assert.deepEqual(texts(camp(1, ['Pionniers']), 'track'), ['Pionniers'])
+  // one Track has nothing to be told apart from; its name lives in the Tracks dialog
+  assert.equal(texts(camp(1, ['Pionniers']), 'track'), undefined)
   // two Tracks, even unnamed, need telling apart
   assert.deepEqual(texts(camp(1, ['', '']), 'track'), ['', ''])
   assert.deepEqual(texts(camp(2, ['1B', '2B']), 'track'), ['1B', '2B', '1B', '2B'])
