@@ -32,8 +32,8 @@ export type MenuAction =
   | { kind: 'create' }
   | { kind: 'help' }
   /** The corner's verbs on the band's rows (notes 260–266). */
-  /** Hide (or show) a Track on one Day, or on every Day with a null `dayId`. */
-  | { kind: 'track-visibility'; trackId: string; dayId: string | null; hidden: boolean }
+  /** Hide (or show) a Track on one Day. */
+  | { kind: 'track-visibility'; trackId: string; dayId: string; hidden: boolean }
   | { kind: 'date-format'; format: DateFormat }
   | { kind: 'tracks-dialog' }
   | { kind: 'field-add'; scope: 'day' | 'track' }
@@ -269,31 +269,25 @@ function cornerMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
 /** What a right-click on a Track's name sets: the column's width, as a
  *  number — which is what two Tracks of exactly the same width need. */
 /** Which Tracks a Day shows — ticked when shown, kept open on a toggle like any
- *  list of ticks (notes 259) — and the same question asked of every Day at
- *  once, for the patrol that does not exist until Wednesday. Hiding belongs to
- *  a (Day, Track) pair, so there is no Track-level flag behind either. */
+ *  list of ticks (notes 259). Hiding belongs to a (Day, Track) pair, so there
+ *  is no Track-level flag behind it. The last Track a Day shows cannot be
+ *  hidden: a Day always keeps at least one. */
 function visibilityMenus(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const day = doc.days.find((d) => d.id === target.dayId)
   if (doc.tracks.length < 2 || day === undefined) return []
   const hidden = day.hiddenTrackIds ?? []
   const named = (label: string) => label === '' ? '(unnamed)' : label
-  const every = (label: string, to: boolean): MenuSub => ({
-    type: 'submenu', label, disabled: false,
-    items: doc.tracks.map((t): MenuLeaf => ({
-      ...leaf(named(t.label), { kind: 'track-visibility', trackId: t.id, dayId: null, hidden: to }),
-      ...(t.label === '' ? {} : { literal: true as const }),
-    })),
-  })
+  const lastShown = doc.tracks.filter((t) => !hidden.includes(t.id)).length === 1
   return [{
-    type: 'submenu', label: 'Tracks shown on this day', disabled: false,
+    type: 'submenu', label: 'Show or hide tracks', disabled: false,
     items: doc.tracks.map((t): MenuLeaf => {
       const shown = !hidden.includes(t.id)
       return {
-        ...leaf(named(t.label), { kind: 'track-visibility', trackId: t.id, dayId: day.id, hidden: shown }),
+        ...leaf(named(t.label), { kind: 'track-visibility', trackId: t.id, dayId: day.id, hidden: shown }, shown && lastShown),
         ...(t.label === '' ? {} : { literal: true as const }), mark: shown ? 'all' : 'none', keepOpen: true,
       }
     }),
-  }, every('Hide on every day', true), every('Show on every day', false), rule()]
+  }, rule()]
 }
 
 function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {

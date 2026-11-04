@@ -50,7 +50,7 @@ import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
-import { hideTrack, showTrack, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
+import { hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldType } from './model.ts'
@@ -296,10 +296,10 @@ export interface EditorStore {
   removeTrack(trackId: string): boolean
   /** Put a Track at `position`. False, and no entry, when it is already there. */
   moveTrack(trackId: string, position: number): boolean
-  /** Hide (`hidden`) or show a Track on one Day, or on every Day with a null
-   *  `dayId`: ONE undo entry either way, none when nothing changes. What sits
-   *  on the Track stays in the document. */
-  setTrackHidden(trackId: string, dayId: string | null, hidden: boolean): boolean
+  /** Hide (`hidden`) or show a Track on one Day, as ONE undo entry, none when
+   *  nothing changes. What sits on the Track stays in the document. Hiding the
+   *  last Track a Day shows is refused: there is always at least one. */
+  setTrackHidden(trackId: string, dayId: string, hidden: boolean): boolean
   /** The format Days are headed in. None when already so. */
   setDateFormat(format: DateFormat): boolean
   /** A context menu opened and one closed: whatever changed between them is
@@ -1138,8 +1138,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     setTrackHidden(trackId, dayId, hidden) {
       if (!canEdit()) return false
-      const days = dayId === null ? current.days.map((d) => d.id) : [dayId]
-      return changeField(() => days.reduce((doc, day) => (hidden ? hideTrack(doc, day, trackId) : showTrack(doc, day, trackId)), current)) !== null
+      if (!current.days.some((d) => d.id === dayId)) return false
+      if (hidden && visibleTracks(current, dayId).filter((t) => t.id !== trackId).length === 0) return false
+      return changeField(() => (hidden ? hideTrack(current, dayId, trackId) : showTrack(current, dayId, trackId))) !== null
     },
 
     setDateFormat(format) {

@@ -95,9 +95,10 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
       const marker = row.kind === 'track' ? marks.get(cell.firstColumn) : undefined
       if (marker !== undefined) {
         node.classList.add('board-cell-marked')
-        const hidden = marker.tracks.map((t) => t.label === '' ? '—' : t.label).join(', ')
-        const mark = el('span', 'board-hidden-mark', hidden)
-        mark.title = t('Hidden this day: {names}', { names: hidden })
+        // the count, not the names: the tooltip has them
+        const names = marker.tracks.map((x) => x.label === '' ? '—' : x.label).join(', ')
+        const mark = el('span', 'board-hidden-mark', `+${marker.tracks.length}`)
+        mark.title = t('Hidden this day: {names}', { names })
         node.append(mark)
       }
       // a cell that can be typed into, in edit mode only: the shell reads the

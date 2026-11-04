@@ -546,14 +546,13 @@ body {
 
 /* A Track a Day does not show, said at the end of its Track row: a hatched
    tag inside the last cell, so no column is added. The cell keeps room for it. */
-.board-cell-marked { position: relative; padding-right: 38%; }
+.board-cell-marked { position: relative; padding-right: 2.6em; }
 .board-hidden-mark {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  max-width: 36%;
-  padding: 0 0.4em;
+  padding: 0 0.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

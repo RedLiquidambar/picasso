@@ -40,16 +40,15 @@ test('hiding on one Day writes one undo entry, and what sat on the Track comes b
   assert.equal(store.doc.activities[0].id, x)
 })
 
-test('hiding on every Day is one entry, and so is showing on every Day', () => {
-  const { doc, d2, a, b } = fixture()
-  const store = createStore(hideTrack(doc, d2, a), 'edit')
-  assert.equal(store.setTrackHidden(a, null, true), true)
-  assert.ok(store.doc.days.every((d) => d.hiddenTrackIds?.includes(a)))
-  assert.equal(store.setTrackHidden(a, null, true), true)
-  assert.equal(store.setTrackHidden(b, null, true), true)
-  assert.equal(store.setTrackHidden(a, null, false), true)
-  assert.ok(store.doc.days.every((d) => !(d.hiddenTrackIds ?? []).includes(a)))
-  assert.equal(undos(store), 3, 'the repeat changed nothing')
+test('the last Track a Day shows cannot be hidden', () => {
+  const { doc, d1, d2, a, b, c } = fixture()
+  const store = createStore(doc, 'edit')
+  assert.equal(store.setTrackHidden(a, d2, true), true)
+  assert.equal(store.setTrackHidden(b, d2, true), true)
+  assert.equal(store.setTrackHidden(c, d2, true), false)
+  assert.deepEqual(store.doc.days[1].hiddenTrackIds, [a, b])
+  assert.equal(store.setTrackHidden(c, d1, true), true, 'another Day is its own question')
+  assert.equal(undos(store), 3)
 })
 
 test('the verb is inert in show mode and for a Track or Day the planning lacks', () => {
@@ -64,22 +63,26 @@ test('the verb is inert in show mode and for a Track or Day the planning lacks',
 test('the band’s menu lists the Day’s Tracks, ticked when shown, and the toggles keep it open', () => {
   const { doc, d1, d2, a, b, c } = fixture()
   const hidden = hideTrack(doc, d2, b)
-  const shown = sub(trackMenu(hidden, a, d2), 'Tracks shown on this day')
+  const shown = sub(trackMenu(hidden, a, d2), 'Show or hide tracks')
   assert.deepEqual(shown.items.map((i) => [(i as MenuLeaf).label, (i as MenuLeaf).mark]), [['A', 'all'], ['B', 'none'], ['C', 'all']])
   assert.deepEqual(shown.items.map((i) => (i as MenuLeaf).keepOpen), [true, true, true])
   assert.deepEqual((shown.items[1] as MenuLeaf).action, { kind: 'track-visibility', trackId: b, dayId: d2, hidden: false })
   assert.deepEqual((shown.items[0] as MenuLeaf).action, { kind: 'track-visibility', trackId: a, dayId: d2, hidden: true })
-  const onD1 = sub(trackMenu(hidden, a, d1), 'Tracks shown on this day')
+  const onD1 = sub(trackMenu(hidden, a, d1), 'Show or hide tracks')
   assert.deepEqual(onD1.items.map((i) => (i as MenuLeaf).mark), ['all', 'all', 'all'])
-  const everywhere = sub(trackMenu(doc, a, d1), 'Hide on every day')
-  assert.deepEqual(everywhere.items.map((i) => (i as MenuLeaf).action), [a, b, c].map((trackId) => ({ kind: 'track-visibility', trackId, dayId: null, hidden: true })))
-  assert.deepEqual(sub(trackMenu(doc, a, d1), 'Show on every day').items.map((i) => (i as MenuLeaf).action), [a, b, c].map((trackId) => ({ kind: 'track-visibility', trackId, dayId: null, hidden: false })))
+  assert.deepEqual(shown.items.map((i) => (i as MenuLeaf).disabled), [false, false, false])
+  // the last Track a Day shows is ticked and cannot be unticked
+  const last = sub(trackMenu(hideTrack(hidden, d1, b), a, d1), 'Show or hide tracks')
+  const alone = sub(trackMenu(hideTrack(hideTrack(doc, d1, a), d1, b), a, d1), 'Show or hide tracks')
+  assert.deepEqual(last.items.map((i) => (i as MenuLeaf).disabled), [false, false, false])
+  assert.deepEqual(alone.items.map((i) => [(i as MenuLeaf).mark, (i as MenuLeaf).disabled]), [['none', false], ['none', false], ['all', true]])
+  void c
 })
 
 test('a one-Track camp has nothing to hide', () => {
   const doc = camp(2, ['Seule'])
   const items = trackMenu(doc, doc.tracks[0].id, doc.days[0].id)
-  assert.ok(!items.some((i) => i.type === 'submenu' && /hide|shown/i.test(i.label)))
+  assert.ok(!items.some((i) => i.type === 'submenu' && /hide/i.test(i.label)))
 })
 
 test('a hidden Track leaves a marker in edit mode, at the end of the Day’s columns, and not in show mode', () => {

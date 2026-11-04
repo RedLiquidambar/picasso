@@ -618,8 +618,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
         if (action.kind === 'setting') store.setShape(action.setting, action.value, action.trackId)
         else if (action.kind === 'track-visibility') {
           store.setTrackHidden(action.trackId, action.dayId, action.hidden)
-          // a toggle of the Day's list keeps the menu open, its marks following
-          if (action.dayId !== null) menu?.update(itemsNow())
+          // a toggle keeps the menu open, its marks following
+          menu?.update(itemsNow())
         } else doFieldAction(action)
       },
     })
