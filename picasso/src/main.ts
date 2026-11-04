@@ -686,8 +686,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     let selected = store.doc.tracks[0].id
     let dragging: string | null = null
 
-    const dialog = document.createElement('dialog')
-    dialog.className = 'picasso-dialog picasso-tracks-dialog'
+    const dialog = newDialog('picasso-tracks-dialog')
     const icon = (glyph: string, tone: string, label: string): HTMLButtonElement => {
       const button = document.createElement('button')
       button.type = 'button'
@@ -813,10 +812,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     cancel.addEventListener('click', () => { finishVisit(false) })
     // Escape is Cancel
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); finishVisit(false) })
-    dialog.addEventListener('close', () => { dialog.remove() })
-    view.append(dialog)
     paintTracks()
-    dialog.showModal()
+    showDialog(dialog)
   }
 
   /** A Day at an end of the camp. At the front it pushes every column right by
@@ -840,10 +837,23 @@ function planningView(doc: PlanningDoc): HTMLElement {
       t('Delete'), remove)
   }
 
+  /** A dialog of the app's own look, to be filled and then `showDialog`ed. */
+  function newDialog(className: string): HTMLDialogElement {
+    const dialog = document.createElement('dialog')
+    dialog.className = `picasso-dialog ${className}`.trim()
+    return dialog
+  }
+
+  /** Put a dialog on the page, modal, and take it off again once it closes. */
+  function showDialog(dialog: HTMLDialogElement): void {
+    dialog.addEventListener('close', () => { dialog.remove() })
+    view.append(dialog)
+    dialog.showModal()
+  }
+
   /** A modal question with two buttons. */
   function ask(title: string, text: string, yes: string, onYes: () => void): void {
-    const dialog = document.createElement('dialog')
-    dialog.className = 'picasso-dialog'
+    const dialog = newDialog('')
     dialog.append(el('h2', 'picasso-dialog-title', title))
     if (text !== '') dialog.append(el('p', 'picasso-dialog-text', text))
     const cancel = document.createElement('button')
@@ -855,9 +865,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     dialog.append(actions)
     cancel.addEventListener('click', () => { dialog.close() })
     confirm.addEventListener('click', () => { dialog.close(); onYes() })
-    dialog.addEventListener('close', () => { dialog.remove() })
-    view.append(dialog)
-    dialog.showModal()
+    showDialog(dialog)
   }
 
   /** The dialog that declares a row: a title and a kind, which is all a row
@@ -865,8 +873,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  is refused with the card's shake and ring (notes 260). The scope was
    *  chosen by the menu item, and cannot change afterwards. */
   function askNewField(scope: 'day' | 'track'): void {
-    const dialog = document.createElement('dialog')
-    dialog.className = 'picasso-dialog picasso-field-dialog'
+    const dialog = newDialog('picasso-field-dialog')
     const form = document.createElement('form')
     form.method = 'dialog'
     const name = document.createElement('input')
@@ -911,9 +918,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const first = id === null ? undefined : layout.headerRows.find((r) => r.fieldId === id)?.cells.find((c) => c.edit !== undefined)?.edit
       if (first !== undefined) store.openCell(first)
     })
-    dialog.addEventListener('close', () => { dialog.remove() })
-    view.append(dialog)
-    dialog.showModal()
+    showDialog(dialog)
     name.focus()
   }
 

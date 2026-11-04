@@ -523,17 +523,20 @@ body {
   background: var(--day-tint);
   border-left: 1px solid var(--day-edge);
 }
+.board-head .board-phantom,
+.board-head .board-phantom:hover { background: var(--bg); border: 0; cursor: default; }
 .board-head .board-phantom-before { grid-area: 1 / 2 / -1 / 3; }
-.board-head .board-phantom-after { grid-area: 1 / 4 / -1 / 5; border-right: 1px solid var(--day-edge); }
+.board-head .board-phantom-after { grid-area: 1 / 4 / -1 / 5; }
 .board-body .board-phantom { flex: none; width: var(--board-phantom-width); }
 .board-body .board-phantom-after { border-right: 1px solid var(--day-edge); }
 .board-phantom { cursor: pointer; }
 .board-phantom:hover { background: color-mix(in srgb, var(--day-tint) 70%, var(--fg) 8%); }
-/* the + stays at the middle of what is in view: a sticky offset in % is read
-   against the scroller's own height, so it does not follow the vertical scroll */
+/* the + stays at the middle of what is in view BELOW the band: a sticky offset
+   in % is read against the scroller's own height, so it does not follow the
+   vertical scroll, and half the band's height moves the middle down past it */
 .board-phantom-plus {
   position: sticky;
-  top: calc(50% - 0.9em);
+  top: calc(50% + var(--header-rows, 1) * var(--board-row-height) / 2 - 0.9em);
   display: block;
   width: 1.8em;
   height: 1.8em;

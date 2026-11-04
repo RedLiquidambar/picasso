@@ -105,10 +105,9 @@ function withDay(doc: PlanningDoc, dayId: string, change: (day: Day) => Day): Pl
   return { ...doc, days: doc.days.map((d) => (d.id === dayId ? change(d) : d)) }
 }
 
-/** Throws unless `position` is a place among the camp's Tracks, `length`
- *  (after the last) included when `past` says so. */
-function checkTrackPosition(doc: PlanningDoc, position: number, past: boolean): void {
-  if (!Number.isInteger(position) || position < 0 || position > doc.tracks.length - (past ? 0 : 1)) {
+/** Throws unless `position` is a whole number from 0 to `last`. */
+function checkTrackPosition(doc: PlanningDoc, position: number, last: number): void {
+  if (!Number.isInteger(position) || position < 0 || position > last) {
     throw new Error(`picasso model: no position ${position} among ${doc.tracks.length} Tracks`)
   }
 }
@@ -117,7 +116,7 @@ function checkTrackPosition(doc: PlanningDoc, position: number, past: boolean): 
  *  last. It is visible on every Day at once — Days list only what they hide,
  *  so none of them needs touching. */
 export function addTrack(doc: PlanningDoc, track: { label: string }, position: number = doc.tracks.length): PlanningDoc {
-  checkTrackPosition(doc, position, true)
+  checkTrackPosition(doc, position, doc.tracks.length)
   const tracks = [...doc.tracks]
   tracks.splice(position, 0, { id: crypto.randomUUID(), label: track.label })
   return { ...doc, tracks }
@@ -127,7 +126,7 @@ export function addTrack(doc: PlanningDoc, track: { label: string }, position: n
  *  columns' order changes: activities hold a `trackId`, not an index. */
 export function moveTrack(doc: PlanningDoc, trackId: string, position: number): PlanningDoc {
   checkTrack(doc, trackId)
-  checkTrackPosition(doc, position, false)
+  checkTrackPosition(doc, position, doc.tracks.length - 1)
   const tracks = [...doc.tracks]
   const [moved] = tracks.splice(tracks.findIndex((t) => t.id === trackId), 1)
   tracks.splice(position, 0, moved)

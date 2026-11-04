@@ -492,6 +492,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** Steps taken since the open context menu — or the Tracks dialog — began,
    *  or null with none open. */
   let menuTicks: number | null = null
+  /** What a menu session's first edit would clear, kept for a cancel. */
+  let before: { future: Snapshot[]; savedAt: number } | null = null
 
   function commit(next: PlanningDoc, nextSelection: Selection): void {
     // the state as it was, so that undo restores what was selected at the
@@ -517,15 +519,18 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** Whether the editor may change the planning now. */
   const canEdit = (): boolean => currentMode === 'edit' && gesture === null && session === null && cell === null
 
-  /** One undo entry for a change of a header field, none when it changes
-   *  nothing. Null when the planning holds no such field, else whether
-   *  anything changed. */
-  function changeField(change: () => PlanningDoc): boolean | null {
+  /** The Day at one end of the camp. */
+  const dayAt = (at: 'start' | 'end') => (at === 'start' ? current.days[0] : current.days[current.days.length - 1])
+
+  /** One undo entry for a change the model makes — a header field, a Track, a
+   *  Day's visibility, the date format — none when it changes nothing. The
+   *  model throws for what the planning does not hold: that is `'missing'`. */
+  function commitChange(change: () => PlanningDoc): 'missing' | 'same' | 'changed' {
     let next: PlanningDoc
-    try { next = change() } catch { return null }
-    if (JSON.stringify(next) === JSON.stringify(current)) return false
+    try { next = change() } catch { return 'missing' }
+    if (JSON.stringify(next) === JSON.stringify(current)) return 'same'
     commit(next, selection)
-    return true
+    return 'changed'
   }
 
   /** Write the open cell as one undo entry — none when it changes nothing —
@@ -1102,17 +1107,17 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     retypeField(fieldId, type) {
       if (!canEdit()) return false
-      return changeField(() => setHeaderFieldType(current, fieldId, type)) !== null
+      return commitChange(() => setHeaderFieldType(current, fieldId, type)) !== 'missing'
     },
 
     removeField(fieldId) {
       if (!canEdit()) return false
-      return changeField(() => removeHeaderField(current, fieldId)) !== null
+      return commitChange(() => removeHeaderField(current, fieldId)) !== 'missing'
     },
 
     moveField(fieldId, step) {
       if (!canEdit()) return false
-      return changeField(() => moveHeaderField(current, fieldId, step)) === true
+      return commitChange(() => moveHeaderField(current, fieldId, step)) === 'changed'
     },
 
     addTrack(label, position) {
@@ -1125,24 +1130,24 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     renameTrack(trackId, label) {
       if (!canEdit()) return false
-      return changeField(() => renameTrack(current, trackId, label)) !== null
+      return commitChange(() => renameTrack(current, trackId, label)) !== 'missing'
     },
 
     removeTrack(trackId) {
       if (!canEdit()) return false
-      return changeField(() => removeTrack(current, trackId)) === true
+      return commitChange(() => removeTrack(current, trackId)) === 'changed'
     },
 
     moveTrack(trackId, position) {
       if (!canEdit()) return false
-      return changeField(() => moveTrack(current, trackId, position)) === true
+      return commitChange(() => moveTrack(current, trackId, position)) === 'changed'
     },
 
     setTrackHidden(trackId, dayId, hidden) {
       if (!canEdit()) return false
       if (!current.days.some((d) => d.id === dayId)) return false
       if (hidden && visibleTracks(current, dayId).filter((t) => t.id !== trackId).length === 0) return false
-      return changeField(() => (hidden ? hideTrack(current, dayId, trackId) : showTrack(current, dayId, trackId))) !== null
+      return commitChange(() => (hidden ? hideTrack(current, dayId, trackId) : showTrack(current, dayId, trackId))) !== 'missing'
     },
 
     addDay(at) {
@@ -1153,30 +1158,38 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     removeDay(at) {
       if (!canEdit() || current.days.length < 2) return false
-      commit(at === 'start' ? removeDayAtStart(current) : removeDay(current, current.days[current.days.length - 1].id), selection)
+      commit(at === 'start' ? removeDayAtStart(current) : removeDay(current, dayAt(at)!.id), selection)
       return true
     },
 
     dayActivityCount(at) {
-      const day = at === 'start' ? current.days[0] : current.days[current.days.length - 1]
+      const day = dayAt(at)
       return day === undefined ? 0 : current.activities.filter((a) => a.dayId === day.id).length
     },
 
     setDateFormat(format) {
       if (!canEdit()) return false
-      return changeField(() => setDateFormat(current, format)) !== null
+      return commitChange(() => setDateFormat(current, format)) !== 'missing'
     },
 
     fieldValueCount(fieldId) {
       try { return headerFieldValueCount(current, fieldId) } catch { return 0 }
     },
 
-    beginMenu() { menuTicks = 0 },
+    beginMenu() {
+      menuTicks = 0
+      before = { future, savedAt }
+    },
 
     cancelMenu() {
       const steps = menuTicks ?? 0
+      const was = before
       store.endMenu()
-      if (steps > 0 && store.undo()) future.pop()
+      if (steps === 0 || !store.undo()) return
+      // as if the session had never been: what was to redo is again, and the
+      // saved state is where it was (the session's first edit cleared both)
+      if (was !== null) { future = was.future; savedAt = was.savedAt }
+      else future.pop()
     },
 
     endMenu() {
@@ -1312,7 +1325,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // show mode is inert for the keyboard too (spec, story 50): what it
       // promises is that nothing can be changed while reading, and undo
       // changes the planning like any other edit
-      if (!canEdit()) return false
+      // not while a menu or dialog session folds its steps into one entry
+      if (!canEdit() || menuTicks !== null) return false
       const back = past.pop()
       if (back === undefined) return false
       copyRun = null
@@ -1324,7 +1338,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     redo() {
-      if (!canEdit()) return false
+      if (!canEdit() || menuTicks !== null) return false
       const forward = future.pop()
       if (forward === undefined) return false
       copyRun = null

@@ -16,12 +16,10 @@ import type { Entry, Item } from './editor.ts'
 import { addResponsible, addTeam, renameHeaderField, renameTrack, setDayFieldValue, setTrackFieldValue } from './model.ts'
 import type { FieldType, PlanningDoc } from './model.ts'
 
-/** What the cell holds: free text, or the id of a Responsible or a Team. */
-export type CellKind = FieldType
-
 export interface CellSession {
   readonly target: CellTarget
-  readonly kind: CellKind
+  /** What the cell holds: free text, or the id of a Responsible or a Team. */
+  readonly kind: FieldType
   /** What the cell shows. */
   readonly draft: string
   /** What it showed on open, for a reference cell to fall back to. */
@@ -56,7 +54,7 @@ export interface CellOutcome {
 
 /** The field type a target holds; a Track's name is text. Undefined when the
  *  planning no longer holds the field, the Day or the Track. */
-function kindOf(doc: PlanningDoc, target: CellTarget): CellKind | undefined {
+function kindOf(doc: PlanningDoc, target: CellTarget): FieldType | undefined {
   switch (target.kind) {
     case 'day': {
       const field = doc.dayFields.find((f) => f.id === target.fieldId)
