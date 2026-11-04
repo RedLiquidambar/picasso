@@ -1,6 +1,6 @@
 # 06: Hide and show, and the marker
 
-**Status:** ready-for-agent
+**Status:** built, browser pass for Julien
 
 **Blocked by:** 05
 
@@ -41,21 +41,41 @@ contains, and the mode test already holds that.
 allows an activity on a hidden Track, but dropping into a column that then
 vanishes is how work is lost.
 
-- [ ] The Day's submenu lists its Tracks with a mark showing which are hidden,
+- [x] The Day's submenu lists its Tracks with a mark showing which are hidden,
       and toggling one leaves the menu open
-- [ ] « Masquer sur tous les jours » hides on every Day as one undo entry, and
+- [x] « Masquer sur tous les jours » hides on every Day as one undo entry, and
       its counterpart shows on every Day
-- [ ] What sits on a hidden Track stays in the document and comes back
+- [x] What sits on a hidden Track stays in the document and comes back
       unchanged when it is shown
 - [ ] A hidden Track draws a hatched marker carrying its label, inside the
       Day's header span, adding no column
-- [ ] The marker is absent in show mode, and the strict `show ≡ print`
+- [x] The marker is absent in show mode, and the strict `show ≡ print`
       comparison is still identical
-- [ ] No box's column, span, lane or offset changes when a marker appears
-- [ ] A Day hiding every Track still says so, as the board already reports
-- [ ] A hidden Track is not a drop target, and a drag releases onto the
+- [x] No box's column, span, lane or offset changes when a marker appears
+- [x] A Day hiding every Track still says so, as the board already reports
+- [x] A hidden Track is not a drop target, and a drag releases onto the
       nearest visible one as it does today
 - [ ] **Browser pass:** hide one Track on one Day, then on all; the marker on
       a Day showing one remaining Track and on a Day showing none; the
       submenu's marks updating as you toggle; both themes
-- [ ] Four typecheck projects, tests, and build all green
+- [x] Four typecheck projects, tests, and build all green
+
+## Comments
+
+Pure parts: `store.setTrackHidden(trackId, dayId | null, hidden)` (one entry,
+none when nothing changes), the band's menu (`menuFor`, target `track` + `dayId`:
+a « Tracks shown on this day » submenu of ticks that stays open, and « Hide on
+every day » / « Show on every day » submenus listing the Tracks), and
+`BoardLayout.hiddenMarkers`, present in edit mode only, in a field of its own;
+tests in `tests/hidden-tracks.test.ts` (and `mode.test.ts` still holds). The
+tick means *shown*, so an unticked Track is the hidden one. The marker is a
+hatched tag **inside the Day's last Track-row cell** (`main`'s paint), which
+keeps a right-hand reserve of that cell's text; no grid item, no column.
+
+`shapeMenu` now wraps its menu in `beginMenu` / `endMenu`, so a run of ticks is
+one entry. The painting (marker, menu update after a toggle) is DOM with no
+seam and **was not driven in a browser by the agent**: the browser-pass box and
+the marker's look are Julien's. Known limit: a Day hiding *every* Track has no
+column to right-click, so it is brought back through « Show on every day » from
+another Day. The hidden-Track drop rule is unchanged (hidden Tracks have no
+column, so there is nothing to drop on) and still covered by the landing tests.

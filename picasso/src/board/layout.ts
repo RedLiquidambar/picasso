@@ -162,6 +162,19 @@ export interface BoardLayout {
    *  told about — in reading order. Only those that would otherwise be on
    *  screen: an activity on a hidden Track is drawn nowhere anyway. */
   outOfBounds: OutOfBounds[]
+  /** Edit mode only: where a hidden Track is said to be hidden. Absent in
+   *  show mode, so that `show ≡ print` stays strict. */
+  hiddenMarkers?: HiddenMarker[]
+}
+
+/** What a Day does not show, said at the end of its Track row — an edit-mode
+ *  affordance, in a field of its own: it moves nothing (notes 258). */
+export interface HiddenMarker {
+  dayId: string
+  /** The Day's last column: the marker sits inside its header cell. */
+  column: number
+  /** The Tracks it hides, in the camp's order. */
+  tracks: { trackId: string; label: string }[]
 }
 
 /** An activity the grid can't show whole, named so a reader can find it. */
@@ -334,5 +347,16 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     boxes,
     blocks: boardBlocks(doc, find),
     outOfBounds,
+    ...(options.mode === 'edit' ? { hiddenMarkers: hiddenMarkers(doc, days) } : {}),
   }
+}
+
+/** The marker of every Day that shows some Tracks and hides others. A Day
+ *  showing none has no column to carry one. */
+function hiddenMarkers(doc: PlanningDoc, days: BoardDay[]): HiddenMarker[] {
+  return days.flatMap((day) => {
+    const hidden = doc.days.find((d) => d.id === day.dayId)?.hiddenTrackIds ?? []
+    const tracks = doc.tracks.filter((t) => hidden.includes(t.id)).map((t) => ({ trackId: t.id, label: t.label }))
+    return day.columnCount > 0 && tracks.length > 0 ? [{ dayId: day.dayId, column: day.firstColumn + day.columnCount - 1, tracks }] : []
+  })
 }

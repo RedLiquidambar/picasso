@@ -1,6 +1,6 @@
 # 05: The Tracks dialog
 
-**Status:** built, browser pass for Julien
+**Status:** done
 
 **Blocked by:** 04
 
@@ -41,26 +41,26 @@ the **date format** (notes 255, 266) — the format over the closed set of four
 the view already defines. It stays the same everywhere on the band's surface,
 which is what makes a right-click worth trying anywhere.
 
-- [ ] The dialog lists the Tracks in the camp's order and reflects renames,
+- [x] The dialog lists the Tracks in the camp's order and reflects renames,
       additions, removals and reorderings as they happen
 - [x] Add inserts at the selected position rather than only appending
-- [ ] Double-click renames in place; dragging reorders; up and down do the
+- [x] Double-click renames in place; dragging reorders; up and down do the
       same by keyboard and are disabled at the ends
 - [x] The last Track cannot be removed, and the button says so rather than
       throwing
-- [ ] The board does not repaint while the dialog is open, and repaints once
+- [x] The board does not repaint while the dialog is open, and repaints once
       when it closes
 - [x] The whole visit is one undo entry; undo restores the Tracks, their order,
       their names and every activity a removal destroyed
 - [x] A visit that changed nothing costs no undo entry
-- [ ] Closing warns once, with the total count of activities about to be lost,
+- [x] Closing warns once, with the total count of activities about to be lost,
       and only when a Track was removed
 - [x] The dirty flag turns on at the first change, not at closure
 - [x] The band's menu carries the date format and « Modifier les colonnes… »
       everywhere on its surface, alongside slice 2's column width
-- [ ] A planning with one Track can still rename it here, having no Track row
+- [x] A planning with one Track can still rename it here, having no Track row
       to click
-- [ ] **Browser pass:** the modal over a scrolled board; a drag-reorder of
+- [x] **Browser pass:** the modal over a scrolled board; a drag-reorder of
       five Tracks; removing a Track with activities and cancelling with undo;
       the single repaint on close; both themes
 - [x] Four typecheck projects, tests, and build all green

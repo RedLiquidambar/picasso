@@ -573,6 +573,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     let trackId: string | null = null
     let measuredWidth: number | undefined
     let overCorner = false
+    let dayId: string | undefined
     const cols = board.querySelector<HTMLElement>('.board-cols')
     // the corner is the time axis's column, carried up the header: it answers
     // for the axis's width, not for a Track's
@@ -591,6 +592,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const column = layout.columns[Math.min(Math.max(Math.floor(columnPosition(metrics, x)), 0), layout.columns.length - 1)]
       if (column === undefined) return
       trackId = column.trackId
+      dayId = column.dayId
       // the width as drawn, in characters of the board's font: a probe one `ch` wide
       const probe = document.createElement('div')
       probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch'
@@ -605,13 +607,20 @@ function planningView(doc: PlanningDoc): HTMLElement {
       ? { selected: [], pointing: 'corner', canPaste: false, ...(measuredWidth === undefined ? {} : { measuredWidth }), ...(fieldId === undefined ? {} : { fieldId }) }
       : trackId === null
       ? { selected: [], pointing: 'axis', canPaste: false }
-      : { selected: [], pointing: 'track', canPaste: false, trackId, ...(measuredWidth === undefined ? {} : { measuredWidth }) })
+      : { selected: [], pointing: 'track', canPaste: false, trackId, ...(dayId === undefined ? {} : { dayId }), ...(measuredWidth === undefined ? {} : { measuredWidth }) })
     if (itemsNow().length === 0) return
+    // a run of ticks is one undo entry, whichever way the menu ended
+    store.beginMenu()
     menu = showMenu(itemsNow(), { x: event.clientX, y: event.clientY }, {
       say: (item) => 'literal' in item && item.literal === true ? item.label : t(item.label),
+      onClose: () => { store.endMenu() },
       onPick: (action) => {
         if (action.kind === 'setting') store.setShape(action.setting, action.value, action.trackId)
-        else doFieldAction(action)
+        else if (action.kind === 'track-visibility') {
+          store.setTrackHidden(action.trackId, action.dayId, action.hidden)
+          // a toggle of the Day's list keeps the menu open, its marks following
+          if (action.dayId !== null) menu?.update(itemsNow())
+        } else doFieldAction(action)
       },
     })
   }

@@ -75,6 +75,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   head.style.setProperty('--header-rows', String(Math.max(layout.headerRows.length, 1)))
   const corner = el('div', 'board-corner')
   const headCols = el('div', 'board-head-cols')
+  const marks = new Map((layout.hiddenMarkers ?? []).map((m) => [m.column, m]))
   layout.headerRows.forEach((row, r) => {
     const label = el('div', 'board-row-label', row.label)
     label.title = row.label
@@ -89,6 +90,16 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
       const node = el('div', `board-cell board-cell-${row.kind}`, cell.text)
       // a narrow cell ellipsizes; the whole value is one hover away
       node.title = cell.text
+      // what this Day does not show, said at the end of its Track row: inside
+      // the cell, so no column is added and nothing moves (notes 258)
+      const marker = row.kind === 'track' ? marks.get(cell.firstColumn) : undefined
+      if (marker !== undefined) {
+        node.classList.add('board-cell-marked')
+        const hidden = marker.tracks.map((t) => t.label === '' ? '—' : t.label).join(', ')
+        const mark = el('span', 'board-hidden-mark', hidden)
+        mark.title = t('Hidden this day: {names}', { names: hidden })
+        node.append(mark)
+      }
       // a cell that can be typed into, in edit mode only: the shell reads the
       // target off the node it was pressed on
       if (view.mode === 'edit' && cell.edit !== undefined) {

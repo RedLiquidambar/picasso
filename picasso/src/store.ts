@@ -50,7 +50,7 @@ import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
-import { addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
+import { hideTrack, showTrack, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldType } from './model.ts'
@@ -296,6 +296,10 @@ export interface EditorStore {
   removeTrack(trackId: string): boolean
   /** Put a Track at `position`. False, and no entry, when it is already there. */
   moveTrack(trackId: string, position: number): boolean
+  /** Hide (`hidden`) or show a Track on one Day, or on every Day with a null
+   *  `dayId`: ONE undo entry either way, none when nothing changes. What sits
+   *  on the Track stays in the document. */
+  setTrackHidden(trackId: string, dayId: string | null, hidden: boolean): boolean
   /** The format Days are headed in. None when already so. */
   setDateFormat(format: DateFormat): boolean
   /** A context menu opened and one closed: whatever changed between them is
@@ -1130,6 +1134,12 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     moveTrack(trackId, position) {
       if (!canEdit()) return false
       return changeField(() => moveTrack(current, trackId, position)) === true
+    },
+
+    setTrackHidden(trackId, dayId, hidden) {
+      if (!canEdit()) return false
+      const days = dayId === null ? current.days.map((d) => d.id) : [dayId]
+      return changeField(() => days.reduce((doc, day) => (hidden ? hideTrack(doc, day, trackId) : showTrack(doc, day, trackId)), current)) !== null
     },
 
     setDateFormat(format) {

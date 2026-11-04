@@ -32,6 +32,8 @@ export type MenuAction =
   | { kind: 'create' }
   | { kind: 'help' }
   /** The corner's verbs on the band's rows (notes 260–266). */
+  /** Hide (or show) a Track on one Day, or on every Day with a null `dayId`. */
+  | { kind: 'track-visibility'; trackId: string; dayId: string | null; hidden: boolean }
   | { kind: 'date-format'; format: DateFormat }
   | { kind: 'tracks-dialog' }
   | { kind: 'field-add'; scope: 'day' | 'track' }
@@ -113,6 +115,8 @@ export interface MenuTarget {
   measuredWidth?: number
   /** For `corner`: the header field whose label was pointed at, if one was. */
   fieldId?: string
+  /** For `track`: the Day the pointer is over, whose Tracks the menu lists. */
+  dayId?: string
   /** Whether the clipboard holds anything. */
   canPaste: boolean
 }
@@ -264,6 +268,34 @@ function cornerMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
 
 /** What a right-click on a Track's name sets: the column's width, as a
  *  number — which is what two Tracks of exactly the same width need. */
+/** Which Tracks a Day shows — ticked when shown, kept open on a toggle like any
+ *  list of ticks (notes 259) — and the same question asked of every Day at
+ *  once, for the patrol that does not exist until Wednesday. Hiding belongs to
+ *  a (Day, Track) pair, so there is no Track-level flag behind either. */
+function visibilityMenus(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
+  const day = doc.days.find((d) => d.id === target.dayId)
+  if (doc.tracks.length < 2 || day === undefined) return []
+  const hidden = day.hiddenTrackIds ?? []
+  const named = (label: string) => label === '' ? '(unnamed)' : label
+  const every = (label: string, to: boolean): MenuSub => ({
+    type: 'submenu', label, disabled: false,
+    items: doc.tracks.map((t): MenuLeaf => ({
+      ...leaf(named(t.label), { kind: 'track-visibility', trackId: t.id, dayId: null, hidden: to }),
+      ...(t.label === '' ? {} : { literal: true as const }),
+    })),
+  })
+  return [{
+    type: 'submenu', label: 'Tracks shown on this day', disabled: false,
+    items: doc.tracks.map((t): MenuLeaf => {
+      const shown = !hidden.includes(t.id)
+      return {
+        ...leaf(named(t.label), { kind: 'track-visibility', trackId: t.id, dayId: day.id, hidden: shown }),
+        ...(t.label === '' ? {} : { literal: true as const }), mark: shown ? 'all' : 'none', keepOpen: true,
+      }
+    }),
+  }, every('Hide on every day', true), every('Show on every day', false), rule()]
+}
+
 function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const track = doc.tracks.find((t) => t.id === target.trackId)
   if (track === undefined) return []
@@ -278,7 +310,7 @@ function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     type: 'field', label: 'Column width', unit: 'characters', whole: false, disabled: false,
     value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
     action: { kind: 'setting', setting: 'trackWidth', trackId: track.id, value },
-  }, rule(), {
+  }, rule(), ...visibilityMenus(doc, target), {
     type: 'submenu', label: 'Date format', disabled: false,
     items: DATE_FORMATS.map((format): MenuLeaf => ({ ...leaf(formats[format], { kind: 'date-format', format }), checked: current === format })),
   }, leaf('Edit columns…', { kind: 'tracks-dialog' })]
