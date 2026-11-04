@@ -64,6 +64,7 @@ export const FR: Record<string, string> = {
   'Date format': 'Format de date',
   'Hidden this day: {names}': 'Masquée ce jour : {names}',
   'Show or hide tracks': 'Afficher/masquer des pistes',
+  'A day keeps at least one track': 'Un jour garde au moins une piste',
   'Numeric date': 'Date numérique',
   'Weekday and date': 'Jour et date',
   'Day number': 'Numéro du jour',

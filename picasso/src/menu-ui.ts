@@ -119,7 +119,7 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       const row = el('li', 'picasso-menu-row')
       row.setAttribute('role', item.type === 'item' && item.checked !== undefined ? 'menuitemradio' : 'menuitem')
       if (item.disabled) {
-        row.classList.add('picasso-menu-off')
+        row.classList.add(item.type === 'item' && item.locked === true ? 'picasso-menu-locked' : 'picasso-menu-off')
         row.setAttribute('aria-disabled', 'true')
       }
       if (item.type === 'item' && item.checked !== undefined) row.setAttribute('aria-checked', String(item.checked))
@@ -145,6 +145,12 @@ export function showMenu(items: MenuItem[], anchor: { x: number; y: number }, op
       if (item.type === 'item' && item.mark !== undefined) {
         mark.className = `picasso-menu-box picasso-menu-box-${item.mark}`
         mark.textContent = item.mark === 'all' ? '✓' : item.mark === 'some' ? '–' : ''
+        // required, not merely unavailable: a padlock in the box, and the reason on hover
+        if (item.locked === true) {
+          mark.className = 'picasso-menu-box picasso-menu-box-locked'
+          mark.textContent = '🔒'
+          row.title = options.say({ ...item, label: 'A day keeps at least one track' })
+        }
       }
       if (item.type === 'submenu') { mark.textContent = '▸'; row.setAttribute('aria-haspopup', 'menu') }
       row.append(mark)

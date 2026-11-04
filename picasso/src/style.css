@@ -133,6 +133,8 @@
   font-size: 0.7rem;
   line-height: 1;
 }
+.picasso-menu-locked { cursor: not-allowed; }
+.picasso-menu-box-locked { box-shadow: none; font-size: 0.8rem; color: var(--fg); }
 .picasso-menu-box-all { background: var(--fg); box-shadow: none; }
 .picasso-menu-box-some { color: var(--fg); font-weight: 700; }
 .picasso-menu-rule { height: 1px; margin: 0.25rem 0; background: var(--line); }

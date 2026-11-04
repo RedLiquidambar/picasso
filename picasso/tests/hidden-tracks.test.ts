@@ -76,6 +76,7 @@ test('the band’s menu lists the Day’s Tracks, ticked when shown, and the tog
   const alone = sub(trackMenu(hideTrack(hideTrack(doc, d1, a), d1, b), a, d1), 'Show or hide tracks')
   assert.deepEqual(last.items.map((i) => (i as MenuLeaf).disabled), [false, false, false])
   assert.deepEqual(alone.items.map((i) => [(i as MenuLeaf).mark, (i as MenuLeaf).disabled]), [['none', false], ['none', false], ['all', true]])
+  assert.deepEqual(alone.items.map((i) => (i as MenuLeaf).locked), [undefined, undefined, true])
   void c
 })
 

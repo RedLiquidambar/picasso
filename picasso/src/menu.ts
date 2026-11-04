@@ -63,6 +63,9 @@ export interface MenuLeaf {
   /** How many of the selected activities have this entry, for a field that
    *  holds several: an independent mark per entry (notes 205b). */
   mark?: 'all' | 'some' | 'none'
+  /** A ticked mark that cannot be unticked, drawn as a padlock: not a greyed
+   *  row, which reads as « unavailable » rather than « required ». */
+  locked?: true
   /** Choosing it does not close the menu: the shell hands fresh items back
    *  once the document has changed. Set here, by the data, so that the
    *  component never has to know which fields hold several (notes 218). */
@@ -284,6 +287,7 @@ function visibilityMenus(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
       const shown = !hidden.includes(t.id)
       return {
         ...leaf(named(t.label), { kind: 'track-visibility', trackId: t.id, dayId: day.id, hidden: shown }, shown && lastShown),
+        ...(shown && lastShown ? { locked: true as const } : {}),
         ...(t.label === '' ? {} : { literal: true as const }), mark: shown ? 'all' : 'none', keepOpen: true,
       }
     }),
