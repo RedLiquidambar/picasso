@@ -52,8 +52,8 @@ import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
-import { hoursProblem, setBlockView, setGridHours, setStartDate } from './model.ts'
-import type { HoursProblem, ViewBlock } from './model.ts'
+import { hoursProblem, placeBloc, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
+import type { BlockPlace, HoursProblem, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
@@ -153,6 +153,14 @@ export interface EditorStore {
    *  showing it again puts it back. None when already so. False in show mode,
    *  mid-gesture and with a card or cell open. */
   setBlockShown(block: ViewBlock, show: boolean): boolean
+  /** Move a bloc into a panel at a position among the shown blocs it holds,
+   *  as one undo entry (notes 306). */
+  moveBloc(block: ViewBlock, place: BlockPlace, index: number): boolean
+  /** A panel's size, in `ch` (left, right) or `em` (top, bottom), as one undo
+   *  entry; null gives it back to the stylesheet. */
+  setPanelSize(place: BlockPlace, size: number | null): boolean
+  /** The planning's note, as one undo entry. None when unchanged. */
+  setNotes(text: string): boolean
   /** Called after anything above changed. The returned function unsubscribes. */
   subscribe(listener: () => void): () => void
   /** Switch between reading and editing. Leaving edit mode drops the
@@ -757,6 +765,18 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     setBlockShown(block, show) {
       if (!canEdit()) return false
       return commitChange(() => setBlockView(current, block, { show })) === 'changed'
+    },
+    moveBloc(block, place, index) {
+      if (!canEdit()) return false
+      return commitChange(() => placeBloc(current, block, place, index)) === 'changed'
+    },
+    setPanelSize(place, size) {
+      if (!canEdit()) return false
+      return commitChange(() => setPanelSize(current, place, size)) === 'changed'
+    },
+    setNotes(text) {
+      if (!canEdit()) return false
+      return commitChange(() => setNotes(current, text)) === 'changed'
     },
     setTitle(title) {
       const trimmed = title.trim()

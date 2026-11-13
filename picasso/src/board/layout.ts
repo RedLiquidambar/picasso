@@ -14,7 +14,7 @@
 // entry point.
 
 import { computeActivityPrefix, isWidth, resolveView, visibleTracks } from '../model.ts'
-import type { PlanningDoc, TimeOfDay } from '../model.ts'
+import type { BlockPlace, PlanningDoc, TimeOfDay } from '../model.ts'
 import { boardBlocks } from './blocks.ts'
 import { minutesOf, timeOf } from './clock.ts'
 import type { BoardBlock } from './blocks.ts'
@@ -158,6 +158,9 @@ export interface BoardLayout {
   headerRows: HeaderRow[]
   boxes: BoardBox[]
   blocks: BoardBlock[]
+  /** Each panel's size the document chose — `ch` wide for left and right, `em`
+   *  high for top and bottom — or null for the stylesheet's own. */
+  panels: Record<BlockPlace, number | null>
   /** Activities reaching past the grid's hours, which the reader must be
    *  told about — in reading order. Only those that would otherwise be on
    *  screen: an activity on a hidden Track is drawn nowhere anyway. */
@@ -359,6 +362,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
     boxes,
     blocks: boardBlocks(doc, find),
+    panels: resolved.panels,
     outOfBounds,
     ...(options.mode === 'edit' ? { hiddenMarkers: hiddenMarkers(doc, days), phantomDays: [{ place: 'before' }, { place: 'after' }] satisfies PhantomDay[] } : {}),
   }

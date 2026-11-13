@@ -208,6 +208,30 @@ export function setBlockView(doc: PlanningDoc, block: ViewBlock, change: BlockVi
   return withView(doc, { ...view, blocks: { ...blocks, [block]: { ...(blocks[block] ?? {}), ...defined } } })
 }
 
+/** How many blocs one panel holds: with four blocs in all, a fourth in one
+ *  panel would be every bloc in it, and the other three panels bare. */
+export const PANEL_CAPACITY = 3
+
+/**
+ * Put `block` in panel `place` at position `index` among the SHOWN blocs it
+ * holds (the dragged one left out), and number the panel afresh so that the
+ * position is the document's, not the tie-break's. A hidden bloc keeps its
+ * place in the panel's order, after the shown one it followed. One change,
+ * so one undo entry.
+ */
+export function placeBloc(doc: PlanningDoc, block: ViewBlock, place: BlockPlace, index: number): PlanningDoc {
+  assertOneOf(place, BLOCK_PLACES, 'block place')
+  const resolved = resolveView(doc)
+  const others = blocksInOrder(resolved).filter((b) => b !== block && resolved.blocks[b].place === place)
+  const shown = others.filter((b) => resolved.blocks[b].show)
+  const before = shown[Math.max(0, Math.floor(index))]
+  const at = before === undefined ? others.length : others.indexOf(before)
+  const sequence = [...others.slice(0, at), block, ...others.slice(at)]
+  let next = doc
+  sequence.forEach((b, n) => { next = setBlockView(next, b, b === block ? { place, order: n } : { order: n }) })
+  return next
+}
+
 function assertSize(ok: boolean, value: unknown, what: string, range: { min: number; max: number }): void {
   if (!ok) throw new Error(`picasso model: ${what} ${JSON.stringify(value)} is not a number from ${range.min} to ${range.max}`)
 }

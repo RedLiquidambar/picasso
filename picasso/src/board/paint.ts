@@ -22,6 +22,10 @@
 import { t } from '../i18n.ts'
 import { icon } from '../chrome/icons.ts'
 import { BLOCK_NAMES } from '../menu.ts'
+import { BLOCK_PLACES } from '../model.ts'
+import type { BlockPlace } from '../model.ts'
+import { parseMarkdown } from './markdown.ts'
+import type { Block, Inline } from './markdown.ts'
 import { boxRect, boxRows } from './layout.ts'
 import type { BoardBlock, BoardBox, BoardLayout, BoardMode } from './layout.ts'
 
@@ -52,6 +56,9 @@ export interface BoardView {
    *  — only what the markup says about itself, so that the stylesheet can
    *  offer a grab cursor where there is something to grab. */
   mode?: BoardMode
+  /** « Modifier la disposition » is on: the blocs shrink and carry a ✕, the
+   *  four panels show even when empty, and each has a grip. Edit mode only. */
+  arrange?: boolean
 }
 
 /** The Board for `layout` — the scrollable grid, with the blocks placed
@@ -190,19 +197,46 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   board.append(head, body)
 
   // ── blocks, each in the area the document placed it ──
+  const arranging = view.arrange === true && view.mode === 'edit'
   const areas = new Map<string, HTMLElement>()
-  for (const block of layout.blocks) {
-    let area = areas.get(block.place)
+  const areaOf = (place: BlockPlace): HTMLElement => {
+    let area = areas.get(place)
     if (!area) {
-      area = el('div', `board-blocks board-blocks-${block.place}`)
-      areas.set(block.place, area)
+      area = el('div', `board-blocks board-blocks-${place}`)
+      area.dataset.place = place
+      // the document's size for this panel, when it chose one: a variable the
+      // stylesheet reads, so the narrow-window rule can still override it
+      const size = layout.panels[place]
+      if (size !== null) {
+        if (place === 'left' || place === 'right') area.style.setProperty('--panel-w', `${size}ch`)
+        else { area.style.setProperty('--panel-h', `${size}em`); area.style.setProperty('--panel-maxh', 'none') }
+      }
+      areas.set(place, area)
     }
-    area.append(paintBlock(block, view.mode === 'edit'))
+    return area
+  }
+  for (const block of layout.blocks) areaOf(block.place).append(paintBlock(block, view.mode === 'edit', arranging))
+  // in the mode every panel is somewhere to drop, so an empty one is drawn
+  // too — and the ones that hold something can be pulled by their inner edge
+  const grips: HTMLElement[] = []
+  if (arranging) {
+    for (const place of BLOCK_PLACES) {
+      const area = areaOf(place)
+      area.classList.add('board-blocks-arranging')
+      if (area.childElementCount === 0) {
+        area.classList.add('board-blocks-empty')
+        area.append(el('span', 'board-blocks-hint', t('Drop a bloc here')))
+      } else {
+        const grip = el('div', `board-panel-grip board-panel-grip-${place}`)
+        grip.dataset.place = place
+        grips.push(grip)
+      }
+    }
   }
   // a planning with no Days would be an empty frame that looks broken:
   // it says so instead
   const main = layout.days.length > 0 ? board : el('p', 'board-empty', t('This planning has no days yet.'))
-  frame.append(main, ...areas.values())
+  frame.append(main, ...areas.values(), ...grips)
   return frame
 }
 
@@ -326,11 +360,23 @@ export function markSelection(root: HTMLElement, ids: readonly string[]): void {
 
 /** One block. Its place IS its orientation: beside the grid it is a list,
  *  above or below it a strip — the stylesheet reads the class. */
-function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
+function paintBlock(block: BoardBlock, editing: boolean, arranging: boolean): HTMLElement {
   const side = block.place === 'left' || block.place === 'right'
   const node = el('section', `board-block board-block-${block.kind} ${side ? 'board-block-list' : 'board-block-strip'}`)
+  node.dataset.bloc = block.kind
   const title = el('div', 'board-block-head')
   title.append(el('h2', 'board-block-title', t(BLOCK_NAMES[block.kind])))
+  if (arranging) {
+    // shrunk to its title, with the ✕ that hides it: the sign that this is
+    // the mode where blocs move (notes 305)
+    node.classList.add('board-block-arranging')
+    const remove = el('button', 'board-block-remove', '✕') as HTMLButtonElement
+    remove.type = 'button'
+    remove.title = remove.ariaLabel = t('Hide this bloc')
+    title.append(remove)
+    node.append(title)
+    return node
+  }
   // the two blocs that fill themselves are edited in their own editor, which
   // the next slice builds: the button is here, dead, so nobody looks for the
   // editing anywhere else (notes 309)
@@ -372,10 +418,76 @@ function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
       }
       break
     case 'notes':
-      // raw text through textContent until the notes slice renders it
-      list.append(el('li', 'board-block-entry board-block-note', block.text))
+      list.append(paintNotes(block.text, editing))
       break
   }
   node.append(list)
   return node
+}
+
+/** The Notes bloc's body: the rendered note, and — in Édition — the textarea
+ *  that takes its place while it is focused (the shell swaps them). */
+function paintNotes(text: string, editing: boolean): HTMLElement {
+  const item = el('li', 'board-block-entry board-block-note')
+  const shown = el('div', 'board-notes-view')
+  const tree = parseMarkdown(text)
+  shown.append(...paintMarkdown(tree))
+  if (editing) {
+    shown.tabIndex = 0
+    shown.dataset.notes = ''
+    if (tree.length === 0) shown.append(el('span', 'board-muted', t('Click to write a note')))
+    const input = el('textarea', 'board-notes-input') as HTMLTextAreaElement
+    input.value = text
+    input.dataset.original = text
+    input.placeholder = t('Markdown: # title, **bold**, - list, - [ ] task')
+    input.spellcheck = true
+    item.append(shown, input)
+  } else item.append(shown)
+  return item
+}
+
+/** A markdown tree as nodes — `createElement` and `textContent` only, so what
+ *  a note holds can never be anything but text, and a link only ever has an
+ *  address the renderer let through. */
+function paintMarkdown(blocks: readonly Block[]): HTMLElement[] {
+  const inline = (parts: readonly Inline[], into: HTMLElement): void => {
+    for (const part of parts) {
+      switch (part.t) {
+        case 'text': into.append(document.createTextNode(part.text)); break
+        case 'br': into.append(document.createElement('br')); break
+        case 'code': into.append(el('code', '', part.text)); break
+        case 'strong': { const n = el('strong', ''); inline(part.children, n); into.append(n); break }
+        case 'em': { const n = el('em', ''); inline(part.children, n); into.append(n); break }
+        case 'link': {
+          const a = el('a', '') as HTMLAnchorElement
+          a.href = part.href
+          a.target = '_blank'
+          a.rel = 'noopener noreferrer'
+          inline(part.children, a)
+          into.append(a)
+          break
+        }
+      }
+    }
+  }
+  const items = (list: Extract<Block, { t: 'list' }>): HTMLElement => {
+    const node = el(list.ordered ? 'ol' : 'ul', 'board-md-list')
+    for (const item of list.items) {
+      const li = el('li', item.checked === null ? '' : 'board-md-task')
+      if (item.checked !== null) li.append(el('span', 'board-md-box', item.checked ? '☑' : '☐'))
+      inline(item.inline, li)
+      li.append(...paintMarkdown(item.children))
+      node.append(li)
+    }
+    return node
+  }
+  return blocks.map((block): HTMLElement => {
+    switch (block.t) {
+      case 'heading': { const n = el(`h${block.level + 2}`, 'board-md-heading'); inline(block.inline, n); return n }
+      case 'para': { const n = el('p', 'board-md-para'); inline(block.inline, n); return n }
+      case 'list': return items(block)
+      case 'quote': { const n = el('blockquote', 'board-md-quote'); n.append(...paintMarkdown(block.blocks)); return n }
+      case 'rule': return el('hr', 'board-md-rule')
+    }
+  })
 }

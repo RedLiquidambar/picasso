@@ -104,6 +104,7 @@ export function createRuban(host: RubanHost): Ruban {
         const tip = why !== undefined ? `${label} — ${t(why)}` : command.binding !== null ? `${label} (${command.binding})` : label
         button.title = tip
         button.setAttribute('aria-label', tip)
+        if (command.pressed !== undefined) button.setAttribute('aria-pressed', String(command.pressed))
       }
     }
   }

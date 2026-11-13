@@ -56,6 +56,8 @@ export interface Command {
    *  knows it is coming and does not look for it elsewhere (notes 65). */
   dead?: true
   action: CommandAction
+  /** A command that arms a mode says whether it is armed. */
+  pressed?: boolean
   /** The key that triggers it, as the shortcut sheet prints it. */
   binding: string | null
 }
@@ -74,6 +76,8 @@ export interface CommandGroup {
 export interface CommandState {
   mode: BoardMode
   selected: number
+  /** The « Modifier la disposition » mode is on: its button reads as pressed. */
+  arranging?: boolean
 }
 
 const NOT_YET = 'Not available yet'
@@ -94,6 +98,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     return {
       id, label, icon, size, enabled: blocked === undefined, ...(blocked === undefined ? {} : { reason: blocked }),
       action: { kind: id } as CommandAction, binding: bindingOf(id),
+      ...(id === 'arrange' ? { pressed: state.arranging === true } : {}),
     }
   }
   const dead = (id: CommandId, label: string, icon: IconName, size: Command['size']): Command => ({

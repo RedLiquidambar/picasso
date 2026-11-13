@@ -30,7 +30,9 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { setActivityCategory } from './model.ts'
+import { panelRange, setActivityCategory } from './model.ts'
+import { landBloc } from './board/bloc-landing.ts'
+import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { CellTarget } from './board/header.ts'
@@ -49,7 +51,7 @@ import type { KeyIntent, KeyPress } from './keymap.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
 import { dateNames, t } from './i18n.ts'
-import type { FieldType, PlanningDoc, ValidationProblem } from './model.ts'
+import type { BlockPlace, FieldType, PlanningDoc, ValidationProblem, ViewBlock } from './model.ts'
 
 // 1. Identity first: appConfig() throws if a kernel module is used before
 //    this, and a loud failure at boot beats checking updates against the
@@ -118,7 +120,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   // Row two. It asks what the commands are, and which the shell can run.
   const ruban = createRuban({
-    state: () => ({ mode: store.mode, selected: store.selection.ids.length }),
+    state: () => ({ mode: store.mode, selected: store.selection.ids.length, arranging }),
     wired: (action) => WIRED.has(action.kind),
     run: runCommand,
   })
@@ -142,11 +144,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  board cannot show these, so they are said in the message area — again
    *  only when they change, and withdrawn when their cause is gone. */
   const notified: { key: string; dismiss: (() => void)[] } = { key: '', dismiss: [] }
+  /** « Modifier la disposition » is on (reader state, never in the file). */
+  let arranging = false
   let board = paint()
   // what is on screen now, so that a notification the store sends can be
   // honoured as cheaply as it honestly can be — and so that a pointer can be
   // read back against the geometry actually drawn
-  let painted = { doc: store.doc, mode: store.mode }
+  let painted = { doc: store.doc, mode: store.mode, arranging: false }
   /** The gesture's DOM half: what is being dragged, and what was measured
    *  off the board when it was taken hold of. Null between gestures. */
   let grab: Grab | null = null
@@ -206,11 +210,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
   setZoom(zoom)
   sayState()
 
-  mounted = { store, save: run, abandon, keyed }
+  mounted = { store, save: run, abandon: escape, keyed }
   // What the history was last told, so that a selection click — which the
   // store announces too — does not push the pause back and rewrite nothing.
   let told = { doc: store.doc, dirty: store.dirty }
   store.subscribe(() => {
+    // leaving Édition leaves the arranging with it
+    if (arranging && store.mode !== 'edit') arranging = false
     sayState(); render()
     if (!historyUi.offered() && (told.doc !== store.doc || told.dirty !== store.dirty)) {
       told = { doc: store.doc, dirty: store.dirty }
@@ -241,6 +247,17 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const at = event.target instanceof Element ? event.target : null
     // the card is its own world: a press in it is the card's
     if (at?.closest('.activity-card')) return
+    // In « Modifier la disposition » the blocs and the panels' grips are all
+    // there is to press: the planning itself is not touched (notes 307)
+    if (arranging) {
+      const remove = at?.closest<HTMLElement>('.board-block-remove')
+      const bloc = at?.closest<HTMLElement>('.board-block')
+      const panelGrip = at?.closest<HTMLElement>('.board-panel-grip')
+      if (remove && bloc) store.setBlockShown(bloc.dataset.bloc as ViewBlock, false)
+      else if (panelGrip) grabPanel(panelGrip, event)
+      else if (bloc) grabBloc(bloc, event)
+      return
+    }
     // the edge of a Track's name, or of the axis: a column to resize (notes 237)
     const grip = at?.closest<HTMLElement>('.board-grip')
     if (grip) { grabEdge(grip, event); return }
@@ -451,6 +468,224 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const at = event.target instanceof Element ? event.target : null
     if (at?.closest('[data-cell]') && !at.closest('.cell-input')) event.preventDefault()
   })
+
+  // ── « Modifier la disposition » ──────────────────────────────────────────
+  // A drag of a bloc, and a drag of a panel's grip. Neither writes until the
+  // hand lets go, and each drop, toggle and resize is its own undo entry
+  // (notes 306). Where a drop goes is `landBloc`'s answer, not this code's.
+
+  function setArranging(on: boolean): void {
+    on = on && store.mode === 'edit'
+    if (on === arranging) return
+    store.commitEditor()
+    store.commitCell()
+    arranging = on
+    sayState()
+    render()
+  }
+
+  /** Each panel as the screen shows it now: its rectangle and its blocs'. */
+  function measurePanels(): PanelRect[] {
+    return [...board.querySelectorAll<HTMLElement>('.board-blocks')].map((area) => {
+      const r = area.getBoundingClientRect()
+      return {
+        place: area.dataset.place as BlockPlace, left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+        blocs: [...area.querySelectorAll<HTMLElement>(':scope > .board-block')]
+          .map((n) => ({ kind: n.dataset.bloc as ViewBlock, rect: n.getBoundingClientRect() })),
+      }
+    })
+  }
+
+  /** The hand's distance from where it pressed before a press becomes a drag. */
+  const TRAVEL = 4
+
+  interface BlocDrag {
+    kind: ViewBlock
+    node: HTMLElement
+    from: { x: number; y: number }
+    panels: PanelRect[]
+    phantom: HTMLElement | null
+    marker: HTMLElement | null
+    landing: BlocLanding | null
+    stop: () => void
+  }
+  let blocDrag: BlocDrag | null = null
+
+  function grabBloc(node: HTMLElement, event: PointerEvent): void {
+    if (blocDrag !== null) return
+    event.preventDefault()
+    const drag: BlocDrag = {
+      kind: node.dataset.bloc as ViewBlock, node, from: { x: event.clientX, y: event.clientY },
+      panels: measurePanels(), phantom: null, marker: null, landing: null, stop: () => {},
+    }
+    const grabbedAt = node.getBoundingClientRect()
+    const offset = { x: event.clientX - grabbedAt.left, y: event.clientY - grabbedAt.top }
+    const move = (e: PointerEvent): void => {
+      if (drag.phantom === null) {
+        if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) < TRAVEL) return
+        // the phantom is the bloc itself, lifted: the same language as the clone
+        // an activity drag shows
+        drag.phantom = node.cloneNode(true) as HTMLElement
+        drag.phantom.classList.add('board-bloc-phantom')
+        drag.phantom.style.width = `${grabbedAt.width}px`
+        document.body.append(drag.phantom)
+        node.classList.add('board-block-dragging')
+      }
+      drag.phantom.style.left = `${e.clientX - offset.x}px`
+      drag.phantom.style.top = `${e.clientY - offset.y}px`
+      drag.landing = landBloc({ x: e.clientX, y: e.clientY }, drag.panels, drag.kind)
+      showBlocLanding(drag)
+    }
+    const up = (): void => { endBlocDrag(true) }
+    document.addEventListener('pointermove', move)
+    document.addEventListener('pointerup', up)
+    document.addEventListener('pointercancel', up)
+    drag.stop = () => {
+      document.removeEventListener('pointermove', move)
+      document.removeEventListener('pointerup', up)
+      document.removeEventListener('pointercancel', up)
+    }
+    blocDrag = drag
+  }
+
+  /** Mark the panel the bloc would land in, and where in it. */
+  function showBlocLanding(drag: BlocDrag): void {
+    for (const area of board.querySelectorAll('.board-blocks')) area.classList.remove('board-blocks-target', 'board-blocks-full')
+    drag.marker?.remove()
+    drag.marker = null
+    const landing = drag.landing
+    if (landing === null) return
+    const area = board.querySelector<HTMLElement>(`.board-blocks[data-place="${landing.place}"]`)
+    if (area === null) return
+    if (landing.kind === 'full') { area.classList.add('board-blocks-full'); return }
+    area.classList.add('board-blocks-target')
+    const others = [...area.querySelectorAll<HTMLElement>(':scope > .board-block')].filter((n) => n !== drag.node)
+    drag.marker = el('div', 'board-drop-marker')
+    area.insertBefore(drag.marker, others[landing.index] ?? null)
+  }
+
+  /** A drop, or — with `commit` false — Escape. The one place a bloc drag ends. */
+  function endBlocDrag(commit: boolean): void {
+    const drag = blocDrag
+    if (drag === null) return
+    blocDrag = null
+    drag.stop()
+    drag.phantom?.remove()
+    drag.marker?.remove()
+    drag.node.classList.remove('board-block-dragging')
+    for (const area of board.querySelectorAll('.board-blocks')) area.classList.remove('board-blocks-target', 'board-blocks-full')
+    if (!commit || drag.phantom === null || drag.landing === null) return
+    if (drag.landing.kind === 'full') {
+      messages.say({ key: 'A panel holds three blocs at most.', persistent: false })
+      return
+    }
+    store.moveBloc(drag.kind, drag.landing.place, drag.landing.index)
+  }
+
+  interface PanelGrip { node: HTMLElement; area: HTMLElement; place: BlockPlace; restore: string[]; stop: () => void }
+  let panelGrip: PanelGrip | null = null
+
+  function grabPanel(node: HTMLElement, event: PointerEvent): void {
+    if (panelGrip !== null) return
+    const place = node.dataset.place as BlockPlace
+    const area = board.querySelector<HTMLElement>(`.board-blocks[data-place="${place}"]`)
+    if (area === null) return
+    event.preventDefault()
+    const side = place === 'left' || place === 'right'
+    // a size is `ch` wide on a side and `em` high above and below: read what
+    // one of each is in pixels, here, rather than assume a font
+    const probe = el('div', '')
+    probe.style.cssText = `position:absolute;visibility:hidden;width:${side ? '1ch' : '1em'};height:0`
+    area.append(probe)
+    const unit = probe.getBoundingClientRect().width
+    probe.remove()
+    const r = area.getBoundingClientRect()
+    const start = (side ? r.width : r.height) / unit
+    const origin = side ? event.clientX : event.clientY
+    // growing is toward the board: right of a left panel, left of a right one
+    const sign = place === 'left' || place === 'top' ? 1 : -1
+    const range = panelRange(place)
+    let size = start
+    const props = ['--panel-w', '--panel-h', '--panel-maxh']
+    const restore = props.map((p) => area.style.getPropertyValue(p))
+    node.classList.add('board-panel-grip-held')
+    const move = (e: PointerEvent): void => {
+      const raw = start + (sign * ((side ? e.clientX : e.clientY) - origin)) / unit
+      size = Math.min(range.max, Math.max(range.min, Math.round(raw * 2) / 2))
+      if (side) area.style.setProperty('--panel-w', `${size}ch`)
+      else { area.style.setProperty('--panel-h', `${size}em`); area.style.setProperty('--panel-maxh', 'none') }
+    }
+    const up = (): void => { endPanelGrip(true, () => size) }
+    document.addEventListener('pointermove', move)
+    document.addEventListener('pointerup', up)
+    document.addEventListener('pointercancel', up)
+    panelGrip = {
+      node, area, place, restore,
+      stop: () => {
+        document.removeEventListener('pointermove', move)
+        document.removeEventListener('pointerup', up)
+        document.removeEventListener('pointercancel', up)
+      },
+    }
+  }
+
+  function endPanelGrip(commit: boolean, size: () => number = () => 0): void {
+    const grip = panelGrip
+    if (grip === null) return
+    panelGrip = null
+    grip.stop()
+    grip.node.classList.remove('board-panel-grip-held')
+    if (commit) {
+      store.setPanelSize(grip.place, size())
+      return
+    }
+    ['--panel-w', '--panel-h', '--panel-maxh'].forEach((p, i) => {
+      if (grip.restore[i] === '') grip.area.style.removeProperty(p)
+      else grip.area.style.setProperty(p, grip.restore[i])
+    })
+  }
+
+  // ── the Notes bloc: a textarea while focused, the rendered note otherwise.
+  // The blur commits, as one undo entry; Escape gives the typing up. ──
+  const grow = (input: HTMLTextAreaElement): void => {
+    input.style.height = 'auto'
+    input.style.height = `${input.scrollHeight + 2}px`
+  }
+  view.addEventListener('focusin', (event) => {
+    const shown = event.target instanceof HTMLElement && event.target.matches('.board-notes-view[data-notes]') ? event.target : null
+    if (shown === null || store.mode !== 'edit') return
+    const wrap = shown.closest('.board-block-note')
+    const input = wrap?.querySelector<HTMLTextAreaElement>('.board-notes-input')
+    if (!wrap || !input) return
+    wrap.classList.add('board-notes-editing')
+    input.focus()
+    grow(input)
+  })
+  view.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLTextAreaElement && event.target.classList.contains('board-notes-input')) grow(event.target)
+  })
+  view.addEventListener('focusout', (event) => {
+    const input = event.target
+    if (!(input instanceof HTMLTextAreaElement) || !input.classList.contains('board-notes-input')) return
+    // a changed note repaints the board; an unchanged one only swaps back
+    if (!store.setNotes(input.value)) input.closest('.board-block-note')?.classList.remove('board-notes-editing')
+  })
+
+  /** Escape: the nearest thing in flight gives way, one at a time — a bloc in
+   *  the hand, a grip, a note being typed, a gesture, and at last the mode. */
+  function escape(): void {
+    if (blocDrag !== null) { endBlocDrag(false); return }
+    if (panelGrip !== null) { endPanelGrip(false); return }
+    const active = document.activeElement
+    if (active instanceof HTMLTextAreaElement && active.classList.contains('board-notes-input')) {
+      active.value = active.dataset.original ?? ''
+      active.blur()
+      return
+    }
+    if (grab !== null) { abandon(); return }
+    // a key meant for a field of a dialog is that field's
+    if (arranging && !(active instanceof Element && active.closest('input, textarea, select, dialog'))) setArranging(false)
+  }
 
   // A double-click opens the card, as `Enter` does: the first click of it
   // has already selected the box (notes 195).
@@ -1229,7 +1464,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function paint(): HTMLElement {
     layout = layoutBoard(store.doc, viewOptions())
     sayNotices()
-    return paintBoard(layout, { selected: store.selection.ids, mode: store.mode })
+    return paintBoard(layout, { selected: store.selection.ids, mode: store.mode, arrange: arranging })
   }
 
   /** Bring the screen back in line with the store. A changed document or
@@ -1289,14 +1524,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // dragged holds the pointer capture, and replacing it would kill the
     // gesture at the next movement (notes 68). The store refuses everything
     // that could ask for one; this is the belt beside that brace.
-    if (grab !== null || (store.doc === painted.doc && store.mode === painted.mode)) {
+    if (grab !== null || (store.doc === painted.doc && store.mode === painted.mode && arranging === painted.arranging)) {
       markSelection(board, store.selection.ids)
       reveal()
       syncCard()
       syncCell()
       return
     }
-    painted = { doc: store.doc, mode: store.mode }
+    painted = { doc: store.doc, mode: store.mode, arranging }
     // The board is a scroller, and a fresh one starts at Monday 07:00. A
     // reader who saves while looking at Thursday evening must still be
     // looking at it afterwards, so the scroll is carried over by hand —
@@ -2012,6 +2247,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'planning-fields': general.planningFields(); break
       case 'create': store.createAfterSelection(); break
       case 'blocks': openBlocksMenu(anchor); break
+      case 'arrange': setArranging(!arranging); break
       default: break
     }
   }
@@ -2071,7 +2307,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields'])
+const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'arrange'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
