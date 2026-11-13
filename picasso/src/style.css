@@ -1528,8 +1528,15 @@ body {
 /* A planning field's value in the À propos bloc, typed where it is read. An
    empty one keeps a room to click in. */
 .board-block-value { min-width: 6ch; min-height: 1.2em; }
-.board-editing .board-block-value { border-bottom: 1px dashed var(--rule-hour); }
-.board-block-value .cell-input { text-align: left; }
+/* in Édition the value has a box of its own: room to see what is typed the
+   first time, and a little air around the text once something is */
+.board-editing .board-block-value {
+  min-width: 10ch;
+  min-height: 1.7em;
+  padding: 0.15em 0.5em;
+  border-bottom: 1px dashed var(--rule-hour);
+}
+.board-block-value .cell-input { text-align: left; padding: 0 0.5em; }
 
 /* ── Général's small dialogs ── */
 .picasso-general-dialog { min-width: 18rem; }

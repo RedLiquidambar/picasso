@@ -50,7 +50,8 @@ function boundsOf(doc: PlanningDoc): { top: number; bottom: number } {
 }
 
 /**
- * One step `direction` from `minutes`, measured from the grid's first line.
+ * One step `direction` from `minutes`, on the lines of the clock — the ones
+ * the board draws, whatever minute the grid opens at.
  *
  * Exactly one step for a time already on the grid — and ONTO the grid for
  * one that is not: a hand-written 09:07 steps down to 09:15, not to 09:22,
@@ -58,19 +59,17 @@ function boundsOf(doc: PlanningDoc): { top: number; bottom: number } {
  * worked on rather than carrying its stray minutes forever.
  */
 export function stepFrom(doc: PlanningDoc, minutes: number, direction: 1 | -1): number {
-  const { top } = boundsOf(doc)
   const step = stepOf(doc)
-  const from = (minutes - top) / step
+  const from = minutes / step
   const to = direction > 0 ? Math.floor(from) + 1 : Math.ceil(from) - 1
-  return top + to * step
+  return to * step
 }
 
-/** `minutes` on the nearest step of the grid — what a pointer's free
+/** `minutes` on the nearest step of the clock — what a pointer's free
  *  position becomes when it is time to say where it landed. */
 export function snapToStep(doc: PlanningDoc, minutes: number): number {
-  const { top } = boundsOf(doc)
   const step = stepOf(doc)
-  return top + Math.round((minutes - top) / step) * step
+  return Math.round(minutes / step) * step
 }
 
 /** One activity's landing, named: what `landGroup` answers per member. */

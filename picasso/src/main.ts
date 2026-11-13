@@ -1303,6 +1303,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // after the new board is in the document, where it has a layout to
     // scroll.
     const was = board.querySelector('.board')
+    // the stub of Day in front takes room only in Édition: its width, now and
+    // after, is what a change of mode would shift the view by
+    const stubWidth = (frame: Element): number => frame.querySelector<HTMLElement>('.board-body .board-phantom-before')?.offsetWidth ?? 0
+    const stubWas = stubWidth(board)
     const left = was?.scrollLeft ?? 0
     const top = was?.scrollTop ?? 0
     const wasLayout = layout
@@ -1333,6 +1337,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
         now.scrollTop = (top / before.pxPerMinute) * after.pxPerMinute
       }
     }
+    // switching between Lecture and Édition adds or takes away that stub, which
+    // pushes every column sideways: the scroll follows, so the view stays put
+    if (now) now.scrollLeft += stubWidth(next) - stubWas
     // after the scroll is carried over, so that what the reader was looking
     // at is the starting point and only a selection off-screen moves it
     reveal()

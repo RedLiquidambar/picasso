@@ -80,6 +80,7 @@ test('the planning scope is one a header field can be added to', () => {
 import { hoursProblem } from '../src/model.ts'
 import { createStore } from '../src/store.ts'
 import { layoutBoard } from '../src/board/layout.ts'
+import { snapToStep, stepFrom } from '../src/board/landing.ts'
 import { setStartDate } from '../src/model.ts'
 import { SHOW } from './board-fixtures.ts'
 
@@ -137,15 +138,29 @@ test('hours off the row span leave a short last row at its true height, unlabell
   assert.deepEqual(twenty.gridlines.map((l) => l.offset), [0, 20, 40, 60, 80])
 })
 
-test('a grid opening off the hour still has its hours on the axis: marks where no line falls', () => {
-  const doc = setGridHours(empty(), '06:10', '09:00')
-  const layout = layoutBoard(doc, SHOW)
-  // 15-minute lines from 06:10 never meet an hour…
-  assert.equal(layout.gridlines.filter((l) => l.hour).length, 0)
-  // …so the hours are marked where they fall
-  assert.deepEqual(layout.hourMarks.map((m) => [m.offset, m.time]), [[50, '07:00'], [110, '08:00']])
-  // a line that does fall on an hour needs no mark, and an aligned grid has none
-  assert.deepEqual(layoutBoard(setGridHours(empty(), '06:00', '09:00'), SHOW).hourMarks, [])
-  // from an hour up every line is labelled already
-  assert.deepEqual(layoutBoard(setSlotMinutes(doc, 60), SHOW).hourMarks, [])
+test('a grid opening off the hour keeps its lines on the clock: only the first row is shorter', () => {
+  const doc = setGridHours(empty(), '06:10', '08:00')
+  const lines = layoutBoard(doc, SHOW).gridlines
+  // 15-minute lines at 06:10 (the edge), then 06:15, 06:30, 06:45, 07:00…
+  assert.deepEqual(lines.slice(0, 6).map((l) => [l.offset, l.time, l.hour]), [
+    [0, '06:10', false], [5, '06:15', false], [20, '06:30', false], [35, '06:45', false], [50, '07:00', true], [65, '07:15', false],
+  ])
+  // the hours are labelled where they fall, so the axis has its times
+  assert.deepEqual(lines.filter((l) => l.hour).map((l) => l.time), ['07:00'])
+  // the same at other steps: always the clock's multiples
+  assert.deepEqual(layoutBoard(setSlotMinutes(doc, 30), SHOW).gridlines.map((l) => l.time), ['06:10', '06:30', '07:00', '07:30'])
+  assert.deepEqual(layoutBoard(setSlotMinutes(doc, 20), SHOW).gridlines.slice(0, 3).map((l) => l.time), ['06:10', '06:20', '06:40'])
+  // an aligned grid is what it always was
+  assert.deepEqual(layoutBoard(setGridHours(empty(), '06:00', '07:00'), SHOW).gridlines.map((l) => l.time), ['06:00', '06:15', '06:30', '06:45'])
+})
+
+test('an activity snaps to the clock’s lines, not to the grid’s first minute', () => {
+  const doc = setGridHours(empty(), '06:10', '12:00')
+  assert.equal(snapToStep(doc, 6 * 60 + 40), 6 * 60 + 45)
+  assert.equal(snapToStep(doc, 6 * 60 + 36), 6 * 60 + 30)
+  assert.equal(stepFrom(doc, 7 * 60, 1), 7 * 60 + 15)
+  assert.equal(stepFrom(doc, 7 * 60, -1), 6 * 60 + 45)
+  // a stray minute steps onto the line
+  assert.equal(stepFrom(doc, 7 * 60 + 7, 1), 7 * 60 + 15)
+  assert.equal(stepFrom(doc, 7 * 60 + 7, -1), 7 * 60)
 })

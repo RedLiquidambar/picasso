@@ -154,8 +154,6 @@ export interface BoardLayout {
   days: BoardDay[]
   columns: BoardColumn[]
   gridlines: Gridline[]
-  /** Whole hours that fall between two gridlines: labelled, and ruled. */
-  hourMarks: Gridline[]
   /** Top to bottom, in the order the band draws them. */
   headerRows: HeaderRow[]
   boxes: BoardBox[]
@@ -202,7 +200,11 @@ export interface OutOfBounds {
 }
 
 /**
- * The gridlines from `start` (inclusive) to `end` (exclusive), one per step.
+ * The gridlines from `start` (inclusive) to `end` (exclusive): one at the
+ * grid's first minute, then one on every step OF THE CLOCK — a grid opening at
+ * 06:10 has lines at 06:10, 06:15, 06:30, 06:45, 07:00…, not 06:10, 06:25…. The
+ * hours stay where a reader expects them whatever the camp's first minute, and
+ * only the first row is shorter.
  * The validator only checks that `slotMinutes` is a number, so a hand-edited
  * 0 or negative step falls back to one line an hour rather than looping
  * forever — a board with coarser lines beats a frozen tab.
@@ -213,28 +215,12 @@ function stepOf(slotMinutes: number): number {
 
 function gridlines(start: number, end: number, step: number): Gridline[] {
   const lines: Gridline[] = []
-  for (let at = start; at < end; at += step) {
+  for (let at = start; at < end; at = (Math.floor(at / step) + 1) * step) {
     // A step of an hour or more labels every line: on a grid that opens at
     // 07:30 no line would fall on the hour, and the axis would have no times.
     lines.push({ offset: at - start, time: timeOf(at), hour: at % 60 === 0 || step >= 60 })
   }
   return lines
-}
-
-/**
- * The whole hours the gridlines do not fall on, so the axis can still say
- * them. The lines run from the grid's start in steps, and a grid that opens
- * at 06:10 has none on the hour: without these the axis would carry no times
- * at all. Only for steps under an hour — from an hour up every line is
- * labelled already, with its own time.
- */
-function hourMarks(start: number, end: number, step: number): Gridline[] {
-  if (step >= 60) return []
-  const marks: Gridline[] = []
-  for (let at = Math.ceil(start / 60) * 60; at < end; at += 60) {
-    if ((at - start) % step !== 0) marks.push({ offset: at - start, time: timeOf(at), hour: true })
-  }
-  return marks
 }
 
 const spanOf = (box: BoardBox): Span => ({ start: box.offset, end: box.offset + box.height })
@@ -370,7 +356,6 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     days,
     columns,
     gridlines: gridlines(start, end, stepOf(doc.grid.slotMinutes)),
-    hourMarks: hourMarks(start, end, stepOf(doc.grid.slotMinutes)),
     headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
     boxes,
     blocks: boardBlocks(doc, find),
