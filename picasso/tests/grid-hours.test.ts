@@ -164,3 +164,16 @@ test('an activity snaps to the clock’s lines, not to the grid’s first minute
   assert.equal(stepFrom(doc, 7 * 60 + 7, 1), 7 * 60 + 15)
   assert.equal(stepFrom(doc, 7 * 60 + 7, -1), 7 * 60)
 })
+
+test('a step under a minute falls back to the hour rather than freezing the board with lines', () => {
+  const doc = { ...empty(), grid: { ...empty().grid, slotMinutes: 0.01 } }
+  const layout = layoutBoard(doc, SHOW)
+  assert.equal(layout.slotMinutes, 60)
+  assert.ok(layout.gridlines.length <= 24)
+  assert.equal(snapToStep(doc, 7 * 60 + 20), 7 * 60)
+})
+
+test('a locked editor says so, instead of calling valid hours malformed', () => {
+  const store = createStore(empty(), 'show')
+  assert.deepEqual(store.setHours('06:30', '23:30'), { kind: 'locked' })
+})

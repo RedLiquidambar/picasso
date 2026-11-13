@@ -226,10 +226,17 @@ export const KEYMAP: readonly KeyRow[] = [
   },
 ]
 
+/** The rows that still answer while focus is in a text field. */
+const FROM_TEXT: ReadonlySet<string> = new Set(['save', 'abandon'])
+
 /** The row a press belongs to and what it asks, or null when the keymap does
  *  not answer it — the browser's own key then stays the browser's. */
 export function matchKey(p: KeyPress, held: ReadonlySet<string>): { row: KeyRow; intents: KeyIntent[] } | null {
   for (const row of KEYMAP) {
+    // typing into a field, a select or a dialog is not the board's: `N`, Delete,
+    // the held letters, the arrows and Ctrl+Z all mean what the field says. Only
+    // saving and giving up a gesture reach the board from there
+    if (p.inText && !FROM_TEXT.has(row.id)) continue
     const intents = row.match(p, held)
     if (intents !== null) return { row, intents }
   }

@@ -163,6 +163,7 @@ export const FR: Record<string, string> = {
 
   'Edit': 'Modifier',
   // Général
+  'The planning cannot be changed right now.': 'Le planning ne peut pas être modifié pour l’instant.',
   '30 minutes later': '30 minutes plus tard',
   '30 minutes earlier': '30 minutes plus tôt',
   'First day': 'Premier jour',

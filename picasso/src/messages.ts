@@ -93,8 +93,9 @@ export function boardNotices(
 
 /** A refused change of hours, said in the message area. It fades: the dialog
  *  stays open with its own live count, and the refusal is a pointer to it. */
-export function hoursRefusal(problem: HoursProblem): Message {
+export function hoursRefusal(problem: HoursProblem | { kind: 'locked' }): Message {
   switch (problem.kind) {
+    case 'locked': return { key: 'The planning cannot be changed right now.', persistent: false }
     case 'outside':
       return problem.n === 1
         ? { key: 'These hours would leave 1 activity outside the grid, so they were not applied.', persistent: false }

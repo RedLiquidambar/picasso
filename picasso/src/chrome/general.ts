@@ -116,6 +116,7 @@ function spinner(initial: string, onChange: () => void): { node: HTMLElement; in
     const at = parseTime(input.value)
     if (at === null) node.classList.toggle('picasso-spin-bad', input.value.trim() !== '')
     else input.value = formatTime(at)
+    onChange()
   })
   node.append(input, arrows)
   const value = (): string => { const at = parseTime(input.value); return at === null ? '' : formatTime(at) }
@@ -258,8 +259,24 @@ export function createGeneral(host: GeneralHost): General {
     dialog.append(el('h2', 'picasso-dialog-title', t('Planning fields')),
       el('p', 'picasso-general-hint', t('Their values are typed in the “About this camp” block.')), list, actions)
     const types: [FieldType, string][] = [['text', t('Free text')], ['responsible', t('A responsible')], ['team', t('A team')]]
+    /** What the rows are built from: a rename alone changes none of it, so the
+     *  rows are kept — rebuilding them on the blur that wrote the rename would
+     *  replace the very button the pointer is pressing. */
+    let built = ''
+    const names = new Map<string, HTMLInputElement>()
     const paint = (): void => {
       const fields = store.doc.planningFields
+      const shape = JSON.stringify(fields.map((f) => [f.id, f.type]))
+      if (shape === built) {
+        // names may have changed elsewhere (an undo): the field in hand keeps its text
+        for (const f of fields) {
+          const input = names.get(f.id)
+          if (input !== undefined && document.activeElement !== input) input.value = f.name
+        }
+        return
+      }
+      built = shape
+      names.clear()
       if (fields.length === 0) { list.replaceChildren(el('p', 'picasso-general-hint', t('No field yet.'))); return }
       list.replaceChildren(...fields.map((f) => {
         const row = el('div', 'picasso-general-fieldrow')
@@ -267,6 +284,7 @@ export function createGeneral(host: GeneralHost): General {
         name.type = 'text'
         name.value = f.name
         name.ariaLabel = t('Name of the field')
+        names.set(f.id, name)
         // written when the hand leaves it, as one entry; an emptied name is put back
         name.addEventListener('change', () => { if (!store.renameField(f.id, name.value)) name.value = store.doc.planningFields.find((g) => g.id === f.id)?.name ?? name.value })
         const kind = document.createElement('select')

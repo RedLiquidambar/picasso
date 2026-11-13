@@ -215,7 +215,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (!historyUi.offered() && (told.doc !== store.doc || told.dirty !== store.dirty)) {
       told = { doc: store.doc, dirty: store.dirty }
       history.changed(store.doc, store.dirty)
-      if (store.mode === 'edit') rememberEdit(modeMemory, docId, Date.now())
+      if (store.mode === 'edit' && !armed) rememberEdit(modeMemory, docId, Date.now())
     }
   })
   history.subscribe(() => { sayState(); historyUi.refresh() })
@@ -1895,9 +1895,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
   })
 
   /** Édition begins, and this computer has now edited this document. */
-  function startEditing(): void {
+  function startEditing(copy = false): void {
     store.setMode('edit')
-    rememberEdit(modeMemory, docId, Date.now())
+    // a copy has no identity yet: stamping the ORIGINAL's would exempt it from
+    // the gate the next time it is opened, whatever became of the copy
+    if (!copy) rememberEdit(modeMemory, docId, Date.now())
   }
 
   /** Asked for by the slider and by a double-click: straight in when this
@@ -1954,7 +1956,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       event.preventDefault()
       if (name.value.trim() === '') { name.focus(); return }
       dialog.close()
-      startEditing()
+      startEditing(true)
       store.setTitle(name.value)
       armed = true
       sayState()
@@ -2035,21 +2037,27 @@ function planningView(doc: PlanningDoc): HTMLElement {
       // lie this app must never tell. An armed save that was cancelled stays
       // armed.
       if (result.outcome !== 'cancelled') {
-        if (wasArmed) {
-          // the copy's edits were kept under the original's id: the original's
-          // history goes back to the file as it is, so opening it never offers
-          // them, and the copy starts a history of its own
-          await history.discard(onDisk)
-          docId = identity
-          armed = false
-          await history.open(result.doc)
-          rememberEdit(modeMemory, docId, Date.now())
-        }
+        // the file is written: what the session believes is settled first, so a
+        // history that fails (no IndexedDB, a full quota) cannot turn a save that
+        // worked into « could not save » and a second, silent overwrite
+        const original = onDisk
+        docId = identity
+        armed = false
         onDisk = result.doc
         store.markSaved(result.doc)
         told = { doc: store.doc, dirty: store.dirty }
-        await history.saved(result.doc)
+        if (wasArmed) rememberEdit(modeMemory, docId, Date.now())
         sayState()
+        try {
+          if (wasArmed) {
+            // the copy's edits were kept under the original's id: the original's
+            // history goes back to the file as it is, so opening it never offers
+            // them, and the copy starts a history of its own
+            await history.discard(original)
+            await history.open(result.doc)
+          }
+          await history.saved(result.doc)
+        } catch { /* no history: the file still works */ }
       }
       messages.say(saveMessage(result.outcome))
     } catch (err) {

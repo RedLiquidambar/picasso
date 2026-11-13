@@ -40,7 +40,7 @@ export interface Landing {
  *  the same fallback `layoutBoard` draws its gridlines with, or the keyboard
  *  would step by something the board never drew. */
 const stepOf = (doc: PlanningDoc): number =>
-  Number.isFinite(doc.grid.slotMinutes) && doc.grid.slotMinutes > 0 ? doc.grid.slotMinutes : 60
+  Number.isFinite(doc.grid.slotMinutes) && doc.grid.slotMinutes >= 1 ? doc.grid.slotMinutes : 60
 
 /** The grid's first and last minute. An inverted axis is an empty one, as
  *  it is for the layout: `end` never precedes `start`. */

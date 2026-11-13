@@ -148,7 +148,7 @@ export interface EditorStore {
   setStartDate(date: string | null): boolean
   /** The camp's hours. Null when written (or already so); otherwise the
    *  problem, and the document untouched — the shell says it (notes 314). */
-  setHours(start: string, end: string): HoursProblem | null
+  setHours(start: string, end: string): HoursProblem | { kind: 'locked' } | null
   /** Show or hide one bloc on screen, as one undo entry; its place is kept, so
    *  showing it again puts it back. None when already so. False in show mode,
    *  mid-gesture and with a card or cell open. */
@@ -721,6 +721,19 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     return from < 0 || at < 0 ? null : between(path, from, at)
   }
 
+  /** A step's name, kept while the two documents it lies between are the same
+   *  objects: the store announces on every selection and preview, and naming a
+   *  step reads every activity. */
+  const labels = new Map<PlanningDoc, { to: PlanningDoc; label: StepLabel }>()
+  function labelOf(from: PlanningDoc, to: PlanningDoc): StepLabel {
+    const kept = labels.get(from)
+    if (kept !== undefined && kept.to === to) return kept.label
+    const label = describeStep(from, to)
+    labels.clear()
+    labels.set(from, { to, label })
+    return label
+  }
+
   const store: EditorStore = {
     get doc() { return current },
     get mode() { return currentMode },
@@ -728,14 +741,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     get dirty() { return past.length !== savedAt },
     get canUndo() { return past.length > 0 },
     get canRedo() { return future.length > 0 },
-    get undoLabel() { return past.length === 0 ? null : describeStep(past[past.length - 1].doc, current) },
-    get redoLabel() { return future.length === 0 ? null : describeStep(current, future[future.length - 1].doc) },
+    get undoLabel() { return past.length === 0 ? null : labelOf(past[past.length - 1].doc, current) },
+    get redoLabel() { return future.length === 0 ? null : labelOf(current, future[future.length - 1].doc) },
     setStartDate(date) {
       if (!canEdit()) return false
       return commitChange(() => setStartDate(current, date)) === 'changed'
     },
     setHours(start, end) {
-      if (!canEdit()) return { kind: 'format' }
+      if (!canEdit()) return { kind: 'locked' }
       const problem = hoursProblem(current, start, end)
       if (problem !== null) return problem
       commitChange(() => setGridHours(current, start, end))

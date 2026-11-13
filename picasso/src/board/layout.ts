@@ -206,11 +206,11 @@ export interface OutOfBounds {
  * hours stay where a reader expects them whatever the camp's first minute, and
  * only the first row is shorter.
  * The validator only checks that `slotMinutes` is a number, so a hand-edited
- * 0 or negative step falls back to one line an hour rather than looping
+ * step under a minute (0, negative, 0.01) falls back to one line an hour rather than looping
  * forever — a board with coarser lines beats a frozen tab.
  */
 function stepOf(slotMinutes: number): number {
-  return Number.isFinite(slotMinutes) && slotMinutes > 0 ? slotMinutes : 60
+  return Number.isFinite(slotMinutes) && slotMinutes >= 1 ? slotMinutes : 60
 }
 
 function gridlines(start: number, end: number, step: number): Gridline[] {

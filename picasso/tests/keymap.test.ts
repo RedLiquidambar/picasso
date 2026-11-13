@@ -135,3 +135,16 @@ test('the keymap is a pure function of the press and the held letters', () => {
   assert.deepEqual([...held], ['d'])
   assert.deepEqual(JSON.parse(JSON.stringify(first)), first)
 })
+
+test('typing into a field is not the board’s: only saving and giving up reach it from there', () => {
+  const inField = { inText: true }
+  for (const press of [
+    { key: 'n' }, { key: 'd' }, { key: 'e' }, { key: 'c' }, { key: 'Delete' }, { key: 'Backspace' }, { key: 'Enter' },
+    { key: 'ArrowDown' }, { key: 'ArrowUp', shift: true }, { key: 'z', ctrl: true }, { key: 'y', ctrl: true }, { key: 'v', ctrl: true },
+  ]) assert.deepEqual(ask({ ...press, ...inField }), [], JSON.stringify(press))
+  assert.deepEqual(kinds(ask({ key: 's', ctrl: true, ...inField })), ['save'])
+  assert.deepEqual(kinds(ask({ key: 'Escape', ...inField })), ['abandon'])
+  // …and the same presses still mean what they mean on the board
+  assert.deepEqual(kinds(ask({ key: 'n' })), ['create'])
+  assert.deepEqual(kinds(ask({ key: 'z', ctrl: true })), ['undo'])
+})

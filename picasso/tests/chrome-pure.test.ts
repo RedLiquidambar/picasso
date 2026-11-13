@@ -79,3 +79,12 @@ test('showing and hiding a bloc is one undo entry each, dirties the file, and ke
   // reading cannot arrange the planning
   assert.equal(createStore(camp(), 'show').setBlockShown('notes', true), false)
 })
+
+test('a step’s name is kept while its two documents are the same objects', () => {
+  const store = createStore(camp(), 'edit')
+  store.setTitle('Autre')
+  const first = store.undoLabel
+  assert.equal(store.undoLabel, first)
+  store.setTitle('Encore')
+  assert.deepEqual(store.undoLabel, { key: 'Rename the planning' })
+})
