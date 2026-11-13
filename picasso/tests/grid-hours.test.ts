@@ -136,3 +136,16 @@ test('hours off the row span leave a short last row at its true height, unlabell
   const twenty = layoutBoard(setSlotMinutes(doc, 20), SHOW)
   assert.deepEqual(twenty.gridlines.map((l) => l.offset), [0, 20, 40, 60, 80])
 })
+
+test('a grid opening off the hour still has its hours on the axis: marks where no line falls', () => {
+  const doc = setGridHours(empty(), '06:10', '09:00')
+  const layout = layoutBoard(doc, SHOW)
+  // 15-minute lines from 06:10 never meet an hour…
+  assert.equal(layout.gridlines.filter((l) => l.hour).length, 0)
+  // …so the hours are marked where they fall
+  assert.deepEqual(layout.hourMarks.map((m) => [m.offset, m.time]), [[50, '07:00'], [110, '08:00']])
+  // a line that does fall on an hour needs no mark, and an aligned grid has none
+  assert.deepEqual(layoutBoard(setGridHours(empty(), '06:00', '09:00'), SHOW).hourMarks, [])
+  // from an hour up every line is labelled already
+  assert.deepEqual(layoutBoard(setSlotMinutes(doc, 60), SHOW).hourMarks, [])
+})

@@ -159,7 +159,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
 
   const axis = el('div', 'board-axis')
   const lines = el('div', 'board-lines')
-  for (const line of layout.gridlines) {
+  for (const line of [...layout.gridlines, ...layout.hourMarks]) {
     const rule = el('div', line.hour ? 'board-line board-line-hour' : 'board-line')
     rule.style.setProperty('--offset-rows', rows(line.offset / layout.slotMinutes))
     lines.append(rule)

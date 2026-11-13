@@ -163,6 +163,8 @@ export const FR: Record<string, string> = {
 
   'Edit': 'Modifier',
   // Général
+  '30 minutes later': '30 minutes plus tard',
+  '30 minutes earlier': '30 minutes plus tôt',
   'First day': 'Premier jour',
   'No date: the days read “Day 1”, “Day 2”…': 'Sans date : les jours s’appellent « Jour 1 », « Jour 2 »…',
   'The first day is {date}; every other day follows from it.': 'Le premier jour est le {date} ; les autres s’en déduisent.',

@@ -64,11 +64,63 @@ function dayName(doc: PlanningDoc, at: 'start' | 'end'): string {
   return date === null ? name : `${name} (${readable(date)})`
 }
 
-/** `24:00` cannot be typed into a time field, which holds 00:00 for the
- *  midnight that ends a camp's day: an end of 00:00 after an earlier start
- *  means the day's last line. */
-const endOf = (start: string, end: string): string => (end === '00:00' && start !== '00:00' ? '24:00' : end)
-const shown = (time: string): string => (time === '24:00' ? '00:00' : time)
+/** Half an hour: what the arrows of a time step by. */
+const SPIN_STEP = 30
+
+/** Minutes from midnight of a typed "H:MM", "HH:MM", "HHMM" or "H.MM", or null
+ *  when it is not a time of one day (24:00 is the day's end). */
+function parseTime(text: string): number | null {
+  const m = /^(\d{1,2})\s*[:h.]?\s*(\d{2})$/.exec(text.trim())
+  if (m === null) return null
+  const minutes = Number(m[1]) * 60 + Number(m[2])
+  return Number(m[2]) < 60 && minutes <= 24 * 60 ? minutes : null
+}
+
+const formatTime = (minutes: number): string =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+/** A time field with two small arrows (and ↑ ↓) stepping by half an hour. It
+ *  holds "HH:MM", and says nothing until what is typed is a time. */
+function spinner(initial: string, onChange: () => void): { node: HTMLElement; input: HTMLInputElement; value(): string } {
+  const node = el('div', 'picasso-spin')
+  const input = document.createElement('input')
+  input.type = 'text'
+  input.inputMode = 'numeric'
+  input.autocomplete = 'off'
+  input.value = initial
+  const step = (by: 1 | -1): void => {
+    const now = parseTime(input.value) ?? 0
+    // from a time off the half hours, the arrow goes to the next one
+    const next = by > 0 ? (Math.floor(now / SPIN_STEP) + 1) * SPIN_STEP : (Math.ceil(now / SPIN_STEP) - 1) * SPIN_STEP
+    input.value = formatTime(Math.max(0, Math.min(24 * 60, next)))
+    node.classList.remove('picasso-spin-bad')
+    onChange()
+  }
+  const arrow = (glyph: string, by: 1 | -1, label: string): HTMLButtonElement => {
+    const b = button(glyph)
+    b.tabIndex = -1
+    b.title = b.ariaLabel = label
+    // a press must not take the focus out of the field
+    b.addEventListener('mousedown', (event) => { event.preventDefault() })
+    b.addEventListener('click', () => { step(by) })
+    return b
+  }
+  const arrows = el('div', 'picasso-spin-arrows')
+  arrows.append(arrow('▲', 1, t('30 minutes later')), arrow('▼', -1, t('30 minutes earlier')))
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); step(event.key === 'ArrowUp' ? 1 : -1) }
+  })
+  input.addEventListener('input', () => { node.classList.remove('picasso-spin-bad'); onChange() })
+  // what was typed is written back in full once the hand leaves the field
+  input.addEventListener('blur', () => {
+    const at = parseTime(input.value)
+    if (at === null) node.classList.toggle('picasso-spin-bad', input.value.trim() !== '')
+    else input.value = formatTime(at)
+  })
+  node.append(input, arrows)
+  const value = (): string => { const at = parseTime(input.value); return at === null ? '' : formatTime(at) }
+  return { node, input, value }
+}
 
 export function createGeneral(host: GeneralHost): General {
   const { store, dialogs } = host
@@ -117,17 +169,14 @@ export function createGeneral(host: GeneralHost): General {
     if (store.mode !== 'edit') return
     const { startTime, endTime } = store.doc.grid
     const dialog = dialogs.newDialog('picasso-general-dialog')
-    const from = document.createElement('input')
-    from.type = 'time'
-    from.value = startTime
-    const to = document.createElement('input')
-    to.type = 'time'
-    to.value = shown(endTime)
+    let says = (): void => {}
+    const from = spinner(startTime, () => { says() })
+    const to = spinner(endTime, () => { says() })
     const hint = el('p', 'picasso-general-hint')
     /** What the model would say about these hours, said while typing. */
-    const says = (): void => {
-      if (from.value === '' || to.value === '') { hint.textContent = ''; return }
-      const problem = hoursProblem(store.doc, from.value, endOf(from.value, to.value))
+    says = (): void => {
+      if (from.value() === '' || to.value() === '') { hint.textContent = ''; return }
+      const problem = hoursProblem(store.doc, from.value(), to.value())
       hint.classList.toggle('picasso-general-hint-bad', problem !== null)
       hint.textContent = problem === null ? ''
         : problem.kind === 'outside'
@@ -135,8 +184,6 @@ export function createGeneral(host: GeneralHost): General {
           : t(hoursRefusal(problem).key)
     }
     says()
-    from.addEventListener('input', says)
-    to.addEventListener('input', says)
     const cancel = button(t('Cancel'))
     cancel.addEventListener('click', () => { dialog.close() })
     const ok = button(t('OK'), 'submit')
@@ -145,19 +192,20 @@ export function createGeneral(host: GeneralHost): General {
     const form = document.createElement('form')
     form.method = 'dialog'
     const row = el('div', 'picasso-general-row')
-    row.append(field(t('From'), from), field(t('To'), to))
+    row.append(field(t('From'), from.node), field(t('To'), to.node))
     form.append(el('h2', 'picasso-dialog-title', t('Hours')), row, hint, actions)
     form.addEventListener('submit', (event) => {
       event.preventDefault()
-      if (from.value === '' || to.value === '') return
-      const problem = store.setHours(from.value, endOf(from.value, to.value))
+      if (from.value() === '' || to.value() === '') { host.say(hoursRefusal({ kind: 'format' })); return }
+      const problem = store.setHours(from.value(), to.value())
       // refused: said in the message area, and the dialog stays for a second try
       if (problem !== null) { host.say(hoursRefusal(problem)); return }
       dialog.close()
     })
     dialog.append(form)
     dialogs.showDialog(dialog)
-    from.focus()
+    from.input.focus()
+    from.input.select()
   }
 
   function days(): void {

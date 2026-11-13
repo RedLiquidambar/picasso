@@ -1527,7 +1527,7 @@ body {
 
 /* A planning field's value in the À propos bloc, typed where it is read. An
    empty one keeps a room to click in. */
-.board-block-value { min-width: 6ch; }
+.board-block-value { min-width: 6ch; min-height: 1.2em; }
 .board-editing .board-block-value { border-bottom: 1px dashed var(--rule-hour); }
 .board-block-value .cell-input { text-align: left; }
 
@@ -1555,3 +1555,23 @@ body {
 .picasso-general-fieldlist { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.8rem; }
 .picasso-general-fieldrow { display: flex; align-items: center; gap: 0.35rem; }
 .picasso-general-fieldrow input { flex: 1; min-width: 0; }
+
+/* a time with small arrows, stepping by half an hour */
+.picasso-spin { display: flex; align-items: stretch; width: 7rem; }
+.picasso-spin input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.picasso-spin-bad input { border-color: var(--alarm); }
+.picasso-spin-arrows { display: flex; flex-direction: column; }
+.picasso-spin-arrows button {
+  flex: 1;
+  width: 1.4rem;
+  padding: 0;
+  font-size: 0.55rem;
+  line-height: 1;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.picasso-spin-arrows button:first-child { border-top-right-radius: 4px; border-bottom: 0; }
+.picasso-spin-arrows button:last-child { border-bottom-right-radius: 4px; }
+.picasso-spin-arrows button:hover { background: var(--chrome); }

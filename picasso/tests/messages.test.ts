@@ -43,3 +43,11 @@ test('what the grid cannot show becomes persistent messages, worded with the act
     ['{day} shows no timeline, so nothing on it is visible.', { day: 'Day 3' }, true],
   ])
 })
+
+import { hoursRefusal } from '../src/messages.ts'
+
+test('a refused change of hours fades: the dialog keeps its own live count', () => {
+  for (const problem of [{ kind: 'outside', n: 1 }, { kind: 'outside', n: 3 }, { kind: 'too-short' }, { kind: 'too-long' }, { kind: 'format' }] as const) {
+    assert.equal(hoursRefusal(problem).persistent, false, problem.kind)
+  }
+})

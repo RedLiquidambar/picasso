@@ -91,16 +91,16 @@ export function boardNotices(
   return messages
 }
 
-/** A refused change of hours, said in the message area. Persistent: a leader
- *  who typed hours and sees nothing happen must be told why. */
+/** A refused change of hours, said in the message area. It fades: the dialog
+ *  stays open with its own live count, and the refusal is a pointer to it. */
 export function hoursRefusal(problem: HoursProblem): Message {
   switch (problem.kind) {
     case 'outside':
       return problem.n === 1
-        ? { key: 'These hours would leave 1 activity outside the grid, so they were not applied.', persistent: true }
-        : { key: 'These hours would leave {n} activities outside the grid, so they were not applied.', params: { n: String(problem.n) }, persistent: true }
-    case 'too-short': return { key: 'The camp’s hours must span at least one hour.', persistent: true }
-    case 'too-long': return { key: 'The camp’s hours cannot span more than 24 hours.', persistent: true }
-    case 'format': return { key: 'The camp’s hours must be times within one day.', persistent: true }
+        ? { key: 'These hours would leave 1 activity outside the grid, so they were not applied.', persistent: false }
+        : { key: 'These hours would leave {n} activities outside the grid, so they were not applied.', params: { n: String(problem.n) }, persistent: false }
+    case 'too-short': return { key: 'The camp’s hours must span at least one hour.', persistent: false }
+    case 'too-long': return { key: 'The camp’s hours cannot span more than 24 hours.', persistent: false }
+    case 'format': return { key: 'The camp’s hours must be times within one day.', persistent: false }
   }
 }
