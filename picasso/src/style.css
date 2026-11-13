@@ -1493,7 +1493,7 @@ body {
    it is focused. Long words break rather than widen the panel. */
 .board-block-notes { flex: 1 1 16rem; display: flex; flex-direction: column; }
 .board-block-notes .board-block-entries { flex: 1; flex-direction: column; flex-wrap: nowrap; min-height: 0; }
-.board-block-note { flex: 1; display: flex; flex-direction: column; overflow-wrap: anywhere; min-height: 0; }
+.board-block-note { flex: 1; display: flex; flex-direction: column; align-items: stretch; overflow-wrap: anywhere; min-height: 0; }
 /* the whole surface of the bloc is the field: padding, not margin, so a click
    under the text is still a click on the note */
 .board-notes-view { flex: 1; min-height: 4em; padding: 0.3em 0.5em; border-radius: 4px; }

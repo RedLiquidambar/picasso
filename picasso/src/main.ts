@@ -250,6 +250,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const at = event.target instanceof Element ? event.target : null
     // the card is its own world: a press in it is the card's
     if (at?.closest('.activity-card')) return
+    // a note being typed is written by a press anywhere else, which is then only
+    // that: the press's own default would keep the focus where it is, and a
+    // commit repaints the board a gesture would have been measured on
+    const typing = document.activeElement
+    if (typing instanceof HTMLTextAreaElement && typing.classList.contains('board-notes-input') && !at?.closest('.board-notes-input')) {
+      typing.blur()
+      return
+    }
     // In « Modifier la disposition » the blocs and the panels' grips are all
     // there is to press: the planning itself is not touched (notes 307)
     if (arranging) {
