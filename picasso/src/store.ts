@@ -52,9 +52,9 @@ import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
-import { setBlockView } from './model.ts'
-import type { ViewBlock } from './model.ts'
-import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, setHeaderFieldType } from './model.ts'
+import { hoursProblem, setBlockView, setGridHours, setStartDate } from './model.ts'
+import type { HoursProblem, ViewBlock } from './model.ts'
+import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
 import type { StepLabel } from './steps.ts'
@@ -142,6 +142,13 @@ export interface EditorStore {
    *  with a card or cell open, for a title empty once trimmed, and when it
    *  is already so. */
   setTitle(title: string): boolean
+  /** The camp's start date, or none with null — which returns the board to
+   *  « Day N » — as one undo entry. None when already so; false in show mode,
+   *  mid-gesture, with a card or cell open, or for a date that is not one. */
+  setStartDate(date: string | null): boolean
+  /** The camp's hours. Null when written (or already so); otherwise the
+   *  problem, and the document untouched — the shell says it (notes 314). */
+  setHours(start: string, end: string): HoursProblem | null
   /** Show or hide one bloc on screen, as one undo entry; its place is kept, so
    *  showing it again puts it back. None when already so. False in show mode,
    *  mid-gesture and with a card or cell open. */
@@ -288,6 +295,9 @@ export interface EditorStore {
    *  show mode, mid-gesture or with a card or cell open, or for a title that
    *  is empty once trimmed (notes 260). */
   addField(scope: FieldScope, title: string, type: FieldType): string | null
+  /** Rename a header field, as one undo entry. None when already so; false
+   *  for an empty name, an unknown field, show mode and the like. */
+  renameField(fieldId: string, name: string): boolean
   /** Change what a row holds. The values go, with the retype, as one entry;
    *  none at all when the type is already so (notes 252). */
   retypeField(fieldId: string, type: FieldType): boolean
@@ -720,6 +730,17 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     get canRedo() { return future.length > 0 },
     get undoLabel() { return past.length === 0 ? null : describeStep(past[past.length - 1].doc, current) },
     get redoLabel() { return future.length === 0 ? null : describeStep(current, future[future.length - 1].doc) },
+    setStartDate(date) {
+      if (!canEdit()) return false
+      return commitChange(() => setStartDate(current, date)) === 'changed'
+    },
+    setHours(start, end) {
+      if (!canEdit()) return { kind: 'format' }
+      const problem = hoursProblem(current, start, end)
+      if (problem !== null) return problem
+      commitChange(() => setGridHours(current, start, end))
+      return null
+    },
     setBlockShown(block, show) {
       if (!canEdit()) return false
       return commitChange(() => setBlockView(current, block, { show })) === 'changed'
@@ -1130,6 +1151,12 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       try { next = addHeaderField(current, scope, { name, type }) } catch { return null }
       commit(next, selection)
       return (scope === 'day' ? next.dayFields : next.trackFields).at(-1)!.id
+    },
+
+    renameField(fieldId, name) {
+      const trimmed = name.trim()
+      if (!canEdit() || trimmed === '') return false
+      return commitChange(() => renameHeaderField(current, fieldId, trimmed)) === 'changed'
     },
 
     retypeField(fieldId, type) {
@@ -1776,6 +1803,12 @@ function neighbouringDay(layout: BoardLayout, dayId: string, step: 1 | -1): stri
  *  the next Day's, or the next column's for a Track's. Null at the row's end. */
 function neighbourCell(layout: BoardLayout, target: CellTarget, step: 1 | -1): CellTarget | null {
   const same = (a: CellTarget, b: CellTarget) => JSON.stringify(a) === JSON.stringify(b)
+  // the À propos bloc's own row: the planning's fields, in the order it lists them
+  if (target.kind === 'planning') {
+    const cells = layout.blocks.flatMap((b) => (b.kind === 'metadata' ? b.entries : [])).map((e): CellTarget => ({ kind: 'planning', fieldId: e.fieldId }))
+    const at = cells.findIndex((c) => same(c, target))
+    return at < 0 ? null : cells[at + step] ?? null
+  }
   for (const row of layout.headerRows) {
     const cells = row.cells.flatMap((c) => (c.edit === undefined ? [] : [c.edit]))
     const at = cells.findIndex((c) => same(c, target))

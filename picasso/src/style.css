@@ -1524,3 +1524,34 @@ body {
 @media print { .picasso-messages { display: none; } }
 .picasso-message-body { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .picasso-message-details { margin: 0; padding-left: 1.1rem; max-height: 40vh; overflow: auto; color: var(--muted); }
+
+/* A planning field's value in the À propos bloc, typed where it is read. An
+   empty one keeps a room to click in. */
+.board-block-value { min-width: 6ch; }
+.board-editing .board-block-value { border-bottom: 1px dashed var(--rule-hour); }
+.board-block-value .cell-input { text-align: left; }
+
+/* ── Général's small dialogs ── */
+.picasso-general-dialog { min-width: 18rem; }
+.picasso-general-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.6rem; }
+.picasso-general-field input,
+.picasso-general-fieldrow input,
+.picasso-general-fieldrow select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.25rem 0.4rem;
+}
+.picasso-general-row { display: flex; gap: 0.75rem; }
+.picasso-general-hint { margin: 0 0 0.7rem; min-height: 1.2em; font-size: 0.82rem; color: var(--muted); }
+.picasso-general-hint-bad { color: var(--alarm); }
+.picasso-general-days { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.8rem; }
+.picasso-general-day { display: flex; align-items: center; gap: 0.4rem; }
+.picasso-general-day-name { width: 8rem; color: var(--muted); font-size: 0.85rem; }
+.picasso-general-day-which { font-size: 0.85rem; }
+.picasso-general-fields { min-width: 30rem; }
+.picasso-general-fieldlist { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.8rem; }
+.picasso-general-fieldrow { display: flex; align-items: center; gap: 0.35rem; }
+.picasso-general-fieldrow input { flex: 1; min-width: 0; }

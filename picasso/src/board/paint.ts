@@ -364,7 +364,11 @@ function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
       break
     case 'metadata':
       for (const entry of block.entries) {
-        item().append(el('span', 'board-muted', entry.name), el('span', '', entry.text))
+        // a value is typed where it is read, in Édition: the only place a
+        // planning field's value is edited (notes 310)
+        const value = el('span', editing ? 'board-block-value board-cell-editable' : 'board-block-value', entry.text)
+        if (editing) value.dataset.cell = JSON.stringify({ kind: 'planning', fieldId: entry.fieldId })
+        item().append(el('span', 'board-muted', entry.name), value)
       }
       break
     case 'notes':

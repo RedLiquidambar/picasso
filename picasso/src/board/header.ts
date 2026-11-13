@@ -41,6 +41,9 @@ export type CellTarget =
   /** A row's label, from the corner's menu: not a click away, since a click
    *  on a label is no gesture of its own. */
   | { kind: 'field-name'; fieldId: string }
+  /** A planning field's value, typed in place in the À propos bloc — the one
+   *  place it is edited (notes 310). */
+  | { kind: 'planning'; fieldId: string }
 
 export interface HeaderCell {
   firstColumn: number

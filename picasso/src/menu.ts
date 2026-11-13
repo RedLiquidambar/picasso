@@ -39,6 +39,8 @@ export type MenuAction =
   | { kind: 'day-remove'; at: 'start' | 'end' }
   | { kind: 'date-format'; format: DateFormat }
   | { kind: 'tracks-dialog' }
+  /** The camp's hours, typed in a small dialog (notes 313). */
+  | { kind: 'hours' }
   /** Show or hide one bloc on screen (notes 301). */
   | { kind: 'bloc-visibility'; block: ViewBlock; show: boolean }
   | { kind: 'field-add'; scope: 'day' | 'track' | 'planning' }
@@ -239,6 +241,8 @@ function axisMenu(doc: PlanningDoc): MenuItem[] {
       value: pointsOfEm(height), min: pointsOfEm(ROW_HEIGHT_RANGE.min), max: pointsOfEm(ROW_HEIGHT_RANGE.max),
       action: { kind: 'setting', setting: 'rowHeight', value: pointsOfEm(height) },
     },
+    rule(),
+    leaf('Hours…', { kind: 'hours' }),
   ]
 }
 

@@ -70,14 +70,24 @@ test('the responsibles list gives abbreviation, name and role, a team of leaders
   ])
 })
 
-test('the metadata block shows the planning’s filled fields by name, references resolved', () => {
-  const meta = blockOf(furnished(), 'metadata')
+test('the metadata block lists every planning field on screen, references resolved, an unset one empty', () => {
+  const doc = furnished()
+  const meta = blockOf(doc, 'metadata')
+  const [lieu, coach, chef, patrouille] = doc.planningFields.map((f) => f.id)
   assert.deepEqual(meta?.kind === 'metadata' && meta.entries, [
-    { name: 'Lieu', text: 'Le Pré-aux-Bouleaux' },
+    { fieldId: lieu, name: 'Lieu', text: 'Le Pré-aux-Bouleaux' },
+    // listed though unset: the value is typed where it is read
+    { fieldId: coach, name: 'Coach', text: '' },
     // a person by their full name here: the block has the room the band hasn't
-    { name: 'Chef camp', text: 'Lucie Borel' },
-    { name: 'Patrouille de service', text: 'Lynx' },
+    { fieldId: chef, name: 'Chef camp', text: 'Lucie Borel' },
+    { fieldId: patrouille, name: 'Patrouille de service', text: 'Lynx' },
   ])
+})
+
+test('on paper an unset planning field is left out: a printed « Coach : » with nothing after it reads as a mistake', () => {
+  const doc = furnished()
+  const meta = boardBlocks(doc, lookup(doc), 'paper').find((b) => b.kind === 'metadata')
+  assert.deepEqual(meta?.kind === 'metadata' && meta.entries.map((e) => e.name), ['Lieu', 'Chef camp', 'Patrouille de service'])
 })
 
 test('with no view block, the blocs sit at their defaults and the notes stay hidden', () => {
@@ -139,7 +149,7 @@ test('dangling references in a hand-edited file drop out of the blocks rather th
   const list = blockOf(doc, 'responsibles')
   assert.deepEqual(list?.kind === 'responsibles' && list.entries[2].members, ['LuB', 'ThV'])
   const meta = blockOf(doc, 'metadata')
-  assert.deepEqual(meta?.kind === 'metadata' && meta.entries.map((e) => e.name), ['Lieu', 'Patrouille de service'])
+  assert.deepEqual(meta?.kind === 'metadata' && meta.entries.map((e) => e.name), ['Lieu', 'Coach', 'Chef camp', 'Patrouille de service'])
 })
 
 test('on paper `printOn` decides, not `show`: a bloc masked on screen is still printed', () => {

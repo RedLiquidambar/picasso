@@ -76,3 +76,63 @@ test('the planning scope is one a header field can be added to', () => {
   const doc = addHeaderField(empty(), 'planning', { name: 'Lieu', type: 'text' })
   assert.equal(doc.planningFields.length, 1)
 })
+
+import { hoursProblem } from '../src/model.ts'
+import { createStore } from '../src/store.ts'
+import { layoutBoard } from '../src/board/layout.ts'
+import { setStartDate } from '../src/model.ts'
+import { SHOW } from './board-fixtures.ts'
+
+test('the hours problem is what the refusal and the live count both read', () => {
+  const doc = withActivity('08:00', '09:00')
+  assert.equal(hoursProblem(doc, '07:00', '22:00'), null)
+  assert.deepEqual(hoursProblem(doc, '09:00', '22:00'), { kind: 'outside', n: 1 })
+  assert.deepEqual(hoursProblem(doc, '10:00', '10:59'), { kind: 'too-short' })
+  assert.deepEqual(hoursProblem(doc, 'xx', '10:00'), { kind: 'format' })
+  assert.deepEqual(hoursProblem(doc, '24:00', '24:00'), { kind: 'format' })
+})
+
+test('the store applies the hours as one entry, and refuses with the problem and no change', () => {
+  const store = createStore(withActivity('08:00', '09:00'), 'edit')
+  assert.deepEqual(store.setHours('09:00', '12:00'), { kind: 'outside', n: 1 })
+  assert.equal(store.canUndo, false)
+  assert.equal(store.setHours('06:30', '23:30'), null)
+  assert.deepEqual([store.doc.grid.startTime, store.doc.grid.endTime], ['06:30', '23:30'])
+  store.undo()
+  assert.deepEqual([store.doc.grid.startTime, store.doc.grid.endTime], ['07:00', '23:00'])
+  assert.notEqual(createStore(empty(), 'show').setHours('06:30', '23:30'), null)
+})
+
+test('a start date sets and clears as one entry each, and clearing returns the days to « Day N »', () => {
+  const store = createStore(empty(), 'edit')
+  assert.equal(store.setStartDate('2026-07-06'), true)
+  assert.equal(store.setStartDate('2026-07-06'), false)
+  assert.equal(store.setStartDate('2026-02-30'), false)
+  assert.equal(store.setStartDate(null), true)
+  assert.equal(store.doc.startDate, undefined)
+  assert.equal(store.setStartDate(null), false)
+  store.undo()
+  assert.equal(store.doc.startDate, '2026-07-06')
+  store.undo()
+  assert.equal(store.doc.startDate, undefined)
+  assert.equal(setStartDate(empty(), '2026-07-06').startDate, '2026-07-06')
+})
+
+test('hours off the row span leave a short last row at its true height, unlabelled; the hours survive a change of span', () => {
+  let doc = setGridHours(empty(), '08:00', '09:30')
+  for (const slot of [15, 20, 30] as const) {
+    doc = setSlotMinutes(doc, slot)
+    const layout = layoutBoard(doc, SHOW)
+    assert.equal(layout.spanMinutes, 90)
+    assert.deepEqual([doc.grid.startTime, doc.grid.endTime], ['08:00', '09:30'])
+    // one line per step from the start; the last row is what is left
+    const last = layout.gridlines[layout.gridlines.length - 1]
+    assert.equal(last.offset, Math.ceil(90 / slot) * slot - slot)
+    assert.ok(90 - last.offset <= slot)
+    // only a line on the hour is labelled
+    assert.ok(layout.gridlines.every((line) => line.hour === (line.time.endsWith(':00'))))
+  }
+  // 20 minutes: lines at 0, 20, 40, 60, 80 — the last row is 10 minutes high
+  const twenty = layoutBoard(setSlotMinutes(doc, 20), SHOW)
+  assert.deepEqual(twenty.gridlines.map((l) => l.offset), [0, 20, 40, 60, 80])
+})

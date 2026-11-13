@@ -171,6 +171,26 @@ export function activitiesOutsideHours(doc: PlanningDoc, start: TimeOfDay, end: 
   return doc.activities.filter((a) => a.start < start || a.end > end).length
 }
 
+/** Why a pair of hours cannot be the camp's. */
+export type HoursProblem =
+  | { kind: 'format' }
+  | { kind: 'too-short' }
+  | { kind: 'too-long' }
+  /** `n` existing activities would fall outside the grid. */
+  | { kind: 'outside'; n: number }
+
+/** What is wrong with these hours for this planning, or null when nothing:
+ *  the one test `setGridHours` refuses by and the hours control asks while a
+ *  leader types, so the shell never reimplements it. */
+export function hoursProblem(doc: PlanningDoc, startTime: TimeOfDay, endTime: TimeOfDay): HoursProblem | null {
+  if (!TIME_SHAPE.test(startTime) || !TIME_SHAPE.test(endTime) || startTime === '24:00') return { kind: 'format' }
+  const span = minutesOfTime(endTime) - minutesOfTime(startTime)
+  if (span < HOURS_SPAN.min) return { kind: 'too-short' }
+  if (span > HOURS_SPAN.max) return { kind: 'too-long' }
+  const n = activitiesOutsideHours(doc, startTime, endTime)
+  return n > 0 ? { kind: 'outside', n } : null
+}
+
 /**
  * The camp's hours: the first and last line of the grid, whatever the row
  * span (notes 315). Pure; throws on a span under an hour or over a day, on
@@ -178,16 +198,19 @@ export function activitiesOutsideHours(doc: PlanningDoc, start: TimeOfDay, end: 
  * existing activity would fall outside the new range.
  */
 export function setGridHours(doc: PlanningDoc, startTime: TimeOfDay, endTime: TimeOfDay): PlanningDoc {
-  for (const time of [startTime, endTime]) {
-    if (!TIME_SHAPE.test(time)) throw new Error(`picasso model: ${JSON.stringify(time)} is not an "HH:MM" time`)
-  }
-  if (startTime === '24:00') throw new Error('picasso model: the grid cannot start at 24:00')
-  const span = minutesOfTime(endTime) - minutesOfTime(startTime)
-  if (span < HOURS_SPAN.min) throw new Error(`picasso model: the hours ${startTime}–${endTime} span less than an hour`)
-  if (span > HOURS_SPAN.max) throw new Error(`picasso model: the hours ${startTime}–${endTime} span more than 24 hours`)
-  const outside = activitiesOutsideHours(doc, startTime, endTime)
-  if (outside > 0) {
-    throw new Error(`picasso model: the hours ${startTime}–${endTime} would leave ${outside} ${outside === 1 ? 'activity' : 'activities'} outside the grid`)
+  const problem = hoursProblem(doc, startTime, endTime)
+  if (problem !== null) {
+    switch (problem.kind) {
+      case 'format':
+        for (const time of [startTime, endTime]) {
+          if (!TIME_SHAPE.test(time)) throw new Error(`picasso model: ${JSON.stringify(time)} is not an "HH:MM" time`)
+        }
+        throw new Error('picasso model: the grid cannot start at 24:00')
+      case 'too-short': throw new Error(`picasso model: the hours ${startTime}–${endTime} span less than an hour`)
+      case 'too-long': throw new Error(`picasso model: the hours ${startTime}–${endTime} span more than 24 hours`)
+      case 'outside':
+        throw new Error(`picasso model: the hours ${startTime}–${endTime} would leave ${problem.n} ${problem.n === 1 ? 'activity' : 'activities'} outside the grid`)
+    }
   }
   return { ...doc, grid: { ...doc.grid, startTime, endTime } }
 }

@@ -13,7 +13,7 @@ import { lookup } from './board/lookup.ts'
 import type { CellTarget } from './board/header.ts'
 import { newResponsible, suggestReferences } from './editor.ts'
 import type { Entry, Item } from './editor.ts'
-import { addResponsible, addTeam, renameHeaderField, renameTrack, setDayFieldValue, setTrackFieldValue } from './model.ts'
+import { addResponsible, addTeam, renameHeaderField, renameTrack, setDayFieldValue, setPlanningFieldValue, setTrackFieldValue } from './model.ts'
 import type { FieldType, PlanningDoc } from './model.ts'
 
 export interface CellSession {
@@ -67,6 +67,7 @@ function kindOf(doc: PlanningDoc, target: CellTarget): FieldType | undefined {
     }
     case 'track': return doc.tracks.some((t) => t.id === target.trackId) ? 'text' : undefined
     case 'field-name': return [...doc.dayFields, ...doc.trackFields, ...doc.planningFields].some((f) => f.id === target.fieldId) ? 'text' : undefined
+    case 'planning': return doc.planningFields.find((f) => f.id === target.fieldId)?.type
   }
 }
 
@@ -81,6 +82,7 @@ function valueOf(doc: PlanningDoc, target: CellTarget): string | undefined {
     }
     case 'track': return doc.tracks.find((t) => t.id === target.trackId)!.label
     case 'field-name': return [...doc.dayFields, ...doc.trackFields, ...doc.planningFields].find((f) => f.id === target.fieldId)!.name
+    case 'planning': return doc.planningFields.find((f) => f.id === target.fieldId)!.content
   }
 }
 
@@ -207,6 +209,7 @@ export function writeCell(doc: PlanningDoc, session: CellSession): PlanningDoc {
     }
   }
   if (value === (held ?? null)) return doc
+  if (target.kind === 'planning') return setPlanningFieldValue(next, target.fieldId, value)
   return target.kind === 'day'
     ? setDayFieldValue(next, target.fieldId, target.dayId, value)
     : setTrackFieldValue(next, target.fieldId, target.dayId, (target as { trackId: string }).trackId, value)

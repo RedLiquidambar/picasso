@@ -29,7 +29,11 @@ export interface ResponsibleEntry {
 }
 
 export interface MetadataEntry {
+  /** The planning field this is — what a cell typed in place writes to. */
+  fieldId: string
   name: string
+  /** Empty for a field with no value yet: on screen it is still listed, since
+   *  a value is typed where it is read; on paper it is left out. */
   text: string
 }
 
@@ -80,12 +84,12 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
   }))
 
   // a person by their full name: the block has the room the band hasn't.
-  // An unset field is left out — a printed "Coach :" with nothing after it
-  // reads as a mistake, not as a field waiting to be filled
-  const metadata: MetadataEntry[] = doc.planningFields.flatMap((field) => {
-    const text = find.fieldText(field.type, field.content, 'name')
-    return text === '' ? [] : [{ name: field.name, text }]
-  })
+  // A field with no value is listed on screen — it is where the value is
+  // typed — and left out of the paper, where a printed "Coach :" with nothing
+  // after it reads as a mistake
+  const metadata: MetadataEntry[] = doc.planningFields
+    .map((field) => ({ fieldId: field.id, name: field.name, text: find.fieldText(field.type, field.content, 'name') }))
+    .filter((entry) => surface === 'screen' || entry.text !== '')
 
   const all: Record<BoardBlock['kind'], BoardBlock> = {
     legend: { kind: 'legend', ...placed('legend'), entries: legend },

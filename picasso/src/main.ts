@@ -16,6 +16,7 @@ import { createHistory } from './history.ts'
 import { createBar } from './chrome/bar.ts'
 import { createDialogs } from './chrome/dialogs.ts'
 import { el } from './chrome/dom.ts'
+import { createGeneral } from './chrome/general.ts'
 import { createMessages } from './chrome/messages.ts'
 import { boardNotices, saveFailure, saveMessage } from './messages.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
@@ -608,6 +609,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'day-add': addDayAt(action.at); break
       case 'day-remove': askRemoveDay(action.at); break
       case 'tracks-dialog': openTracksDialog(); break
+      case 'hours': general.hours(); break
       case 'field-add': askNewField(action.scope); break
       case 'field-rename': store.openCell({ kind: 'field-name', fieldId: action.fieldId }); break
       case 'field-move': store.moveField(action.fieldId, action.step); break
@@ -1880,6 +1882,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     node.style.transformOrigin = `${cx - left}px ${cy - clampedTop}px`
   }
 
+  const general = createGeneral({
+    store, dialogs: { newDialog, showDialog, ask }, say: (message) => { messages.say(message) },
+    addDay: addDayAt, removeDay: askRemoveDay, declareField: () => { askNewField('planning') },
+  })
+
   /** Édition begins, and this computer has now edited this document. */
   function startEditing(): void {
     store.setMode('edit')
@@ -1990,6 +1997,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'history': historyUi.toggle(); break
       case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
       case 'tracks-dialog': openTracksDialog(); break
+      case 'start-date': general.startDate(); break
+      case 'hours': general.hours(); break
+      case 'day-count': general.days(); break
+      case 'planning-fields': general.planningFields(); break
       case 'create': store.createAfterSelection(); break
       case 'blocks': openBlocksMenu(anchor); break
       default: break
@@ -2045,7 +2056,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks'])
+const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
