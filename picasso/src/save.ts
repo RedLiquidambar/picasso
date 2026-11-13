@@ -33,15 +33,18 @@ export type SaveOutcome = SaveResult
 export { canWriteInPlace }
 
 /**
- * Write the planning back to its own file.
+ * Write the planning back to its own file — or, with `forcePicker`, to a file
+ * the leader picks, which is then its own.
  *
  * Returns the document as it now exists on disk — the caller keeps that value
  * so a second save stamps from it rather than from a stale one. On `cancelled`
  * the ORIGINAL is returned: nothing was written, so claiming a modification
  * time would be a lie the next save would carry forward.
  */
-export async function savePlanning(doc: PlanningDoc): Promise<{ doc: PlanningDoc; outcome: SaveOutcome }> {
+export async function savePlanning(doc: PlanningDoc, forcePicker = false): Promise<{ doc: PlanningDoc; outcome: SaveOutcome }> {
   const stamped = touchModified(doc, new Date().toISOString())
-  const outcome = await saveFile(stamped)
+  // `forcePicker` is a copy's first save: a file of its own is chosen, and it
+  // becomes the one every later save rewrites
+  const outcome = await saveFile(stamped, forcePicker)
   return { doc: outcome === 'cancelled' ? doc : stamped, outcome }
 }

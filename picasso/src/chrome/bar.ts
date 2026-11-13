@@ -18,6 +18,9 @@ export interface BarState {
   title: string
   editing: boolean
   dirty: boolean
+  /** The planning is a copy whose first save has not happened: it has no
+   *  file of its own yet (notes 285). */
+  copy: boolean
   /** This browser holds a copy of the unsaved work. */
   backedUp: boolean
   undo: StepLabel | null
@@ -154,9 +157,11 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
         ? t('Back to reading, where nothing can be changed')
         : t('Switch to edit mode to change this planning')
       node.classList.toggle('picasso-bar-editing', editing)
-      saved.classList.toggle('picasso-saved-unsaved', state.dirty)
-      word.textContent = state.dirty ? t('Unsaved') : t('Saved')
-      saved.title = state.dirty
+      saved.classList.toggle('picasso-saved-unsaved', state.dirty || state.copy)
+      word.textContent = state.copy ? t('Copy — unsaved') : state.dirty ? t('Unsaved') : t('Saved')
+      saved.title = state.copy
+        ? t('This is a copy: the next save asks where to put it, and the original is left as it is')
+        : state.dirty
         ? state.backedUp ? t('Unsaved changes — backed up in this browser') : t('Unsaved changes')
         : t('Everything is in the file')
       undo.disabled = state.undo === null

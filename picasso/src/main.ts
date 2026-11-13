@@ -21,7 +21,7 @@ import { boardNotices, saveFailure, saveMessage } from './messages.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
-import { openingMode, rememberMode } from './mode.ts'
+import { copyTitle, needsGate, rememberEdit } from './gate.ts'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, clampZoom, openingZoom, rememberZoom } from './zoom.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
@@ -108,10 +108,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // fact with two values, both words legible, the current one lit.
   const bar = createBar({
     rename: (title) => { store.setTitle(title) },
-    setMode: (editing) => {
-      store.setMode(editing ? 'edit' : 'show')
-      rememberMode(modeMemory, store.doc.docId, store.mode)
-    },
+    setMode: (editing) => { if (editing) requestEdit(); else store.setMode('show') },
     undo: () => { store.undo() },
     redo: () => { store.redo() },
     save: () => { void run() },
@@ -125,10 +122,18 @@ function planningView(doc: PlanningDoc): HTMLElement {
     run: runCommand,
   })
 
-  // Show unless this machine last left THIS document in edit mode. Read once,
-  // here: the preference records what the reader chose, it does not drive the
-  // screen from under them.
-  const store = createStore(doc, openingMode(modeMemory, doc.docId))
+  // A file always opens in Lecture, whatever this machine did with it last:
+  // Édition is entered deliberately, through the gate (notes 281).
+  const store = createStore(doc, 'show')
+  /** The document's identity for this session: the file's own, until a copy's
+   *  first save mints another. Every save stamps it, so undoing back past that
+   *  save cannot send the copy's file the original's id. */
+  let docId = doc.docId
+  /** A copy was chosen and not yet saved: the next save picks a file, mints a
+   *  new `docId` and starts an empty history (notes 285, 286). */
+  let armed = false
+  /** What is on disk now: the file as opened, then as last saved. */
+  let onDisk = doc
   const history = browserHistory()
   // the geometry on screen, which `paint()` fills in before it is ever read
   let layout: BoardLayout
@@ -151,7 +156,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   const historyUi = createHistoryPanel({
     store, history, ask, newDialog, showDialog,
     lockMode: (locked) => { bar.lockMode(locked) },
-    modeChanged: () => { rememberMode(modeMemory, store.doc.docId, store.mode) },
+    modeChanged: () => { rememberEdit(modeMemory, docId, Date.now()) },
   })
   body.append(historyUi.node, board)
   // The zoom strip: outside the board's frame, which holds what the document
@@ -209,6 +214,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (!historyUi.offered() && (told.doc !== store.doc || told.dirty !== store.dirty)) {
       told = { doc: store.doc, dirty: store.dirty }
       history.changed(store.doc, store.dirty)
+      if (store.mode === 'edit') rememberEdit(modeMemory, docId, Date.now())
     }
   })
   history.subscribe(() => { sayState(); historyUi.refresh() })
@@ -448,6 +454,17 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // A double-click opens the card, as `Enter` does: the first click of it
   // has already selected the box (notes 195).
   view.addEventListener('dblclick', (event) => {
+    // In Lecture a double-click ON THE PLANNING enters Édition and does
+    // nothing else: it selects nothing and opens nothing, so that one gesture
+    // arms and the next acts — on a box, on empty grid and on the band alike
+    // (notes 283).
+    if (store.mode === 'show') {
+      if (!(event.target instanceof Element) || event.target.closest('.board-frame') === null) return
+      event.preventDefault()
+      window.getSelection()?.removeAllRanges()
+      requestEdit()
+      return
+    }
     const box = event.target instanceof Element ? event.target.closest<HTMLElement>('.board-box') : null
     const id = box?.dataset.activityId
     if (id === undefined || !store.selection.ids.includes(id)) return
@@ -1863,6 +1880,76 @@ function planningView(doc: PlanningDoc): HTMLElement {
     node.style.transformOrigin = `${cx - left}px ${cy - clampedTop}px`
   }
 
+  /** Édition begins, and this computer has now edited this document. */
+  function startEditing(): void {
+    store.setMode('edit')
+    rememberEdit(modeMemory, docId, Date.now())
+  }
+
+  /** Asked for by the slider and by a double-click: straight in when this
+   *  computer edited the document lately, through the gate when it never has
+   *  or not for three weeks (notes 284). */
+  function requestEdit(): void {
+    if (store.mode === 'edit' || historyUi.offered()) return
+    if (!needsGate(modeMemory, docId, Date.now())) { startEditing(); return }
+    const dialog = newDialog('picasso-gate-dialog')
+    dialog.append(el('h2', 'picasso-dialog-title', t('Edit this file?')))
+    dialog.append(el('p', 'picasso-dialog-text',
+      t('This picasso has not been edited on this computer lately. Edit the file itself, or work on a copy and leave the original as it is?')))
+    const stay = document.createElement('button')
+    stay.textContent = t('Cancel')
+    const copy = document.createElement('button')
+    copy.textContent = t('Edit a copy')
+    const file = document.createElement('button')
+    file.textContent = t('Edit this file')
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(stay, copy, file)
+    dialog.append(actions)
+    stay.addEventListener('click', () => { dialog.close() })
+    file.addEventListener('click', () => { dialog.close(); startEditing() })
+    copy.addEventListener('click', () => { dialog.close(); askCopyTitle() })
+    showDialog(dialog)
+  }
+
+  /** « Modifier une copie »: the copy is named at once and the change applied
+   *  at once; nothing is written. Naming a FILE before knowing whether the
+   *  edit will be kept is the wrong order — the next save arms the picker
+   *  (notes 285). Cancelling leaves the planning in Lecture. */
+  function askCopyTitle(): void {
+    const dialog = newDialog('picasso-field-dialog')
+    const form = document.createElement('form')
+    form.method = 'dialog'
+    const name = document.createElement('input')
+    name.type = 'text'
+    name.autocomplete = 'off'
+    name.value = copyTitle(store.doc.title, t('(copy)'))
+    const label = el('label', '', t('Name the copy'))
+    label.append(name)
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.textContent = t('Cancel')
+    const ok = document.createElement('button')
+    ok.type = 'submit'
+    ok.textContent = t('OK')
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(cancel, ok)
+    form.append(label, actions)
+    dialog.append(form)
+    cancel.addEventListener('click', () => { dialog.close() })
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      if (name.value.trim() === '') { name.focus(); return }
+      dialog.close()
+      startEditing()
+      store.setTitle(name.value)
+      armed = true
+      sayState()
+    })
+    showDialog(dialog)
+    name.focus()
+    name.select()
+  }
+
   /** Tell the chrome how things stand: the bar's title, mode, saved state and
    *  undo steps, the ruban's table, and the page's own title. */
   function sayState(): void {
@@ -1870,6 +1957,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       title: store.doc.title,
       editing: store.mode === 'edit',
       dirty: store.dirty,
+      copy: armed,
       backedUp: history.backedUp === true,
       undo: store.undoLabel,
       redo: store.redoLabel,
@@ -1918,15 +2006,32 @@ function planningView(doc: PlanningDoc): HTMLElement {
     saving = true
     bar.setSaving(true)
     try {
-      const result = await savePlanning(store.doc)
+      // an armed copy picks a file and mints its own identity; every other
+      // save keeps the one this session has
+      const wasArmed = armed
+      const identity = wasArmed ? crypto.randomUUID() : docId
+      const result = await savePlanning({ ...store.doc, docId: identity }, wasArmed)
       // Keep what is now on disk, so a second save stamps from it — and so
       // that this is where "clean" is. Not on a cancel: nothing was written,
       // and telling a reader their work is safe when it is not is the one
-      // lie this app must never tell.
+      // lie this app must never tell. An armed save that was cancelled stays
+      // armed.
       if (result.outcome !== 'cancelled') {
+        if (wasArmed) {
+          // the copy's edits were kept under the original's id: the original's
+          // history goes back to the file as it is, so opening it never offers
+          // them, and the copy starts a history of its own
+          await history.discard(onDisk)
+          docId = identity
+          armed = false
+          await history.open(result.doc)
+          rememberEdit(modeMemory, docId, Date.now())
+        }
+        onDisk = result.doc
         store.markSaved(result.doc)
         told = { doc: store.doc, dirty: store.dirty }
         await history.saved(result.doc)
+        sayState()
       }
       messages.say(saveMessage(result.outcome))
     } catch (err) {

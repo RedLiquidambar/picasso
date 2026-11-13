@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Which mode a document opens in, and where that choice is remembered.
 //
+// SUPERSEDED for the app by `gate.ts` (ruban slice, notes 281): a file now
+// ALWAYS opens in show mode, and what this machine remembers is a timestamp,
+// not a mode. Nothing in the shell calls `openingMode` or `rememberMode` any
+// more; they stay, unchanged, because `tests/mode.test.ts` holds beside them
+// the invariant that matters — Édition's layout is a superset of Lecture's —
+// and that file is not to be edited by a change to WHEN Édition is entered.
+//
 // Two rules. The first is a safety property, not a comfort:
 //
 //  · a file opens in SHOW mode unless this machine last left THIS document in

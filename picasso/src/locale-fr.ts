@@ -162,6 +162,17 @@ export const FR: Record<string, string> = {
     'Le fichier a été modifié à la main, ou écrit par un autre programme. Rien n’a été changé sur le disque.',
 
   'Edit': 'Modifier',
+  // the gate in front of Édition
+  'Edit this file?': 'Modifier ce fichier ?',
+  'This picasso has not been edited on this computer lately. Edit the file itself, or work on a copy and leave the original as it is?':
+    'Ce picasso n’a pas été modifié sur cet ordinateur depuis un moment. Modifier le fichier lui-même, ou travailler sur une copie et laisser l’original tel quel ?',
+  'Edit this file': 'Modifier ce fichier',
+  'Edit a copy': 'Modifier une copie',
+  'Name the copy': 'Nommer la copie',
+  '(copy)': '(copie)',
+  'Copy — unsaved': 'Copie — non enregistrée',
+  'This is a copy: the next save asks where to put it, and the original is left as it is':
+    'C’est une copie : le prochain enregistrement demande où la ranger, et l’original reste tel quel',
   // row one and the ruban's chrome
   'Ribbon': 'Ruban',
   'Reading': 'Lecture',

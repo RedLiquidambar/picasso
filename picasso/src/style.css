@@ -1482,7 +1482,8 @@ body {
    corner. A transient message fades; a persistent one waits for its ✕. ── */
 .picasso-messages {
   position: fixed;
-  top: 0.5rem;
+  /* a few pixels under the first row, which it must not hide */
+  top: 2.6rem;
   right: 0.75rem;
   z-index: 50;
   display: flex;
