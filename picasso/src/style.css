@@ -317,26 +317,6 @@ body {
   gap: 0.5rem;
 }
 
-.picasso-recovery {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 1rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-}
-
-.picasso-recovery button {
-  font: inherit;
-  padding: 0.3rem 0.9rem;
-  color: var(--fg);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-
 .picasso-error .picasso-title {
   color: var(--alarm);
 }
@@ -553,7 +533,6 @@ body {
   min-height: 0;
   display: grid;
   grid-template:
-    "notice notice notice" auto
     "top    top   top"   auto
     "left   board right" minmax(0, 1fr)
     "bottom bottom bottom" auto
@@ -858,20 +837,6 @@ body {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-
-/* What the grid can't show, said out loud: a note above everything. */
-.board-notice {
-  grid-area: notice;
-  max-height: 20vh;
-  overflow: auto;
-  padding: 0.4rem 1rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--alarm);
-  font-size: 0.8rem;
-}
-
-.board-notice-title { margin: 0.1rem 0; font-weight: 600; }
-.board-notice-list { margin: 0; padding-left: 1.2rem; color: var(--fg); }
 
 .board-empty {
   grid-area: board;
@@ -1287,7 +1252,6 @@ body {
 @media (max-width: 700px) {
   .board-frame {
     grid-template:
-      "notice" auto
       "top" auto
       "board" minmax(0, 1fr)
       "left" auto
@@ -1557,3 +1521,5 @@ body {
 }
 .picasso-message-close:hover { color: var(--fg); background: var(--chrome); }
 @media print { .picasso-messages { display: none; } }
+.picasso-message-body { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.picasso-message-details { margin: 0; padding-left: 1.1rem; max-height: 40vh; overflow: auto; color: var(--muted); }

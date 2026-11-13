@@ -17,7 +17,7 @@ import { createBar } from './chrome/bar.ts'
 import { createDialogs } from './chrome/dialogs.ts'
 import { el } from './chrome/dom.ts'
 import { createMessages } from './chrome/messages.ts'
-import { saveFailure, saveMessage } from './messages.ts'
+import { boardNotices, saveFailure, saveMessage } from './messages.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
@@ -132,6 +132,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
   const history = browserHistory()
   // the geometry on screen, which `paint()` fills in before it is ever read
   let layout: BoardLayout
+  /** What the board's notices said last, and the way to take them back: the
+   *  board cannot show these, so they are said in the message area — again
+   *  only when they change, and withdrawn when their cause is gone. */
+  const notified: { key: string; dismiss: (() => void)[] } = { key: '', dismiss: [] }
   let board = paint()
   // what is on screen now, so that a notification the store sends can be
   // honoured as cheaply as it honestly can be — and so that a pointer can be
@@ -145,7 +149,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // again by `board.replaceWith`, which works wherever it sits.
   const body = el('div', 'picasso-body')
   const historyUi = createHistoryPanel({
-    view, body, store, history, ask,
+    store, history, ask, newDialog, showDialog,
     lockMode: (locked) => { bar.lockMode(locked) },
     modeChanged: () => { rememberMode(modeMemory, store.doc.docId, store.mode) },
   })
@@ -1193,8 +1197,19 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The Board as the store now describes it, and the geometry it was drawn
    *  from — kept, because reading a pointer back into a Day and a time asks
    *  the same question the painter just answered. */
+  /** What the grid cannot show goes to the message area, once per change. */
+  function sayNotices(): void {
+    const notices = boardNotices(layout, t)
+    const key = JSON.stringify(notices)
+    if (key === notified.key) return
+    notified.key = key
+    for (const dismiss of notified.dismiss) dismiss()
+    notified.dismiss = notices.map((notice) => messages.say(notice))
+  }
+
   function paint(): HTMLElement {
     layout = layoutBoard(store.doc, viewOptions())
+    sayNotices()
     return paintBoard(layout, { selected: store.selection.ids, mode: store.mode })
   }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// The history's chrome: the floating panel of this planning's versions, the
-// notice that unsaved work was left by another session, and the banner that
-// offers it back. The rules — what is kept, thinned, restorable — are
+// The history's chrome: the floating panel of this planning's versions, and
+// the two small dialogs — unsaved work left by another session, offered back
+// or merely mentioned. No row of the page is spent on either. The rules — what is kept, thinned, restorable — are
 // `history.ts`'s; this is what a leader sees of them.
 
 import type { History, HistoryEntry } from '../history.ts'
@@ -11,12 +11,11 @@ import { el } from './dom.ts'
 import type { Dialogs } from './dialogs.ts'
 
 export interface HistoryPanelDeps {
-  /** The planning view, where the notice and banner are inserted before `body`. */
-  view: HTMLElement
-  body: HTMLElement
   store: EditorStore
   history: History
   ask: Dialogs['ask']
+  newDialog: Dialogs['newDialog']
+  showDialog: Dialogs['showDialog']
   /** The slider is frozen while a recovery is on offer. */
   lockMode(locked: boolean): void
   /** Edit mode was entered by a restore: remember it for this document. */
@@ -38,7 +37,7 @@ export interface HistoryPanel {
 }
 
 export function createHistoryPanel(deps: HistoryPanelDeps): HistoryPanel {
-  const { view, body, store, history, ask } = deps
+  const { store, history, ask, newDialog, showDialog } = deps
   let offered: HistoryEntry | null = null
 
   // The history, one button away: its panel opens beside the board rather than
@@ -112,40 +111,45 @@ export function createHistoryPanel(deps: HistoryPanelDeps): HistoryPanel {
 
   /** Unsaved work from an earlier session was left behind, and the file has
    *  been saved by someone else since. Nothing to choose — the work is in the
-   *  history — so this is said once, and dismissed. It does not lock the
-   *  board: the file on screen is the current one. */
+   *  history — so this is said once, in a small dialog with one button. It
+   *  does not lock the board: the file on screen is the current one. */
   function showChangedElsewhere(): void {
-    const notice = el('div', 'picasso-recovery')
-    notice.setAttribute('role', 'status')
-    notice.append(el('span', 'picasso-recovery-text',
+    const dialog = newDialog('picasso-history-dialog')
+    dialog.append(el('p', 'picasso-dialog-text',
       t('This file was changed elsewhere since your last session — your earlier work is in the history')))
     const dismiss = document.createElement('button')
     dismiss.textContent = t('Dismiss')
-    dismiss.addEventListener('click', () => { notice.remove() })
-    notice.append(dismiss)
-    view.insertBefore(notice, body)
+    dismiss.addEventListener('click', () => { dialog.close() })
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(dismiss)
+    dialog.append(actions)
+    showDialog(dialog)
   }
 
   /** Work from an earlier session was found that started from exactly this
    *  file. The file stays on screen, read-only, until the reader chooses: an
-   *  edit made meanwhile would be written over the offer by the next pause. */
+   *  edit made meanwhile would be written over the offer by the next pause.
+   *  The dialog is modal and has two buttons and no other way out — Escape
+   *  does not close it — because the offer must be answered. */
   function showOffer(found: HistoryEntry): void {
     offered = found
     const before = store.mode
     store.setMode('show')
     deps.lockMode(true)
-    const banner = el('div', 'picasso-recovery')
-    banner.setAttribute('role', 'alert')
-    banner.append(el('span', 'picasso-recovery-text', t('Unsaved changes from {time} were recovered', {
+    const dialog = newDialog('picasso-history-dialog')
+    dialog.setAttribute('role', 'alertdialog')
+    dialog.addEventListener('cancel', (event) => { event.preventDefault() })
+    dialog.append(el('p', 'picasso-dialog-text', t('Unsaved changes from {time} were recovered', {
       time: new Date(found.at).toLocaleString(),
     })))
     const restore = document.createElement('button')
     restore.textContent = t('Restore')
     const discard = document.createElement('button')
     discard.textContent = t('Discard')
-    banner.append(restore, discard)
-    view.insertBefore(banner, body)
-    const close = (): void => { banner.remove(); deps.lockMode(false); offered = null }
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(discard, restore)
+    dialog.append(actions)
+    const close = (): void => { dialog.close(); deps.lockMode(false); offered = null }
     restore.addEventListener('click', () => {
       const recovered = history.restore(found)
       close()
@@ -160,6 +164,8 @@ export function createHistoryPanel(deps: HistoryPanelDeps): HistoryPanel {
       store.setMode(before)
       void history.discard(store.doc)
     })
+    showDialog(dialog)
+    restore.focus()
   }
 
   return {

@@ -19,17 +19,26 @@ const FADE_MS = 300
 
 export interface Messages {
   node: HTMLElement
-  say(message: Message): void
+  /** Say it. The returned function takes the message away again, for one
+   *  whose cause has gone. */
+  say(message: Message): () => void
 }
 
 export function createMessages(): Messages {
   const node = el('div', 'picasso-messages')
 
-  function say(message: Message): void {
+  function say(message: Message): () => void {
     const text = t(message.key, message.params ?? {})
     const item = el('div', `picasso-message ${message.persistent ? 'picasso-message-persistent' : 'picasso-message-transient'}`)
     item.setAttribute('role', message.persistent ? 'alert' : 'status')
-    item.append(el('span', 'picasso-message-text', text))
+    const body = el('div', 'picasso-message-body')
+    body.append(el('span', 'picasso-message-text', text))
+    if (message.details !== undefined && message.details.length > 0) {
+      const list = el('ul', 'picasso-message-details')
+      for (const line of message.details) list.append(el('li', '', line))
+      body.append(list)
+    }
+    item.append(body)
     if (message.persistent) {
       const close = el('button', 'picasso-message-close', '✕') as HTMLButtonElement
       close.type = 'button'
@@ -44,6 +53,7 @@ export function createMessages(): Messages {
     }
     // newest nearest the corner
     node.prepend(item)
+    return () => { item.remove() }
   }
 
   return { node, say }

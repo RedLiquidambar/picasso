@@ -5,6 +5,8 @@
 // fichier » may not, so it stays until it is dismissed. The choice is made
 // here, once, so no call site decides it with a flag it can get wrong.
 
+import type { OutOfBounds } from './board/layout.ts'
+
 /** How long a transient message stays before it fades, in milliseconds. */
 export const TRANSIENT_MS = 5000
 
@@ -14,6 +16,8 @@ export interface Message {
   key: string
   params?: Record<string, string>
   persistent: boolean
+  /** Already-worded lines listed under the message (what to look for). */
+  details?: string[]
 }
 
 /** What a save came to. The same strings as `save.ts`'s outcome. */
@@ -39,4 +43,49 @@ export function saveMessage(outcome: SaveOutcomeName): Message {
 /** A save that threw. Always persistent. */
 export function saveFailure(error: unknown): Message {
   return { key: 'Could not save: {error}', params: { error: String(error) }, persistent: true }
+}
+
+/** Words a message through the catalog: the shell's `t`, injected so this
+ *  module stays free of the DOM-bound i18n facade. */
+export type Say = (key: string, params?: Record<string, string>) => string
+
+/** An activity as a reader finds it again: its Day and timeline, its hours,
+ *  its number and name. */
+const findAgain = (o: OutOfBounds, say: Say): string =>
+  [
+    say('Day {n}', { n: String(o.dayOrdinal) }) + (o.trackLabel ? ` ${o.trackLabel}` : ''),
+    `${o.start}–${o.end}`,
+    [o.number, o.label].filter((x) => x !== null).join(' '),
+  ].join(' · ')
+
+/**
+ * What the grid cannot show, said out loud: activities past its hours, and
+ * Days that show no timeline at all. Silence here would let a reader believe
+ * the camp is all on screen when part of it is not — so each is persistent,
+ * until the leader dismisses it or the cause is gone. Empty when there is
+ * nothing to say.
+ */
+export function boardNotices(
+  layout: { outOfBounds: readonly OutOfBounds[]; days: readonly { ordinal: number; columnCount: number }[] },
+  say: Say,
+): Message[] {
+  const messages: Message[] = []
+  const outside = layout.outOfBounds
+  if (outside.length > 0) {
+    messages.push({
+      ...(outside.length === 1
+        ? { key: 'One activity falls outside the board’s hours and is not fully shown:' }
+        : { key: '{n} activities fall outside the board’s hours and are not fully shown:', params: { n: String(outside.length) } }),
+      persistent: true,
+      details: outside.map((o) => findAgain(o, say)),
+    })
+  }
+  for (const day of layout.days.filter((d) => d.columnCount === 0)) {
+    messages.push({
+      key: '{day} shows no timeline, so nothing on it is visible.',
+      params: { day: say('Day {n}', { n: String(day.ordinal) }) },
+      persistent: true,
+    })
+  }
+  return messages
 }

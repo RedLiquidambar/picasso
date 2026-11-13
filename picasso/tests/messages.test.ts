@@ -19,3 +19,27 @@ test('a save that worked fades; one that downloaded or failed waits to be read',
 test('a transient message stays five seconds', () => {
   assert.equal(TRANSIENT_MS, 5000)
 })
+
+import { boardNotices } from '../src/messages.ts'
+
+const say = (key: string, params: Record<string, string> = {}) =>
+  key.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? '')
+const outside = (label: string, dayOrdinal = 9) =>
+  ({ dayOrdinal, trackLabel: '2B', start: '06:30', end: '07:15', number: null, label }) as never
+
+test('what the grid cannot show becomes persistent messages, worded with the activities to look for', () => {
+  const none = boardNotices({ outOfBounds: [], days: [{ ordinal: 1, columnCount: 2 }] }, say)
+  assert.deepEqual(none, [])
+  const one = boardNotices({ outOfBounds: [outside('Réveil')], days: [] }, say)
+  assert.equal(one.length, 1)
+  assert.equal(one[0].persistent, true)
+  assert.equal(one[0].key, 'One activity falls outside the board’s hours and is not fully shown:')
+  assert.deepEqual(one[0].details, ['Day 9 2B · 06:30–07:15 · Réveil'])
+  const two = boardNotices({ outOfBounds: [outside('A'), outside('B')], days: [] }, say)
+  assert.deepEqual(two[0].params, { n: '2' })
+  assert.equal(two[0].details?.length, 2)
+  const empty = boardNotices({ outOfBounds: [], days: [{ ordinal: 3, columnCount: 0 }] }, say)
+  assert.deepEqual(empty.map((m) => [m.key, m.params, m.persistent]), [
+    ['{day} shows no timeline, so nothing on it is visible.', { day: 'Day 3' }, true],
+  ])
+})

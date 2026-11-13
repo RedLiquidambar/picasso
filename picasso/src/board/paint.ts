@@ -23,7 +23,7 @@ import { t } from '../i18n.ts'
 import { icon } from '../chrome/icons.ts'
 import { BLOCK_NAMES } from '../menu.ts'
 import { boxRect, boxRows } from './layout.ts'
-import type { BoardBlock, BoardBox, BoardLayout, BoardMode, OutOfBounds } from './layout.ts'
+import type { BoardBlock, BoardBox, BoardLayout, BoardMode } from './layout.ts'
 
 /** A count of rows, as the stylesheet's own vocabulary: it multiplies by
  *  `--row-height` (notes 240), so this file holds no pixels and no zoom. */
@@ -199,50 +199,11 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
     }
     area.append(paintBlock(block, view.mode === 'edit'))
   }
-  const notice = paintNotice(layout)
   // a planning with no Days would be an empty frame that looks broken:
   // it says so instead
   const main = layout.days.length > 0 ? board : el('p', 'board-empty', t('This planning has no days yet.'))
-  if (notice) frame.append(notice)
   frame.append(main, ...areas.values())
   return frame
-}
-
-/** An activity as a reader finds it again: its Day and timeline, its
- *  hours, its number and name. */
-const findAgain = (o: OutOfBounds) =>
-  [
-    t('Day {n}', { n: o.dayOrdinal }) + (o.trackLabel ? ` ${o.trackLabel}` : ''),
-    `${o.start}–${o.end}`,
-    [o.number, o.label].filter((x) => x !== null).join(' '),
-  ].join(' · ')
-
-/**
- * What the grid cannot show, said out loud: activities past its hours, and
- * Days that show no timeline at all. Silence here would let a reader
- * believe the camp is all on screen when part of it is not. Null when
- * there is nothing to say.
- */
-function paintNotice(layout: BoardLayout): HTMLElement | null {
-  const daysShowingNothing = layout.days.filter((d) => d.columnCount === 0)
-  const outside = layout.outOfBounds
-  if (daysShowingNothing.length === 0 && outside.length === 0) return null
-
-  const notice = el('div', 'board-notice')
-  notice.setAttribute('role', 'note')
-  if (outside.length > 0) {
-    notice.append(el('p', 'board-notice-title', outside.length === 1
-      ? t('One activity falls outside the board’s hours and is not fully shown:')
-      : t('{n} activities fall outside the board’s hours and are not fully shown:', { n: outside.length })))
-    const list = el('ul', 'board-notice-list')
-    for (const o of outside) list.append(el('li', '', findAgain(o)))
-    notice.append(list)
-  }
-  for (const day of daysShowingNothing) {
-    notice.append(el('p', 'board-notice-title',
-      t('{day} shows no timeline, so nothing on it is visible.', { day: t('Day {n}', { n: day.ordinal }) })))
-  }
-  return notice
 }
 
 /** One activity: a grid item over its column — or its Day's columns, for a
