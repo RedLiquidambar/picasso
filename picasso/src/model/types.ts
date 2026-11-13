@@ -159,6 +159,9 @@ export interface PlanningDoc {
    *  responsibles / metadata blocks sit and how they print. Optional and
    *  sparse: read it through resolveView, which applies the defaults. */
   view?: View
+  /** The planning's one free note, in the markdown subset the Notes bloc
+   *  renders. Optional and additive — absent when nothing was written. */
+  notes?: string
   /** Collaboration wiring (docs/collab-design.md) — an opaque passthrough
    *  here: the model preserves it, the sync layer owns its shape. */
   collab?: unknown

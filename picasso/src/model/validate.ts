@@ -5,7 +5,7 @@
 import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
-import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isRowHeight, isWidth } from './view.ts'
+import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
  *  `path` addresses the offending value the way you'd reach it in JS
@@ -148,6 +148,16 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
   checkOneOf(view.dateFormat, 'view.dateFormat', DATE_FORMATS, fail)
   checkSize(view.axisWidth, 'view.axisWidth', isWidth, `a width from ${WIDTH_RANGE.min} to ${WIDTH_RANGE.max}`, fail)
   checkSize(view.rowHeight, 'view.rowHeight', isRowHeight, `a row height from ${ROW_HEIGHT_RANGE.min} to ${ROW_HEIGHT_RANGE.max}`, fail)
+  const panels = view.panels
+  if (panels !== undefined && panels !== null) {
+    if (!isObject(panels)) fail('view.panels', 'expected an object')
+    else {
+      for (const place of BLOCK_PLACES) {
+        const { min, max } = panelRange(place)
+        checkSize(panels[place], `view.panels.${place}`, (v) => isPanelSize(place, v), `a size from ${min} to ${max}`, fail)
+      }
+    }
+  }
   const blocks = view.blocks
   if (blocks === undefined || blocks === null) return
   if (!isObject(blocks)) {
@@ -158,7 +168,7 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
     const block = blocks[name]
     const path = `view.blocks.${name}`
     if (block === undefined || block === null) continue
-    if (!checkShape(block, path, { show: 'boolean?' }, fail)) continue
+    if (!checkShape(block, path, { show: 'boolean?', order: 'number?' }, fail)) continue
     checkOneOf(block.place, `${path}.place`, BLOCK_PLACES, fail)
     checkOneOf(block.printOn, `${path}.printOn`, PRINT_ON, fail)
   }
@@ -274,6 +284,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
     checkShape(doc.theme, 'theme', { background: 'string?', color: 'string?', accent: 'string?' }, fail)
   }
   checkView(doc.view, fail)
+  checkField(doc.notes, 'notes', 'string?', fail)
 
   /** The entries of one top-level collection, each checked against `spec`
    *  and against its siblings' ids. */

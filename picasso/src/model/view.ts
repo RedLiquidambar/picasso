@@ -18,7 +18,7 @@ export const DATE_FORMATS = ['dd/mm/yyyy', 'Monday dd mmmm', 'day N', 'Monday'] 
 export type DateFormat = (typeof DATE_FORMATS)[number]
 
 /** The Board blocks a document places. */
-export const VIEW_BLOCKS = ['legend', 'responsibles', 'metadata'] as const
+export const VIEW_BLOCKS = ['legend', 'responsibles', 'metadata', 'notes'] as const
 export type ViewBlock = (typeof VIEW_BLOCKS)[number]
 
 /** Where a block sits. The place IS the orientation — a side block reads as
@@ -37,6 +37,10 @@ export interface BlockView {
   show?: boolean
   place?: BlockPlace
   printOn?: PrintOn
+  /** Its place among the blocs of one panel, smaller first. Absent = its
+   *  index in `VIEW_BLOCKS`, which is also the tie-break between two blocs
+   *  holding the same number (notes 303). */
+  order?: number
 }
 
 /** The `view` block as the file stores it — sparse, additive, optional. */
@@ -49,6 +53,10 @@ export interface View {
    *  leader reads it in points (notes 242). Absent = the default. */
   rowHeight?: number
   blocks?: Partial<Record<ViewBlock, BlockView>>
+  /** The size of each of the four panels around the board: a width in `ch`
+   *  for left and right, a height in `em` for top and bottom. Absent = the
+   *  stylesheet's (notes 304). */
+  panels?: Partial<Record<BlockPlace, number>>
 }
 
 /** The view with every default applied: what a renderer reads. */
@@ -59,22 +67,39 @@ export interface ResolvedView {
   /** `em`, or null for the board's own default row height. */
   rowHeight: number | null
   blocks: Record<ViewBlock, Required<BlockView>>
+  /** Each panel's size (`ch` or `em`, see `View.panels`), or null for the
+   *  stylesheet's own. */
+  panels: Record<BlockPlace, number | null>
 }
 
 /** The layout a block has when the document says nothing. The legend prints
  *  on every page so a multi-page picasso decodes without flipping back; the
- *  rest are reference, printed once. All below the grid, as in the real
- *  Excel picassos. */
-const DEFAULT_BLOCKS: Record<ViewBlock, Required<BlockView>> = {
+ *  rest are reference, printed once. À propos above the board, the
+ *  responsibles beside it, the legend below it (notes 300); the notes stay
+ *  hidden until asked for, and never print unless told to. */
+const DEFAULT_BLOCKS: Record<ViewBlock, Omit<Required<BlockView>, 'order'>> = {
   legend: { show: true, place: 'bottom', printOn: 'every-page' },
-  responsibles: { show: true, place: 'bottom', printOn: 'first-page' },
-  metadata: { show: true, place: 'bottom', printOn: 'first-page' },
+  responsibles: { show: true, place: 'right', printOn: 'first-page' },
+  metadata: { show: true, place: 'top', printOn: 'first-page' },
+  notes: { show: false, place: 'right', printOn: 'none' },
 }
 
 /** What a size may be: a hand-edited file holding more or less is reported
  *  rather than drawn. Widths in `ch`, the row height in `em`. */
 export const WIDTH_RANGE = { min: 2, max: 120 } as const
 export const ROW_HEIGHT_RANGE = { min: 0.5, max: 8 } as const
+/** A side panel's width in `ch`, a top or bottom one's height in `em`. */
+export const PANEL_WIDTH_RANGE = { min: 8, max: 120 } as const
+export const PANEL_HEIGHT_RANGE = { min: 2, max: 40 } as const
+
+/** The range a panel's size must fall in, which its place decides. */
+export const panelRange = (place: BlockPlace) =>
+  place === 'left' || place === 'right' ? PANEL_WIDTH_RANGE : PANEL_HEIGHT_RANGE
+/** True for a size the panel at `place` can have. */
+export const isPanelSize = (place: BlockPlace, v: unknown): v is number => {
+  const { min, max } = panelRange(place)
+  return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max
+}
 
 /** True for a width a column can have. */
 export const isWidth = (v: unknown): v is number =>
@@ -95,14 +120,20 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
   const view = doc.view ?? {}
   const stored = view.blocks ?? {}
   const blocks = {} as Record<ViewBlock, Required<BlockView>>
-  for (const block of VIEW_BLOCKS) {
+  VIEW_BLOCKS.forEach((block, index) => {
     const own = stored[block] ?? {}
     const fallback = DEFAULT_BLOCKS[block]
     blocks[block] = {
       show: own.show ?? fallback.show,
       place: own.place ?? fallback.place,
       printOn: own.printOn ?? fallback.printOn,
+      order: typeof own.order === 'number' && Number.isFinite(own.order) ? own.order : index,
     }
+  })
+  const panels = {} as Record<BlockPlace, number | null>
+  for (const place of BLOCK_PLACES) {
+    const size = view.panels?.[place]
+    panels[place] = isPanelSize(place, size) ? size : null
   }
   return {
     dateFormat: view.dateFormat ?? (doc.startDate == null ? 'day N' : 'Monday dd mmmm'),
@@ -112,7 +143,15 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
     axisWidth: isWidth(view.axisWidth) ? view.axisWidth : null,
     rowHeight: isRowHeight(view.rowHeight) ? view.rowHeight : null,
     blocks,
+    panels,
   }
+}
+
+/** The blocs in the order a panel lists them: by `order`, `VIEW_BLOCKS`
+ *  breaking a tie. */
+export function blocksInOrder(view: ResolvedView): ViewBlock[] {
+  return [...VIEW_BLOCKS].sort((a, b) =>
+    view.blocks[a].order - view.blocks[b].order || VIEW_BLOCKS.indexOf(a) - VIEW_BLOCKS.indexOf(b))
 }
 
 /** Throws unless `value` is one of `set`. */
@@ -145,7 +184,7 @@ export function setDateFormat(doc: PlanningDoc, dateFormat: DateFormat | null): 
 }
 
 /**
- * Change any of one block's `show`, `place` and `printOn`. Only what is
+ * Change any of one block's `show`, `place`, `printOn` and `order`. Only what is
  * given is written; the rest keeps whatever the file held (or its default),
  * and fields this build doesn't know survive untouched.
  */
@@ -154,14 +193,18 @@ export function setBlockView(doc: PlanningDoc, block: ViewBlock, change: BlockVi
   if (change.show !== undefined) assertOneOf(change.show, [true, false], 'show')
   if (change.place !== undefined) assertOneOf(change.place, BLOCK_PLACES, 'block place')
   if (change.printOn !== undefined) assertOneOf(change.printOn, PRINT_ON, 'printOn')
+  if (change.order !== undefined && !(typeof change.order === 'number' && Number.isFinite(change.order))) {
+    throw new Error(`picasso model: order ${JSON.stringify(change.order)} is not a finite number`)
+  }
   const view = doc.view ?? {}
   const blocks = view.blocks ?? {}
-  // only the three known fields, whatever else an untyped caller hands over:
+  // only the four known fields, whatever else an untyped caller hands over:
   // nothing but layout intent may reach the file
   const defined: BlockView = {}
   if (change.show !== undefined) defined.show = change.show
   if (change.place !== undefined) defined.place = change.place
   if (change.printOn !== undefined) defined.printOn = change.printOn
+  if (change.order !== undefined) defined.order = change.order
   return withView(doc, { ...view, blocks: { ...blocks, [block]: { ...(blocks[block] ?? {}), ...defined } } })
 }
 
@@ -188,5 +231,21 @@ export function setRowHeight(doc: PlanningDoc, height: number | null): PlanningD
     assertSize(isRowHeight(height), height, 'row height', ROW_HEIGHT_RANGE)
     view.rowHeight = height
   }
+  return withView(doc, view)
+}
+
+/** The size of one panel — `ch` wide for left and right, `em` high for top
+ *  and bottom — or back to the stylesheet's with null. */
+export function setPanelSize(doc: PlanningDoc, place: BlockPlace, size: number | null): PlanningDoc {
+  assertOneOf(place, BLOCK_PLACES, 'panel')
+  const view: View & Record<string, unknown> = { ...(doc.view ?? {}) }
+  const panels = { ...(view.panels ?? {}) }
+  if (size === null) delete panels[place]
+  else {
+    assertSize(isPanelSize(place, size), size, `${place} panel size`, panelRange(place))
+    panels[place] = size
+  }
+  if (Object.keys(panels).length === 0) delete view.panels
+  else view.panels = panels
   return withView(doc, view)
 }

@@ -53,7 +53,7 @@ import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, setHeaderFieldType } from './model.ts'
-import type { FieldType } from './model.ts'
+import type { FieldScope, FieldType } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -271,7 +271,7 @@ export interface EditorStore {
    *  a Track's — as ONE undo entry. Returns the new field's id, or null: in
    *  show mode, mid-gesture or with a card or cell open, or for a title that
    *  is empty once trimmed (notes 260). */
-  addField(scope: 'day' | 'track', title: string, type: FieldType): string | null
+  addField(scope: FieldScope, title: string, type: FieldType): string | null
   /** Change what a row holds. The values go, with the retype, as one entry;
    *  none at all when the type is already so (notes 252). */
   retypeField(fieldId: string, type: FieldType): boolean

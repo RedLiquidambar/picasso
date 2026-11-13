@@ -365,6 +365,7 @@ const BLOCK_TITLES: Record<BoardBlock['kind'], () => string> = {
   legend: () => t('Legend'),
   responsibles: () => t('Responsibles'),
   metadata: () => t('About this camp'),
+  notes: () => t('Notes'),
 }
 
 /** One block. Its place IS its orientation: beside the grid it is a list,
@@ -396,6 +397,10 @@ function paintBlock(block: BoardBlock): HTMLElement {
       for (const entry of block.entries) {
         item().append(el('span', 'board-muted', entry.name), el('span', '', entry.text))
       }
+      break
+    case 'notes':
+      // raw text through textContent until the notes slice renders it
+      list.append(el('li', 'board-block-entry board-block-note', block.text))
       break
   }
   node.append(list)

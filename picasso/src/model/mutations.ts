@@ -150,6 +150,55 @@ export function setSlotMinutes(doc: PlanningDoc, minutes: number): PlanningDoc {
   return { ...doc, grid: { ...doc.grid, slotMinutes: minutes } }
 }
 
+/** Minutes from midnight of an "HH:MM" the caller has already checked. */
+const minutesOfTime = (time: TimeOfDay): number => {
+  const [h, m] = time.split(':').map(Number)
+  return h * 60 + m
+}
+
+/** The camp's hours a planning may have: at least an hour and at most a
+ *  day, the end after the start. The day's cap is what forbids 01:00 → 02:00
+ *  of the next day — a grid may not show the same clock hour twice. */
+export const HOURS_SPAN = { min: 60, max: 24 * 60 } as const
+
+const TIME_SHAPE = /^(?:[01]\d|2[0-3]):[0-5]\d$|^24:00$/
+
+/** How many activities would sit outside a grid running from `start` to
+ *  `end` — what the hours control counts while a leader types, so the shell
+ *  never reimplements the test. An activity ending exactly on the edge is
+ *  inside. */
+export function activitiesOutsideHours(doc: PlanningDoc, start: TimeOfDay, end: TimeOfDay): number {
+  return doc.activities.filter((a) => a.start < start || a.end > end).length
+}
+
+/**
+ * The camp's hours: the first and last line of the grid, whatever the row
+ * span (notes 315). Pure; throws on a span under an hour or over a day, on
+ * a start that is not within its day, and — naming how many — when an
+ * existing activity would fall outside the new range.
+ */
+export function setGridHours(doc: PlanningDoc, startTime: TimeOfDay, endTime: TimeOfDay): PlanningDoc {
+  for (const time of [startTime, endTime]) {
+    if (!TIME_SHAPE.test(time)) throw new Error(`picasso model: ${JSON.stringify(time)} is not an "HH:MM" time`)
+  }
+  if (startTime === '24:00') throw new Error('picasso model: the grid cannot start at 24:00')
+  const span = minutesOfTime(endTime) - minutesOfTime(startTime)
+  if (span < HOURS_SPAN.min) throw new Error(`picasso model: the hours ${startTime}–${endTime} span less than an hour`)
+  if (span > HOURS_SPAN.max) throw new Error(`picasso model: the hours ${startTime}–${endTime} span more than 24 hours`)
+  const outside = activitiesOutsideHours(doc, startTime, endTime)
+  if (outside > 0) {
+    throw new Error(`picasso model: the hours ${startTime}–${endTime} would leave ${outside} ${outside === 1 ? 'activity' : 'activities'} outside the grid`)
+  }
+  return { ...doc, grid: { ...doc.grid, startTime, endTime } }
+}
+
+/** The planning's note, or none with null or an empty text — so clearing it
+ *  gives back the document it was. */
+export function setNotes(doc: PlanningDoc, notes: string | null): PlanningDoc {
+  const { notes: _was, ...rest } = doc
+  return notes === null || notes === '' ? rest : { ...rest, notes }
+}
+
 /** A Track's width in `ch`, on every Day at once, or back to the default
  *  with null. Pure; a width outside the range a column can have throws. */
 export function setTrackWidth(doc: PlanningDoc, trackId: string, width: number | null): PlanningDoc {

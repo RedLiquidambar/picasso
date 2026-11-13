@@ -39,7 +39,7 @@ export type MenuAction =
   | { kind: 'day-remove'; at: 'start' | 'end' }
   | { kind: 'date-format'; format: DateFormat }
   | { kind: 'tracks-dialog' }
-  | { kind: 'field-add'; scope: 'day' | 'track' }
+  | { kind: 'field-add'; scope: 'day' | 'track' | 'planning' }
   | { kind: 'field-rename'; fieldId: string }
   | { kind: 'field-type'; fieldId: string; type: FieldType }
   | { kind: 'field-remove'; fieldId: string }

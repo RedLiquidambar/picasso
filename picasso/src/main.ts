@@ -872,7 +872,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  cannot be made without. Enter creates, Escape abandons, an empty title
    *  is refused with the card's shake and ring (notes 260). The scope was
    *  chosen by the menu item, and cannot change afterwards. */
-  function askNewField(scope: 'day' | 'track'): void {
+  function askNewField(scope: 'day' | 'track' | 'planning'): void {
     const dialog = newDialog('picasso-field-dialog')
     const form = document.createElement('form')
     form.method = 'dialog'

@@ -27,6 +27,7 @@ export const FR: Record<string, string> = {
   'Legend': 'Légende',
   'Responsibles': 'Responsables',
   'About this camp': 'Le camp',
+  'Notes': 'Notes',
 
   'Edit mode': 'Mode édition',
   'Switch to edit mode to change this planning':

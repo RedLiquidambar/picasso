@@ -357,12 +357,22 @@ défaut à la lecture.
   (0,5 à 8) — relative à la police pour que le zoom l'emporte avec lui ;
   un chef la lit en points. Absents = les valeurs par défaut de la feuille
   de style ; jamais écrits dans un planning neuf.
-- `blocks.legend`, `blocks.responsibles`, `blocks.metadata`, chacun
-  `{ show?, place?, printOn? }` : `place` ∈ `top` | `bottom` | `left` |
-  `right` (la place *est* l'orientation : liste verticale sur le côté,
-  bande horizontale en haut ou en bas) et `printOn` ∈ `first-page` |
-  `every-page` | `none`. Par défaut tous affichés en bas ; la légende
-  imprimée sur chaque page, le reste sur la première.
+- `blocks.legend`, `blocks.responsibles`, `blocks.metadata`, `blocks.notes`,
+  chacun `{ show?, place?, printOn?, order? }` : `place` ∈ `top` | `bottom` |
+  `left` | `right` (la place *est* l'orientation : liste verticale sur le
+  côté, bande horizontale en haut ou en bas) et `printOn` ∈ `first-page` |
+  `every-page` | `none`. `order` (un nombre) range les blocs d'un même
+  panneau, le plus petit d'abord ; absent = le rang du bloc dans la liste
+  ci-dessus, qui départage aussi les égalités. Par défaut : À propos
+  (`metadata`) en haut, Responsables à droite, Légende en bas, Notes masquées
+  (à droite, jamais imprimées) ; la légende imprimée sur chaque page, le reste
+  sur la première.
+- `panels` : la taille de chacun des quatre panneaux autour du Board —
+  `left` et `right` en largeur (`ch`, 8 à 120), `top` et `bottom` en hauteur
+  (`em`, 2 à 40). Absente = celle de la feuille de style.
+
+`notes` (à la racine du planning, optionnel) est l'unique note libre du
+planning, en texte brut — le bloc Notes la rend en sous-ensemble de markdown.
 
 Le confort du lecteur — zoom, défilement, thème clair/sombre, panneaux
 repliés — n'entre **jamais** dans le format : il vit en `localStorage`

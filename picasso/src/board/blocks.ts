@@ -4,7 +4,7 @@
 // reader and every printout sees it where it was designed (spec:
 // .scratch/picasso-board-render/, ticket 06).
 
-import { resolveView } from '../model.ts'
+import { blocksInOrder, resolveView } from '../model.ts'
 import type { BlockPlace, PlanningDoc, PrintOn } from '../model.ts'
 import { inkOn } from './ink.ts'
 import type { Ink } from './ink.ts'
@@ -42,14 +42,25 @@ export type BoardBlock =
   | Placed & { kind: 'legend'; entries: LegendEntry[] }
   | Placed & { kind: 'responsibles'; entries: ResponsibleEntry[] }
   | Placed & { kind: 'metadata'; entries: MetadataEntry[] }
+  /** The planning's note, raw: the text a leader wrote, '' when none. */
+  | Placed & { kind: 'notes'; text: string }
+
+/** Where the blocs are wanted: on the screen, or on paper. */
+export type Surface = 'screen' | 'paper'
 
 /**
- * The blocks to draw, in the order of `VIEW_BLOCKS`. A block the document
- * hides is absent; so is one with nothing to list — an empty legend on a
- * fresh planning explains nothing and only takes room.
+ * The blocks to draw, panel by panel in the order the document gives them
+ * (`order`, then `VIEW_BLOCKS`). A block the document hides is absent.
+ * Whether a block with nothing to say is drawn depends on the surface, and
+ * this is the one place that says so (notes 298, 299): on paper every empty
+ * block is dropped — a blank box on a printout reads as a mistake; on screen
+ * a block you can type into shows even when empty, and only the two that
+ * fill themselves — the legend, the responsibles — stay out until they have
+ * entries.
  */
-export function boardBlocks(doc: PlanningDoc, find: Lookup): BoardBlock[] {
-  const { blocks: view } = resolveView(doc)
+export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = 'screen'): BoardBlock[] {
+  const resolved = resolveView(doc)
+  const { blocks: view } = resolved
   const placed = (kind: keyof typeof view): Placed => ({ place: view[kind].place, printOn: view[kind].printOn })
 
   // every activity counts, including one on a Track its Day hides: it is
@@ -74,10 +85,15 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup): BoardBlock[] {
     return text === '' ? [] : [{ name: field.name, text }]
   })
 
-  const all: BoardBlock[] = [
-    { kind: 'legend', ...placed('legend'), entries: legend },
-    { kind: 'responsibles', ...placed('responsibles'), entries: responsibles },
-    { kind: 'metadata', ...placed('metadata'), entries: metadata },
-  ]
-  return all.filter((b) => view[b.kind].show && b.entries.length > 0)
+  const all: Record<BoardBlock['kind'], BoardBlock> = {
+    legend: { kind: 'legend', ...placed('legend'), entries: legend },
+    responsibles: { kind: 'responsibles', ...placed('responsibles'), entries: responsibles },
+    metadata: { kind: 'metadata', ...placed('metadata'), entries: metadata },
+    notes: { kind: 'notes', ...placed('notes'), text: doc.notes ?? '' },
+  }
+  const derived = (kind: BoardBlock['kind']) => kind === 'legend' || kind === 'responsibles'
+  const isEmpty = (b: BoardBlock) => b.kind === 'notes' ? b.text.trim() === '' : b.entries.length === 0
+  return blocksInOrder(resolved)
+    .map((kind) => all[kind])
+    .filter((b) => view[b.kind].show && (!isEmpty(b) || (surface === 'screen' && !derived(b.kind))))
 }

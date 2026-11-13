@@ -5,10 +5,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { boardBlocks } from '../src/board/blocks.ts'
+import { lookup } from '../src/board/lookup.ts'
 import { layoutBoard } from '../src/board/layout.ts'
 import {
   addActivity, addCategory, addHeaderField, addResponsible, addTeam, hideTrack, setBlockView,
-  setPlanningFieldValue, setResponsibleMembers,
+  setNotes, setPlanningFieldValue, setResponsibleMembers,
 } from '../src/model.ts'
 import type { PlanningDoc, ViewBlock } from '../src/model.ts'
 import { SHOW, camp, last } from './board-fixtures.ts'
@@ -78,11 +80,11 @@ test('the metadata block shows the planning’s filled fields by name, reference
   ])
 })
 
-test('with no view block, all three sit below the grid at their defaults', () => {
+test('with no view block, the blocs sit at their defaults and the notes stay hidden', () => {
   assert.deepEqual(layoutBoard(furnished(), SHOW).blocks.map((b) => [b.kind, b.place, b.printOn]), [
     ['legend', 'bottom', 'every-page'],
-    ['responsibles', 'bottom', 'first-page'],
-    ['metadata', 'bottom', 'first-page'],
+    ['responsibles', 'right', 'first-page'],
+    ['metadata', 'top', 'first-page'],
   ])
 })
 
@@ -91,7 +93,7 @@ test('each block carries the placement and printing the document declares', () =
   doc = setBlockView(doc, 'metadata', { place: 'top', printOn: 'every-page' })
   assert.deepEqual(layoutBoard(doc, SHOW).blocks.map((b) => [b.kind, b.place, b.printOn]), [
     ['legend', 'right', 'every-page'],
-    ['responsibles', 'bottom', 'first-page'],
+    ['responsibles', 'right', 'first-page'],
     ['metadata', 'top', 'every-page'],
   ])
 })
@@ -101,9 +103,33 @@ test('a hidden block is not laid out', () => {
   assert.deepEqual(layoutBoard(doc, SHOW).blocks.map((b) => b.kind), ['legend', 'metadata'])
 })
 
-test('a block with nothing to list is not laid out', () => {
+const fresh = () => camp(1, [''])
+const kinds = (doc: PlanningDoc, surface?: 'screen' | 'paper') => boardBlocks(doc, lookup(doc), surface).map((b) => b.kind)
+
+test('on screen a shown writing bloc is laid out empty; the derived two wait for entries', () => {
   // a fresh planning: no Category used, nobody listed, no field filled
-  assert.deepEqual(layoutBoard(camp(1, ['']), SHOW).blocks, [])
+  assert.deepEqual(kinds(fresh()), ['metadata'])
+  // the notes show empty once shown: somewhere to type the first word
+  assert.deepEqual(kinds(setBlockView(fresh(), 'notes', { show: true })), ['metadata', 'notes'])
+  // …and a hidden writing bloc is still absent
+  assert.deepEqual(kinds(setBlockView(fresh(), 'metadata', { show: false })), [])
+})
+
+test('on paper every empty bloc is dropped, and a filled one stays', () => {
+  const shown = setBlockView(fresh(), 'notes', { show: true })
+  assert.deepEqual(kinds(shown, 'paper'), [])
+  assert.deepEqual(kinds(setNotes(shown, '   \n'), 'paper'), [])
+  assert.deepEqual(kinds(setNotes(shown, 'confirmer les aînés'), 'paper'), ['notes'])
+  assert.deepEqual(kinds(furnished(), 'paper'), ['legend', 'responsibles', 'metadata'])
+})
+
+test('the notes bloc carries the planning’s text, and blocs follow the document’s order', () => {
+  let doc = setNotes(setBlockView(furnished(), 'notes', { show: true }), 'demander le matériel')
+  const notes = boardBlocks(doc, lookup(doc)).find((b) => b.kind === 'notes')
+  assert.equal(notes?.kind === 'notes' && notes.text, 'demander le matériel')
+  assert.deepEqual(kinds(doc), ['legend', 'responsibles', 'metadata', 'notes'])
+  doc = setBlockView(doc, 'notes', { order: -1 })
+  assert.deepEqual(kinds(doc), ['notes', 'legend', 'responsibles', 'metadata'])
 })
 
 test('dangling references in a hand-edited file drop out of the blocks rather than crash', () => {
