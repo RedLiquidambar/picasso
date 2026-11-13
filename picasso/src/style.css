@@ -208,20 +208,30 @@ body {
   min-width: 0;
 }
 
-/* The zoom, under the board's scrollbar at the right (notes 238). */
+/* The zoom: a small box floating over the planning's bottom-right corner,
+   inside its scrollbars. It belongs to the planning block, not the page, so it
+   is a child of the frame, drawn in the board's own grid area (notes 238). */
 .picasso-zoom {
+  grid-area: board;
+  align-self: end;
+  justify-self: end;
+  z-index: 6;
+  margin: 0 18px 18px 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 0.4rem;
-  padding: 0.15rem 0.75rem;
-  border-top: 1px solid var(--line);
+  padding: 0.2rem 0.5rem;
+  background: var(--chrome);
+  border: 1px solid var(--day-edge);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
   font-size: 0.8rem;
   color: var(--muted);
 }
-.picasso-zoom .picasso-readout { flex: 1; text-align: left; font-size: 0.8rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.picasso-zoom-range { width: 9rem; }
-.picasso-zoom-value { min-width: 3.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.picasso-zoom .picasso-readout { max-width: 22rem; text-align: left; font-size: 0.8rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.picasso-zoom .picasso-readout:empty { display: none; }
+.picasso-zoom-range { width: 7rem; }
+.picasso-zoom-value { min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
 .picasso-zoom-step { padding: 0 0.5rem; }
 
 @media print { .picasso-zoom { display: none; } }
@@ -459,7 +469,11 @@ body {
   align-items: stretch;
   overflow: hidden;
   background: var(--chrome);
-  border-bottom: 1px solid var(--line);
+  /* a firm edge and a soft shadow under it: where the ruban ends must be plain */
+  border-bottom: 1px solid color-mix(in srgb, var(--day-edge) 80%, transparent);
+  box-shadow: 0 2px 5px rgb(0 0 0 / 0.14);
+  position: relative;
+  z-index: 2;
 }
 .picasso-group {
   flex: none;
@@ -1477,11 +1491,16 @@ body {
 
 /* the Notes bloc: the rendered note, and the textarea that replaces it while
    it is focused. Long words break rather than widen the panel. */
-.board-block-note { display: block; overflow-wrap: anywhere; }
-.board-notes-view { min-height: 1.4em; border-radius: 4px; }
+.board-block-notes { flex: 1 1 16rem; display: flex; flex-direction: column; }
+.board-block-notes .board-block-entries { flex: 1; flex-direction: column; flex-wrap: nowrap; min-height: 0; }
+.board-block-note { flex: 1; display: flex; flex-direction: column; overflow-wrap: anywhere; min-height: 0; }
+/* the whole surface of the bloc is the field: padding, not margin, so a click
+   under the text is still a click on the note */
+.board-notes-view { flex: 1; min-height: 4em; padding: 0.3em 0.5em; border-radius: 4px; }
+.board-notes-view > :last-child { margin-bottom: 0; }
 .board-editing .board-notes-view { cursor: text; outline-offset: 2px; }
 .board-editing .board-notes-view:hover { box-shadow: 0 0 0 1px var(--line); }
-.board-notes-input { display: none; box-sizing: border-box; width: 100%; min-height: 6em; resize: vertical; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--selected); border-radius: 4px; padding: 0.3em 0.5em; }
+.board-notes-input { display: none; box-sizing: border-box; flex: 1; width: 100%; min-height: 6em; resize: none; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--selected); border-radius: 4px; padding: 0.3em 0.5em; }
 .board-block-note.board-notes-editing .board-notes-view { display: none; }
 .board-block-note.board-notes-editing .board-notes-input { display: block; }
 .board-md-para, .board-md-heading, .board-md-quote, .board-md-list { margin: 0 0 0.4em; }

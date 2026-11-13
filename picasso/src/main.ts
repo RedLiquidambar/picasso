@@ -181,6 +181,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   zoomIn.title = zoomIn.ariaLabel = t('Zoom in')
   zoomRange.ariaLabel = t('Zoom')
   strip.append(readout, zoomOut, zoomRange, zoomIn, zoomValue)
+  // the frame is replaced on every repaint: the box moves into the new one
+  const mountStrip = (): void => { board.append(strip) }
+  mountStrip()
   let zoom = openingZoom(modeMemory)
   /** Zoom is one property on the root, so the board is never repainted: the
    *  stylesheet reflows it. The view keeps its top-left (notes 243) — every
@@ -206,7 +209,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   zoomOut.addEventListener('click', () => setZoom(zoom - ZOOM_STEP))
   zoomIn.addEventListener('click', () => setZoom(zoom + ZOOM_STEP))
   zoomRange.addEventListener('input', () => setZoom(Number(zoomRange.value)))
-  view.append(bar.node, ruban.node, body, strip, messages.node)
+  view.append(bar.node, ruban.node, body, messages.node)
   setZoom(zoom)
   sayState()
 
@@ -647,10 +650,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   // ── the Notes bloc: a textarea while focused, the rendered note otherwise.
   // The blur commits, as one undo entry; Escape gives the typing up. ──
-  const grow = (input: HTMLTextAreaElement): void => {
-    input.style.height = 'auto'
-    input.style.height = `${input.scrollHeight + 2}px`
-  }
   view.addEventListener('focusin', (event) => {
     const shown = event.target instanceof HTMLElement && event.target.matches('.board-notes-view[data-notes]') ? event.target : null
     if (shown === null || store.mode !== 'edit') return
@@ -659,10 +658,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (!wrap || !input) return
     wrap.classList.add('board-notes-editing')
     input.focus()
-    grow(input)
-  })
-  view.addEventListener('input', (event) => {
-    if (event.target instanceof HTMLTextAreaElement && event.target.classList.contains('board-notes-input')) grow(event.target)
   })
   view.addEventListener('focusout', (event) => {
     const input = event.target
@@ -1554,6 +1549,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const before = reshaped ? measure(wasCols, wasLayout.spanMinutes) : null
     board.replaceWith(next)
     board = next
+    mountStrip()
     const now = next.querySelector('.board')
     if (now) { now.scrollLeft = left; now.scrollTop = top }
     // A change of the board's SHAPE — a column's width, the rows' span or
