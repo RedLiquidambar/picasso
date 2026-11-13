@@ -1377,3 +1377,6 @@ body {
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+
+/* the Notes bloc, raw until the notes slice renders it: lines kept, long words broken */
+.board-block-note { white-space: pre-wrap; overflow-wrap: anywhere; }
