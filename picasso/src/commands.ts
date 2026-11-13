@@ -14,6 +14,7 @@
 // reading the page cannot catch (notes 275, 276).
 
 import type { BoardMode } from './board/layout.ts'
+import { bindingOf, keyboardLines } from './keymap.ts'
 
 // ── the table ────────────────────────────────────────────────────────────
 
@@ -85,14 +86,14 @@ const NEEDS_SELECTION = 'Select an activity first'
 export function commandGroups(state: CommandState): CommandGroup[] {
   const editing = state.mode === 'edit'
   const live = (
-    id: CommandId, label: string, icon: IconName, size: Command['size'], binding: string | null = null,
+    id: CommandId, label: string, icon: IconName, size: Command['size'],
     gate: { needs?: 'edit' | 'selection' } = {},
   ): Command => {
     const blocked = gate.needs === 'edit' && !editing ? NEEDS_EDIT
       : gate.needs === 'selection' && state.selected === 0 ? NEEDS_SELECTION : undefined
     return {
       id, label, icon, size, enabled: blocked === undefined, ...(blocked === undefined ? {} : { reason: blocked }),
-      action: { kind: id } as CommandAction, binding,
+      action: { kind: id } as CommandAction, binding: bindingOf(id),
     }
   }
   const dead = (id: CommandId, label: string, icon: IconName, size: Command['size']): Command => ({
@@ -104,7 +105,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     {
       id: 'file', label: 'File', commands: [
         live('new-planning', 'New picasso', 'new', 'small'),
-        live('save', 'Save', 'save', 'big', 'Ctrl+S'),
+        live('save', 'Save', 'save', 'big'),
         live('save-as', 'Save as…', 'save-as', 'small'),
         live('history', 'History…', 'history', 'small'),
       ],
@@ -119,7 +120,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     },
     {
       id: 'activity', label: 'Activity', commands: [
-        live('create', 'New activity', 'add', 'big', 'N', { needs: 'selection' }),
+        live('create', 'New activity', 'add', 'big', { needs: 'selection' }),
         dead('responsibles', 'Responsibles…', 'responsible', 'small'),
         dead('categories', 'Categories…', 'category', 'small'),
         dead('teams', 'Teams…', 'team', 'small'),
@@ -129,12 +130,12 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     },
     {
       id: 'display', label: 'Display', commands: [
-        live('arrange', 'Arrange the blocks', 'arrange', 'big', null, edit),
-        live('blocks', 'Blocks', 'blocks', 'small', null, edit),
-        live('time-scale', 'Time scale', 'scale', 'small', null, edit),
-        live('row-height', 'Row height', 'row-height', 'small', null, edit),
-        live('axis-width', 'Axis width', 'axis-width', 'small', null, edit),
-        live('date-format', 'Date format', 'date-format', 'small', null, edit),
+        live('arrange', 'Arrange the blocks', 'arrange', 'big', edit),
+        live('blocks', 'Blocks', 'blocks', 'small', edit),
+        live('time-scale', 'Time scale', 'scale', 'small', edit),
+        live('row-height', 'Row height', 'row-height', 'small', edit),
+        live('axis-width', 'Axis width', 'axis-width', 'small', edit),
+        live('date-format', 'Date format', 'date-format', 'small', edit),
         live('theme', 'Theme', 'theme', 'small'),
       ],
     },
@@ -157,40 +158,16 @@ export function commandGroups(state: CommandState): CommandGroup[] {
 
 // ── the shortcut sheet ───────────────────────────────────────────────────
 
-/** A key that does something with no button anywhere: the clipboard, the
- *  held letters, the arrows. Held in the table's module so the sheet has ONE
- *  source for every key the app answers to. */
-export interface KeyboardBinding {
-  label: string
-  binding: string
-}
-
-export const KEYBOARD_ONLY: readonly KeyboardBinding[] = [
-  { label: 'Undo', binding: 'Ctrl+Z' },
-  { label: 'Redo', binding: 'Ctrl+Y' },
-  { label: 'Redo', binding: 'Ctrl+Shift+Z' },
-  { label: 'Cut', binding: 'Ctrl+X' },
-  { label: 'Copy selection', binding: 'Ctrl+C' },
-  { label: 'Paste', binding: 'Ctrl+V' },
-  { label: 'Edit…', binding: 'Enter' },
-  { label: 'Delete', binding: 'Delete' },
-  { label: 'Move an activity', binding: 'D + arrows' },
-  { label: 'Resize an activity', binding: 'E + arrows' },
-  { label: 'Copy an activity', binding: 'C + arrows' },
-  { label: 'Walk the selection', binding: 'Arrows' },
-  { label: 'Extend the selection', binding: 'Shift + arrows' },
-  { label: 'Give up the gesture', binding: 'Escape' },
-]
-
 export interface SheetSection {
   /** The group's title, or 'Keyboard' for the keys with no button. */
   title: string
-  rows: KeyboardBinding[]
+  rows: { label: string; binding: string }[]
 }
 
 /** The shortcut sheet: every binding of the table, section by section, then
- *  the keys that have no button. Generated from the groups handed in — which
- *  is the point: a sheet written by hand is one nobody updates. Sections
+ *  the keys that have no button — which come from the keymap (`keymap.ts`),
+ *  the one table the keyboard handler runs on. A sheet written by hand is one
+ *  nobody updates. Sections
  *  without a binding are left out. */
 export function shortcutSheet(groups: readonly CommandGroup[]): SheetSection[] {
   const sections: SheetSection[] = groups
@@ -199,7 +176,7 @@ export function shortcutSheet(groups: readonly CommandGroup[]): SheetSection[] {
       rows: g.commands.flatMap((c) => (c.binding === null ? [] : [{ label: c.label, binding: c.binding }])),
     }))
     .filter((s) => s.rows.length > 0)
-  return [...sections, { title: 'Keyboard', rows: [...KEYBOARD_ONLY] }]
+  return [...sections, { title: 'Keyboard', rows: keyboardLines() }]
 }
 
 // ── the accordion ────────────────────────────────────────────────────────

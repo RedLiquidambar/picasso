@@ -2741,3 +2741,32 @@ piste », « Modifier les pistes », « Afficher/masquer des pistes ».
 **Portée :** `picasso/src/cell.ts`, `store.ts`, `menu.ts`, `menu-ui.ts`,
 `main.ts`, `board/header.ts`, `layout.ts`, `paint.ts`, `model/fields.ts`,
 `model/mutations.ts`, `style.css`, `locale-fr.ts`, `dev/sample-camp.ts`.
+
+## 2026-11-13 — Les touches du Board sont une table, et la feuille des raccourcis la lit
+
+Tranche du ruban, ticket 02. La feuille des raccourcis devait « ne pas pouvoir
+dériver » (note 278) ; or les touches sans bouton (annuler, le presse-papiers,
+`D`/`E`/`C` + flèches…) vivaient dans une chaîne de `if` de `main.ts`, et la
+feuille dans une liste tapée à côté : deux choses à tenir égales à la main.
+
+- **`picasso/src/keymap.ts`** (pur, dans le projet sans DOM) : chaque ligne de
+  `KEYMAP` porte sa règle (`match(touche, lettres tenues)` → des *intentions*,
+  données) et les lignes que la feuille imprime, chacune avec une touche
+  d'exemple. Un test repasse chaque exemple dans la règle de sa ligne : changer
+  une règle sans la feuille, ou l'inverse, casse un test.
+- **`main.ts` n'a plus de règles de touches** : il fabrique un `KeyPress` depuis
+  l'évènement (seul endroit qui connaît la cible : champ, bouton), puis exécute
+  les intentions ; la première que le store *prend* supprime la touche du
+  navigateur. Le repli « `E` + → refusé = marcher » est une seconde intention
+  dans la liste, pas un cas de plus dans la chaîne.
+- **`commands.ts` lit la même table** : le raccourci d'une commande est
+  `bindingOf(id)`, et la feuille ajoute les lignes sans commande.
+- **Écarts de comportement, voulus** : `Ctrl+D` ne « tient » plus `D` (c'est le
+  marque-page du navigateur) ; sous `D`+`E` tenus ensemble, un `E`+→ refusé ne
+  retombe plus sur le déplacement. Backspace figure désormais dans la feuille.
+- **Hors table** : les touches de la fiche et des cellules d'en-tête, contextes
+  modaux qui arrêtent leurs touches avant le Board (note 154) ; leur feuille
+  éventuelle sera une seconde table du même genre, pas un cas de celle-ci.
+
+**Portée :** `picasso/src/keymap.ts`, `commands.ts`, `main.ts`, `tests/keymap.test.ts`,
+`tests/commands.test.ts`, `docs/architecture.md`.

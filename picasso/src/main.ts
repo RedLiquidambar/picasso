@@ -35,7 +35,9 @@ import { showMenu } from './menu-ui.ts'
 import type { MenuHandle } from './menu-ui.ts'
 import type { Landing } from './board/landing.ts'
 import type { EditorField, EditorSession, Entry, Item, ListField } from './editor.ts'
-import type { BoardHit, EditorStore, GestureSubject, Modifiers, WalkDirection } from './store.ts'
+import type { BoardHit, EditorStore, GestureSubject, Modifiers } from './store.ts'
+import { resolveKey } from './keymap.ts'
+import type { KeyIntent, KeyPress } from './keymap.ts'
 import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
@@ -2253,26 +2255,43 @@ const copying = (event: { ctrlKey: boolean; metaKey: boolean }): boolean =>
  *  switches workspace on most Linux desktops (notes 40). */
 const held = new Set<string>()
 
-/** The arrows, as the board reads them. */
-const ARROWS: Record<string, WalkDirection | undefined> = {
-  ArrowUp: 'up',
-  ArrowDown: 'down',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
+/** A key event as the keymap reads it. The two target tests are the shell's
+ *  to make: text being copied out of a dialog or a field is not an activity,
+ *  and Enter from a button means what it always meant. */
+function pressOf(event: KeyboardEvent): KeyPress {
+  const target = event.target instanceof Element ? event.target : null
+  return {
+    key: event.key, ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey, shift: event.shiftKey, repeat: event.repeat,
+    inText: target?.closest('input, textarea, select, dialog, [contenteditable]') != null,
+    inControl: target?.closest('button, input, textarea, select, dialog, [contenteditable]') != null,
+  }
 }
 
-/** Whether a key press means "delete what is selected".
- *
- *  Both spellings, because the one a reader reaches for depends on the
- *  keyboard in front of them, and neither asks for a confirmation: undo is
- *  the safety net (notes 52). The Ctrl, ⌘ and Alt spellings are left to
- *  whoever already owns them — Alt+Backspace is the browser's Back, and
- *  Ctrl+Backspace deletes a word in every text field — while Shift is not
- *  refused: a hand that has just shift-clicked a range may well still be
- *  holding it when it presses Delete. */
-const deleting = (event: KeyboardEvent): boolean =>
-  (event.key === 'Delete' || event.key === 'Backspace')
-  && !event.metaKey && !event.ctrlKey && !event.altKey
+/** Run one intent of the keymap. True when the editor took the key, which is
+ *  when the browser's own meaning of it is suppressed: undo, redo and save
+ *  always are, the rest only when the store used them. A held letter and
+ *  Escape never are. */
+function runKey(app: NonNullable<typeof mounted>, intent: KeyIntent): boolean {
+  const { store } = app
+  switch (intent.kind) {
+    case 'hold': return false
+    case 'abandon': app.abandon(); return false
+    case 'save': void app.save(); return true
+    case 'undo': store.undo(); return true
+    case 'redo': store.redo(); return true
+    case 'cut': return store.cutSelection()
+    case 'copy': return store.copySelection()
+    case 'paste': return store.pasteClipboard()
+    case 'edit': return store.openEditor(store.selection.ids)
+    case 'delete': return store.deleteSelection()
+    case 'create': return store.createAfterSelection()
+    case 'resize': return store.resizeSelection(intent.edge, intent.direction)
+    case 'span': return store.spanSelection(intent.direction)
+    case 'move': return store.moveSelection(intent.direction)
+    case 'copy-step': return store.copyStep(intent.direction)
+    case 'walk': return store.walk(intent.direction, intent.extend)
+  }
+}
 
 const app = document.getElementById('app')
 // The shell always carries #app. If it is missing, the file has been damaged
@@ -2302,124 +2321,21 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     // card handles its own keys and every letter types (notes 154). The card
     // stops its keys here already; this is the belt beside that brace.
     if (mounted.store.editor !== null || mounted.store.cell !== null) return
-    // a bare `C` is held like `D` and `E`: remembered before the drag in
-    // flight, if any, is told, so it reads the key it was just told about
-    if (event.key.toLowerCase() === 'c' && !event.ctrlKey && !event.metaKey && !event.altKey) held.add('c')
+    // Every key the board answers to is a row of `keymap.ts`: it says what
+    // the press means, and this only runs it. A held letter is remembered
+    // BEFORE the drag in flight is told, so the drag reads the key it was
+    // just told about.
+    const intents = resolveKey(pressOf(event), held)
+    for (const intent of intents) if (intent.kind === 'hold') held.add(intent.letter)
     mounted.keyed(event)
-
-    // ⌘S / Ctrl+S saves the PLANNING, not the browser's copy of the page —
-    // the reflex has to do the right thing, or it does the wrong one. When
-    // the file failed to open there is nothing safe to write, so the browser
-    // keeps the key and the reader can still save the page to inspect it.
-    if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
-      // Only the bare chord. ⌘⇧S and ⌥⌘S mean other things in several
-      // browsers (Save As, Firefox's screenshot tool) and are not ours to
-      // take.
-      if (event.shiftKey || event.altKey || event.repeat) return
+    // the first intent the editor takes is the key's meaning; one it does not
+    // (show mode, nothing selected, an empty clipboard) stays the browser's
+    // own, and the arrows stay the board's own scrollbars
+    for (const intent of intents) {
+      if (!runKey(mounted, intent)) continue
       event.preventDefault()
-      void mounted.save()
-      return
+      break
     }
-
-    // ⌘Z / Ctrl+Z steps back through this session's edits, ⌘⇧Z and Ctrl+Y
-    // forward again.
-    // Escape gives up the gesture in flight — and, there being nothing
-    // written, puts the activity back by doing nothing at all.
-    if (event.key === 'Escape') { mounted.abandon(); return }
-
-    const key = event.key.toLowerCase()
-    const chord = event.metaKey || event.ctrlKey
-    const undoing = chord && !event.altKey && key === 'z' && !event.shiftKey
-    // two spellings, because the one a reader reaches for depends on which
-    // platform taught them. Ctrl+⇧Y is NOT one of them: it opens Firefox's
-    // downloads, and a key that is already something else is not ours.
-    const redoing = chord && !event.altKey && ((key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey))
-    if (undoing || redoing) {
-      event.preventDefault()
-      if (redoing) mounted.store.redo()
-      else mounted.store.undo()
-      return
-    }
-
-    // ⌘C, ⌘X and ⌘V act on activities in edit mode, inside this planning.
-    // A key the store does not take (show mode, nothing selected, an empty
-    // clipboard) stays the browser's own.
-    if (chord && !event.altKey && !event.shiftKey && (key === 'c' || key === 'x' || key === 'v')) {
-      // text being copied out of a dialog or a field is not an activity, and
-      // a held key must not cut the Track away or paste a dozen times
-      const inText = event.target instanceof Element && event.target.closest('input, textarea, select, dialog, [contenteditable]')
-      if (inText || event.repeat) return
-      const taken = key === 'c' ? mounted.store.copySelection()
-        : key === 'x' ? mounted.store.cutSelection()
-        : mounted.store.pasteClipboard()
-      if (taken) event.preventDefault()
-      return
-    }
-
-    // `Enter` opens the card on what is selected. Not from a button or a
-    // field: there it means what it always meant.
-    if (event.key === 'Enter' && !chord && !event.altKey && !event.shiftKey) {
-      const inControl = event.target instanceof Element && event.target.closest('button, input, textarea, select, dialog, [contenteditable]')
-      if (!inControl && !event.repeat && mounted.store.openEditor(mounted.store.selection.ids)) event.preventDefault()
-      return
-    }
-
-    // Delete and Backspace remove the selection. A key repeat deletes again,
-    // the way a held Backspace eats one word after another: each press is
-    // its own undo entry, so a leaning finger is undone press by press.
-    if (deleting(event)) {
-      if (mounted.store.deleteSelection()) event.preventDefault()
-      return
-    }
-
-    // `N` puts a new activity after the selected one, and is a PLAIN press
-    // rather than a held letter: it takes no arrow, so there is nothing for
-    // holding it to mean — and autorepeat would fill a Track by accident.
-    if (key === 'n' && !chord && !event.altKey && !event.shiftKey) {
-      if (!event.repeat && mounted.store.createAfterSelection()) event.preventDefault()
-      return
-    }
-
-    // `D` moves an activity and `E` resizes it, both HELD rather than
-    // pressed as a prefix: holding one and pressing an arrow four times
-    // means four steps (notes 41, 42). They are remembered on the way down
-    // and forgotten on the way up, or on losing the window — which never
-    // sends the keyup that would have cleared them.
-    if (key === 'd' || key === 'e') { held.add(key); return }
-
-    // The arrows then walk the selection, move what is selected, or resize
-    // it. Shift means three different things here, and which one it is
-    // depends on what is held — so the three are sorted in one place rather
-    // than guessed at three:
-    //
-    //  · under `E`, Shift names the OTHER edge (notes 46) — the start
-    //    instead of the end;
-    //  · under nothing, Shift extends the range (notes 107);
-    //  · under `D`, Shift means nothing at all, and the chord stays the
-    //    board's: `D`+Shift+arrow would be two instructions at once.
-    const direction = ARROWS[event.key]
-    // `E` first, because it is the one that owns Shift outright.
-    if (held.has('e') && direction !== undefined && !(event.metaKey || event.ctrlKey || event.altKey)) {
-      // ↑/↓ move an edge in time; → and ← promote to the whole Day and demote
-      // back onto a Track (notes 47). Shift means nothing sideways.
-      if (direction === 'up' || direction === 'down') {
-        if (mounted.store.resizeSelection(event.shiftKey ? 'start' : 'end', direction)) event.preventDefault()
-        return
-      }
-      // sideways, a key the editor does not take stays the board's own walk
-      if (!event.shiftKey && mounted.store.spanSelection(direction)) { event.preventDefault(); return }
-    }
-    if (direction === undefined || event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.shiftKey && (held.has('d') || held.has('c'))) return
-    // Only when the editor took it: in show mode, or with nothing selected,
-    // the arrows are the board's own scrollbars and must stay that way.
-    // `C` copies the selection, once per held `C` (notes 48)
-    const taken = held.has('d')
-      ? mounted.store.moveSelection(direction)
-      : held.has('c')
-        ? mounted.store.copyStep(direction)
-        : mounted.store.walk(direction, event.shiftKey)
-    if (taken) event.preventDefault()
   })
 
   window.addEventListener('keyup', (event) => {

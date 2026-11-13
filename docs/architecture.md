@@ -96,6 +96,11 @@ drag.ts     — la machine à états du geste, pure, et la vitesse du
               défilement automatique
 cell.ts     — une cellule d'en-tête éditée en place : les règles d'une
               session de cellule (touches, choix, écriture), pures
+keymap.ts   — les touches du Board, en une table : la règle de chaque touche
+              (ce qu'elle demande à l'éditeur) ET les lignes de la feuille
+              des raccourcis ; pure
+commands.ts — la table des commandes du ruban, et l'arithmétique de ses
+              groupes repliés ; pure
 mode.ts     — en quel mode un document s'ouvre, et où ce choix est retenu
 board/layout.ts   — la géométrie du Board, en données : partagée par
                     toutes les surfaces

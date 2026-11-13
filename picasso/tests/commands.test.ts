@@ -7,8 +7,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  GROUP_IDS, KEYBOARD_ONLY, OPENING_PRIORITY, commandGroups, foldRow, recordUse, shortcutSheet,
+  GROUP_IDS, OPENING_PRIORITY, commandGroups, foldRow, recordUse, shortcutSheet,
 } from '../src/commands.ts'
+import { keyboardLines } from '../src/keymap.ts'
 import type { Command, CommandGroup, GroupId } from '../src/commands.ts'
 
 const editing = (selected = 1) => commandGroups({ mode: 'edit', selected })
@@ -97,12 +98,12 @@ test('every binding in the table appears in the shortcut sheet', () => {
       if (c.binding === null) continue
       assert.ok(sheet.some((r) => r.binding === c.binding && r.label === c.label), `${c.id} (${c.binding}) is missing from the sheet`)
     }
-    for (const k of KEYBOARD_ONLY) assert.ok(sheet.some((r) => r.binding === k.binding && r.label === k.label), k.binding)
+    for (const k of keyboardLines()) assert.ok(sheet.some((r) => r.binding === k.binding && r.label === k.label), k.binding)
   }
   // …and the sheet invents none: every row is a command's or a keyboard-only key's
   const all = editing().flatMap((g) => g.commands)
   for (const row of shortcutSheet(editing()).flatMap((s) => s.rows)) {
-    assert.ok(all.some((c) => c.binding === row.binding) || KEYBOARD_ONLY.some((k) => k.binding === row.binding), row.binding)
+    assert.ok(all.some((c) => c.binding === row.binding) || keyboardLines().some((k) => k.binding === row.binding), row.binding)
   }
 })
 
@@ -110,10 +111,11 @@ test('the sheet is sectioned by group, skips groups with no key, and ends with t
   const sections = shortcutSheet(editing())
   assert.deepEqual(sections.map((s) => s.title), ['File', 'Activity', 'Keyboard'])
   assert.deepEqual(sections[0].rows, [{ label: 'Save', binding: 'Ctrl+S' }])
+  assert.deepEqual(sections[1].rows, [{ label: 'New activity', binding: 'N' }])
   // a group absent in Lecture has no section either
   assert.deepEqual(shortcutSheet(reading()).map((s) => s.title), ['File', 'Keyboard'])
   // no binding is given to two different commands
-  const bindings = [...editing().flatMap((g) => g.commands.map((c) => c.binding)), ...KEYBOARD_ONLY.map((k) => k.binding)].filter(Boolean)
+  const bindings = [...editing().flatMap((g) => g.commands.map((c) => c.binding)), ...keyboardLines().map((k) => k.binding)].filter(Boolean)
   assert.equal(new Set(bindings).size, bindings.length)
 })
 
