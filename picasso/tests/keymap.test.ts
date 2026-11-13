@@ -148,3 +148,10 @@ test('typing into a field is not the board’s: only saving and giving up reach 
   assert.deepEqual(kinds(ask({ key: 'n' })), ['create'])
   assert.deepEqual(kinds(ask({ key: 'z', ctrl: true })), ['undo'])
 })
+
+test('Tab along a header row is on the sheet, and asks the board for nothing', () => {
+  assert.ok(keyboardLines().some((l) => l.binding === 'Tab / Shift+Tab'))
+  assert.deepEqual(ask({ key: 'Tab', inText: true }), [])
+  // outside a field Tab stays the browser's
+  assert.equal(matchKey(keyPress({ key: 'Tab' }), new Set()), null)
+})

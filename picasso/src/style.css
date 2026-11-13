@@ -3,6 +3,26 @@
    a web font would mean a network request, and the file must work from a
    USB stick in a tent with no signal. */
 
+/* ── The scales. One type scale and one density scale, named once, so a later
+   slice picks a step instead of inventing a number. The values are the ones
+   the app already used, so naming them moved nothing; the exceptions are the
+   ruban's group titles (0.68 and 0.78rem), kept as they are by choice, and
+   the spin arrows' 0.55rem glyph. ── */
+:root {
+  --fs-2xs: 0.7rem;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8rem;
+  --fs-md: 0.85rem;
+  --fs-lg: 0.9rem;
+  --fs-xl: 0.95rem;
+  --fs-2xl: 1rem;
+  --fs-title: 1.5rem;
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+}
+
 :root {
   color-scheme: light dark;
   --bg: #fbfaf7;
@@ -87,7 +107,7 @@
   border-radius: 6px;
   background: var(--surface);
   color: var(--fg);
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
   box-shadow: 0 0 0 1px var(--day-edge), 0 6px 22px rgb(0 0 0 / 0.3);
   user-select: none;
 }
@@ -130,7 +150,7 @@
   border-radius: 3px;
   box-shadow: inset 0 0 0 1.5px var(--day-edge);
   color: var(--bg);
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   line-height: 1;
 }
 .picasso-menu-locked { cursor: not-allowed; }
@@ -164,7 +184,7 @@ body {
 
 .picasso-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: var(--fs-title);
   font-weight: 600;
   line-height: 1.25;
   /* a planning's title is the leader's own text: never let a long one push
@@ -185,7 +205,7 @@ body {
 /* What a gesture would do, in words. */
 .picasso-readout {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
 }
 
@@ -193,7 +213,7 @@ body {
    just doesn't have this yet. */
 .picasso-unsaved {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-lg);
 }
 
 .picasso-body {
@@ -225,10 +245,10 @@ body {
   border: 1px solid var(--day-edge);
   border-radius: 6px;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   color: var(--muted);
 }
-.picasso-zoom .picasso-readout { max-width: 22rem; text-align: left; font-size: 0.8rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.picasso-zoom .picasso-readout { max-width: 22rem; text-align: left; font-size: var(--fs-sm); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .picasso-zoom .picasso-readout:empty { display: none; }
 .picasso-zoom-range { width: 7rem; }
 .picasso-zoom-value { min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
@@ -261,7 +281,7 @@ body {
 
 .picasso-history-title {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--fs-2xl);
 }
 
 .picasso-history[hidden] {
@@ -281,12 +301,12 @@ body {
   gap: 0.5rem;
   padding: 0.35rem 0;
   border-bottom: 1px solid var(--line);
-  font-size: 0.9rem;
+  font-size: var(--fs-lg);
 }
 
 .picasso-history-empty {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-lg);
 }
 
 .picasso-history-close,
@@ -305,7 +325,7 @@ body {
 .picasso-history-erase {
   display: block;
   width: 100%;
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
   text-align: left;
 }
 
@@ -319,12 +339,12 @@ body {
 }
 
 .picasso-dialog-text { margin: 0 0 0.7rem; }
-.picasso-dialog-title { margin: 0 0 0.5rem; font-size: 0.95rem; font-weight: 600; }
+.picasso-dialog-title { margin: 0 0 0.5rem; font-size: var(--fs-xl); font-weight: 600; }
 
 .picasso-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: var(--sp-2);
 }
 
 .picasso-error .picasso-title {
@@ -371,7 +391,7 @@ body {
 .picasso-bar-gap { flex: 1; }
 .picasso-title-holder { flex: 0 1 22rem; min-width: 6rem; }
 .picasso-bar .picasso-title {
-  font-size: 0.95rem;
+  font-size: var(--fs-xl);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -383,7 +403,7 @@ body {
 .picasso-title-input {
   width: 100%;
   font: inherit;
-  font-size: 0.95rem;
+  font-size: var(--fs-xl);
   font-weight: 600;
   color: var(--fg);
   background: var(--bg);
@@ -400,7 +420,7 @@ body {
   align-items: center;
   gap: 0.45rem;
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
   padding: 0.15rem 0.3rem;
   color: var(--muted);
   background: none;
@@ -431,7 +451,7 @@ body {
 .picasso-mode[aria-checked="false"] .picasso-mode-word:first-child,
 .picasso-mode[aria-checked="true"] .picasso-mode-word:last-child { color: var(--fg); font-weight: 600; }
 
-.picasso-saved { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: var(--muted); }
+.picasso-saved { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--fs-md); color: var(--muted); }
 .picasso-saved-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #3aa86b; }
 .picasso-saved-unsaved .picasso-saved-dot { background: #d9962b; }
 
@@ -495,7 +515,7 @@ body {
   display: flex;
   align-items: center;
   font: inherit;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: var(--fg);
   background: none;
   border: 1px solid transparent;
@@ -736,7 +756,7 @@ body {
 }
 /* the dialog that declares a row: a title and a kind, nothing else */
 .picasso-field-dialog form { display: flex; flex-direction: column; gap: 0.75rem; min-width: 18rem; }
-.picasso-field-dialog label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+.picasso-field-dialog label { display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-md); color: var(--muted); }
 .picasso-field-dialog input,
 .picasso-field-dialog select {
   font: inherit;
@@ -752,7 +772,7 @@ body {
 /* The Tracks dialog: the camp's columns as a list, reordered by hand */
 .picasso-tracks-dialog { min-width: 17.5rem; }
 .picasso-tracks-tools { display: flex; align-items: center; gap: 0.35rem; }
-.picasso-tracks-title { flex: 1; margin: 0; font-size: 0.95rem; font-weight: 600; }
+.picasso-tracks-title { flex: 1; margin: 0; font-size: var(--fs-xl); font-weight: 600; }
 .picasso-dialog button.picasso-tracks-icon {
   width: 1.6rem;
   height: 1.6rem;
@@ -766,7 +786,7 @@ body {
 .picasso-tracks-icon:hover:not(:disabled) { background: color-mix(in srgb, var(--tone) 16%, transparent); }
 .picasso-tracks-icon-add { --tone: #3aa86b; }
 .picasso-tracks-icon-remove { --tone: #e0584a; }
-.picasso-tracks-icon-move { --tone: #4a8fe0; font-size: 0.7rem; }
+.picasso-tracks-icon-move { --tone: #4a8fe0; font-size: var(--fs-2xs); }
 .picasso-tracks-icon:disabled { opacity: 0.35; cursor: default; }
 .picasso-tracks-list { list-style: none; margin: 0.5rem 0; padding: 0; max-height: 50vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
 .picasso-tracks-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; cursor: grab; }
@@ -777,7 +797,7 @@ body {
 .picasso-tracks-name { flex: 1; }
 .picasso-tracks-unnamed { color: var(--muted); font-style: italic; }
 .picasso-tracks-input { flex: 1; font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--selected); border-radius: 4px; padding: 0.1rem 0.3rem; }
-.picasso-tracks-hint { margin: 0 0 0.5rem; font-size: 0.8rem; color: var(--muted); }
+.picasso-tracks-hint { margin: 0 0 0.5rem; font-size: var(--fs-sm); color: var(--muted); }
 
 /* the selection keeps the text's own colour, as the browser's default turns
    it grey on a blue ground in the dark theme */
@@ -1170,10 +1190,10 @@ body {
 
 .board-blocks {
   display: flex;
-  gap: 0.75rem 2rem;
-  padding: 0.6rem 1rem;
+  gap: var(--sp-3) 2rem;
+  padding: 0.6rem var(--sp-4);
   overflow: auto;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   background: var(--surface);
 }
 
@@ -1207,7 +1227,7 @@ body {
 .board-block-edit .picasso-icon { width: 0.8rem; height: 0.8rem; }
 .board-block-title {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1244,7 +1264,7 @@ body {
   padding: 0 0.25rem;
   border-radius: 3px;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
-  font-size: 0.7rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   text-align: center;
 }
@@ -1321,7 +1341,7 @@ body {
   padding: 0.5rem 0.6rem;
   /* square below: the rows start right under it */
   border-radius: 6px 6px 0 0;
-  font-size: 0.9rem;
+  font-size: var(--fs-lg);
 }
 .activity-card-number { opacity: 0.6; font-weight: 700; white-space: nowrap; }
 .activity-card-number:empty { display: none; }
@@ -1356,7 +1376,7 @@ body {
   align-items: center;
   gap: 0.4rem;
   padding: 0.25rem 0.6rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
 }
 .activity-card-field:last-child { padding-bottom: 0.45rem; }
 .activity-card-field-name { flex: none; width: 5.8rem; opacity: 0.65; white-space: nowrap; }
@@ -1457,7 +1477,7 @@ body {
   align-items: center;
   gap: 0.5rem;
   padding: 0.3rem 0.6rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
 }
 .activity-card-row { cursor: pointer; }
 .activity-card-row-on, .activity-card-row:hover { background: var(--chrome); }
@@ -1504,8 +1524,8 @@ body {
 .board-block-note.board-notes-editing .board-notes-view { display: none; }
 .board-block-note.board-notes-editing .board-notes-input { display: block; }
 .board-md-para, .board-md-heading, .board-md-quote, .board-md-list { margin: 0 0 0.4em; }
-.board-md-heading { font-size: 0.95rem; }
-h3.board-md-heading { font-size: 1.05rem; }
+.board-md-heading { font-size: var(--fs-xl); }
+h3.board-md-heading { font-size: var(--fs-2xl); }
 .board-md-list { padding-left: 1.3em; }
 .board-md-task { list-style: none; margin-left: -1.3em; }
 .board-md-box { margin-right: 0.35em; }
@@ -1558,7 +1578,7 @@ h3.board-md-heading { font-size: 1.05rem; }
   align-items: flex-start;
   gap: 0.6rem;
   padding: 0.45rem 0.75rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
   color: var(--fg);
   background: var(--surface);
   border-radius: 6px;
@@ -1600,7 +1620,7 @@ h3.board-md-heading { font-size: 1.05rem; }
 
 /* ── Général's small dialogs ── */
 .picasso-general-dialog { min-width: 18rem; }
-.picasso-general-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.6rem; }
+.picasso-general-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-md); color: var(--muted); margin-bottom: 0.6rem; }
 .picasso-general-field input,
 .picasso-general-fieldrow input,
 .picasso-general-fieldrow select {
@@ -1612,12 +1632,12 @@ h3.board-md-heading { font-size: 1.05rem; }
   padding: 0.25rem 0.4rem;
 }
 .picasso-general-row { display: flex; gap: 0.75rem; }
-.picasso-general-hint { margin: 0 0 0.7rem; min-height: 1.2em; font-size: 0.82rem; color: var(--muted); }
+.picasso-general-hint { margin: 0 0 0.7rem; min-height: 1.2em; font-size: var(--fs-md); color: var(--muted); }
 .picasso-general-hint-bad { color: var(--alarm); }
 .picasso-general-days { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.8rem; }
 .picasso-general-day { display: flex; align-items: center; gap: 0.4rem; }
-.picasso-general-day-name { width: 8rem; color: var(--muted); font-size: 0.85rem; }
-.picasso-general-day-which { font-size: 0.85rem; }
+.picasso-general-day-name { width: 8rem; color: var(--muted); font-size: var(--fs-md); }
+.picasso-general-day-which { font-size: var(--fs-md); }
 .picasso-general-fields { min-width: 30rem; }
 .picasso-general-fieldlist { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.8rem; }
 .picasso-general-fieldrow { display: flex; align-items: center; gap: 0.35rem; }
@@ -1646,3 +1666,22 @@ h3.board-md-heading { font-size: 1.05rem; }
 /* a planning field's name and its value share one centre line, so an empty
    value (which has no text baseline) does not drop the name below the others */
 .board-block-metadata .board-block-entry { align-items: center; }
+
+/* ── One icon button. The look every small button shares — the first row's
+   tools, a bloc's edit and ✕, a message's ✕: how it answers the pointer, the
+   keyboard and being disabled. `:where` keeps it at no specificity, so each
+   keeps its own size and tint and only what it did not say is said here. ── */
+:where(.picasso-iconbtn) { cursor: pointer; }
+:where(.picasso-iconbtn:hover:not(:disabled)) { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+:where(.picasso-iconbtn:disabled) { opacity: 0.4; cursor: not-allowed; }
+.picasso-iconbtn:focus-visible { outline: 2px solid var(--selected); outline-offset: 1px; }
+
+/* ── Aide: the shortcut sheet and À propos ── */
+.picasso-sheet-dialog { min-width: 22rem; }
+.picasso-sheet { max-height: min(60vh, 32rem); overflow-y: auto; margin: 0 0 var(--sp-3); padding-right: var(--sp-2); }
+.picasso-sheet-section { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.picasso-sheet-section:first-child { margin-top: 0; }
+.picasso-sheet-rows { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-2); font-size: var(--fs-md); }
+.picasso-sheet-rows dt { margin: 0; }
+.picasso-sheet-rows dd { margin: 0; justify-self: end; font-family: ui-monospace, monospace; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.picasso-about-dialog a { color: var(--selected); }

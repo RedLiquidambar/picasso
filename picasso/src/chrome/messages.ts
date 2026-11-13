@@ -40,7 +40,7 @@ export function createMessages(): Messages {
     }
     item.append(body)
     if (message.persistent) {
-      const close = el('button', 'picasso-message-close', '✕') as HTMLButtonElement
+      const close = el('button', 'picasso-message-close picasso-iconbtn', '✕') as HTMLButtonElement
       close.type = 'button'
       close.ariaLabel = t('Dismiss')
       close.addEventListener('click', () => { item.remove() })

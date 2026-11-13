@@ -212,6 +212,15 @@ export const KEYMAP: readonly KeyRow[] = [
     },
   },
   {
+    // Tab and Shift+Tab walk along a header row, one cell to the next, each
+    // cell its own undo entry (notes 265). It lives in the sheet because it
+    // is a key a leader looks for; the cells' session answers it, so the row
+    // has no intent
+    id: 'header-tab',
+    lines: [line('Next or previous cell of a header row', 'Tab / Shift+Tab', { key: 'Tab', inText: true })],
+    match: (p) => p.key === 'Tab' && p.inText && !chord(p) && !p.alt ? [] : null,
+  },
+  {
     // the arrows walk the selection; Shift extends the range (notes 107)
     id: 'walk',
     lines: [
@@ -226,8 +235,10 @@ export const KEYMAP: readonly KeyRow[] = [
   },
 ]
 
-/** The rows that still answer while focus is in a text field. */
-const FROM_TEXT: ReadonlySet<string> = new Set(['save', 'abandon'])
+/** The rows that still answer while focus is in a text field. `header-tab` is
+ *  listed here only so the sheet can say it: the header cells' own session
+ *  does the walking, and the row asks the board for nothing. */
+const FROM_TEXT: ReadonlySet<string> = new Set(['save', 'abandon', 'header-tab'])
 
 /** The row a press belongs to and what it asks, or null when the keymap does
  *  not answer it — the browser's own key then stays the browser's. */

@@ -113,7 +113,7 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
 
   // ── Annuler / Rétablir ──
   const tool = (glyph: GlyphName, onClick: () => void): HTMLButtonElement => {
-    const button = el('button', 'picasso-tool') as HTMLButtonElement
+    const button = el('button', 'picasso-tool picasso-iconbtn') as HTMLButtonElement
     button.type = 'button'
     button.append(icon(glyph))
     button.addEventListener('click', onClick)

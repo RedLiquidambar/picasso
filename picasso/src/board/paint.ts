@@ -370,7 +370,7 @@ function paintBlock(block: BoardBlock, editing: boolean, arranging: boolean): HT
     // shrunk to its title, with the ✕ that hides it: the sign that this is
     // the mode where blocs move (notes 305)
     node.classList.add('board-block-arranging')
-    const remove = el('button', 'board-block-remove', '✕') as HTMLButtonElement
+    const remove = el('button', 'board-block-remove picasso-iconbtn', '✕') as HTMLButtonElement
     remove.type = 'button'
     remove.title = remove.ariaLabel = t('Hide this bloc')
     title.append(remove)
@@ -381,7 +381,7 @@ function paintBlock(block: BoardBlock, editing: boolean, arranging: boolean): HT
   // the next slice builds: the button is here, dead, so nobody looks for the
   // editing anywhere else (notes 309)
   if (editing && (block.kind === 'legend' || block.kind === 'responsibles')) {
-    const edit = el('button', 'board-block-edit') as HTMLButtonElement
+    const edit = el('button', 'board-block-edit picasso-iconbtn') as HTMLButtonElement
     edit.type = 'button'
     edit.disabled = true
     edit.append(icon('edit'))

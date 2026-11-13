@@ -92,6 +92,7 @@ const bundled = await esbuild.build({
   charset: 'utf8',
   legalComments: 'none',
   write: false,
+  define: { __PICASSO_VERSION__: JSON.stringify(JSON.parse(await readFile(path.join(here, 'package.json'), 'utf8')).version) },
 })
 const runtime = bundled.outputFiles[0].text.trim()
 

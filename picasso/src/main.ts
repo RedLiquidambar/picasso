@@ -17,6 +17,7 @@ import { createBar } from './chrome/bar.ts'
 import { createDialogs } from './chrome/dialogs.ts'
 import { el } from './chrome/dom.ts'
 import { createGeneral } from './chrome/general.ts'
+import { createHelp } from './chrome/help.ts'
 import { createMessages } from './chrome/messages.ts'
 import { boardNotices, saveFailure, saveMessage } from './messages.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
@@ -99,7 +100,9 @@ const browserHistory = () => createHistory({
  *  the Board below them. */
 function planningView(doc: PlanningDoc): HTMLElement {
   const view = el('div', 'picasso-planning')
-  const { newDialog, showDialog, ask } = createDialogs(view)
+  const dialogs = createDialogs(view)
+  const { newDialog, showDialog, ask } = dialogs
+  const help = createHelp(dialogs)
 
   // Where a gesture says, in words, what it would do — a drop at the far
   // edge of a wide board is not always something a reader can see. Its own
@@ -2252,6 +2255,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'create': store.createAfterSelection(); break
       case 'blocks': openBlocksMenu(anchor); break
       case 'arrange': setArranging(!arranging); break
+      case 'shortcuts': help.shortcuts(); break
+      case 'about': help.about(); break
       default: break
     }
   }
@@ -2311,7 +2316,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'arrange'])
+const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'arrange', 'shortcuts', 'about'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
