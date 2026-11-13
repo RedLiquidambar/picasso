@@ -181,15 +181,6 @@ body {
   color: var(--muted);
 }
 
-.picasso-save {
-  font: inherit;
-  padding: 0.3rem 0.9rem;
-  color: var(--fg);
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  cursor: pointer;
-}
 
 /* What a gesture would do, in words. */
 .picasso-readout {
@@ -345,10 +336,6 @@ body {
   cursor: pointer;
 }
 
-.picasso-save:disabled {
-  color: var(--muted);
-  cursor: not-allowed;
-}
 
 .picasso-error .picasso-title {
   color: var(--alarm);
@@ -393,14 +380,14 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.9rem;
-  padding: 0.3rem 0.75rem;
+  gap: 0.2rem 0.9rem;
+  padding: 0.15rem 0.75rem;
   border-bottom: 1px solid var(--line);
 }
 .picasso-bar-gap { flex: 1; }
 .picasso-title-holder { flex: 0 1 22rem; min-width: 6rem; }
 .picasso-bar .picasso-title {
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -412,7 +399,7 @@ body {
 .picasso-title-input {
   width: 100%;
   font: inherit;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 600;
   color: var(--fg);
   background: var(--bg);
@@ -465,14 +452,11 @@ body {
 .picasso-saved-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #3aa86b; }
 .picasso-saved-unsaved .picasso-saved-dot { background: #d9962b; }
 
-.picasso-tool,
-.picasso-print {
+.picasso-tool {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
   font: inherit;
-  font-size: 0.8rem;
-  padding: 0.25rem 0.4rem;
+  padding: 0.2rem 0.3rem;
   color: var(--fg);
   background: none;
   border: 1px solid transparent;
@@ -480,8 +464,7 @@ body {
   cursor: pointer;
 }
 .picasso-tool:hover:not(:disabled) { border-color: var(--line); background: var(--chrome); }
-.picasso-tool:disabled,
-.picasso-print:disabled { opacity: 0.4; cursor: not-allowed; }
+.picasso-tool:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* One icon: strokes on currentColor, so it follows the theme and the
    button's own state. */
@@ -509,8 +492,9 @@ body {
   flex: none;
   display: flex;
   flex-direction: column;
-  padding: 0.2rem 0.4rem 0;
-  border-right: 1px solid var(--line);
+  padding: 0.1rem 0.5rem 0.2rem;
+  /* firm enough to read as a boundary against the ruban's own tint */
+  border-right: 1px solid color-mix(in srgb, var(--day-edge) 70%, transparent);
 }
 .picasso-group-body { display: flex; gap: 0.2rem; flex: 1; }
 .picasso-group-small {
@@ -553,13 +537,13 @@ body {
   background: none;
   border: 0;
   border-radius: 4px;
-  padding: 0.1rem 0.3rem;
+  padding: 0 0.3rem 0.1rem;
   text-align: center;
   cursor: pointer;
 }
 .picasso-group-title:hover { color: var(--fg); background: var(--bg); }
 /* folded: its name alone, centred in the room it keeps */
-.picasso-group-folded { justify-content: center; padding-bottom: 0.2rem; }
+.picasso-group-folded { justify-content: center; }
 .picasso-group-folded .picasso-group-body { display: none; }
 .picasso-group-folded .picasso-group-title { font-size: 0.78rem; padding: 0.3rem 0.5rem; }
 

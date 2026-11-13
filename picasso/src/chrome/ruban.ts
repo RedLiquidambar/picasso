@@ -82,7 +82,7 @@ export function createRuban(host: RubanHost): Ruban {
         forced[group.id] = root.classList.contains('picasso-group-folded') ? 'open' : 'folded'
         fit()
       })
-      root.append(body, title)
+      root.append(title, body)
       built.set(group.id, { root, title, buttons })
       return root
     }))

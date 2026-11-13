@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The first row of the shell: who this planning is and what state it is in.
 // The title typed in place, the Lecture ⇄ Édition slider, the saved state in
-// two words, Annuler / Rétablir, Enregistrer and a dead Imprimer (notes 289).
+// two words, then Annuler / Rétablir / Enregistrer / Imprimer as icons beside
+// it (notes 289).
 //
 // A renderer: it is told a state and calls back what a leader asked for. It
 // holds the title's typing session — an input open over the title, written on
@@ -11,6 +12,7 @@ import { t } from '../i18n.ts'
 import type { StepLabel } from '../steps.ts'
 import { el } from './dom.ts'
 import { icon } from './icons.ts'
+import type { GlyphName } from './glyphs.ts'
 
 export interface BarState {
   title: string
@@ -109,7 +111,7 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   saved.append(dot, word)
 
   // ── Annuler / Rétablir ──
-  const tool = (glyph: 'undo' | 'redo', onClick: () => void): HTMLButtonElement => {
+  const tool = (glyph: GlyphName, onClick: () => void): HTMLButtonElement => {
     const button = el('button', 'picasso-tool') as HTMLButtonElement
     button.type = 'button'
     button.append(icon(glyph))
@@ -125,24 +127,22 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   // browser on iOS lack — promising "Save" there and quietly producing a copy
   // in Downloads is how someone loses an afternoon's work believing it was
   // written back (kernel/src/save.ts says the same, at length).
-  const save = el('button', 'picasso-save', options.inPlace ? t('Save') : t('Download a copy')) as HTMLButtonElement
-  save.type = 'button'
-  save.title = options.inPlace
-    ? t('Rewrites this file on disk')
-    : t('This browser cannot rewrite the file, so saving downloads a copy')
-  save.addEventListener('click', () => { host.save() })
-  const print = el('button', 'picasso-print') as HTMLButtonElement
-  print.type = 'button'
-  print.append(icon('print'), el('span', 'picasso-cmd-label', t('Print')))
+  const save = tool('save', () => { host.save() })
+  save.classList.add('picasso-save')
+  save.title = save.ariaLabel = options.inPlace
+    ? `${t('Save')} — ${t('Rewrites this file on disk')}`
+    : `${t('Download a copy')} — ${t('This browser cannot rewrite the file, so saving downloads a copy')}`
+  const print = tool('print', () => { /* not built */ })
+  print.classList.add('picasso-print')
   print.disabled = true
-  print.title = `${t('Print')} — ${t('Not available yet')}`
+  print.title = print.ariaLabel = `${t('Print')} — ${t('Not available yet')}`
 
   const status = el('p', 'picasso-status')
   // Announced politely: the reader's attention is on the planning, and a save
   // outcome should reach a screen reader without stealing focus from it.
   status.setAttribute('role', 'status')
 
-  node.append(heading, mode, saved, el('span', 'picasso-bar-gap'), undo, redo, save, print, status)
+  node.append(heading, mode, saved, undo, redo, save, print, el('span', 'picasso-bar-gap'), status)
 
   let saving = false
   let locked = false
