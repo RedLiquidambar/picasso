@@ -161,6 +161,27 @@ export const FR: Record<string, string> = {
   'The file was edited by hand, or written by another program. Nothing on disk has been changed.':
     'Le fichier a été modifié à la main, ou écrit par un autre programme. Rien n’a été changé sur le disque.',
 
+  // row one and the ruban's chrome
+  'Ribbon': 'Ruban',
+  'Reading': 'Lecture',
+  'Editing': 'Édition',
+  'Unsaved': 'Non enregistré',
+  'Everything is in the file': 'Tout est dans le fichier',
+  'Title of the planning': 'Titre du planning',
+  'Click to rename the planning': 'Cliquer pour renommer le planning',
+  'nothing to undo': 'rien à annuler',
+  'nothing to redo': 'rien à rétablir',
+  'Print': 'Imprimer',
+  'Rename the planning': 'Renommer le planning',
+  'Add an activity': 'Ajouter une activité',
+  'Add {n} activities': 'Ajouter {n} activités',
+  'Delete an activity': 'Supprimer une activité',
+  'Delete {n} activities': 'Supprimer {n} activités',
+  'Move or resize': 'Déplacer ou redimensionner',
+  'Edit an activity': 'Modifier une activité',
+  'Edit {n} activities': 'Modifier {n} activités',
+  'Change the planning': 'Modifier le planning',
+
   // the ruban's command table (src/commands.ts)
   'File': 'Fichier',
   'General': 'Général',

@@ -13,7 +13,12 @@ import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } fro
 
 import { UNTITLED, planningFrom } from './boot.ts'
 import { createHistory } from './history.ts'
-import type { HistoryEntry } from './history.ts'
+import { createBar } from './chrome/bar.ts'
+import { createDialogs } from './chrome/dialogs.ts'
+import { el } from './chrome/dom.ts'
+import { createHistoryPanel } from './chrome/history-panel.ts'
+import { createRuban } from './chrome/ruban.ts'
+import type { CommandAction, CommandId } from './commands.ts'
 import { openingMode, rememberMode } from './mode.ts'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, clampZoom, openingZoom, rememberZoom } from './zoom.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
@@ -86,85 +91,38 @@ const browserHistory = () => createHistory({
   },
 })
 
-function el(tag: string, className: string, text?: string): HTMLElement {
-  const node = document.createElement(tag)
-  node.className = className
-  if (text !== undefined) node.textContent = text
-  return node
-}
-
-/** The planning on screen: a bar with its title, the mode toggle and the
- *  save button, and the Board below it. */
+/** The planning on screen: two rows of chrome — the bar and the ruban — and
+ *  the Board below them. */
 function planningView(doc: PlanningDoc): HTMLElement {
   const view = el('div', 'picasso-planning')
-  const bar = el('div', 'picasso-bar')
-  bar.append(el('h1', 'picasso-title', doc.title))
-
-  // The label tells the truth about what this browser can do. Rewriting the
-  // open file needs the File System Access API, which Firefox and every
-  // browser on iOS lack — promising "Save" there and quietly producing a copy
-  // in Downloads is how someone loses an afternoon's work believing it was
-  // written back (kernel/src/save.ts says the same, at length).
-  const inPlace = canWriteInPlace()
-  const button = document.createElement('button')
-  button.className = 'picasso-save'
-  button.textContent = inPlace ? t('Save') : t('Download a copy')
-  button.title = inPlace
-    ? t('Rewrites this file on disk')
-    : t('This browser cannot rewrite the file, so saving downloads a copy')
-
-  // Unsaved work, said in the bar rather than only in the tab's title: the
-  // reader has to know whether closing this costs them anything, and the
-  // `beforeunload` guard below is the second half of the same promise
-  // (notes 64). Hidden rather than emptied, so it takes no room when there
-  // is nothing to say.
-  const unsaved = el('span', 'picasso-unsaved', t('Unsaved changes'))
-  unsaved.hidden = true
+  const { newDialog, showDialog, ask } = createDialogs(view)
 
   // Where a gesture says, in words, what it would do — a drop at the far
   // edge of a wide board is not always something a reader can see. Its own
   // element, not the save status: the two speak at different moments and
-  // about different things.
+  // about different things. It lives in the bottom strip, beside the zoom.
   const readout = el('span', 'picasso-readout')
 
-  const status = el('p', 'picasso-status')
-  // Announced politely: the reader's attention is on the planning, and a save
-  // outcome should reach a screen reader without stealing focus from it.
-  status.setAttribute('role', 'status')
+  // Row one. The mode is ONE slider rather than two buttons: the mode is one
+  // fact with two values, both words legible, the current one lit.
+  const bar = createBar({
+    rename: (title) => { store.setTitle(title) },
+    setMode: (editing) => {
+      store.setMode(editing ? 'edit' : 'show')
+      rememberMode(modeMemory, store.doc.docId, store.mode)
+    },
+    undo: () => { store.undo() },
+    redo: () => { store.redo() },
+    save: () => { void run() },
+  }, { inPlace: canWriteInPlace() })
+  const status = bar.status
 
-  // The mode toggle, in the bar that already exists: one control does not
-  // justify guessing at the shape of a chrome/ module, and the second one
-  // (the library panel) will make that shape obvious (notes 39).
-  //
-  // ONE toggle rather than two buttons or a pair of radios: the mode is one
-  // fact with two values. So the label stays put — it names the thing, it is
-  // not an instruction — and `aria-pressed` carries which value is current,
-  // to a screen reader and to the stylesheet alike.
-  const toggle = document.createElement('button')
-  toggle.className = 'picasso-mode'
-  toggle.textContent = t('Edit mode')
-
-  // The history, one button away: its panel opens beside the board rather than
-  // over it, so a version can be read against the planning it would replace.
-  const historyButton = document.createElement('button')
-  historyButton.className = 'picasso-history-button'
-  historyButton.textContent = t('History')
-  historyButton.setAttribute('aria-expanded', 'false')
-
-  // Light or dark, remembered on this computer and never in the file: the
-  // button shows what a press would give, and the choice stops following the
-  // system once made (kernel/src/theme.ts)
-  const themeButton = document.createElement('button')
-  themeButton.className = 'picasso-theme'
-  const paintTheme = () => {
-    const dark = resolvedTheme() === 'dark'
-    themeButton.textContent = dark ? '☀' : '☾'
-    themeButton.title = themeButton.ariaLabel = dark ? t('Switch to light mode') : t('Switch to dark mode')
-  }
-  paintTheme()
-  themeButton.addEventListener('click', () => { setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); paintTheme() })
-
-  bar.append(readout, unsaved, toggle, historyButton, themeButton, button, status)
+  // Row two. It asks what the commands are, and which the shell can run.
+  const ruban = createRuban({
+    state: () => ({ mode: store.mode, selected: store.selection.ids.length }),
+    wired: (action) => WIRED.has(action.kind),
+    run: runCommand,
+  })
 
   // Show unless this machine last left THIS document in edit mode. Read once,
   // here: the preference records what the reader chose, it does not drive the
@@ -185,10 +143,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // every repaint, so it is the board — not this row — that must be found
   // again by `board.replaceWith`, which works wherever it sits.
   const body = el('div', 'picasso-body')
-  const panel = el('aside', 'picasso-history')
-  panel.hidden = true
-  panel.setAttribute('aria-label', t('History'))
-  body.append(panel, board)
+  const historyUi = createHistoryPanel({
+    view, body, store, history, ask,
+    lockMode: (locked) => { bar.lockMode(locked) },
+    modeChanged: () => { rememberMode(modeMemory, store.doc.docId, store.mode) },
+  })
+  body.append(historyUi.node, board)
   // The zoom strip: outside the board's frame, which holds what the document
   // placed (notes 238), under the board's own scrollbar and at the right, where
   // a spreadsheet keeps its status bar. Chrome — never printed, never saved.
@@ -205,7 +165,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   zoomOut.title = zoomOut.ariaLabel = t('Zoom out')
   zoomIn.title = zoomIn.ariaLabel = t('Zoom in')
   zoomRange.ariaLabel = t('Zoom')
-  strip.append(zoomOut, zoomRange, zoomIn, zoomValue)
+  strip.append(readout, zoomOut, zoomRange, zoomIn, zoomValue)
   let zoom = openingZoom(modeMemory)
   /** Zoom is one property on the root, so the board is never repainted: the
    *  stylesheet reflows it. The view keeps its top-left (notes 243) — every
@@ -231,37 +191,22 @@ function planningView(doc: PlanningDoc): HTMLElement {
   zoomOut.addEventListener('click', () => setZoom(zoom - ZOOM_STEP))
   zoomIn.addEventListener('click', () => setZoom(zoom + ZOOM_STEP))
   zoomRange.addEventListener('input', () => setZoom(Number(zoomRange.value)))
-  view.append(bar, body, strip)
+  view.append(bar.node, ruban.node, body, strip)
   setZoom(zoom)
-  sayWhichMode()
+  sayState()
 
   mounted = { store, save: run, abandon, keyed }
   // What the history was last told, so that a selection click — which the
   // store announces too — does not push the pause back and rewrite nothing.
   let told = { doc: store.doc, dirty: store.dirty }
-  /** True while a recovery is on offer: nothing is written then, because the
-   *  offer IS the newest entry and the next write would replace it. */
-  let offered: HistoryEntry | null = null
   store.subscribe(() => {
-    sayWhichMode(); sayIfUnsaved(); render()
-    if (offered === null && (told.doc !== store.doc || told.dirty !== store.dirty)) {
+    sayState(); render()
+    if (!historyUi.offered() && (told.doc !== store.doc || told.dirty !== store.dirty)) {
       told = { doc: store.doc, dirty: store.dirty }
       history.changed(store.doc, store.dirty)
     }
   })
-  history.subscribe(() => { sayIfUnsaved(); if (!panel.hidden) void fillPanel() })
-  function showPanel(open: boolean): void {
-    panel.hidden = !open
-    historyButton.setAttribute('aria-expanded', String(open))
-    if (open) void fillPanel()
-  }
-  historyButton.addEventListener('click', () => { showPanel(panel.hidden) })
-  // The panel floats over the planning, so it must get out of the way as soon
-  // as the pointer goes back to it. Only a mouse "leaves": a touch has no
-  // hover, and there the cross is the way out.
-  panel.addEventListener('pointerleave', (event) => {
-    if (event.pointerType === 'mouse') showPanel(false)
-  })
+  history.subscribe(() => { sayState(); historyUi.refresh() })
   // Hiding the page is the last moment anything can be written: a closed tab
   // or a switched-away phone browser may never come back.
   document.addEventListener('visibilitychange', () => {
@@ -270,15 +215,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   window.addEventListener('pagehide', () => { void history.flush() })
   void pruneOld()
   history.open(store.doc).then((opening) => {
-    if (opening?.kind === 'offer') showOffer(opening.entry)
-    else if (opening?.kind === 'changed-elsewhere') showChangedElsewhere()
+    if (opening?.kind === 'offer') historyUi.showOffer(opening.entry)
+    else if (opening?.kind === 'changed-elsewhere') historyUi.showChangedElsewhere()
   }).catch(() => { /* no history: the file still works */ })
-
-  button.addEventListener('click', () => { void run() })
-  toggle.addEventListener('click', () => {
-    store.setMode(store.mode === 'edit' ? 'show' : 'edit')
-    rememberMode(modeMemory, store.doc.docId, store.mode)
-  })
 
   // One listener for the life of the planning, on the container rather than
   // the board: the board is replaced on every repaint, and a listener per
@@ -837,37 +776,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
     ask(t('Delete this day?'),
       held === 1 ? t('This day holds 1 activity, which goes with it.') : t('This day holds {n} activities, which go with it.', { n: String(held) }),
       t('Delete'), remove)
-  }
-
-  /** A dialog of the app's own look, to be filled and then `showDialog`ed. */
-  function newDialog(className: string): HTMLDialogElement {
-    const dialog = document.createElement('dialog')
-    dialog.className = `picasso-dialog ${className}`.trim()
-    return dialog
-  }
-
-  /** Put a dialog on the page, modal, and take it off again once it closes. */
-  function showDialog(dialog: HTMLDialogElement): void {
-    dialog.addEventListener('close', () => { dialog.remove() })
-    view.append(dialog)
-    dialog.showModal()
-  }
-
-  /** A modal question with two buttons. */
-  function ask(title: string, text: string, yes: string, onYes: () => void): void {
-    const dialog = newDialog('')
-    dialog.append(el('h2', 'picasso-dialog-title', title))
-    if (text !== '') dialog.append(el('p', 'picasso-dialog-text', text))
-    const cancel = document.createElement('button')
-    cancel.textContent = t('Cancel')
-    const confirm = document.createElement('button')
-    confirm.textContent = yes
-    const actions = el('div', 'picasso-dialog-actions')
-    actions.append(cancel, confirm)
-    dialog.append(actions)
-    cancel.addEventListener('click', () => { dialog.close() })
-    confirm.addEventListener('click', () => { dialog.close(); onYes() })
-    showDialog(dialog)
   }
 
   /** The dialog that declares a row: a title and a kind, which is all a row
@@ -1939,128 +1847,32 @@ function planningView(doc: PlanningDoc): HTMLElement {
     node.style.transformOrigin = `${cx - left}px ${cy - clampedTop}px`
   }
 
-  /** Say whether there is work the file does not have yet — and, when this
-   *  browser really holds a copy of it, that too. Never the second without
-   *  the first having actually been stored. */
-  function sayIfUnsaved(): void {
-    unsaved.hidden = !store.dirty
-    unsaved.textContent = history.backedUp === true
-      ? t('Unsaved changes — backed up in this browser')
-      : t('Unsaved changes')
+  /** Tell the chrome how things stand: the bar's title, mode, saved state and
+   *  undo steps, the ruban's table, and the page's own title. */
+  function sayState(): void {
+    bar.update({
+      title: store.doc.title,
+      editing: store.mode === 'edit',
+      dirty: store.dirty,
+      backedUp: history.backedUp === true,
+      undo: store.undoLabel,
+      redo: store.redoLabel,
+    })
+    ruban.update()
+    document.title = `${store.doc.title} — ${appConfig().appName}`
   }
 
-  /** The panel: this planning's versions, newest first, each with the moment
-   *  it was made and a Restore, and below them the way out. Rebuilt whole —
-   *  twenty rows at most — rather than patched. */
-  async function fillPanel(): Promise<void> {
-    const versions = await history.list()
-    const list = el('ol', 'picasso-history-list')
-    for (const version of versions) {
-      const row = el('li', 'picasso-history-row')
-      row.append(el('time', 'picasso-history-time', new Date(version.at).toLocaleString()))
-      const restore = document.createElement('button')
-      restore.textContent = t('Restore')
-      // while a recovery is on offer the board is locked, and so is this
-      restore.disabled = offered !== null
-      restore.addEventListener('click', () => {
-        // a version comes back as new, unsaved work, one step Ctrl+Z takes
-        // back — in edit mode, as the banner's Restore does
-        store.restoreDoc(history.take(version))
-        store.setMode('edit')
-        rememberMode(modeMemory, store.doc.docId, store.mode)
-      })
-      row.append(restore)
-      list.append(row)
+  /** What a ruban button asks. Only what is built is wired: the rest is shown
+   *  disabled and says so, until the ticket that builds it. */
+  function runCommand(action: CommandAction): void {
+    switch (action.kind) {
+      case 'save': void run(); break
+      case 'history': historyUi.toggle(); break
+      case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
+      case 'tracks-dialog': openTracksDialog(); break
+      case 'create': store.createAfterSelection(); break
+      default: break
     }
-    const erase = document.createElement('button')
-    erase.className = 'picasso-history-erase'
-    erase.textContent = t('Erase history and personal data from this computer')
-    erase.title = t('Deletes every saved version and unsaved-work backup of this planning kept in this browser. The planning file itself is not touched.')
-    erase.addEventListener('click', confirmErase)
-    const close = document.createElement('button')
-    close.className = 'picasso-history-close'
-    close.textContent = '×'
-    close.setAttribute('aria-label', t('Close'))
-    close.addEventListener('click', () => { showPanel(false) })
-    const header = el('div', 'picasso-history-header')
-    header.append(el('h2', 'picasso-history-title', t('History')), close)
-    panel.replaceChildren(
-      header,
-      versions.length === 0
-        ? el('p', 'picasso-history-empty', t('No history yet. It is kept on this computer only, never in the file.'))
-        : list,
-      erase,
-    )
-  }
-
-  /** Erasing is not undoable and the history holds the names of real people,
-   *  so it asks — in words that say what goes, where, and what stays. */
-  function confirmErase(): void {
-    ask(t('Erase history and personal data?'),
-      t('This deletes every saved version and unsaved-work backup of this planning from this computer, including the names of people in past versions. The planning file itself is not touched. This cannot be undone.'),
-      t('Erase'), () => { void history.erase() })
-  }
-
-  /** Unsaved work from an earlier session was left behind, and the file has
-   *  been saved by someone else since. Nothing to choose — the work is in the
-   *  history — so this is said once, and dismissed. It does not lock the
-   *  board: the file on screen is the current one. */
-  function showChangedElsewhere(): void {
-    const notice = el('div', 'picasso-recovery')
-    notice.setAttribute('role', 'status')
-    notice.append(el('span', 'picasso-recovery-text',
-      t('This file was changed elsewhere since your last session — your earlier work is in the history')))
-    const dismiss = document.createElement('button')
-    dismiss.textContent = t('Dismiss')
-    dismiss.addEventListener('click', () => { notice.remove() })
-    notice.append(dismiss)
-    view.insertBefore(notice, body)
-  }
-
-  /** Work from an earlier session was found that started from exactly this
-   *  file. The file stays on screen, read-only, until the reader chooses: an
-   *  edit made meanwhile would be written over the offer by the next pause. */
-  function showOffer(found: HistoryEntry): void {
-    offered = found
-    const before = store.mode
-    store.setMode('show')
-    toggle.disabled = true
-    const banner = el('div', 'picasso-recovery')
-    banner.setAttribute('role', 'alert')
-    banner.append(el('span', 'picasso-recovery-text', t('Unsaved changes from {time} were recovered', {
-      time: new Date(found.at).toLocaleString(),
-    })))
-    const restore = document.createElement('button')
-    restore.textContent = t('Restore')
-    const discard = document.createElement('button')
-    discard.textContent = t('Discard')
-    banner.append(restore, discard)
-    view.insertBefore(banner, body)
-    const close = (): void => { banner.remove(); toggle.disabled = false; offered = null }
-    restore.addEventListener('click', () => {
-      const recovered = history.restore(found)
-      close()
-      // Restoring is an edit: the recovered work lands unsaved, as one step
-      // Ctrl+Z takes back, in edit mode whatever the file opened in.
-      store.restoreDoc(recovered)
-      store.setMode('edit')
-      rememberMode(modeMemory, store.doc.docId, store.mode)
-    })
-    discard.addEventListener('click', () => {
-      close()
-      store.setMode(before)
-      void history.discard(store.doc)
-    })
-  }
-
-  /** Say which mode is current, in the accessibility tree and in the markup
-   *  the stylesheet keys off. The title says what the click would DO, which
-   *  is the half a pressed state cannot carry. */
-  function sayWhichMode(): void {
-    toggle.setAttribute('aria-pressed', store.mode === 'edit' ? 'true' : 'false')
-    toggle.title = store.mode === 'edit'
-      ? t('Back to reading, where nothing can be changed')
-      : t('Switch to edit mode to change this planning')
   }
 
   /** One save, whatever triggered it. The in-flight flag is its own variable
@@ -2071,7 +1883,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   async function run(): Promise<void> {
     if (saving) return
     saving = true
-    button.disabled = true
+    bar.setSaving(true)
     status.textContent = t('Saving…')
     try {
       const result = await savePlanning(store.doc)
@@ -2089,11 +1901,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
       status.textContent = t('Could not save: {error}', { error: String(err) })
     } finally {
       saving = false
-      button.disabled = false
+      bar.setSaving(false)
     }
   }
   return view
 }
+
+/** The commands the shell can run so far. */
+const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create'])
 
 /** What to tell the reader, per outcome. `saved-as` covers the first save of
  *  a document that had no file yet — it went to the picker, but it IS the

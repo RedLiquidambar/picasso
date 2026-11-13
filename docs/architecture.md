@@ -101,6 +101,11 @@ keymap.ts   — les touches du Board, en une table : la règle de chaque touche
               des raccourcis ; pure
 commands.ts — la table des commandes du ruban, et l'arithmétique de ses
               groupes repliés ; pure
+chrome/      — l'enveloppe de l'écran, rien du Board : la première rangée
+              (bar.ts), le ruban (ruban.ts, un rendu de commands.ts), les
+              dialogues, le panneau d'historique, les icônes (glyphs.ts, des
+              données ; icons.ts les dessine)
+steps.ts    — le nom d'une étape d'annulation, lu entre deux documents
 mode.ts     — en quel mode un document s'ouvre, et où ce choix est retenu
 board/layout.ts   — la géométrie du Board, en données : partagée par
                     toutes les surfaces

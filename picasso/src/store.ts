@@ -54,6 +54,8 @@ import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, sh
 import type { DateFormat } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
+import { describeStep } from './steps.ts'
+import type { StepLabel } from './steps.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -130,6 +132,14 @@ export interface EditorStore {
    *  menu would grey out. */
   readonly canUndo: boolean
   readonly canRedo: boolean
+  /** What the next undo, and the next redo, would do — null when there is
+   *  none. For a button's tooltip (notes 291). */
+  readonly undoLabel: StepLabel | null
+  readonly redoLabel: StepLabel | null
+  /** Rename the planning, as one undo entry. False in show mode, mid-gesture,
+   *  with a card or cell open, for a title empty once trimmed, and when it
+   *  is already so. */
+  setTitle(title: string): boolean
   /** Called after anything above changed. The returned function unsubscribes. */
   subscribe(listener: () => void): () => void
   /** Switch between reading and editing. Leaving edit mode drops the
@@ -702,6 +712,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     get dirty() { return past.length !== savedAt },
     get canUndo() { return past.length > 0 },
     get canRedo() { return future.length > 0 },
+    get undoLabel() { return past.length === 0 ? null : describeStep(past[past.length - 1].doc, current) },
+    get redoLabel() { return future.length === 0 ? null : describeStep(current, future[future.length - 1].doc) },
+    setTitle(title) {
+      const trimmed = title.trim()
+      if (!canEdit() || trimmed === '') return false
+      return commitChange(() => ({ ...current, title: trimmed })) === 'changed'
+    },
     get preview() { return preview },
 
     subscribe(listener) {

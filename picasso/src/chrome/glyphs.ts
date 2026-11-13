@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+// The icons' shapes, as path data (notes 277): hand-drawn on a 16×16 grid,
+// stroked in `currentColor` so they follow the theme and the button's own
+// state, and carrying no dependency — the file is the product. Plain data
+// here, so a test can say that every glyph the command table names exists;
+// `icons.ts` turns one into an SVG node.
+
+import type { IconName } from '../commands.ts'
+
+/** Every glyph the shell draws: the command table's, and row one's own. */
+export type GlyphName = IconName | 'undo' | 'redo'
+
+/** Each glyph's strokes, one path each. A `h.01` stroke is a dot. */
+export const GLYPHS: Record<GlyphName, readonly string[]> = {
+  new: ['M4 1.5h5l3 3V14.5H4z', 'M9 1.5V4.5h3', 'M8 8v4', 'M6 10h4'],
+  save: ['M2.5 2.5h9l2 2v9h-11z', 'M5 2.5v3.5h5V2.5', 'M5 13.5V9.5h6v4'],
+  'save-as': ['M2.5 8V2.5h9l2 2V6', 'M5 2.5v3.5h5V2.5', 'M2.5 8v5.5h5', 'M9.5 13.5l.4-2 3.6-3.6 1.6 1.6-3.6 3.6z'],
+  history: ['M2.5 8a5.5 5.5 0 1 0 1.8-4.1', 'M2 2.5v3h3', 'M8 5v3.2l2 1.3'],
+  planning: ['M3 2h10v12H3z', 'M5.5 5.5h5', 'M5.5 8h5', 'M5.5 10.5h3'],
+  calendar: ['M2.5 3.5h11v10h-11z', 'M2.5 6.5h11', 'M5.5 2v3', 'M10.5 2v3'],
+  clock: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M8 4.8V8l2.2 1.5'],
+  days: ['M2.5 3h3v10h-3z', 'M6.5 3h3v10h-3z', 'M10.5 3h3v10h-3z'],
+  add: ['M8 3v10', 'M3 8h10'],
+  responsible: ['M8 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'M3 13.5c.5-3 2.5-4.5 5-4.5s4.5 1.5 5 4.5'],
+  category: ['M2.5 2.5h5l6 6-5 5-6-6z', 'M5.2 5.2h.01'],
+  team: ['M6 3.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M2 13c.4-2.4 2-3.7 4-3.7s3.6 1.3 4 3.7', 'M11 4a1.8 1.8 0 1 1 0 3.6', 'M11.5 9.5c1.6.3 2.8 1.5 3 3.5'],
+  tracks: ['M3 2.5v11', 'M8 2.5v11', 'M13 2.5v11', 'M1.5 5h3', 'M6.5 9h3', 'M11.5 6h3'],
+  fields: ['M2.5 4h4', 'M8 4h5.5', 'M2.5 8h4', 'M8 8h5.5', 'M2.5 12h4', 'M8 12h5.5'],
+  arrange: ['M8 1.5v13', 'M1.5 8h13', 'M6 3.5l2-2 2 2', 'M6 12.5l2 2 2-2', 'M3.5 6l-2 2 2 2', 'M12.5 6l2 2-2 2'],
+  blocks: ['M2.5 2.5h5v5h-5z', 'M9.5 2.5h4v5h-4z', 'M2.5 9.5h4v4h-4z', 'M8.5 9.5h5v4h-5z'],
+  scale: ['M5 2.5h6v11H5z', 'M5 5h2', 'M5 8h3', 'M5 11h2'],
+  'row-height': ['M2.5 3h11', 'M2.5 13h11', 'M8 5v6', 'M6 7l2-2 2 2', 'M6 9l2 2 2-2'],
+  'axis-width': ['M3 2.5v11', 'M13 2.5v11', 'M5 8h6', 'M7 6L5 8l2 2', 'M9 6l2 2-2 2'],
+  'date-format': ['M2.5 3.5h11v10h-11z', 'M2.5 6.5h11', 'M5 9h2', 'M9 9h2', 'M5 11.5h2'],
+  theme: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M8 2v12'],
+  print: ['M4.5 6V2.5h7V6', 'M4.5 11.5h-2v-5h11v5h-2', 'M4.5 9.5h7v4h-7z'],
+  page: ['M3.5 2h9v12h-9z', 'M3.5 5h9', 'M6 8h4'],
+  help: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.3-.8.7-.8 1.3', 'M8 11.3h.01'],
+  keyboard: ['M1.5 4.5h13v7h-13z', 'M4 7h.01', 'M6.5 7h.01', 'M9 7h.01', 'M11.5 7h.01', 'M4.5 9.5h7'],
+  info: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M8 7.2v4', 'M8 4.8h.01'],
+  undo: ['M5.5 3l-3 3 3 3', 'M2.5 6h6a4 4 0 0 1 0 8H6'],
+  redo: ['M10.5 3l3 3-3 3', 'M13.5 6h-6a4 4 0 0 0 0 8H10'],
+}
