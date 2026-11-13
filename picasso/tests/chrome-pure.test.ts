@@ -63,3 +63,19 @@ test('the store names its next undo and redo, and renames the planning as one en
   assert.equal(reading.setTitle('Autre'), false)
   assert.equal(reading.doc.title, 'Camp')
 })
+
+test('showing and hiding a bloc is one undo entry each, dirties the file, and keeps its place', () => {
+  const store = createStore(camp(), 'edit')
+  assert.equal(store.setBlockShown('notes', true), true)
+  assert.equal(store.dirty, true)
+  assert.equal(store.setBlockShown('notes', true), false)
+  assert.equal(store.setBlockShown('legend', false), true)
+  assert.deepEqual(store.doc.view?.blocks, { notes: { show: true }, legend: { show: false } })
+  store.undo()
+  assert.deepEqual(store.doc.view?.blocks, { notes: { show: true } })
+  store.undo()
+  assert.equal(store.doc.view, undefined)
+  assert.equal(store.dirty, false)
+  // reading cannot arrange the planning
+  assert.equal(createStore(camp(), 'show').setBlockShown('notes', true), false)
+})

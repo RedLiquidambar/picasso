@@ -16,6 +16,8 @@ import { createHistory } from './history.ts'
 import { createBar } from './chrome/bar.ts'
 import { createDialogs } from './chrome/dialogs.ts'
 import { el } from './chrome/dom.ts'
+import { createMessages } from './chrome/messages.ts'
+import { saveFailure, saveMessage } from './messages.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
@@ -34,7 +36,7 @@ import type { CellTarget } from './board/header.ts'
 import type { CellSession } from './cell.ts'
 import { columnPosition, edgeOf } from './board/hit.ts'
 import type { BoardRect, BoardSpot } from './board/hit.ts'
-import { menuFor } from './menu.ts'
+import { blocksMenu, menuFor } from './menu.ts'
 import type { MenuAction } from './menu.ts'
 import { showMenu } from './menu-ui.ts'
 import type { MenuHandle } from './menu-ui.ts'
@@ -43,7 +45,6 @@ import type { EditorField, EditorSession, Entry, Item, ListField } from './edito
 import type { BoardHit, EditorStore, GestureSubject, Modifiers } from './store.ts'
 import { resolveKey } from './keymap.ts'
 import type { KeyIntent, KeyPress } from './keymap.ts'
-import type { SaveOutcome } from './save.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
 import { dateNames, t } from './i18n.ts'
@@ -115,7 +116,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     redo: () => { store.redo() },
     save: () => { void run() },
   }, { inPlace: canWriteInPlace() })
-  const status = bar.status
+  const messages = createMessages()
 
   // Row two. It asks what the commands are, and which the shell can run.
   const ruban = createRuban({
@@ -191,7 +192,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   zoomOut.addEventListener('click', () => setZoom(zoom - ZOOM_STEP))
   zoomIn.addEventListener('click', () => setZoom(zoom + ZOOM_STEP))
   zoomRange.addEventListener('input', () => setZoom(Number(zoomRange.value)))
-  view.append(bar.node, ruban.node, body, strip)
+  view.append(bar.node, ruban.node, body, strip, messages.node)
   setZoom(zoom)
   sayState()
 
@@ -1862,15 +1863,32 @@ function planningView(doc: PlanningDoc): HTMLElement {
     document.title = `${store.doc.title} — ${appConfig().appName}`
   }
 
+  /** The blocs' checklist, dropped from its button and kept open between ticks.
+   *  Each tick is its own undo entry — there is no visit to fold them into
+   *  (notes 306) — and the marks follow the document. */
+  function openBlocksMenu(anchor: HTMLElement): void {
+    menu?.close()
+    const at = anchor.getBoundingClientRect()
+    menu = showMenu(blocksMenu(store.doc), { x: at.left, y: at.bottom }, {
+      say: (item) => t(item.label),
+      onPick: (action) => {
+        if (action.kind !== 'bloc-visibility') return
+        store.setBlockShown(action.block, action.show)
+        menu?.update(blocksMenu(store.doc))
+      },
+    })
+  }
+
   /** What a ruban button asks. Only what is built is wired: the rest is shown
    *  disabled and says so, until the ticket that builds it. */
-  function runCommand(action: CommandAction): void {
+  function runCommand(action: CommandAction, anchor: HTMLElement): void {
     switch (action.kind) {
       case 'save': void run(); break
       case 'history': historyUi.toggle(); break
       case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
       case 'tracks-dialog': openTracksDialog(); break
       case 'create': store.createAfterSelection(); break
+      case 'blocks': openBlocksMenu(anchor); break
       default: break
     }
   }
@@ -1884,7 +1902,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (saving) return
     saving = true
     bar.setSaving(true)
-    status.textContent = t('Saving…')
     try {
       const result = await savePlanning(store.doc)
       // Keep what is now on disk, so a second save stamps from it — and so
@@ -1896,9 +1913,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
         told = { doc: store.doc, dirty: store.dirty }
         await history.saved(result.doc)
       }
-      status.textContent = OUTCOME[result.outcome]()
+      messages.say(saveMessage(result.outcome))
     } catch (err) {
-      status.textContent = t('Could not save: {error}', { error: String(err) })
+      messages.say(saveFailure(err))
     } finally {
       saving = false
       bar.setSaving(false)
@@ -1908,25 +1925,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create'])
+const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks'])
 
-/** What to tell the reader, per outcome. `saved-as` covers the first save of
- *  a document that had no file yet — it went to the picker, but it IS the
- *  document's own file from now on, so it reads the same as any other save. */
-const OUTCOME: Record<SaveOutcome, () => string> = {
-  saved: () => t('Saved'),
-  'saved-as': () => t('Saved'),
-  // "sent", not "downloaded": the kernel hands the copy to the browser and
-  // reports success as soon as it has — whether the download actually lands
-  // is something no page is told. Claiming more than we know is precisely
-  // the failure this product is supposed to not have.
-  downloaded: () => t('Copy sent to your downloads'),
-  cancelled: () => t('Save cancelled — nothing was written'),
-}
-
-/** Which gesture each handle begins. Both sides answer `'span'` — the
- *  whole-day extend is one gesture whichever side it is dragged from
- *  (notes 85) — and say which side it was, because "outward" depends on it. */
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
   bottom: 'resize-end',

@@ -10,8 +10,8 @@
 // DOCUMENT's own words (a Category's name), marked `literal` because a
 // translation of a name someone typed would be a bug.
 
-import { DATE_FORMATS, ROW_HEIGHT_RANGE, SLOT_CHOICES, WIDTH_RANGE, resolveView } from './model.ts'
-import type { DateFormat, FieldType, PlanningDoc } from './model.ts'
+import { DATE_FORMATS, ROW_HEIGHT_RANGE, SLOT_CHOICES, WIDTH_RANGE, blocksInOrder, resolveView } from './model.ts'
+import type { DateFormat, FieldType, PlanningDoc, ViewBlock } from './model.ts'
 import { DEFAULT_ROW_HEIGHT_EM, pointsOfEm } from './board/units.ts'
 
 /** What choosing an item does. The shell turns each into a store call; the
@@ -39,6 +39,8 @@ export type MenuAction =
   | { kind: 'day-remove'; at: 'start' | 'end' }
   | { kind: 'date-format'; format: DateFormat }
   | { kind: 'tracks-dialog' }
+  /** Show or hide one bloc on screen (notes 301). */
+  | { kind: 'bloc-visibility'; block: ViewBlock; show: boolean }
   | { kind: 'field-add'; scope: 'day' | 'track' | 'planning' }
   | { kind: 'field-rename'; fieldId: string }
   | { kind: 'field-type'; fieldId: string; type: FieldType }
@@ -340,4 +342,27 @@ function trackMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     value, min: WIDTH_RANGE.min, max: WIDTH_RANGE.max,
     action: { kind: 'setting', setting: 'trackWidth', trackId: track.id, value },
   }, rule(), ...visibilityMenus(doc, target), ...dayMenus(doc), dateFormatMenu(doc), leaf('Edit columns…', { kind: 'tracks-dialog' })]
+}
+
+/** The English source names of the blocs, as the checklist and each bloc's own
+ *  title say them. */
+export const BLOCK_NAMES: Record<ViewBlock, string> = {
+  legend: 'Legend',
+  responsibles: 'Responsibles',
+  metadata: 'About this camp',
+  notes: 'Notes',
+}
+
+/** The checklist of Affichage: each bloc with a tick, in the order a panel
+ *  lists them, each tick keeping the menu open so the arrangement is made in
+ *  one visit — and each its own undo entry (notes 301, 306). */
+export function blocksMenu(doc: PlanningDoc): MenuItem[] {
+  const view = resolveView(doc)
+  return blocksInOrder(view).map((block): MenuLeaf => {
+    const shown = view.blocks[block].show
+    return {
+      ...leaf(BLOCK_NAMES[block], { kind: 'bloc-visibility', block, show: !shown }),
+      mark: shown ? 'all' : 'none', keepOpen: true,
+    }
+  })
 }

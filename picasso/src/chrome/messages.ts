@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+// The one place where the app speaks: a floating area at the top right of the
+// window, outside the board and so never repainted with it. Newest message
+// nearest the corner. A transient one is a polite `role="status"` that fades
+// after five seconds; a persistent one is a `role="alert"` with a ✕, and stays
+// until it is dismissed. Neither takes focus from the board.
+//
+// It does NOT replace the activity card's ring-and-shake — attached to the
+// field that refused, which a corner message cannot be — nor the board's
+// out-of-bounds notice, which is part of the document view.
+
+import { t } from '../i18n.ts'
+import { TRANSIENT_MS } from '../messages.ts'
+import type { Message } from '../messages.ts'
+import { el } from './dom.ts'
+
+/** How long the fade itself lasts, which the stylesheet's transition matches. */
+const FADE_MS = 300
+
+export interface Messages {
+  node: HTMLElement
+  say(message: Message): void
+}
+
+export function createMessages(): Messages {
+  const node = el('div', 'picasso-messages')
+
+  function say(message: Message): void {
+    const text = t(message.key, message.params ?? {})
+    const item = el('div', `picasso-message ${message.persistent ? 'picasso-message-persistent' : 'picasso-message-transient'}`)
+    item.setAttribute('role', message.persistent ? 'alert' : 'status')
+    item.append(el('span', 'picasso-message-text', text))
+    if (message.persistent) {
+      const close = el('button', 'picasso-message-close', '✕') as HTMLButtonElement
+      close.type = 'button'
+      close.ariaLabel = t('Dismiss')
+      close.addEventListener('click', () => { item.remove() })
+      item.append(close)
+    } else {
+      setTimeout(() => {
+        item.classList.add('picasso-message-fading')
+        setTimeout(() => { item.remove() }, FADE_MS)
+      }, TRANSIENT_MS)
+    }
+    // newest nearest the corner
+    node.prepend(item)
+  }
+
+  return { node, say }
+}

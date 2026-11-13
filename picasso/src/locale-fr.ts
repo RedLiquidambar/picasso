@@ -161,6 +161,7 @@ export const FR: Record<string, string> = {
   'The file was edited by hand, or written by another program. Nothing on disk has been changed.':
     'Le fichier a été modifié à la main, ou écrit par un autre programme. Rien n’a été changé sur le disque.',
 
+  'Edit': 'Modifier',
   // row one and the ruban's chrome
   'Ribbon': 'Ruban',
   'Reading': 'Lecture',

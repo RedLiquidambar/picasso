@@ -35,8 +35,6 @@ export interface BarHost {
 
 export interface Bar {
   node: HTMLElement
-  /** The one status line, until the message area replaces it. */
-  status: HTMLElement
   update(state: BarState): void
   /** A save is in flight: the button waits, the keyboard path does not. */
   setSaving(saving: boolean): void
@@ -137,19 +135,13 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   print.disabled = true
   print.title = print.ariaLabel = `${t('Print')} — ${t('Not available yet')}`
 
-  const status = el('p', 'picasso-status')
-  // Announced politely: the reader's attention is on the planning, and a save
-  // outcome should reach a screen reader without stealing focus from it.
-  status.setAttribute('role', 'status')
-
-  node.append(heading, mode, saved, undo, redo, save, print, el('span', 'picasso-bar-gap'), status)
+  node.append(heading, mode, saved, undo, redo, save, print)
 
   let saving = false
   let locked = false
 
   return {
     node,
-    status,
     update(state) {
       editing = state.editing
       current = state.title

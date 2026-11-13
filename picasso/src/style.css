@@ -341,12 +341,6 @@ body {
   color: var(--alarm);
 }
 
-.picasso-status {
-  margin: 0.6rem 0 0;
-  min-height: 1.5em; /* reserved, so the panel doesn't jump when a save reports back */
-  color: var(--muted);
-  font-size: 0.9rem;
-}
 
 .picasso-problems {
   margin: 0;
@@ -407,7 +401,6 @@ body {
   border-radius: 4px;
   padding: 0.1rem 0.3rem;
 }
-.picasso-bar .picasso-status { margin: 0; min-height: 0; }
 
 /* The mode slider. Both words stay legible; the lit one is the current one,
    and the track says the same without words. Built from --fg/--bg, which
@@ -1205,24 +1198,36 @@ body {
   background: var(--surface);
 }
 
-.board-blocks-top { grid-area: top; border-bottom: 1px solid var(--line); }
+.board-blocks-top { grid-area: top; border-bottom: 1px solid var(--line); max-height: 35vh; }
 .board-blocks-bottom { grid-area: bottom; border-top: 1px solid var(--line); max-height: 35vh; }
 .board-blocks-left { grid-area: left; border-right: 1px solid var(--line); }
 .board-blocks-right { grid-area: right; border-left: 1px solid var(--line); }
 
 .board-blocks-top,
-.board-blocks-bottom { flex-wrap: wrap; }
+.board-blocks-bottom { flex-wrap: wrap; min-height: 2.5rem; }
 
 .board-blocks-left,
 .board-blocks-right {
   flex-direction: column;
   width: 15rem;
+  min-width: 8rem;
 }
 
 .board-block { min-width: 0; }
 
+.board-block-head { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.3rem; }
+.board-block-edit {
+  display: inline-flex;
+  padding: 0.1rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+}
+.board-block-edit:disabled { opacity: 0.4; cursor: not-allowed; }
+.board-block-edit .picasso-icon { width: 0.8rem; height: 0.8rem; }
 .board-block-title {
-  margin: 0 0 0.3rem;
+  margin: 0;
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -1508,3 +1513,47 @@ body {
 
 /* the Notes bloc, raw until the notes slice renders it: lines kept, long words broken */
 .board-block-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ── Where the app speaks: top right, outside the board, newest nearest the
+   corner. A transient message fades; a persistent one waits for its ✕. ── */
+.picasso-messages {
+  position: fixed;
+  top: 0.5rem;
+  right: 0.75rem;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+  max-width: min(26rem, calc(100vw - 1.5rem));
+  pointer-events: none;
+}
+.picasso-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--fg);
+  background: var(--surface);
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px var(--day-edge), 0 4px 16px rgb(0 0 0 / 0.25);
+  pointer-events: auto;
+  transition: opacity 0.3s;
+  overflow-wrap: anywhere;
+}
+.picasso-message-persistent { box-shadow: 0 0 0 1.5px var(--alarm), 0 4px 16px rgb(0 0 0 / 0.25); }
+.picasso-message-fading { opacity: 0; }
+.picasso-message-close {
+  flex: none;
+  font: inherit;
+  line-height: 1;
+  padding: 0.1rem 0.25rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.picasso-message-close:hover { color: var(--fg); background: var(--chrome); }
+@media print { .picasso-messages { display: none; } }

@@ -50,9 +50,11 @@ export type Surface = 'screen' | 'paper'
 
 /**
  * The blocks to draw, panel by panel in the order the document gives them
- * (`order`, then `VIEW_BLOCKS`). A block the document hides is absent.
- * Whether a block with nothing to say is drawn depends on the surface, and
- * this is the one place that says so (notes 298, 299): on paper every empty
+ * (`order`, then `VIEW_BLOCKS`). Which blocks are wanted is the surface's
+ * own question: the screen follows `show`, paper follows `printOn` — the two
+ * are independent, so a block masked while working is still on the printout
+ * (notes 301). Whether a block with nothing to say is drawn depends on the
+ * surface too, and this is the one place that says so (notes 298, 299): on paper every empty
  * block is dropped — a blank box on a printout reads as a mistake; on screen
  * a block you can type into shows even when empty, and only the two that
  * fill themselves — the legend, the responsibles — stay out until they have
@@ -95,5 +97,5 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
   const isEmpty = (b: BoardBlock) => b.kind === 'notes' ? b.text.trim() === '' : b.entries.length === 0
   return blocksInOrder(resolved)
     .map((kind) => all[kind])
-    .filter((b) => view[b.kind].show && (!isEmpty(b) || (surface === 'screen' && !derived(b.kind))))
+    .filter((b) => (surface === 'screen' ? view[b.kind].show : view[b.kind].printOn !== 'none') && (!isEmpty(b) || (surface === 'screen' && !derived(b.kind))))
 }

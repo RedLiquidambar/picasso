@@ -5,9 +5,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { menuFor } from '../src/menu.ts'
+import { blocksMenu, menuFor } from '../src/menu.ts'
 import type { MenuItem, MenuLeaf } from '../src/menu.ts'
-import { addCategory, addResponsible, addTeam } from '../src/model.ts'
+import { addCategory, addResponsible, addTeam, setBlockView } from '../src/model.ts'
 import { camp, place } from './board-fixtures.ts'
 
 function fixture() {
@@ -184,4 +184,20 @@ test('« No responsible » is an ordinary pick that closes the menu, ticked when
   const { doc, id } = fixture()
   const clear = find(submenu(menuFor(doc, { selected: [id.un], pointing: 'activity', canPaste: false }), 'Responsible'), 'No responsible')
   assert.deepEqual(clear.type === 'item' && [clear.checked, clear.keepOpen, clear.action], [true, undefined, { kind: 'set', field: 'responsible', id: null }])
+})
+
+test('the blocs checklist ticks what is shown, stays open, and offers the opposite', () => {
+  const { doc } = fixture()
+  const items = blocksMenu(doc) as MenuLeaf[]
+  assert.deepEqual(items.map((i) => [i.label, i.mark]), [
+    ['Legend', 'all'], ['Responsibles', 'all'], ['About this camp', 'all'], ['Notes', 'none'],
+  ])
+  assert.ok(items.every((i) => i.keepOpen === true && i.disabled === false))
+  assert.deepEqual(items[0].action, { kind: 'bloc-visibility', block: 'legend', show: false })
+  assert.deepEqual(items[3].action, { kind: 'bloc-visibility', block: 'notes', show: true })
+  // the order is the document's, and a hidden bloc is unticked
+  const arranged = setBlockView(setBlockView(doc, 'notes', { order: -1 }), 'legend', { show: false })
+  assert.deepEqual((blocksMenu(arranged) as MenuLeaf[]).map((i) => [i.label, i.mark]), [
+    ['Notes', 'none'], ['Legend', 'none'], ['Responsibles', 'all'], ['About this camp', 'all'],
+  ])
 })

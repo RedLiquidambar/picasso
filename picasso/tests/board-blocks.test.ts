@@ -116,7 +116,7 @@ test('on screen a shown writing bloc is laid out empty; the derived two wait for
 })
 
 test('on paper every empty bloc is dropped, and a filled one stays', () => {
-  const shown = setBlockView(fresh(), 'notes', { show: true })
+  const shown = setBlockView(fresh(), 'notes', { show: true, printOn: 'first-page' })
   assert.deepEqual(kinds(shown, 'paper'), [])
   assert.deepEqual(kinds(setNotes(shown, '   \n'), 'paper'), [])
   assert.deepEqual(kinds(setNotes(shown, 'confirmer les aînés'), 'paper'), ['notes'])
@@ -140,4 +140,24 @@ test('dangling references in a hand-edited file drop out of the blocks rather th
   assert.deepEqual(list?.kind === 'responsibles' && list.entries[2].members, ['LuB', 'ThV'])
   const meta = blockOf(doc, 'metadata')
   assert.deepEqual(meta?.kind === 'metadata' && meta.entries.map((e) => e.name), ['Lieu', 'Patrouille de service'])
+})
+
+test('on paper `printOn` decides, not `show`: a bloc masked on screen is still printed', () => {
+  const doc = setBlockView(furnished(), 'legend', { show: false })
+  assert.deepEqual(kinds(doc), ['responsibles', 'metadata'])
+  assert.deepEqual(kinds(doc, 'paper'), ['legend', 'responsibles', 'metadata'])
+  // …and the other way: printOn none keeps a bloc off the paper, not off the screen
+  const unprinted = setBlockView(furnished(), 'metadata', { printOn: 'none' })
+  assert.deepEqual(kinds(unprinted), ['legend', 'responsibles', 'metadata'])
+  assert.deepEqual(kinds(unprinted, 'paper'), ['legend', 'responsibles'])
+})
+
+test('hiding a bloc keeps its place, so showing it again puts it back', () => {
+  const placed = setBlockView(furnished(), 'legend', { place: 'left', order: 5 })
+  const hidden = setBlockView(placed, 'legend', { show: false })
+  const back = setBlockView(hidden, 'legend', { show: true })
+  const at = (doc: PlanningDoc) => boardBlocks(doc, lookup(doc)).find((b) => b.kind === 'legend')?.place
+  assert.equal(at(hidden), undefined)
+  assert.equal(at(back), 'left')
+  assert.deepEqual(back.view?.blocks?.legend, { place: 'left', order: 5, show: true })
 })

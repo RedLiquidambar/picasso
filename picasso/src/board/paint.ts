@@ -20,6 +20,8 @@
 // with a sticky piece whose containing block spans the whole board.
 
 import { t } from '../i18n.ts'
+import { icon } from '../chrome/icons.ts'
+import { BLOCK_NAMES } from '../menu.ts'
 import { boxRect, boxRows } from './layout.ts'
 import type { BoardBlock, BoardBox, BoardLayout, BoardMode, OutOfBounds } from './layout.ts'
 
@@ -195,7 +197,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
       area = el('div', `board-blocks board-blocks-${block.place}`)
       areas.set(block.place, area)
     }
-    area.append(paintBlock(block))
+    area.append(paintBlock(block, view.mode === 'edit'))
   }
   const notice = paintNotice(layout)
   // a planning with no Days would be an empty frame that looks broken:
@@ -361,19 +363,25 @@ export function markSelection(root: HTMLElement, ids: readonly string[]): void {
   }
 }
 
-const BLOCK_TITLES: Record<BoardBlock['kind'], () => string> = {
-  legend: () => t('Legend'),
-  responsibles: () => t('Responsibles'),
-  metadata: () => t('About this camp'),
-  notes: () => t('Notes'),
-}
-
 /** One block. Its place IS its orientation: beside the grid it is a list,
  *  above or below it a strip — the stylesheet reads the class. */
-function paintBlock(block: BoardBlock): HTMLElement {
+function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
   const side = block.place === 'left' || block.place === 'right'
   const node = el('section', `board-block board-block-${block.kind} ${side ? 'board-block-list' : 'board-block-strip'}`)
-  node.append(el('h2', 'board-block-title', BLOCK_TITLES[block.kind]()))
+  const title = el('div', 'board-block-head')
+  title.append(el('h2', 'board-block-title', t(BLOCK_NAMES[block.kind])))
+  // the two blocs that fill themselves are edited in their own editor, which
+  // the next slice builds: the button is here, dead, so nobody looks for the
+  // editing anywhere else (notes 309)
+  if (editing && (block.kind === 'legend' || block.kind === 'responsibles')) {
+    const edit = el('button', 'board-block-edit') as HTMLButtonElement
+    edit.type = 'button'
+    edit.disabled = true
+    edit.append(icon('edit'))
+    edit.title = edit.ariaLabel = `${t('Edit')} — ${t('Not available yet')}`
+    title.append(edit)
+  }
+  node.append(title)
   const list = el('ul', 'board-block-entries')
   const item = () => list.appendChild(el('li', 'board-block-entry'))
   switch (block.kind) {

@@ -52,6 +52,8 @@ import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
+import { setBlockView } from './model.ts'
+import type { ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
@@ -140,6 +142,10 @@ export interface EditorStore {
    *  with a card or cell open, for a title empty once trimmed, and when it
    *  is already so. */
   setTitle(title: string): boolean
+  /** Show or hide one bloc on screen, as one undo entry; its place is kept, so
+   *  showing it again puts it back. None when already so. False in show mode,
+   *  mid-gesture and with a card or cell open. */
+  setBlockShown(block: ViewBlock, show: boolean): boolean
   /** Called after anything above changed. The returned function unsubscribes. */
   subscribe(listener: () => void): () => void
   /** Switch between reading and editing. Leaving edit mode drops the
@@ -714,6 +720,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     get canRedo() { return future.length > 0 },
     get undoLabel() { return past.length === 0 ? null : describeStep(past[past.length - 1].doc, current) },
     get redoLabel() { return future.length === 0 ? null : describeStep(current, future[future.length - 1].doc) },
+    setBlockShown(block, show) {
+      if (!canEdit()) return false
+      return commitChange(() => setBlockView(current, block, { show })) === 'changed'
+    },
     setTitle(title) {
       const trimmed = title.trim()
       if (!canEdit() || trimmed === '') return false

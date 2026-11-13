@@ -21,7 +21,9 @@ export interface RubanHost {
   /** Whether the shell can run this action yet. A command it cannot is shown
    *  disabled and says so, never hidden and never silently inert. */
   wired(action: CommandAction): boolean
-  run(action: CommandAction): void
+  /** `anchor` is the button pressed, for a command that opens something
+   *  beside it. */
+  run(action: CommandAction, anchor: HTMLElement): void
 }
 
 export interface Ruban {
@@ -68,7 +70,7 @@ export function createRuban(host: RubanHost): Ruban {
         button.append(icon(command.icon), el('span', 'picasso-cmd-label', t(command.label)))
         button.addEventListener('click', () => {
           use = recordUse(use, group.id, clock += 1)
-          host.run(command.action)
+          host.run(command.action, button)
         })
         buttons.set(command.id, button)
         if (command.size === 'big') body.prepend(button)

@@ -8,7 +8,7 @@
 import type { IconName } from '../commands.ts'
 
 /** Every glyph the shell draws: the command table's, and row one's own. */
-export type GlyphName = IconName | 'undo' | 'redo'
+export type GlyphName = IconName | 'undo' | 'redo' | 'edit'
 
 /** Each glyph's strokes, one path each. A `h.01` stroke is a dot. */
 export const GLYPHS: Record<GlyphName, readonly string[]> = {
@@ -38,6 +38,7 @@ export const GLYPHS: Record<GlyphName, readonly string[]> = {
   help: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.3-.8.7-.8 1.3', 'M8 11.3h.01'],
   keyboard: ['M1.5 4.5h13v7h-13z', 'M4 7h.01', 'M6.5 7h.01', 'M9 7h.01', 'M11.5 7h.01', 'M4.5 9.5h7'],
   info: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M8 7.2v4', 'M8 4.8h.01'],
+  edit: ['M2.5 13.5l.6-3L11 2.6l2.4 2.4-7.9 7.9z', 'M9.5 4.2l2.4 2.4'],
   undo: ['M5.5 3l-3 3 3 3', 'M2.5 6h6a4 4 0 0 1 0 8H6'],
   redo: ['M10.5 3l3 3-3 3', 'M13.5 6h-6a4 4 0 0 0 0 8H10'],
 }
