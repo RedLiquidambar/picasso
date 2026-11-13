@@ -372,7 +372,16 @@ défaut à la lecture.
   (`em`, 2 à 40). Absente = celle de la feuille de style.
 
 `notes` (à la racine du planning, optionnel) est l'unique note libre du
-planning, en texte brut — le bloc Notes la rend en sous-ensemble de markdown.
+planning, en texte brut — le bloc Notes la rend en sous-ensemble de markdown
+(`board/markdown.ts` : titres, gras, italique, code, listes, cases, liens
+`http`/`https`/`mailto`, citation, filet ; jamais de HTML brut).
+
+**Aucune version de format n'a changé** pour la tranche du ruban : `order`,
+`panels`, `notes` et les nouvelles places par défaut sont tous optionnels et
+additifs ; un fichier qui n'en dit rien se lit comme avant, et un fichier
+écrit par cette version s'ouvre dans la précédente en ignorant ce qu'elle ne
+connaît pas. Seul le *rendu* d'un fichier sans `view.blocks` change (nouvelles
+places par défaut).
 
 Le confort du lecteur — zoom, défilement, thème clair/sombre, panneaux
 repliés — n'entre **jamais** dans le format : il vit en `localStorage`

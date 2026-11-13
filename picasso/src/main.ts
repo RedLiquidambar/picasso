@@ -620,16 +620,19 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const sign = place === 'left' || place === 'top' ? 1 : -1
     const range = panelRange(place)
     let size = start
+    let moved = false
     const props = ['--panel-w', '--panel-h', '--panel-maxh']
     const restore = props.map((p) => area.style.getPropertyValue(p))
     node.classList.add('board-panel-grip-held')
     const move = (e: PointerEvent): void => {
       const raw = start + (sign * ((side ? e.clientX : e.clientY) - origin)) / unit
       size = Math.min(range.max, Math.max(range.min, Math.round(raw * 2) / 2))
+      moved = true
       if (side) area.style.setProperty('--panel-w', `${size}ch`)
       else { area.style.setProperty('--panel-h', `${size}em`); area.style.setProperty('--panel-maxh', 'none') }
     }
-    const up = (): void => { endPanelGrip(true, () => size) }
+    // a press the hand has not travelled with writes nothing
+    const up = (): void => { endPanelGrip(moved, () => size) }
     document.addEventListener('pointermove', move)
     document.addEventListener('pointerup', up)
     document.addEventListener('pointercancel', up)

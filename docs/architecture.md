@@ -106,6 +106,11 @@ chrome/      — l'enveloppe de l'écran, rien du Board : la première rangée
               dialogues, le panneau d'historique, les icônes (glyphs.ts, des
               données ; icons.ts les dessine)
 steps.ts    — le nom d'une étape d'annulation, lu entre deux documents
+gate.ts     — la question posée en entrant en Édition (jamais éditée ici, ou
+              pas depuis 21 jours) ; messages.ts — ce que l'app dit, et si
+              le message reste ; about.ts — version, licence, liens
+board/bloc-landing.ts — où tombe un bloc déposé ; board/markdown.ts — le
+              sous-ensemble de markdown des Notes, en arbre de données
 mode.ts     — en quel mode un document s'ouvre, et où ce choix est retenu
 board/layout.ts   — la géométrie du Board, en données : partagée par
                     toutes les surfaces
@@ -170,9 +175,11 @@ Ce que chacun des quatre modules possède, et ce qu'il ne possède pas :
   ne borne : cela, ce sont ces fonctions.
 
 Il n'y a **pas** de répertoire `editor/` : l'adaptateur du board tient dans
-`main.ts`, et il n'y a encore qu'un contrôle de chrome (la bascule de mode).
-Un module `chrome/` s'extraira quand le panneau de bibliothèque arrivera —
-un seul bouton ne justifie pas de devenir ce qu'il sera.
+`main.ts`. En revanche `chrome/` existe, extrait par la tranche du ruban :
+l'enveloppe de l'écran (la première rangée, le ruban, les dialogues, la zone
+de messages, Général, Aide, le panneau d'historique) — des fichiers DOM, qui
+ne savent rien du Board et que `tsconfig.json` exclut (un nouveau fichier de
+`chrome/` doit y être ajouté).
 
 Ce qui est partagé entre surfaces, c'est **la mise en page, pas le
 rendu**. `layoutBoard(doc, viewOptions)` (`board/layout.ts`, sans DOM,
@@ -371,6 +378,37 @@ et la remplace sinon, et lit le **point cliqué** pour `Nouvelle activité ici`
 et `Coller` (`pasteAt`) — alors que `N` et Ctrl+V gardent la règle du clavier,
 après la sélection. Le presse-papiers est celui du document (`copySelection`,
 `cutSelection`, `pasteClipboard` du store) : aucune donnée hors du planning.
+
+### La table des commandes, comme le menu et la légende
+
+`commands.ts` généralise le geste de `menu.ts` : le ruban **lit** une table de
+commandes (des données : groupes, boutons, icône, activé ou non et pourquoi,
+touche), il ne les écrit pas. La même table nourrit la feuille des raccourcis
+(`shortcutSheet`, plus les touches sans bouton qui viennent de `keymap.ts`) ;
+`ruban.ts` n'est qu'un rendu, qui replie ses groupes par arithmétique pure
+(`foldRow`, sur des largeurs mesurées). Une commande non construite est là,
+désactivée, avec sa raison.
+
+### La zone de messages
+
+`chrome/messages.ts` est l'unique endroit où l'app parle : en haut à droite,
+hors du Board, jamais dans une rangée de la page. Un message est **persistant**
+(`role="alert"`, une ✕) ou **transitoire** (`role="status"`, il s'efface en 5 s) ;
+`messages.ts` (pur) décide lequel. Les avis du Board (une activité hors des
+heures) et ceux de l'historique y passent aussi.
+
+### Les quatre coutures pures de la tranche du ruban
+
+- `keymap.ts` — une touche et les lettres tenues entrent, des intentions
+  sortent ; la feuille en est une projection.
+- `commands.ts` — `commandGroups`, `foldRow`, `recordUse`, `shortcutSheet`.
+- `board/bloc-landing.ts` — `landBloc` : un point et les rectangles mesurés des
+  panneaux entrent, un panneau et un rang (ou « plein », ou rien) sortent ; le
+  déplacement qui s'ensuit est `placeBloc` (`model/view.ts`), une seule entrée
+  d'annulation.
+- `board/markdown.ts` — du texte entre, un **arbre de données** sort (jamais de
+  nœuds DOM) ; `paint.ts` le peint par `createElement` et `textContent`, de sorte
+  qu'une note ne peut pas exécuter de script.
 
 ### L'en-tête, comme les autres surfaces
 

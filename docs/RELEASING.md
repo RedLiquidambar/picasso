@@ -77,3 +77,11 @@ CRDT, pas après : c'est un rappel de `AGENTS.md`.
 - Le canal de mise à jour expédie du **code signé** ; un futur canal de
   synchronisation expédierait de la **donnée inerte**. Ne jamais mélanger
   les deux.
+
+## Le ruban et « Mettre à jour »
+
+Le ruban n'a **pas** d'entrée « Mettre à jour » dans Fichier : `kernel/src/update.ts`
+fonctionne mais n'est pas câblé, parce que la clé de signature est encore celle de
+Bento — un bouton aujourd'hui récupérerait et accepterait un manifeste signé par un
+autre projet. Le ruban gagne cette entrée le jour où la paire de clés de Picasso
+existe (ruban, note 323).

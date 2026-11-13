@@ -158,6 +158,29 @@ render slice's single-Track rule). The log is `.scratch/picasso-header/notes.md`
 hand; ticket 07's browser pass (drag, resize, create and lasso with a phantom
 on screen, at 100% and 300%) is still to do.
 
+**The eighth slice is in** (on `main`, 2026-11-10 to 2026-11-13): the ruban
+and the shell. A first row (title, a Lecture ⇄ Édition slider, the saved state,
+undo / redo / save) and a **ruban** of six groups read from one command table
+(`commands.ts`; folds from the right by measured width); a **message area** at
+the top right in place of any row of the page; **Général** (the start date, the
+camp's hours, the number of days, planning fields typed in the À propos bloc);
+**panels and blocs** — a *panel* is an area around the board, a *bloc* is what
+sits in it, and the two words were swapped for three rounds of the design
+session, so `CONTEXT.md` now fixes them; a **Blocks** checklist and a
+**« Modifier la disposition »** drag mode (one undo entry per drop, toggle or
+resize; panels resized by a grip); a **Notes** bloc rendered by a pure markdown
+subset (a tree of data, never HTML); **Aide** (a generated shortcut sheet, a
+dead Aide button, a live À propos); named type and density scales; and a floating
+zoom box. A file now **always opens in Lecture**; entering Édition asks a
+question when this computer has not edited the document for 21 days. The
+decisions are the 2026-11-13 entries of `docs/DECISIONS.md` (read its « Écarts »:
+the empty-bloc rule on screen and the blocs' default places are reversed, the
+opening mode is half-reversed, and `place`-implies-orientation was proposed for
+reversal and survived); the log is `.scratch/picasso-ruban/notes.md` (decisions
+271–325). No file format version changed. The browser pass of the whole slice is
+Julien's; the adapter in `main.ts` (drag, grips, notes focus, gate) is not
+testable without a browser.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -166,18 +189,17 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps.** The scoping session is finished; what remains, roughly in
-order: **the ruban** (the camp's start date as a labelled field, the grid's two
-axis settings and the zoom strip), **planning fields** (place, theme, coach,
-edited in the metadata block — note 249), the three dedicated editors the card's
-inert `↗` buttons point at (Responsible, Category, Team — a named follow-up,
-since the card and a header cell mint Responsibles with no name), the activity
-library (and its own Categories), the shortcut sheet (the menu's `Aide` is
-inert; Tab along a header row belongs there), cross-document paste — and after
-those, phone mode, PDF export, live collaboration, and a "start a new planning
-from this one" template flow. The trees under `.scratch/` have the decision logs
-and their "Decided now, built later" tables: most of the above is already
-*designed* there, which is what a slice should read before re-deciding it.
+**The next steps.** The ruban slice is closed; what remains, roughly in order:
+**the three dedicated editors** (Responsible, Category, Team — the blocs' pencil
+buttons and the card's inert `↗` light together, and a Responsible minted from a
+cell or the card has no name), **past-midnight limits** (its own model and
+geometry slice, a format bump), **the activity library** (and its own Categories),
+**cross-document paste** — and after those, **print** when Julien calls for it
+(the paper's `place` and `order`), phone mode, PDF export, live collaboration, a
+« start a new planning from this one » flow, and « Mettre à jour » the day the
+Picasso keypair exists. The trees under `.scratch/` have the decision logs and
+their "Decided now, built later" tables: most of the above is already *designed*
+there, which is what a slice should read before re-deciding it.
 
 The two questions this file used to flag as open are **settled** and
 recorded in `docs/DECISIONS.md` (2026-10-07): edit state lives in

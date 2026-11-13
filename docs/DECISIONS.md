@@ -2770,3 +2770,88 @@ feuille dans une liste tapée à côté : deux choses à tenir égales à la mai
 
 **Portée :** `picasso/src/keymap.ts`, `commands.ts`, `main.ts`, `tests/keymap.test.ts`,
 `tests/commands.test.ts`, `docs/architecture.md`.
+
+## 2026-11-13 — Le ruban, la coque, les panneaux et les blocs
+
+Tranche du ruban (tickets 01 à 12). Le journal est
+`.scratch/picasso-ruban/notes.md` (décisions 271–325) ; ce qui suit est ce qu'il
+faut savoir avant de rouvrir l'une d'elles.
+
+- **Un ruban, pas une barre de menus** (271) : une table de commandes
+  (`commands.ts`) que lisent le ruban, la feuille des raccourcis et — par
+  `keymap.ts` — le clavier ; les groupes se replient par l'arithmétique des
+  largeurs mesurées. Une seule rangée de plus (la première : titre, bascule de
+  mode, état enregistré, annuler / rétablir / enregistrer).
+- **Une zone de messages** : l'app ne parle plus par des rangées de la page. Un
+  message persiste (✕) ou s'efface ; les dialogues portent les questions.
+- **Panneau et bloc** : un **panneau** est la zone autour du Board, un **bloc**
+  ce qu'il contient. Le journal les a employés à l'envers pendant trois tours ;
+  `CONTEXT.md` fixe le sens.
+- **Disposition** : le mode « Modifier la disposition » est un glisser de blocs
+  (atterrissage pur `landBloc`, trois blocs au plus par panneau), des poignées
+  de taille par panneau, un ✕ qui masque ; **une entrée d'annulation par dépôt,
+  coche ou redimensionnement** (306), pas une pour la visite.
+- **Notes** : une seule note par planning, rendue par un sous-ensemble de
+  markdown dont la sortie est un arbre de données — **jamais** de HTML brut ni
+  de `innerHTML` : un picasso est un fichier qui s'écrit lui-même et voyage.
+- **Pas de « Mettre à jour » dans Fichier** (323) tant que la clé de signature
+  est celle de Bento (`docs/RELEASING.md`). Aide est un bouton inerte vers une
+  page externe à venir ; À propos est vif, son lien est une navigation, pas un
+  `fetch` (voir l'en-tête de `kernel/src/net.ts`).
+- **Gradations d'échelle** : une échelle de corps et une de densité nommées dans
+  la feuille de style ; les teintes ne changent pas.
+
+### Écarts : ce qui renverse ou confirme une décision antérieure
+
+- **La règle du bloc vide, à l'écran** (298) — *renversée*. Le 2026-09-26, un
+  bloc sans rien à lister n'était pas dessiné (une légende vide n'explique
+  rien). À l'écran, tout bloc affiché se montre, vide ou non : un bloc où l'on
+  écrit doit être visible précisément quand il est vide, et son absence doit
+  vouloir dire « je l'ai déplacé ». **Sur papier la règle stricte demeure**
+  (299) : un cadre vide imprimé passe pour une erreur. `boardBlocks` porte le
+  drapeau de surface ; c'est le seul endroit qui le sait.
+- **Les places par défaut des blocs** (300) — *renversées* : À propos en haut,
+  Responsables à droite, Légende en bas, Notes masquées (à droite, jamais
+  imprimées) ; avant, tout en bas. Choix de Julien. `show` (écran) et `printOn`
+  (papier) sont indépendants (301) : masqué à l'écran ne veut pas dire absent du
+  papier.
+- **`place` implique l'orientation** (296) — *proposé au renversement, a
+  survécu*. Un champ `flow` par panneau (trois blocs côte à côte dans un panneau
+  de gauche) a été refusé : en haut ou en bas la disposition naturelle est une
+  rangée, sur un côté une colonne. Aucun changement de format ; à ne pas rouvrir
+  sans cas nouveau.
+- **Le mode d'ouverture** (281) — *renverse la moitié* d'une décision que
+  `mode.ts` appelle « une propriété de sûreté, pas un confort » : un fichier
+  s'ouvre **toujours en Lecture**, quelle que soit la dernière édition de cette
+  machine ; la mémoire par document n'est plus un mode mais un **horodatage**
+  (quand cet ordinateur a modifié ce document pour la dernière fois). Entrer en
+  Édition pose une question si le document n'a jamais été modifié ici ou pas
+  depuis 21 jours (Modifier ce fichier / une copie / Annuler). L'argument
+  d'Excel, qui ouvre un classeur éditable et fait confiance à qui l'a reçu, est
+  la raison ; la sûreté qui reste est la question, pas le mode.
+- **Ne pas abolir le mode** (280) — le coût avait été mesuré : 64 références,
+  `mode.ts`, et `tests/mode.test.ts`, qui n'existe que pour tenir l'invariant
+  « la mise en page n'ajoute que » (le Board d'Édition contient celui de
+  Lecture). Julien voulait d'abord supprimer le mode ; il a gardé les deux avec
+  la règle ci-dessus. `openingMode` / `rememberMode` ne sont plus appelés mais
+  restent, parce que leur test ne doit pas changer.
+- **Des lignes et un pas alignés sur l'horloge** — une borne de grille hors de
+  l'heure (06:10) ne décale plus les lignes : elles tombent sur les multiples du
+  pas, seule la première rangée est plus courte ; un pas de moins d'une minute
+  retombe sur l'heure.
+
+### Reporté, pour qui reprend
+
+- Les trois éditeurs dédiés (les boutons crayon des blocs Légende et
+  Responsables et les trois `↗` de la fiche s'allument ensemble — 309), les
+  limites passant minuit (317), la bibliothèque d'activités, le collage entre
+  documents, l'impression (302 : `place` et `order` du papier), la
+  collaboration (287 : une copie quitte la session), le mode téléphone.
+- `printOn` n'a pas encore d'interface : le modèle et le format l'acceptent, mais rien dans l'app ne le change ; il viendra avec l'impression (302).
+- Connu et laissé : la porte d'édition est indexée par `docId` ; un fichier
+  dupliqué hors de l'app en partage l'horodatage.
+
+**Portée :** `picasso/src/commands.ts`, `keymap.ts`, `gate.ts`, `messages.ts`,
+`about.ts`, `steps.ts`, `chrome/*`, `board/bloc-landing.ts`, `board/markdown.ts`,
+`board/blocks.ts`, `board/paint.ts`, `model/view.ts`, `store.ts`, `main.ts`,
+`style.css`, `locale-fr.ts`.

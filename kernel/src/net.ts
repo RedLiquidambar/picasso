@@ -29,6 +29,11 @@
 // call site cannot be wrong". Suggested by the reporter, and it is the right
 // shape — an agent, or a person, can check a rule like that mechanically.
 //
+// Navigation is not here either, deliberately: Picasso's À propos dialog offers
+// a link (`<a rel="noopener noreferrer" target="_blank">`), opened by a click and
+// never otherwise. It is the browser navigating, not the app fetching, so it does
+// not pass through netFetch — a future strict-offline audit should know it exists.
+//
 // What offline does NOT block, deliberately: BroadcastChannel. Same-machine
 // tab sync is not networking, and nothing leaves the computer.
 

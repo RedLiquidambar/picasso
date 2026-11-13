@@ -146,6 +146,21 @@ ends, left and right flip it between a Track and the whole Day. Never drawn —
 the cursor is the announcement.
 _Avoid_: Grip, resize box, anchor (that is a Selection's)
 
+**Panel** (« panneau »):
+One of the four areas around the Board — top, bottom, left, right — that holds
+blocs. It has a size the document carries, and it is absent when it holds no
+bloc. **Careful:** the ruban design session used « panel » and « bloc » the
+other way round for three rounds; the words below are the ones that were
+adopted.
+_Avoid_: block (for the area), zone, sidebar
+
+**Bloc**:
+What sits in a panel: Légende, Responsables, À propos (the planning fields) or
+Notes. It has a place (which panel), an order within it, whether it shows on
+screen and whether it prints; the document carries all four. Moved by the
+« Modifier la disposition » mode, shown or hidden from the Blocks checklist.
+_Avoid_: panel (for the thing inside), widget, box (a box is an Activity's)
+
 **Phone mode**:
 A touch-oriented display adaptation of the same document — not a separate
 document state or a per-activity flag. For its first version it is view-only;
