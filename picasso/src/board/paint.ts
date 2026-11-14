@@ -22,7 +22,6 @@
 import { t } from '../i18n.ts'
 import { icon } from '../chrome/icons.ts'
 import { BLOCK_NAMES } from '../menu.ts'
-import { BLOCK_PLACES } from '../model.ts'
 import type { BlockPlace } from '../model.ts'
 import { parseMarkdown } from './markdown.ts'
 import type { Block, Inline } from './markdown.ts'
@@ -56,9 +55,6 @@ export interface BoardView {
    *  — only what the markup says about itself, so that the stylesheet can
    *  offer a grab cursor where there is something to grab. */
   mode?: BoardMode
-  /** « Modifier la disposition » is on: the blocs shrink and carry a ✕, the
-   *  four panels show even when empty, and each has a grip. Edit mode only. */
-  arrange?: boolean
 }
 
 /** The Board for `layout` — the scrollable grid, with the blocks placed
@@ -197,7 +193,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   board.append(head, body)
 
   // ── blocks, each in the area the document placed it ──
-  const arranging = view.arrange === true && view.mode === 'edit'
+  const editing = view.mode === 'edit'
   const areas = new Map<string, HTMLElement>()
   const areaOf = (place: BlockPlace): HTMLElement => {
     let area = areas.get(place)
@@ -215,22 +211,14 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
     }
     return area
   }
-  for (const block of layout.blocks) areaOf(block.place).append(paintBlock(block, view.mode === 'edit', arranging))
-  // in the mode every panel is somewhere to drop, so an empty one is drawn
-  // too — and the ones that hold something can be pulled by their inner edge
+  for (const block of layout.blocks) areaOf(block.place).append(paintBlock(block, editing))
+  // In Édition each panel that holds something can be pulled by its inner edge
   const grips: HTMLElement[] = []
-  if (arranging) {
-    for (const place of BLOCK_PLACES) {
-      const area = areaOf(place)
-      area.classList.add('board-blocks-arranging')
-      if (area.childElementCount === 0) {
-        area.classList.add('board-blocks-empty')
-        area.append(el('span', 'board-blocks-hint', t('Drop a bloc here')))
-      } else {
-        const grip = el('div', `board-panel-grip board-panel-grip-${place}`)
-        grip.dataset.place = place
-        grips.push(grip)
-      }
+  if (editing) {
+    for (const place of areas.keys()) {
+      const grip = el('div', `board-panel-grip board-panel-grip-${place}`)
+      grip.dataset.place = place
+      grips.push(grip)
     }
   }
   // a planning with no Days would be an empty frame that looks broken:
@@ -360,23 +348,12 @@ export function markSelection(root: HTMLElement, ids: readonly string[]): void {
 
 /** One block. Its place IS its orientation: beside the grid it is a list,
  *  above or below it a strip — the stylesheet reads the class. */
-function paintBlock(block: BoardBlock, editing: boolean, arranging: boolean): HTMLElement {
+function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
   const side = block.place === 'left' || block.place === 'right'
   const node = el('section', `board-block board-block-${block.kind} ${side ? 'board-block-list' : 'board-block-strip'}`)
   node.dataset.bloc = block.kind
   const title = el('div', 'board-block-head')
   title.append(el('h2', 'board-block-title', t(BLOCK_NAMES[block.kind])))
-  if (arranging) {
-    // shrunk to its title, with the ✕ that hides it: the sign that this is
-    // the mode where blocs move (notes 305)
-    node.classList.add('board-block-arranging')
-    const remove = el('button', 'board-block-remove picasso-iconbtn', '✕') as HTMLButtonElement
-    remove.type = 'button'
-    remove.title = remove.ariaLabel = t('Hide this bloc')
-    title.append(remove)
-    node.append(title)
-    return node
-  }
   // the two blocs that fill themselves are edited in their own editor, which
   // the next slice builds: the button is here, dead, so nobody looks for the
   // editing anywhere else (notes 309)
@@ -387,6 +364,15 @@ function paintBlock(block: BoardBlock, editing: boolean, arranging: boolean): HT
     edit.append(icon('edit'))
     edit.title = edit.ariaLabel = `${t('Edit')} — ${t('Not available yet')}`
     title.append(edit)
+  }
+  if (editing) {
+    // the ✕ that hides the bloc, and the title to take it by: both in Édition
+    // only, always there (notes 305, amended)
+    title.classList.add('board-block-grab')
+    const remove = el('button', 'board-block-remove picasso-iconbtn', '✕') as HTMLButtonElement
+    remove.type = 'button'
+    remove.title = remove.ariaLabel = t('Hide this bloc')
+    title.append(remove)
   }
   node.append(title)
   const list = el('ul', 'board-block-entries')

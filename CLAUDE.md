@@ -166,9 +166,9 @@ the top right in place of any row of the page; **Général** (the start date, th
 camp's hours, the number of days, planning fields typed in the À propos bloc);
 **panels and blocs** — a *panel* is an area around the board, a *bloc* is what
 sits in it, and the two words were swapped for three rounds of the design
-session, so `CONTEXT.md` now fixes them; a **Blocks** checklist and a
-**« Modifier la disposition »** drag mode (one undo entry per drop, toggle or
-resize; panels resized by a grip); a **Notes** bloc rendered by a pure markdown
+session, so `CONTEXT.md` now fixes them; a **Blocks** checklist and a layout
+arranged **in place** in Édition (no mode: a bloc's title is dragged, its ✕ hides
+it, a panel's inner edge is a grip; one undo entry per drop, toggle or resize); a **Notes** bloc rendered by a pure markdown
 subset (a tree of data, never HTML); **Aide** (a generated shortcut sheet, a
 dead Aide button, a live À propos); named type and density scales; and a floating
 zoom box. A file now **always opens in Lecture**; entering Édition asks a

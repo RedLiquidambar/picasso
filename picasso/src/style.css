@@ -1533,22 +1533,25 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .board-md-rule { border: 0; border-top: 1px solid var(--line); margin: 0.5em 0; }
 .board-notes-view code { font-family: ui-monospace, monospace; background: color-mix(in srgb, var(--fg) 10%, transparent); padding: 0 0.25em; border-radius: 3px; }
 
-/* ── « Modifier la disposition »: the blocs shrink to their titles and carry
-   a ✕, the four panels all show, each with a grip on its inner edge ── */
-.board-blocks-arranging { outline: 1px dashed var(--line); outline-offset: -3px; }
-.board-blocks-empty { align-items: center; justify-content: center; min-height: 2.5rem; min-width: 8rem; }
-.board-blocks-hint { color: var(--muted); font-style: italic; }
-.board-block-arranging { cursor: grab; padding: 0.15rem 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); user-select: none; touch-action: none; }
-.board-block-arranging .board-block-head { margin: 0; }
-.board-block-remove { margin-left: auto; padding: 0 0.25rem; color: var(--muted); background: none; border: 0; border-radius: 4px; cursor: pointer; line-height: 1; }
+/* ── The layout, arranged in place (Édition): a ✕ on every bloc's title, the
+   title to take it by, a grip on each panel's inner edge ── */
+.board-block-grab { cursor: grab; }
+.board-block-grab .board-block-title { user-select: none; }
+.board-block-remove { margin-left: auto; padding: 0 0.25rem; color: var(--muted); background: none; border: 0; border-radius: 4px; line-height: 1; }
 .board-block-remove:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); }
 .board-block-dragging { opacity: 0.35; }
-.board-bloc-phantom { position: fixed; z-index: 60; pointer-events: none; opacity: 0.85; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
-.board-blocks-target { outline: 2px solid var(--selected); background: color-mix(in srgb, var(--selected) 8%, var(--surface)); }
-.board-blocks-full { outline: 2px solid var(--alarm); cursor: not-allowed; }
-.board-drop-marker { flex: none; align-self: stretch; background: var(--selected); border-radius: 2px; pointer-events: none; }
-.board-blocks-top .board-drop-marker, .board-blocks-bottom .board-drop-marker { width: 3px; }
-.board-blocks-left .board-drop-marker, .board-blocks-right .board-drop-marker { height: 3px; width: auto; }
+/* what a dragged bloc is while it flies, and where it would sit: filled blue */
+.board-bloc-phantom { position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; padding: 0.3rem 0.5rem; overflow: hidden; font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #fff; background: color-mix(in srgb, var(--selected) 75%, transparent); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
+.board-drop-marker { flex: none; box-sizing: border-box; background: color-mix(in srgb, var(--selected) 30%, transparent); border: 2px solid var(--selected); border-radius: 6px; pointer-events: none; }
+.board-blocks-target { background: color-mix(in srgb, var(--selected) 8%, var(--surface)); }
+.board-blocks-full { outline: 2px solid var(--alarm); outline-offset: -2px; cursor: not-allowed; }
+/* a panel that holds nothing is a strip laid over the frame's edge for a drag */
+.board-frame { position: relative; }
+.board-drop-zone { position: absolute; z-index: 40; display: flex; align-items: center; justify-content: center; box-sizing: border-box; color: var(--muted); font-style: italic; border: 2px dashed var(--selected); background: color-mix(in srgb, var(--selected) 6%, var(--surface)); }
+.board-drop-zone-top { left: 0; right: 0; top: 0; height: 2.8rem; }
+.board-drop-zone-bottom { left: 0; right: 0; bottom: 0; height: 2.8rem; }
+.board-drop-zone-left { left: 0; top: 2.8rem; bottom: 2.8rem; width: 7rem; }
+.board-drop-zone-right { right: 0; top: 2.8rem; bottom: 2.8rem; width: 7rem; }
 .board-panel-grip { z-index: 5; background: transparent; }
 .board-panel-grip:hover, .board-panel-grip.board-panel-grip-held { background: color-mix(in srgb, var(--selected) 45%, transparent); }
 .board-panel-grip-left { grid-area: left; justify-self: end; width: 6px; cursor: col-resize; }
@@ -1556,7 +1559,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .board-panel-grip-top { grid-area: top; align-self: end; height: 6px; cursor: row-resize; }
 .board-panel-grip-bottom { grid-area: bottom; align-self: start; height: 6px; cursor: row-resize; }
 @media (max-width: 700px) { .board-panel-grip { display: none; } }
-.picasso-cmd[aria-pressed="true"] { background: color-mix(in srgb, var(--fg) 14%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+
 
 /* ── Where the app speaks: top right, outside the board, newest nearest the
    corner. A transient message fades; a persistent one waits for its ✕. ── */

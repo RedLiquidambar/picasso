@@ -22,14 +22,14 @@ test('the six groups come in the ruban’s order, each with one big button', () 
   const groups = editing()
   assert.deepEqual(groups.map((g) => g.id), [...GROUP_IDS])
   assert.deepEqual(groups.map((g) => g.commands.find((c) => c.size === 'big')?.label), [
-    'Save', 'Planning fields…', 'New activity', 'Arrange the blocks', 'Preview and print…', 'Help',
+    'Save', 'Planning fields…', 'New activity', 'Blocks', 'Preview and print…', 'Help',
   ])
   for (const g of groups) assert.equal(g.commands.filter((c) => c.size === 'big').length, 1, g.id)
   assert.deepEqual(group(groups, 'file').commands.map((c) => c.label), ['New picasso', 'Save', 'Save as…', 'History…'])
   assert.deepEqual(group(groups, 'general').commands.map((c) => c.label),
     ['Planning fields…', 'Start date', 'Hours', 'Number of days'])
   assert.deepEqual(group(groups, 'display').commands.map((c) => c.label),
-    ['Arrange the blocks', 'Blocks', 'Time scale', 'Row height', 'Axis width', 'Date format', 'Theme'])
+    ['Blocks', 'Time scale', 'Row height', 'Axis width', 'Date format', 'Theme'])
 })
 
 test('a command is data: label, icon, enabled, action and binding — no markup', () => {
@@ -80,7 +80,7 @@ test('in Lecture, Général and Activité are absent — not greyed', () => {
 
 test('in Lecture, what changes the planning is disabled with a reason; saving and the theme are not', () => {
   const groups = reading()
-  for (const id of ['arrange', 'blocks', 'time-scale', 'row-height', 'axis-width', 'date-format']) {
+  for (const id of ['blocks', 'time-scale', 'row-height', 'axis-width', 'date-format']) {
     const c = command(groups, id)
     assert.equal(c.enabled, false, id)
     assert.ok(c.reason, id)

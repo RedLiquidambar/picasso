@@ -2787,9 +2787,12 @@ faut savoir avant de rouvrir l'une d'elles.
 - **Panneau et bloc** : un **panneau** est la zone autour du Board, un **bloc**
   ce qu'il contient. Le journal les a employés à l'envers pendant trois tours ;
   `CONTEXT.md` fixe le sens.
-- **Disposition** : le mode « Modifier la disposition » est un glisser de blocs
-  (atterrissage pur `landBloc`, trois blocs au plus par panneau), des poignées
-  de taille par panneau, un ✕ qui masque ; **une entrée d'annulation par dépôt,
+- **Disposition** : en Édition, **sans mode** (la décision 305 a été amendée le
+  2026-11-14 : un mode à armer était une étape de trop) — le titre d'un bloc se
+  prend et se glisse (atterrissage pur `landBloc`, trois blocs au plus par
+  panneau ; un rectangle bleu plein suit la main et un autre marque la place ; un
+  panneau vide devient une zone de dépôt le temps du glissé), une poignée de
+  taille par panneau, un ✕ au bout de chaque titre qui masque ; **une entrée d'annulation par dépôt,
   coche ou redimensionnement** (306), pas une pour la visite.
 - **Notes** : une seule note par planning, rendue par un sous-ensemble de
   markdown dont la sortie est un arbre de données — **jamais** de HTML brut ni

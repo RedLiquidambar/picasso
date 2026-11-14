@@ -24,7 +24,7 @@ export type GroupId = (typeof GROUP_IDS)[number]
 /** The glyphs the ruban asks of the icon module, by name. */
 export type IconName =
   | 'new' | 'save' | 'save-as' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
-  | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'arrange' | 'blocks' | 'scale'
+  | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'blocks' | 'scale'
   | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'page' | 'help' | 'keyboard' | 'info'
 
 /** What running a command asks of the shell. One kind per command, so the
@@ -34,7 +34,7 @@ export type CommandAction =
   | { kind: 'planning-fields' } | { kind: 'start-date' } | { kind: 'hours' } | { kind: 'day-count' }
   | { kind: 'create' } | { kind: 'responsibles' } | { kind: 'categories' } | { kind: 'teams' }
   | { kind: 'tracks-dialog' } | { kind: 'header-fields' }
-  | { kind: 'arrange' } | { kind: 'blocks' } | { kind: 'time-scale' } | { kind: 'row-height' }
+  | { kind: 'blocks' } | { kind: 'time-scale' } | { kind: 'row-height' }
   | { kind: 'axis-width' } | { kind: 'date-format' } | { kind: 'theme' }
   | { kind: 'print' } | { kind: 'page-setup' }
   | { kind: 'help' } | { kind: 'shortcuts' } | { kind: 'about' }
@@ -56,8 +56,6 @@ export interface Command {
    *  knows it is coming and does not look for it elsewhere (notes 65). */
   dead?: true
   action: CommandAction
-  /** A command that arms a mode says whether it is armed. */
-  pressed?: boolean
   /** The key that triggers it, as the shortcut sheet prints it. */
   binding: string | null
 }
@@ -76,8 +74,6 @@ export interface CommandGroup {
 export interface CommandState {
   mode: BoardMode
   selected: number
-  /** The « Modifier la disposition » mode is on: its button reads as pressed. */
-  arranging?: boolean
 }
 
 const NOT_YET = 'Not available yet'
@@ -98,7 +94,6 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     return {
       id, label, icon, size, enabled: blocked === undefined, ...(blocked === undefined ? {} : { reason: blocked }),
       action: { kind: id } as CommandAction, binding: bindingOf(id),
-      ...(id === 'arrange' ? { pressed: state.arranging === true } : {}),
     }
   }
   const dead = (id: CommandId, label: string, icon: IconName, size: Command['size']): Command => ({
@@ -135,8 +130,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     },
     {
       id: 'display', label: 'Display', commands: [
-        live('arrange', 'Arrange the blocks', 'arrange', 'big', edit),
-        live('blocks', 'Blocks', 'blocks', 'small', edit),
+        live('blocks', 'Blocks', 'blocks', 'big', edit),
         live('time-scale', 'Time scale', 'scale', 'small', edit),
         live('row-height', 'Row height', 'row-height', 'small', edit),
         live('axis-width', 'Axis width', 'axis-width', 'small', edit),
