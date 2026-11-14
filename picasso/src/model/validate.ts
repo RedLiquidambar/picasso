@@ -5,7 +5,7 @@
 import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
-import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
+import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isColor, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
  *  `path` addresses the offending value the way you'd reach it in JS
@@ -148,6 +148,9 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
   checkOneOf(view.dateFormat, 'view.dateFormat', DATE_FORMATS, fail)
   checkSize(view.axisWidth, 'view.axisWidth', isWidth, `a width from ${WIDTH_RANGE.min} to ${WIDTH_RANGE.max}`, fail)
   checkSize(view.rowHeight, 'view.rowHeight', isRowHeight, `a row height from ${ROW_HEIGHT_RANGE.min} to ${ROW_HEIGHT_RANGE.max}`, fail)
+  if (view.background !== undefined && view.background !== null && !isColor(view.background)) {
+    fail('view.background', 'expected a colour written #rrggbb')
+  }
   const panels = view.panels
   if (panels !== undefined && panels !== null) {
     if (!isObject(panels)) fail('view.panels', 'expected an object')

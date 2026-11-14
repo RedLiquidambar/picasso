@@ -52,6 +52,9 @@ export interface View {
   /** One row's height in EM of the board's font, so the zoom carries it; a
    *  leader reads it in points (notes 242). Absent = the default. */
   rowHeight?: number
+  /** The planning's background colour — the header, the time axis and the
+   *  grid share it — as `#rrggbb`. Absent = white (the theme's own in the dark). */
+  background?: string
   blocks?: Partial<Record<ViewBlock, BlockView>>
   /** The size of each of the four panels around the board: a width in `ch`
    *  for left and right, a height in `em` for top and bottom. Absent = the
@@ -66,6 +69,8 @@ export interface ResolvedView {
   axisWidth: number | null
   /** `em`, or null for the board's own default row height. */
   rowHeight: number | null
+  /** `#rrggbb`, or null for the default. */
+  background: string | null
   blocks: Record<ViewBlock, Required<BlockView>>
   /** Each panel's size (`ch` or `em`, see `View.panels`), or null for the
    *  stylesheet's own. */
@@ -100,6 +105,10 @@ export const isPanelSize = (place: BlockPlace, v: unknown): v is number => {
   const { min, max } = panelRange(place)
   return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max
 }
+
+/** True for a colour the file may carry: six hex digits, nothing a stylesheet
+ *  could read as anything else. */
+export const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)
 
 /** True for a width a column can have. */
 export const isWidth = (v: unknown): v is number =>
@@ -142,6 +151,7 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
     // a value out of range is the validator's to report, and reads as absent
     axisWidth: isWidth(view.axisWidth) ? view.axisWidth : null,
     rowHeight: isRowHeight(view.rowHeight) ? view.rowHeight : null,
+    background: isColor(view.background) ? view.background : null,
     blocks,
     panels,
   }
@@ -254,6 +264,17 @@ export function setRowHeight(doc: PlanningDoc, height: number | null): PlanningD
   else {
     assertSize(isRowHeight(height), height, 'row height', ROW_HEIGHT_RANGE)
     view.rowHeight = height
+  }
+  return withView(doc, view)
+}
+
+/** The planning's background colour (`#rrggbb`), or back to white with null. */
+export function setBackground(doc: PlanningDoc, color: string | null): PlanningDoc {
+  const view: View & Record<string, unknown> = { ...(doc.view ?? {}) }
+  if (color === null) delete view.background
+  else {
+    if (!isColor(color)) throw new Error(`picasso model: background ${JSON.stringify(color)} is not a #rrggbb colour`)
+    view.background = color.toLowerCase()
   }
   return withView(doc, view)
 }

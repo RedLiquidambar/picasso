@@ -29,7 +29,7 @@ test('the six groups come in the ruban’s order, each with one big button', () 
   assert.deepEqual(group(groups, 'general').commands.map((c) => c.label),
     ['Planning fields…', 'Start date', 'Hours', 'Number of days'])
   assert.deepEqual(group(groups, 'display').commands.map((c) => c.label),
-    ['Blocks', 'Time scale', 'Row height', 'Axis width', 'Date format', 'Theme'])
+    ['Blocks', 'Background', 'Time scale', 'Row height', 'Axis width', 'Date format', 'Theme'])
 })
 
 test('a command is data: label, icon, enabled, action and binding — no markup', () => {

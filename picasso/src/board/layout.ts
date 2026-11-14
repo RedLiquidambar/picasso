@@ -151,6 +151,8 @@ export interface BoardLayout {
    *  font; each null for the stylesheet's own default. */
   axisWidth: number | null
   rowHeight: number | null
+  /** `#rrggbb` the planning is painted on, or null for the default. */
+  background: string | null
   days: BoardDay[]
   columns: BoardColumn[]
   gridlines: Gridline[]
@@ -356,6 +358,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     slotMinutes: stepOf(doc.grid.slotMinutes),
     axisWidth: resolved.axisWidth,
     rowHeight: resolved.rowHeight,
+    background: resolved.background,
     days,
     columns,
     gridlines: gridlines(start, end, stepOf(doc.grid.slotMinutes)),

@@ -25,7 +25,7 @@ export type GroupId = (typeof GROUP_IDS)[number]
 export type IconName =
   | 'new' | 'save' | 'save-as' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
   | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'blocks' | 'scale'
-  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'page' | 'help' | 'keyboard' | 'info'
+  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'page' | 'help' | 'keyboard' | 'info' | 'palette'
 
 /** What running a command asks of the shell. One kind per command, so the
  *  shell's dispatch is a switch the compiler checks for completeness. */
@@ -34,7 +34,7 @@ export type CommandAction =
   | { kind: 'planning-fields' } | { kind: 'start-date' } | { kind: 'hours' } | { kind: 'day-count' }
   | { kind: 'create' } | { kind: 'responsibles' } | { kind: 'categories' } | { kind: 'teams' }
   | { kind: 'tracks-dialog' } | { kind: 'header-fields' }
-  | { kind: 'blocks' } | { kind: 'time-scale' } | { kind: 'row-height' }
+  | { kind: 'blocks' } | { kind: 'background' } | { kind: 'time-scale' } | { kind: 'row-height' }
   | { kind: 'axis-width' } | { kind: 'date-format' } | { kind: 'theme' }
   | { kind: 'print' } | { kind: 'page-setup' }
   | { kind: 'help' } | { kind: 'shortcuts' } | { kind: 'about' }
@@ -131,6 +131,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     {
       id: 'display', label: 'Display', commands: [
         live('blocks', 'Blocks', 'blocks', 'big', edit),
+        live('background', 'Background', 'palette', 'small', edit),
         live('time-scale', 'Time scale', 'scale', 'small', edit),
         live('row-height', 'Row height', 'row-height', 'small', edit),
         live('axis-width', 'Axis width', 'axis-width', 'small', edit),

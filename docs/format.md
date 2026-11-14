@@ -352,6 +352,9 @@ défaut à la lecture.
   défaut `Monday dd mmmm` avec une `startDate`, `day N` sans. (Pour un
   planning sans date, le jour 1 sera traité comme un lundi — convention
   pour le Board, pas encore implémentée.)
+- `background` : la couleur de fond du planning (l'en-tête, l'axe des heures et la
+  grille la partagent, sans alternance par jour), `#rrggbb`. Absente = blanc
+  (celle du thème en mode sombre) ; additif, aucune version changée.
 - `axisWidth` : la largeur de l'axe des heures, en `ch` (2 à 120), et
   `rowHeight` : la hauteur d'une ligne, en `em` de la police du Board
   (0,5 à 8) — relative à la police pour que le zoom l'emporte avec lui ;

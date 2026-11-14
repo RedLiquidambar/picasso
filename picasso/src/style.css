@@ -36,6 +36,8 @@
   --rule-hour: #d6d1c7;
   --day-edge: #8a857c;
   --day-tint: #f3f1ec;
+  /* what the planning is painted on when the document does not choose */
+  --board-bg-default: #ffffff;
   --surface: #fbfaf7;
   /* the Board's header band and time axis: a step darker than the page */
   --chrome: #ebe8e1;
@@ -66,6 +68,7 @@
     --rule-hour: #3b3935;
     --day-edge: #8a857c;
     --day-tint: #211f1d;
+    --board-bg-default: var(--bg);
     --surface: #1a1917;
     --chrome: #121110;
     --box-plain: #33312d;
@@ -84,6 +87,7 @@
   --rule-hour: #3b3935;
   --day-edge: #8a857c;
   --day-tint: #211f1d;
+  --board-bg-default: var(--bg);
   --surface: #1a1917;
   --chrome: #121110;
   --box-plain: #33312d;
@@ -503,6 +507,8 @@ body {
   /* firm enough to read as a boundary against the ruban's own tint */
   border-right: 1px solid color-mix(in srgb, var(--day-edge) 70%, transparent);
 }
+/* the last group has nothing after it to part from */
+.picasso-group:last-child { border-right: 0; }
 .picasso-group-body { display: flex; gap: 0.2rem; flex: 1; }
 .picasso-group-small {
   display: grid;
@@ -589,6 +595,8 @@ body {
   --board-row-height: calc(1.875 * var(--u));
   /* one row of the grid: 18px at the default step and 100% */
   --row-height: calc(1.40625 * var(--u));
+  --board-bg: var(--board-bg-default);
+  background: var(--board-bg);
   min-height: 0;
   overflow: auto;
   font-size: var(--u);
@@ -616,7 +624,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 3;
-  background: var(--chrome);
+  background: var(--board-bg);
   border-bottom: 1px solid var(--day-edge);
 }
 
@@ -626,7 +634,7 @@ body {
   left: 0;
   flex: none;
   width: var(--board-axis-width);
-  background: var(--chrome);
+  background: var(--board-bg);
   border-right: 1px solid var(--day-edge);
 }
 
@@ -837,14 +845,6 @@ body {
 }
 
 .board-col.board-day-start { border-left: 1px solid var(--day-edge); }
-.board-day-even::before {
-  /* the tint stays under the rules */
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: var(--day-tint);
-}
 
 .board-lines {
   position: absolute;

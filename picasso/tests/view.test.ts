@@ -25,6 +25,7 @@ test('a new planning carries no view block, and reads with the defaults', () => 
     dateFormat: 'Monday dd mmmm',
     axisWidth: null,
     rowHeight: null,
+    background: null,
     blocks: {
       legend: { show: true, place: 'bottom', printOn: 'every-page', order: 0 },
       responsibles: { show: true, place: 'right', printOn: 'first-page', order: 1 },
@@ -224,4 +225,17 @@ test('the notes survive validation and clearing gives back the document', () => 
   assert.deepEqual(setNotes(noted, ''), doc)
   assert.deepEqual(validatePlanning({ ...doc, notes: 3 }).problems.map((p) => p.path), ['notes'])
   assert.deepEqual(validatePlanning({ ...doc, notes: null }), { ok: true, problems: [] })
+})
+
+test('the background is a #rrggbb colour, optional, and clearing it gives the document back', async () => {
+  const { setBackground, resolveView, validatePlanning } = await import('../src/model.ts')
+  const { camp } = await import('./board-fixtures.ts')
+  const doc = camp(1, [''])
+  assert.equal(resolveView(doc).background, null)
+  const tinted = setBackground(doc, '#FFF3C4')
+  assert.equal(resolveView(tinted).background, '#fff3c4')
+  assert.deepEqual(setBackground(tinted, null), doc)
+  assert.throws(() => setBackground(doc, 'red'))
+  assert.equal(resolveView({ ...doc, view: { background: 'red' } }).background, null)
+  assert.ok(!validatePlanning({ ...doc, view: { background: 'red' } }).ok)
 })

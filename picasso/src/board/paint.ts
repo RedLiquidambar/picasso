@@ -71,6 +71,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
     ? layout.columns.map((c) => (c.width === null ? 'var(--board-col-width)' : `calc(${c.width} * 1ch)`)).join(' ')
     : 'none')
   if (layout.axisWidth !== null) board.style.setProperty('--board-axis-width', `calc(${layout.axisWidth} * 1ch)`)
+  if (layout.background !== null) board.style.setProperty('--board-bg', layout.background)
   if (layout.rowHeight !== null) board.style.setProperty('--row-height', `calc(${layout.rowHeight} * var(--u))`)
   const opensDay = (column: number) => layout.columns[column]?.dayStart === true
 

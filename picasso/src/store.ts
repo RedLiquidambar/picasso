@@ -52,7 +52,7 @@ import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
 import type { DateFormat } from './model.ts'
-import { hoursProblem, placeBloc, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
+import { hoursProblem, placeBloc, setBackground, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
 import type { BlockPlace, HoursProblem, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
@@ -159,6 +159,8 @@ export interface EditorStore {
   /** A panel's size, in `ch` (left, right) or `em` (top, bottom), as one undo
    *  entry; null gives it back to the stylesheet. */
   setPanelSize(place: BlockPlace, size: number | null): boolean
+  /** The planning's background colour (`#rrggbb`, null = white), one undo entry. */
+  setBackground(color: string | null): boolean
   /** The planning's note, as one undo entry. None when unchanged. */
   setNotes(text: string): boolean
   /** Called after anything above changed. The returned function unsubscribes. */
@@ -773,6 +775,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     setPanelSize(place, size) {
       if (!canEdit()) return false
       return commitChange(() => setPanelSize(current, place, size)) === 'changed'
+    },
+    setBackground(color) {
+      if (!canEdit()) return false
+      return commitChange(() => setBackground(current, color)) === 'changed'
     },
     setNotes(text) {
       if (!canEdit()) return false

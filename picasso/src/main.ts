@@ -2231,6 +2231,30 @@ function planningView(doc: PlanningDoc): HTMLElement {
     document.title = `${store.doc.title} — ${appConfig().appName}`
   }
 
+  /** The planning's background colour: the browser's own picker, applied when it
+   *  closes (one undo entry), and a way back to white. */
+  function openBackground(): void {
+    const dialog = newDialog('picasso-background-dialog')
+    dialog.append(el('h2', 'picasso-dialog-title', t('Background color')))
+    const input = document.createElement('input')
+    input.type = 'color'
+    input.value = store.doc.view?.background ?? '#ffffff'
+    input.ariaLabel = t('Background color')
+    input.addEventListener('change', () => { store.setBackground(input.value) })
+    const reset = document.createElement('button')
+    reset.type = 'button'
+    reset.textContent = t('Reset to white')
+    reset.addEventListener('click', () => { store.setBackground(null); input.value = '#ffffff' })
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.textContent = t('Close')
+    close.addEventListener('click', () => { dialog.close() })
+    const row = el('div', 'picasso-dialog-actions')
+    row.append(input, reset, close)
+    dialog.append(row)
+    showDialog(dialog)
+  }
+
   /** The blocs' checklist, dropped from its button and kept open between ticks.
    *  Each tick is its own undo entry — there is no visit to fold them into
    *  (notes 306) — and the marks follow the document. */
@@ -2261,6 +2285,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'planning-fields': general.planningFields(); break
       case 'create': store.createAfterSelection(); break
       case 'blocks': openBlocksMenu(anchor); break
+      case 'background': openBackground(); break
       case 'shortcuts': help.shortcuts(); break
       case 'about': help.about(); break
       default: break
@@ -2322,7 +2347,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'shortcuts', 'about'])
+const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
