@@ -1190,8 +1190,8 @@ body {
 
 .board-blocks {
   display: flex;
-  gap: var(--sp-3) 2rem;
-  padding: 0.6rem var(--sp-4);
+  gap: var(--sp-1);
+  padding: var(--sp-1);
   overflow: auto;
   font-size: var(--fs-sm);
   background: var(--surface);
@@ -1698,5 +1698,5 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 
 /* ── Panels that look like panels: a tinted surface, the blocs as cards on it ── */
 .board-blocks { background: color-mix(in srgb, var(--chrome) 55%, var(--bg)); }
-.board-block { padding: 0.45rem 0.65rem 0.55rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-.board-block-head { padding-bottom: 0.3rem; border-bottom: 1px solid var(--line); margin-bottom: 0.4rem; }
+.board-block { padding: 0.25rem 0.5rem 0.35rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.board-block-head { padding-bottom: 0.15rem; border-bottom: 1px solid var(--line); margin-bottom: 0.25rem; }
