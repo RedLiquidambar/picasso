@@ -505,8 +505,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
     phantom: HTMLElement | null
     marker: HTMLElement | null
     landing: BlocLanding | null
-    /** The bloc's size when it was taken, for the marker. */
-    size: { width: number; height: number }
     stop: () => void
   }
   let blocDrag: BlocDrag | null = null
@@ -516,7 +514,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     event.preventDefault()
     const drag: BlocDrag = {
       kind: node.dataset.bloc as ViewBlock, node, from: { x: event.clientX, y: event.clientY },
-      panels: [], phantom: null, marker: null, landing: null, size: node.getBoundingClientRect(), stop: () => {},
+      panels: [], phantom: null, marker: null, landing: null, stop: () => {},
     }
     const grabbedAt = node.getBoundingClientRect()
     const offset = { x: event.clientX - grabbedAt.left, y: event.clientY - grabbedAt.top }
@@ -533,10 +531,22 @@ function planningView(doc: PlanningDoc): HTMLElement {
           board.append(zone)
         }
         drag.panels = measurePanels()
-        drag.phantom = el('div', 'board-bloc-phantom', node.querySelector('.board-block-title')?.textContent ?? '')
-        drag.phantom.style.width = `${Math.min(grabbedAt.width, 240)}px`
-        drag.phantom.style.height = `${Math.min(grabbedAt.height, 120)}px`
+        // the phantom has the size of what the bloc holds, not of the room it
+        // was given: a copy laid out at its natural size, off screen, is measured
+        const copy = node.cloneNode(true) as HTMLElement
+        for (const gone of copy.querySelectorAll('button, textarea')) gone.remove()
+        const probe = el('div', 'board-blocks board-phantom-probe')
+        probe.append(copy)
+        document.body.append(probe)
+        const natural = copy.getBoundingClientRect()
+        probe.remove()
+        drag.phantom = el('div', 'board-bloc-phantom')
+        drag.phantom.append(copy)
+        drag.phantom.style.width = `${Math.min(natural.width + 16, 360)}px`
+        drag.phantom.style.maxHeight = '260px'
         document.body.append(drag.phantom)
+        offset.x = Math.min(offset.x, natural.width)
+        offset.y = Math.min(offset.y, natural.height)
         node.classList.add('board-block-dragging')
       }
       drag.phantom.style.left = `${e.clientX - offset.x}px`
@@ -558,7 +568,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   /** Mark the panel the bloc would land in, and where in it. */
   function showBlocLanding(drag: BlocDrag): void {
-    for (const area of board.querySelectorAll('.board-blocks')) area.classList.remove('board-blocks-target', 'board-blocks-full')
+    for (const area of board.querySelectorAll('.board-blocks')) area.classList.remove('board-blocks-target', 'board-blocks-full', 'board-blocks-sharing')
     drag.marker?.remove()
     drag.marker = null
     const landing = drag.landing
@@ -566,12 +576,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const area = board.querySelector<HTMLElement>(`.board-blocks[data-place="${landing.place}"]`)
     if (area === null) return
     if (landing.kind === 'full') { area.classList.add('board-blocks-full'); return }
-    area.classList.add('board-blocks-target')
+    area.classList.add('board-blocks-target', 'board-blocks-sharing')
     const others = [...area.querySelectorAll<HTMLElement>(':scope > .board-block')].filter((n) => n !== drag.node)
-    // where it would sit: a filled blue rectangle of the bloc's own size
+    // where it would sit: a filled blue rectangle that takes its share of the panel
     drag.marker = el('div', 'board-drop-marker')
-    drag.marker.style.width = `${Math.min(drag.size.width, 240)}px`
-    drag.marker.style.height = `${Math.min(drag.size.height, 120)}px`
     area.insertBefore(drag.marker, others[landing.index] ?? null)
   }
 
@@ -585,7 +593,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     drag.marker?.remove()
     drag.node.classList.remove('board-block-dragging')
     for (const zone of board.querySelectorAll('.board-drop-zone')) zone.remove()
-    for (const area of board.querySelectorAll('.board-blocks')) area.classList.remove('board-blocks-target', 'board-blocks-full')
+    for (const area of board.querySelectorAll('.board-blocks')) area.classList.remove('board-blocks-target', 'board-blocks-full', 'board-blocks-sharing')
     if (!commit || drag.phantom === null || drag.landing === null) return
     if (drag.landing.kind === 'full') {
       messages.say({ key: 'A panel holds three blocs at most.', persistent: false })

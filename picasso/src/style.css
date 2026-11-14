@@ -1537,12 +1537,14 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
    title to take it by, a grip on each panel's inner edge ── */
 .board-block-grab { cursor: grab; }
 .board-block-grab .board-block-title { user-select: none; }
-.board-block-remove { margin-left: auto; padding: 0 0.25rem; color: var(--muted); background: none; border: 0; border-radius: 4px; line-height: 1; }
+.board-block-remove { padding: 0 0.25rem; color: var(--muted); background: none; border: 0; border-radius: 4px; line-height: 1; }
 .board-block-remove:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); }
-.board-block-dragging { opacity: 0.35; }
+.board-block-dragging { display: none; }
 /* what a dragged bloc is while it flies, and where it would sit: filled blue */
-.board-bloc-phantom { position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; padding: 0.3rem 0.5rem; overflow: hidden; font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #fff; background: color-mix(in srgb, var(--selected) 75%, transparent); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
-.board-drop-marker { flex: none; box-sizing: border-box; background: color-mix(in srgb, var(--selected) 30%, transparent); border: 2px solid var(--selected); border-radius: 6px; pointer-events: none; }
+.board-bloc-phantom { position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; padding: 0.3rem 0.5rem; overflow: hidden; font-size: var(--fs-sm); background: color-mix(in srgb, var(--selected) 28%, var(--bg)); border: 2px solid var(--selected); border-radius: 6px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25); }
+.board-bloc-phantom .board-block { border: 0; background: none; padding: 0; }
+.board-phantom-probe { position: fixed; left: -9999px; top: 0; visibility: hidden; width: max-content; max-width: 22rem; display: block; padding: 0; }
+.board-drop-marker { flex: 1 1 0; min-width: 4rem; min-height: 2rem; align-self: stretch; box-sizing: border-box; background: color-mix(in srgb, var(--selected) 30%, transparent); border: 2px solid var(--selected); border-radius: 6px; pointer-events: none; }
 .board-blocks-target { background: color-mix(in srgb, var(--selected) 8%, var(--surface)); }
 .board-blocks-full { outline: 2px solid var(--alarm); outline-offset: -2px; cursor: not-allowed; }
 /* a panel that holds nothing is a strip laid over the frame's edge for a drag */
@@ -1688,3 +1690,13 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .picasso-sheet-rows dt { margin: 0; }
 .picasso-sheet-rows dd { margin: 0; justify-self: end; font-family: ui-monospace, monospace; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 .picasso-about-dialog a { color: var(--selected); }
+
+/* while a bloc is over a panel, everything in it shares the room equally: the
+   blue rectangle is what the bloc would get, a half or a third */
+.board-blocks-sharing { flex-wrap: nowrap; }
+.board-blocks-sharing > .board-block, .board-blocks-sharing > .board-drop-marker { flex: 1 1 0; min-width: 0; min-height: 0; }
+
+/* ── Panels that look like panels: a tinted surface, the blocs as cards on it ── */
+.board-blocks { background: color-mix(in srgb, var(--chrome) 55%, var(--bg)); }
+.board-block { padding: 0.45rem 0.65rem 0.55rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.board-block-head { padding-bottom: 0.3rem; border-bottom: 1px solid var(--line); margin-bottom: 0.4rem; }
