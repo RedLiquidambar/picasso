@@ -390,6 +390,9 @@ export function validatePlanning(doc: unknown): ValidationResult {
   })
   responsibles.forEach((responsible, i) => {
     if (!isObject(responsible)) return
+    if (responsible.isTeam !== undefined && typeof responsible.isTeam !== 'boolean') {
+      fail(`responsibles[${i}].isTeam`, 'expected true or false')
+    }
     const members = responsible.members
     const path = `responsibles[${i}].members`
     if (members === undefined || members === null) return

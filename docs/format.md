@@ -295,16 +295,21 @@ entre fichiers.
 
 ## Responsables et Teams
 
-`responsibles` : `{ id, abbrev, name, role?, members? }`.
+`responsibles` : `{ id, abbrev, name, role?, isTeam?, members? }`.
 
 - `abbrev` est l'abréviation choisie par le chef — pas forcément des
   initiales (`EThème`, `CdJ`). Il peut être **vide** quand le Responsable n'a
   qu'un `name` (un Responsable créé dans la fiche avec plus de trois lettres) :
   le board affiche alors le nom à sa place.
 - `role` est le rôle de camp imprimé dans la liste des responsables.
+- `isTeam` (`true`, absent pour une personne) fait de l'entrée une **équipe de
+  responsables** : c'est le **drapeau** qui décide, non les membres, pour
+  qu'une équipe vidée de ses membres reste une équipe. Ajouté sans changer la
+  version du format : à la lecture, une entrée qui liste des `members` sans
+  `isTeam` est lue comme une équipe.
 - `members` (ids d'autres Responsables, jamais vide, sans doublon, jamais
-  l'entrée elle-même) fait de l'entrée une **équipe de responsables**,
-  assignée à une activité exactement comme une personne. Les membres se
+  l'entrée elle-même) sont ceux d'une équipe de responsables, assignée à une
+  activité exactement comme une personne. Les membres se
   lisent sur **un seul niveau** : un membre qui est lui-même une équipe
   s'affiche par son nom, sans être développé.
 

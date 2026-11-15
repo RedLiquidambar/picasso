@@ -73,7 +73,7 @@ A person (or team of leaders) who can be assigned to lead an Activity, drawn
 from a shared, curated list embedded in the document — each entry an
 abbreviation of the leader's choosing plus a full name (e.g. "JG — Julien
 Gasser", "CdJ — Chef de jour"), and optionally a camp role, which the printed
-responsibles list shows. An entry that lists **members** (other entries) is a
+responsibles list shows. An entry flagged **`isTeam`** (it may list **members**, other entries, or none) is a
 team of leaders ("EThème — Équipe Thème"), assigned exactly like a person;
 members are read one level deep. Editable both inline while assigning an
 Activity (add a new one on the fly) and from a dedicated list-management

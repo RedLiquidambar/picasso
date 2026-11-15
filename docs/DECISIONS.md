@@ -2919,3 +2919,37 @@ Journal : `.scratch/picasso-editors/notes.md` (346, 347).
   Numérotation / Décompte / « Compter à partir du » n'apparaissent que lorsqu'une
   méthode est choisie. Le jour de départ n'est écrit que s'il n'est pas le
   premier : l'absence veut dire « le premier jour ».
+
+## 2026-11-15 — Les éditeurs dédiés : l'éditeur de responsables (ticket 04)
+
+Journal : `.scratch/picasso-editors/notes.md` (334–337, 340, 343–345).
+
+- **`Responsible.isTeam`** renverse la règle du 2026-09-26 : le drapeau décide,
+  non les membres, de sorte qu'une équipe vidée reste une équipe (supprimer son
+  dernier membre aussi). `upgradePlanning` lit `isTeam = members.length > 0`
+  quand le drapeau manque, **à toute version** (le drapeau est arrivé sans
+  changer de version) ; un fichier d'une version plus récente reste intact.
+  `addResponsible` et `setResponsibleMembers` posent le drapeau dès qu'il y a
+  des membres.
+- **Un dialogue, deux sections** (336) : `ListKind.sections`, personnes puis
+  équipes. Le glisser d'une personne sur une équipe l'y ajoute sans délai (la
+  personne reste dans sa liste ; déjà membre : rien) ; équipe sur personne :
+  refusé, anneau d'alarme et secousse ; dans une section : réordonner ou
+  fusionner (délai de 0,5 s), comme pour les Teams.
+- **Écart au ticket** : « une équipe sur une équipe est permise » est tenu par
+  le sélecteur « Ajouter un membre… » du formulaire de l'équipe (qui propose
+  personnes *et* équipes), non par le glisser : dans la section des équipes un
+  glisser est déjà un réordonnancement ou une fusion, et le rendre aussi un
+  ajout de membre aurait mis deux sens sur le même geste.
+- **La fusion** garde le survivant, remplit ses champs vides (abréviation, nom,
+  rôle) depuis le perdant, réunit les membres de deux équipes (sans jamais
+  rendre une équipe membre d'elle-même), re-pointe activités, équipes et
+  cellules d'en-tête ; elle refuse personne↔équipe et soi-même.
+- **Nom** : exigé pour créer, jamais pour fermer — une entrée sans nom est
+  marquée « nom manquant » et se corrige dans le formulaire, qui refuse seulement
+  de *vider* un nom. Un nom identique à un autre est refusé (209).
+- Le compteur sur le bloc et la case à cocher sont le ticket 05.
+- **Limite connue, en descendant de version** : un fichier enregistré par ce
+  build avec une équipe vidée de ses membres garde `isTeam`, qu'un build plus
+  ancien ne connaît pas et lira comme une personne. C'est la limite ordinaire
+  d'un champ additif.

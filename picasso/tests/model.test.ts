@@ -1941,3 +1941,93 @@ test('the four cells of the prefix/numbering table, on a box (editors 347)', () 
   })
   assert.deepEqual(ids.map((id) => computeActivityPrefix(doc, id)), ['AC 1.1', '1.1', 'AC', null])
 })
+
+import {
+  addResponsibleMember, mergeResponsible, moveResponsible, responsibleNameTaken, responsibleUsage, sortResponsibles,
+} from '../src/model.ts'
+import { upgradePlanning } from '../src/model.ts'
+
+function staff() {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  doc = addResponsible(doc, { abbrev: 'MG', name: '' })
+  doc = addResponsible(doc, { abbrev: '', name: 'Marion Gasser', role: 'Intendance' })
+  doc = addResponsible(doc, { abbrev: 'LuB', name: 'Lucie Borel' })
+  doc = addResponsible(doc, { abbrev: 'ET', name: 'Équipe Thème', isTeam: true })
+  const [mg, marion, lub, team] = doc.responsibles.map((r) => r.id)
+  return { doc, mg, marion, lub, team }
+}
+
+test('a team is what isTeam says, not what its members say: an emptied team stays a team (editors 334)', () => {
+  let { doc, lub, team } = staff()
+  assert.equal(doc.responsibles[3].isTeam, true)
+  assert.equal('members' in doc.responsibles[3], false)
+  doc = addResponsibleMember(doc, team, lub)
+  assert.deepEqual(doc.responsibles[3].members, [lub])
+  assert.equal(addResponsibleMember(doc, team, lub), doc, 'adding a member already there is a no-op')
+  assert.throws(() => addResponsibleMember(doc, lub, team), /only a team/)
+  assert.throws(() => addResponsibleMember(doc, team, team))
+  // removing the last member, and deleting the last member, both leave the team
+  assert.equal(setResponsibleMembers(doc, team, []).responsibles[3].isTeam, true)
+  const gone = removeResponsible(doc, lub)
+  assert.equal(gone.responsibles.find((r) => r.id === team)?.isTeam, true)
+  assert.equal('members' in gone.responsibles.find((r) => r.id === team)!, false)
+  assert.equal(validatePlanning(gone).ok, true)
+  // listing members makes a team of a person
+  assert.equal(setResponsibleMembers(doc, lub, [team]).responsibles[2].isTeam, true)
+})
+
+test('mergeResponsible keeps the survivor, fills its empty fields, re-points everything and refuses the divide', () => {
+  let { doc, mg, marion, lub, team } = staff()
+  doc = addHeaderField(doc, 'day', { name: 'Chef du jour', type: 'responsible' })
+  doc = setDayFieldValue(doc, doc.dayFields[0].id, doc.days[0].id, mg)
+  doc = addActivity(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'a', responsibleIds: [mg, marion] })
+  doc = addActivity(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '10:00', end: '11:00', label: 'b', responsibleIds: [mg] })
+  doc = setResponsibleMembers(doc, team, [mg, lub])
+  assert.equal(responsibleUsage(doc, mg), 2)
+  const out = mergeResponsible(doc, mg, marion)
+  assert.equal(out.responsibles.some((r) => r.id === mg), false)
+  const survivor = out.responsibles.find((r) => r.id === marion)!
+  assert.deepEqual([survivor.abbrev, survivor.name, survivor.role], ['MG', 'Marion Gasser', 'Intendance'])
+  assert.deepEqual(out.activities.map((a) => a.responsibleIds), [[marion], [marion]])
+  assert.deepEqual(out.responsibles.find((r) => r.id === team)!.members, [marion, lub])
+  assert.deepEqual(out.dayFields[0].content, { [doc.days[0].id]: marion })
+  assert.equal(responsibleUsage(out, marion), 2)
+  assert.equal(validatePlanning(out).ok, true)
+  assert.throws(() => mergeResponsible(doc, mg, mg))
+  assert.throws(() => mergeResponsible(doc, mg, team), /person and a team/)
+  assert.throws(() => mergeResponsible(doc, team, mg), /person and a team/)
+})
+
+test('merging a team into another unions members and never leaves a team its own member', () => {
+  let { doc, mg, lub, team } = staff()
+  doc = addResponsible(doc, { abbrev: 'ET2', name: 'Équipe Thème bis', isTeam: true })
+  const bis = doc.responsibles[4].id
+  doc = setResponsibleMembers(doc, team, [mg, bis])
+  doc = setResponsibleMembers(doc, bis, [lub])
+  const out = mergeResponsible(doc, bis, team)
+  assert.deepEqual(out.responsibles.find((r) => r.id === team)!.members, [mg, lub], 'the winner is not a member of itself')
+  assert.equal(validatePlanning(out).ok, true)
+})
+
+test('moveResponsible moves among its own kind, sortResponsibles sorts each kind in place', () => {
+  let { doc, mg, marion, lub, team } = staff()
+  doc = addResponsible(doc, { abbrev: 'A', name: 'Alpha', isTeam: true })
+  const alpha = doc.responsibles[4].id
+  assert.deepEqual(moveResponsible(doc, lub, 0).responsibles.map((r) => r.id), [lub, mg, marion, team, alpha])
+  assert.deepEqual(moveResponsible(doc, alpha, 0).responsibles.map((r) => r.id), [mg, marion, lub, alpha, team])
+  assert.throws(() => moveResponsible(doc, lub, 3))
+  // MG has no name: it sorts by its abbreviation
+  assert.deepEqual(sortResponsibles(doc).responsibles.map((r) => r.id), [lub, marion, mg, alpha, team])
+  assert.equal(responsibleNameTaken(doc, 'Alpha'), true)
+  assert.equal(responsibleNameTaken(doc, ''), false, 'an empty name is never « taken »')
+})
+
+test('upgradePlanning reads isTeam from members when the flag is absent, at the current version too', () => {
+  const doc = { version: 2, responsibles: [{ id: 'a', abbrev: 'ET', name: 'Équipe', members: ['b'] }, { id: 'b', abbrev: 'B', name: 'B' }, { id: 'c', abbrev: 'C', name: 'C', isTeam: false, members: ['b'] }] }
+  const out = upgradePlanning(doc) as typeof doc & { responsibles: { isTeam?: boolean }[] }
+  assert.deepEqual(out.responsibles.map((r) => r.isTeam), [true, undefined, false])
+  assert.equal(out.version, 2)
+  const clean = { version: 2, responsibles: [{ id: 'b', abbrev: 'B', name: 'B' }] }
+  assert.equal(upgradePlanning(clean), clean, 'nothing to fold: the same document back')
+  assert.equal((upgradePlanning({ ...doc, version: 3 }) as typeof doc).responsibles, doc.responsibles, 'a newer file is untouched')
+})

@@ -9,9 +9,10 @@ import { usageKey } from '../messages.ts'
 import { CATEGORY_PALETTE, NUMBERING_SCOPES, NUMBERING_STRATEGIES } from '../model.ts'
 import type { NumberingScope, NumberingStrategy } from '../model.ts'
 import type { EditorStore } from '../store.ts'
-import { el } from './dom.ts'
+import { el, shake } from './dom.ts'
 import { openListDialog } from './list-dialog.ts'
-import type { ListHost, ListKind } from './list-dialog.ts'
+import type { ListHost, ListItem, ListKind } from './list-dialog.ts'
+import type { Responsible } from '../model.ts'
 
 const activities = (n: number): string => t(usageKey(n), { n: String(n) })
 
@@ -195,4 +196,121 @@ function categoryForm(store: EditorStore, id: string, repaint: () => void): HTML
       }))
   }
   return form
+}
+
+const PEOPLE = 'people'
+const TEAMS = 'teams'
+
+/** What a Responsible is called in a list: its abbreviation and name, and a
+ *  role after them. An entry with no name is marked — the app mints those,
+ *  and the dialog is where they are mended (editors notes 345). */
+function responsibleItem(r: Responsible): ListItem {
+  const who = [r.abbrev, r.name].filter((x) => x !== '').join(' · ')
+  const label = who === '' ? t('(unnamed)') : r.role === undefined || r.role === '' ? who : `${who} — ${r.role}`
+  return {
+    id: r.id, name: label, section: r.isTeam === true ? TEAMS : PEOPLE,
+    ...(r.name === '' ? { marked: t('name missing') } : {}),
+  }
+}
+
+/** One labelled text field that writes on Enter or on leaving, and says no
+ *  with the shake and puts the old text back. */
+function textField(label: string, value: string, placeholder: string, write: (value: string) => boolean): HTMLElement {
+  const field = el('label', 'picasso-list-field', label)
+  const input = document.createElement('input')
+  input.type = 'text'
+  input.autocomplete = 'off'
+  input.value = value
+  input.placeholder = placeholder
+  const commit = (): void => {
+    if (input.value.trim() === value) return
+    if (!write(input.value.trim())) { shake(input); input.value = value }
+  }
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation()
+    if (event.key === 'Enter') { event.preventDefault(); commit() }
+  })
+  input.addEventListener('change', commit)
+  field.append(input)
+  return field
+}
+
+export function openResponsiblesDialog(host: ListHost): void {
+  const { store } = host
+  const find = (id: string) => store.doc.responsibles.find((r) => r.id === id)
+  const shown = (r: Responsible) => (r.abbrev !== '' ? r.abbrev : r.name)
+
+  const form = (item: ListItem | null, repaint: () => void): HTMLElement | null => {
+    const r = item === null ? undefined : find(item.id)
+    if (r === undefined) return null
+    const box = el('div', 'picasso-list-form')
+    box.append(
+      textField(t('Abbreviation'), r.abbrev, '', (v) => store.editResponsible(r.id, { abbrev: v }) && (repaint(), true)),
+      textField(t('Name'), r.name, t('name missing'), (v) => store.editResponsible(r.id, { name: v }) && (repaint(), true)),
+      textField(t('Role'), r.role ?? '', '', (v) => store.editResponsible(r.id, { role: v }) && (repaint(), true)),
+    )
+    if (r.isTeam === true) box.append(membersForm(r, repaint))
+    return box
+  }
+
+  const membersForm = (team: Responsible, repaint: () => void): HTMLElement => {
+    const wrap = el('div', 'picasso-list-members')
+    wrap.append(el('div', 'picasso-list-members-title', t('Members')))
+    for (const id of team.members ?? []) {
+      const member = find(id)
+      if (member === undefined) continue
+      const row = el('div', 'picasso-list-member')
+      const out = document.createElement('button')
+      out.type = 'button'
+      out.className = 'picasso-list-member-out'
+      out.textContent = '✕'
+      out.title = t('Remove from the team')
+      out.addEventListener('click', () => { store.removeResponsibleMember(team.id, id); repaint() })
+      row.append(el('span', '', shown(member) === '' ? t('(unnamed)') : shown(member)), out)
+      wrap.append(row)
+    }
+    // anyone else, a person or another team, may be added; dragging a person
+    // onto a team does the same for a person
+    const addable = store.doc.responsibles.filter((r) => r.id !== team.id && !(team.members ?? []).includes(r.id))
+    if (addable.length > 0) {
+      const select = document.createElement('select')
+      select.append(new Option(t('Add a member…'), ''))
+      for (const r of addable) select.append(new Option(shown(r) === '' ? t('(unnamed)') : shown(r), r.id))
+      select.addEventListener('change', () => { if (select.value !== '') { store.addResponsibleMember(team.id, select.value); repaint() } })
+      wrap.append(select)
+    }
+    return wrap
+  }
+
+  openListDialog(host, {
+    className: 'picasso-responsibles-kind',
+    title: t('Responsibles'),
+    add: t('Add a person'),
+    remove: t('Remove the entry'),
+    none: t('No responsibles yet.'),
+    sections: [
+      { id: PEOPLE, title: t('People'), add: t('Add a person') },
+      { id: TEAMS, title: t('Teams of leaders'), add: t('Add a team of leaders') },
+    ],
+    // people above, teams below, each in the document's order
+    items: () => [
+      ...store.doc.responsibles.filter((r) => r.isTeam !== true).map(responsibleItem),
+      ...store.doc.responsibles.filter((r) => r.isTeam === true).map(responsibleItem),
+    ],
+    count: (id) => activities(store.responsibleUsage(id)),
+    addItem: (name, section) => store.addResponsible(name, section === TEAMS),
+    removeItem: (id) => store.removeResponsible(id),
+    move: (id, position) => store.moveResponsible(id, position),
+    sort: () => store.sortResponsibles(),
+    merge: { do: (loser, winner) => store.mergeResponsible(loser, winner), usage: (id) => store.responsibleUsage(id) },
+    member: { rules: { [PEOPLE]: TEAMS }, do: (memberId, teamId) => store.addResponsibleMember(teamId, memberId) },
+    removeTitle: (name) => t('Remove “{name}”?', { name }),
+    removeText: (id) => {
+      const n = store.responsibleUsage(id)
+      return n === 0 ? t('This entry is on no activity.')
+        : n === 1 ? t('This entry is on 1 activity, which loses it.')
+        : t('This entry is on {n} activities, which lose it.', { n: String(n) })
+    },
+    detail: form,
+  })
 }

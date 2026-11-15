@@ -221,3 +221,29 @@ test('a Category’s prefix and numbering are set from the store, and an anchor 
   assert.equal(store.setCategoryPrefix(cat, ''), true)
   assert.equal(store.doc.categories[0].prefix, undefined)
 })
+
+test('the Responsables verbs: a name is required, an existing nameless entry may stay so, a team is built and emptied, a visit is ONE entry', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  store.beginMenu()
+  assert.equal(store.addResponsible('', false), null)
+  const marion = store.addResponsible('Marion Gasser', false)!
+  assert.equal(store.addResponsible('Marion Gasser', false), null, 'an exact duplicate is refused')
+  const team = store.addResponsible('Équipe Thème', true)!
+  assert.equal(store.doc.responsibles[1].isTeam, true)
+  assert.equal(store.editResponsible(marion, { abbrev: 'MG', role: 'Intendance' }), true)
+  assert.equal(store.editResponsible(marion, { name: '' }), false, 'a name is not emptied')
+  assert.equal(store.addResponsibleMember(team, marion), true)
+  assert.equal(store.addResponsibleMember(team, marion), false, 'already a member: nothing')
+  assert.equal(store.removeResponsibleMember(team, marion), true)
+  assert.equal(store.doc.responsibles[1].isTeam, true, 'an emptied team stays a team')
+  const mg = store.addResponsible('Marie', false)!
+  assert.equal(store.mergeResponsible(mg, marion), true)
+  assert.equal(store.mergeResponsible(marion, team), false, 'person into team is refused')
+  assert.equal(store.moveResponsible(marion, 0), false, 'already there')
+  assert.equal(store.sortResponsibles(), false, 'already in order')
+  assert.equal(store.responsibleUsage(marion), 0)
+  store.endMenu()
+  assert.equal(undos(store), 1)
+  assert.equal(store.doc.responsibles.length, 0)
+})

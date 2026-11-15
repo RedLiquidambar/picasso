@@ -121,7 +121,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     {
       id: 'activity', label: 'Activity', commands: [
         live('create', 'New activity', 'add', 'big', { needs: 'selection' }),
-        dead('responsibles', 'Responsibles…', 'responsible', 'small'),
+        live('responsibles', 'Responsibles…', 'responsible', 'small', edit),
         live('categories', 'Categories…', 'category', 'small', edit),
         live('teams', 'Teams…', 'team', 'small', edit),
         live('tracks-dialog', 'Tracks…', 'tracks', 'small'),

@@ -17,7 +17,7 @@ import { t } from '../i18n.ts'
 import { mergeMessage } from '../messages.ts'
 import type { Message } from '../messages.ts'
 import type { EditorStore } from '../store.ts'
-import { el } from './dom.ts'
+import { el, shake } from './dom.ts'
 import type { Dialogs } from './dialogs.ts'
 
 export interface ListHost {
@@ -29,7 +29,19 @@ export interface ListHost {
 }
 
 /** One entry of a list as the dialog shows it. */
-export interface ListItem { id: string; name: string }
+export interface ListItem {
+  id: string
+  name: string
+  /** The section it sits in, when the kind has several; its position among
+   *  the items of that section is what `move` is given. */
+  section?: string
+  /** Said on its row when it is true: an entry that needs correcting. */
+  marked?: string
+}
+
+/** A list made of several, as the Responsables are people above and teams
+ *  below — one dialog, and a row may be dropped from one onto the other. */
+export interface ListSection { id: string; title: string; add: string }
 
 /** What a list is: its words and its verbs, written at once through the
  *  store. The dialog is the same for all of them. */
@@ -41,13 +53,20 @@ export interface ListKind {
   remove: string
   none: string
   items(): ListItem[]
+  /** The sections, in order; absent for a plain list. */
+  sections?: ListSection[]
   /** What a row says on the right: how many activities it is on. */
   count(id: string): string
-  addItem(name: string): string | null
-  rename(id: string, name: string): boolean
+  addItem(name: string, section?: string): string | null
+  /** Absent when the row is edited in the form under the list instead. */
+  rename?(id: string, name: string): boolean
   removeItem(id: string): boolean
   move(id: string, position: number): boolean
   sort(): boolean
+  /** Present when a row of one section may be dropped on a row of another to
+   *  join it (a person onto a team): `rules` says from which section onto
+   *  which. A drop already joined is a no-op, not a refusal. */
+  member?: { rules: Record<string, string>; do(memberId: string, teamId: string): boolean }
   /** Present when one row may be merged into another (never for Categories). */
   merge?: { do(loser: string, winner: string): boolean; usage(id: string): number }
   /** The question before a delete: its title and what it will cost. */
@@ -65,7 +84,7 @@ const DRAG_SLOP = 4
 /** How often a resting pointer is asked again what its drop would be. */
 const REST_TICK_MS = 60
 
-const LIST = 'items'
+const PLAIN = 'items'
 
 export function openListDialog(host: ListHost, kind: ListKind): void {
   const { store, dialogs } = host
@@ -85,6 +104,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     button.setAttribute('aria-label', label)
     return button
   }
+  const sections: ListSection[] = kind.sections ?? [{ id: PLAIN, title: '', add: kind.add }]
+  const sectioned = sections.length > 1
   const add = icon('+', 'add', kind.add)
   const remove = icon('−', 'remove', kind.remove)
   const up = icon('▲', 'move', t('Move up'))
@@ -94,8 +115,9 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   sort.className = 'picasso-teams-sort'
   sort.textContent = t('Sort alphabetically')
   const tools = el('div', 'picasso-tracks-tools')
-  tools.append(el('h2', 'picasso-tracks-title', kind.title), add, remove, up, down)
-  const list = el('ul', 'picasso-tracks-list picasso-teams-list')
+  tools.append(el('h2', 'picasso-tracks-title', kind.title), ...(sectioned ? [] : [add]), remove, up, down)
+  const lists = el('div', 'picasso-lists')
+  const listOf = new Map<string, HTMLElement>()
   const empty = el('p', 'picasso-tracks-hint', kind.none)
   const cancel = document.createElement('button')
   cancel.type = 'button'
@@ -106,36 +128,57 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   const actions = el('div', 'picasso-dialog-actions')
   actions.append(sort, el('span', 'picasso-teams-spacer'), cancel, ok)
   const detail = el('div', 'picasso-list-detail')
-  dialog.append(tools, list, empty, detail, actions)
+  dialog.append(tools, lists, empty, detail, actions)
 
+  const sectionOf = (item: ListItem) => item.section ?? PLAIN
   const indexOf = (id: string | null) => kind.items().findIndex((x) => x.id === id)
-
-  /** The alarm ring and the shake, restarted. */
-  const refuse = (node: HTMLElement): void => {
-    node.classList.remove('activity-card-refused')
-    void node.offsetWidth
-    node.classList.add('activity-card-refused')
+  /** The items of the section `id` sits in, and where in them it stands. */
+  const peersOf = (id: string | null): ListItem[] => {
+    const item = kind.items().find((x) => x.id === id)
+    return item === undefined ? [] : kind.items().filter((x) => sectionOf(x) === sectionOf(item))
   }
+  const sectionIndex = (id: string | null) => peersOf(id).findIndex((x) => x.id === id)
+
+  const refuse = shake
 
   function paint(): void {
     const teams = kind.items()
     if (indexOf(selected) < 0) selected = teams[0]?.id ?? null
-    list.replaceChildren()
+    lists.replaceChildren()
+    listOf.clear()
+    for (const section of sections) {
+      const block = el('section', 'picasso-list-section')
+      if (sectioned) {
+        const head = el('div', 'picasso-list-head')
+        const plus = icon('+', 'add', section.add)
+        plus.addEventListener('click', () => { addIn(section.id) })
+        head.append(el('h3', 'picasso-list-title', section.title), plus)
+        block.append(head)
+      }
+      const ul = el('ul', 'picasso-tracks-list picasso-teams-list')
+      ul.dataset.section = section.id
+      listOf.set(section.id, ul)
+      block.append(ul)
+      lists.append(block)
+    }
     for (const team of teams) {
+      const list = listOf.get(sectionOf(team)) ?? listOf.get(PLAIN)!
       const row = el('li', team.id === selected ? 'picasso-tracks-row picasso-tracks-on' : 'picasso-tracks-row')
       row.dataset.itemId = team.id
       row.append(el('span', 'picasso-tracks-grip', '⠿'))
       kind.decorate?.(row, team, paint)
-      row.append(el('span', 'picasso-tracks-name', team.name), el('span', 'picasso-teams-count', kind.count(team.id)))
+      row.append(el('span', team.marked === undefined ? 'picasso-tracks-name' : 'picasso-tracks-name picasso-tracks-unnamed', team.name))
+      if (team.marked !== undefined) row.append(el('span', 'picasso-list-mark', team.marked))
+      row.append(el('span', 'picasso-teams-count', kind.count(team.id)))
       // the rows stay where they are: replacing them would swallow the
       // double-click that follows
       row.addEventListener('click', () => {
         selected = team.id
-        for (const r of list.children) r.classList.toggle('picasso-tracks-on', (r as HTMLElement).dataset.itemId === team.id)
+        for (const r of lists.querySelectorAll<HTMLElement>('[data-item-id]')) r.classList.toggle('picasso-tracks-on', r.dataset.itemId === team.id)
         syncTools()
         paintDetail()
       })
-      row.addEventListener('dblclick', () => { selected = team.id; paint(); rename(team.id) })
+      if (kind.rename !== undefined) row.addEventListener('dblclick', () => { selected = team.id; paint(); rename(team.id) })
       row.addEventListener('pointerdown', (event) => { beginPress(event, team.id, row) })
       list.append(row)
     }
@@ -153,10 +196,10 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
 
   function syncTools(): void {
     const teams = kind.items()
-    const at = indexOf(selected)
+    const at = sectionIndex(selected)
     remove.disabled = selected === null
     up.disabled = at <= 0
-    down.disabled = at < 0 || at >= teams.length - 1
+    down.disabled = at < 0 || at >= peersOf(selected).length - 1
     sort.disabled = teams.length < 2
   }
 
@@ -194,26 +237,27 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   }
 
   function rename(id: string): void {
-    const name = list.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"] .picasso-tracks-name`)
+    const name = lists.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"] .picasso-tracks-name`)
     const team = kind.items().find((x) => x.id === id)
     if (name === null || team === undefined) return
-    typeName(name, team.name, (value) => value === team.name || kind.rename(id, value))
+    typeName(name, team.name, (value) => value === team.name || kind.rename?.(id, value) === true)
   }
 
-  add.addEventListener('click', () => {
+  function addIn(section: string): void {
     const row = el('li', 'picasso-tracks-row picasso-tracks-on')
     const name = el('span', 'picasso-tracks-name')
     row.append(el('span', 'picasso-tracks-grip', '⠿'), name)
-    list.append(row)
+    listOf.get(section)?.append(row)
     empty.hidden = true
     row.scrollIntoView({ block: 'nearest' })
     typeName(name, '', (value) => {
-      const id = kind.addItem(value)
+      const id = kind.addItem(value, section)
       if (id === null) return false
       selected = id
       return true
     })
-  })
+  }
+  add.addEventListener('click', () => { addIn(sections[0].id) })
 
   remove.addEventListener('click', () => {
     const id = selected
@@ -227,8 +271,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     }
     ask(kind.removeTitle(team.name), kind.removeText(id), t('Remove'), go)
   })
-  up.addEventListener('click', () => { if (selected !== null) { kind.move(selected, indexOf(selected) - 1); paint() } })
-  down.addEventListener('click', () => { if (selected !== null) { kind.move(selected, indexOf(selected) + 1); paint() } })
+  up.addEventListener('click', () => { if (selected !== null) { kind.move(selected, sectionIndex(selected) - 1); paint() } })
+  down.addEventListener('click', () => { if (selected !== null) { kind.move(selected, sectionIndex(selected) + 1); paint() } })
   sort.addEventListener('click', () => { kind.sort(); paint() })
 
   // ── the drag ─────────────────────────────────────────────────────────────
@@ -243,34 +287,40 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   let ticker: number | null = null
 
   const measured = (): ListRow[] =>
-    [...list.querySelectorAll<HTMLElement>('[data-item-id]')].map((row) => {
+    [...lists.querySelectorAll<HTMLElement>('[data-item-id]')].map((row) => {
       const box = row.getBoundingClientRect()
-      return { id: row.dataset.itemId!, list: LIST, top: box.top, bottom: box.bottom }
+      return { id: row.dataset.itemId!, list: row.parentElement?.dataset.section ?? PLAIN, top: box.top, bottom: box.bottom }
     })
+
+  const rules = { merge: merges, ...(kind.member === undefined ? {} : { member: kind.member.rules }) }
 
   function dropAt(grabbed: string, y: number): RowDrop {
     const rows = measured()
     const held = rows.find((r) => r.id === grabbed)
     if (held === undefined) return { kind: 'nothing' }
     // is the point merge-eligible by position alone? if so, how long has it rested there
-    const would = dropOnRow(held, y, rows, Infinity, { merge: merges })
+    const would = dropOnRow(held, y, rows, Infinity, rules)
     if (would.kind === 'merge') {
       if (rest === null || rest.into !== would.into) rest = { into: would.into, since: performance.now() }
     } else rest = null
-    return dropOnRow(held, y, rows, rest === null ? 0 : performance.now() - rest.since, { merge: merges })
+    return dropOnRow(held, y, rows, rest === null ? 0 : performance.now() - rest.since, rules)
   }
 
   function show(drop: RowDrop): void {
-    for (const row of list.querySelectorAll<HTMLElement>('[data-item-id]')) {
-      row.classList.remove('picasso-list-gap-before', 'picasso-list-gap-after', 'picasso-list-ring')
+    for (const row of lists.querySelectorAll<HTMLElement>('[data-item-id]')) {
+      row.classList.remove('picasso-list-gap-before', 'picasso-list-gap-after', 'picasso-list-ring', 'picasso-list-refused')
     }
     if (press === null) return
-    const others = [...list.querySelectorAll<HTMLElement>('[data-item-id]')].filter((r) => r.dataset.itemId !== press!.id)
+    const own = press.row.parentElement
+    const others = [...lists.querySelectorAll<HTMLElement>('[data-item-id]')].filter((r) => r.dataset.itemId !== press!.id && r.parentElement === own)
     if (drop.kind === 'reorder') {
       if (drop.index < others.length) others[drop.index].classList.add('picasso-list-gap-before')
       else if (others.length > 0) others[others.length - 1].classList.add('picasso-list-gap-after')
-    } else if (drop.kind === 'merge') {
-      list.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(drop.into)}"]`)?.classList.add('picasso-list-ring')
+    } else if (drop.kind === 'merge' || drop.kind === 'member' || drop.kind === 'refused') {
+      const target = drop.kind === 'merge' ? drop.into : drop.kind === 'member' ? drop.of : drop.on
+      // the ring says « I will »; the alarm ring says « I understood and will not »
+      lists.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(target)}"]`)
+        ?.classList.add(drop.kind === 'refused' ? 'picasso-list-refused' : 'picasso-list-ring')
     }
   }
 
@@ -327,7 +377,16 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   function apply(id: string, drop: RowDrop): void {
     const team = kind.items().find((x) => x.id === id)
     if (drop.kind === 'reorder') kind.move(id, drop.index)
-    else if (drop.kind === 'merge' && kind.merge !== undefined && team !== undefined) {
+    else if (drop.kind === 'member' && kind.member !== undefined) {
+      // the team is selected after, so its members — and the new one — show
+      if (kind.member.do(id, drop.of)) selected = drop.of
+    } else if (drop.kind === 'refused') {
+      paint()
+      const target = lists.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(drop.on)}"]`)
+      if (target !== null) refuse(target)
+      return
+    }
+    if (drop.kind === 'merge' && kind.merge !== undefined && team !== undefined) {
       const winner = kind.items().find((x) => x.id === drop.into)
       const held = kind.merge.usage(id)
       if (winner !== undefined && kind.merge.do(id, drop.into)) {

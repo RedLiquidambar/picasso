@@ -649,11 +649,12 @@ export function addActivityFromLibrary(
  */
 export function addResponsible(
   doc: PlanningDoc,
-  person: { abbrev: string; name: string; role?: string; members?: string[] },
+  person: { abbrev: string; name: string; role?: string; members?: string[]; isTeam?: boolean },
 ): PlanningDoc {
   checkMembers(doc, null, person.members ?? [])
-  const { members, ...rest } = person
-  const added = withMembers({ id: crypto.randomUUID(), ...rest }, members ?? [])
+  const { members, isTeam, ...rest } = person
+  // listing members makes a team; the flag alone makes an empty one
+  const added = withMembers({ id: crypto.randomUUID(), ...rest, ...(isTeam === true || (members?.length ?? 0) > 0 ? { isTeam: true } : {}) }, members ?? [])
   return { ...doc, responsibles: [...doc.responsibles, added] }
 }
 
@@ -668,7 +669,8 @@ function checkMembers(doc: PlanningDoc, teamId: string | null, members: string[]
 }
 
 /** The Responsible with this member list — and with NO list once it is
- *  empty, so a team emptied of its members is a plain entry again. */
+ *  empty, so the JSON stays clean; the entry stays a team, `isTeam` deciding
+ *  that and not the list (editors notes 334). */
 function withMembers(responsible: Responsible, members: string[]): Responsible {
   const next = { ...responsible }
   if (members.length === 0) delete next.members
@@ -678,8 +680,8 @@ function withMembers(responsible: Responsible, members: string[]): Responsible {
 
 /**
  * Say who a team of leaders is made of — replacing the whole list, which is
- * what a membership picker hands back. An empty list turns the entry back
- * into a person. Every member must be on the list, once, and an entry is
+ * what a membership picker hands back. A non-empty list makes the entry a
+ * team; an empty one leaves it as it was. Every member must be on the list, once, and an entry is
  * never its own member.
  */
 export function setResponsibleMembers(doc: PlanningDoc, responsibleId: string, members: string[]): PlanningDoc {
@@ -687,7 +689,8 @@ export function setResponsibleMembers(doc: PlanningDoc, responsibleId: string, m
   checkMembers(doc, responsibleId, members)
   return {
     ...doc,
-    responsibles: doc.responsibles.map((r) => (r.id === responsibleId ? withMembers(r, [...members]) : r)),
+    responsibles: doc.responsibles.map((r) => (r.id === responsibleId
+      ? withMembers(members.length > 0 ? { ...r, isTeam: true } : r, [...members]) : r)),
   }
 }
 
@@ -735,6 +738,92 @@ export function renameResponsible(
       else if (to.role !== undefined) next.role = to.role
       return next
     }),
+  }
+}
+
+/** Add `memberId` to the team `teamId` — nothing when it is already there.
+ *  Throws on an entry that is no team, itself, or an unknown id. */
+export function addResponsibleMember(doc: PlanningDoc, teamId: string, memberId: string): PlanningDoc {
+  checkResponsible(doc, teamId)
+  checkResponsible(doc, memberId)
+  const team = doc.responsibles.find((r) => r.id === teamId)!
+  if (team.isTeam !== true) throw new Error('picasso model: only a team of leaders has members')
+  const held = team.members ?? []
+  return held.includes(memberId) ? doc : setResponsibleMembers(doc, teamId, [...held, memberId])
+}
+
+/** How many Activities hold this Responsible directly — a team counts its
+ *  own, a member its own, never the sum (editors notes 330). */
+export function responsibleUsage(doc: PlanningDoc, responsibleId: string): number {
+  return doc.activities.filter((a) => a.responsibleIds?.includes(responsibleId)).length
+}
+
+/** Move a Responsible to `position` among the entries of its own kind —
+ *  people with people, teams with teams — the document keeping both in one
+ *  list. */
+export function moveResponsible(doc: PlanningDoc, responsibleId: string, position: number): PlanningDoc {
+  checkResponsible(doc, responsibleId)
+  const moved = doc.responsibles.find((r) => r.id === responsibleId)!
+  const sameKind = (r: Responsible) => (r.isTeam === true) === (moved.isTeam === true)
+  const peers = doc.responsibles.filter((r) => sameKind(r) && r.id !== responsibleId)
+  if (!Number.isInteger(position) || position < 0 || position > peers.length) {
+    throw new Error(`picasso model: no position ${position} among ${peers.length + 1} entries`)
+  }
+  const without = doc.responsibles.filter((r) => r.id !== responsibleId)
+  if (peers.length === 0) return doc
+  const before = peers[position]
+  const at = before === undefined ? without.indexOf(peers[peers.length - 1]) + 1 : without.indexOf(before)
+  return { ...doc, responsibles: [...without.slice(0, at), moved, ...without.slice(at)] }
+}
+
+/** People and teams each in alphabetical order, by name — or abbreviation
+ *  when there is none — in the document itself; the two kinds keep their
+ *  places relative to one another. */
+export function sortResponsibles(doc: PlanningDoc): PlanningDoc {
+  const label = (r: Responsible) => (r.name === '' ? r.abbrev : r.name)
+  const sorted = (team: boolean) => doc.responsibles.filter((r) => (r.isTeam === true) === team)
+    .sort((a, b) => label(a).localeCompare(label(b), 'fr', { sensitivity: 'base' }))
+  const queues = [sorted(false), sorted(true)]
+  return { ...doc, responsibles: doc.responsibles.map((r) => queues[r.isTeam === true ? 1 : 0].shift()!) }
+}
+
+/** True when another Responsible already has exactly this name (and a name). */
+export function responsibleNameTaken(doc: PlanningDoc, name: string, except?: string): boolean {
+  return name !== '' && doc.responsibles.some((r) => r.id !== except && r.name === name)
+}
+
+/** Merge `loserId` into `winnerId`: every Activity, team and header cell
+ *  holding the loser holds the winner instead, once; an empty abbreviation,
+ *  name or role of the winner is filled from the loser, and the members of a
+ *  team join the winner's; the loser goes. Throws across the person/team
+ *  divide and on an entry into itself. */
+export function mergeResponsible(doc: PlanningDoc, loserId: string, winnerId: string): PlanningDoc {
+  checkResponsible(doc, loserId)
+  checkResponsible(doc, winnerId)
+  if (loserId === winnerId) throw new Error('picasso model: a Responsible cannot be merged into itself')
+  const loser = doc.responsibles.find((r) => r.id === loserId)!
+  const winner = doc.responsibles.find((r) => r.id === winnerId)!
+  if ((loser.isTeam === true) !== (winner.isTeam === true)) {
+    throw new Error('picasso model: a person and a team of leaders cannot be merged')
+  }
+  const once = (ids: readonly string[]) => ids.filter((id, i) => ids.indexOf(id) === i)
+  const swapped = (ids: readonly string[] | undefined) => ids === undefined ? undefined : once(ids.map((id) => (id === loserId ? winnerId : id)))
+  const filled: Responsible = {
+    ...winner,
+    abbrev: winner.abbrev === '' ? loser.abbrev : winner.abbrev,
+    name: winner.name === '' ? loser.name : winner.name,
+    ...(winner.role === undefined && loser.role !== undefined ? { role: loser.role } : {}),
+  }
+  return {
+    ...doc,
+    ...fieldsWithRefReplaced(doc, 'responsible', loserId, winnerId),
+    responsibles: doc.responsibles.filter((r) => r.id !== loserId).map((r) => {
+      const base = r.id === winnerId ? filled : r
+      const members = r.id === winnerId ? [...(winner.members ?? []), ...(loser.members ?? [])] : r.members
+      const next = swapped(members)?.filter((id) => id !== r.id)
+      return next === undefined ? base : withMembers(base, next)
+    }),
+    activities: doc.activities.map((a) => (a.responsibleIds?.includes(loserId) ? withIds(a, 'responsibleIds', swapped(a.responsibleIds)) : a)),
   }
 }
 

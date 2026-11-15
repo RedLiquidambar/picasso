@@ -59,6 +59,7 @@ import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
 import type { StepLabel } from './steps.ts'
 import type { Numbering } from './model.ts'
+import { addResponsibleMember, mergeResponsible, moveResponsible, removeResponsible, renameResponsible, responsibleNameTaken, responsibleUsage, setResponsibleMembers, sortResponsibles } from './model.ts'
 import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
@@ -345,6 +346,21 @@ export interface EditorStore {
   mergeTeam(loserId: string, winnerId: string): boolean
   /** How many activities hold a Team, directly. */
   teamUsage(teamId: string): number
+  /** The Responsables dialog's verbs (editors ticket 04), as the others':
+   *  written at once, inside a `beginMenu` visit. A new entry needs a name; an
+   *  exact duplicate name is refused. Its id, or null. */
+  addResponsible(name: string, isTeam: boolean): string | null
+  /** Correct an entry in place. A name may not be emptied, but an entry that
+   *  has none may stay so while its other fields are corrected. */
+  editResponsible(responsibleId: string, to: { abbrev?: string; name?: string; role?: string }): boolean
+  removeResponsible(responsibleId: string): boolean
+  moveResponsible(responsibleId: string, position: number): boolean
+  sortResponsibles(): boolean
+  /** Merge the first into the second; false across the person/team divide. */
+  mergeResponsible(loserId: string, winnerId: string): boolean
+  addResponsibleMember(teamId: string, memberId: string): boolean
+  removeResponsibleMember(teamId: string, memberId: string): boolean
+  responsibleUsage(responsibleId: string): number
   /** The Categories dialog's verbs (editors ticket 02), as the Teams': an
    *  empty or exactly-taken name is refused. A new Category takes the next
    *  unused palette colour. */
@@ -1304,6 +1320,57 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     teamUsage(teamId) {
       return teamUsage(current, teamId)
+    },
+
+    addResponsible(name, isTeam) {
+      if (!canEdit() || name === '' || responsibleNameTaken(current, name)) return null
+      commit(addResponsible(current, { abbrev: '', name, ...(isTeam ? { isTeam: true } : {}) }), selection)
+      return current.responsibles[current.responsibles.length - 1].id
+    },
+
+    editResponsible(responsibleId, to) {
+      if (!canEdit()) return false
+      const held = current.responsibles.find((r) => r.id === responsibleId)
+      if (held === undefined) return false
+      if (to.name !== undefined && to.name !== held.name && (to.name === '' || responsibleNameTaken(current, to.name, responsibleId))) return false
+      const { role, ...rest } = to
+      return commitChange(() => renameResponsible(current, responsibleId, { ...rest, ...(role === undefined ? {} : { role: role === '' ? null : role }) })) === 'changed'
+    },
+
+    removeResponsible(responsibleId) {
+      if (!canEdit()) return false
+      return commitChange(() => removeResponsible(current, responsibleId)) === 'changed'
+    },
+
+    moveResponsible(responsibleId, position) {
+      if (!canEdit()) return false
+      return commitChange(() => moveResponsible(current, responsibleId, position)) === 'changed'
+    },
+
+    sortResponsibles() {
+      if (!canEdit()) return false
+      return commitChange(() => sortResponsibles(current)) === 'changed'
+    },
+
+    mergeResponsible(loserId, winnerId) {
+      if (!canEdit()) return false
+      return commitChange(() => mergeResponsible(current, loserId, winnerId)) === 'changed'
+    },
+
+    addResponsibleMember(teamId, memberId) {
+      if (!canEdit()) return false
+      return commitChange(() => addResponsibleMember(current, teamId, memberId)) === 'changed'
+    },
+
+    removeResponsibleMember(teamId, memberId) {
+      if (!canEdit()) return false
+      const team = current.responsibles.find((r) => r.id === teamId)
+      if (team === undefined || !(team.members ?? []).includes(memberId)) return false
+      return commitChange(() => setResponsibleMembers(current, teamId, (team.members ?? []).filter((id) => id !== memberId))) === 'changed'
+    },
+
+    responsibleUsage(responsibleId) {
+      return responsibleUsage(current, responsibleId)
     },
 
     addCategory(name) {

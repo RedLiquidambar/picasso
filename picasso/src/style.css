@@ -838,6 +838,18 @@ body {
 .picasso-list-field { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: 0.5rem; font-size: var(--fs-sm); }
 .picasso-list-field input, .picasso-list-field select { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.2rem 0.4rem; }
 
+/* The Responsables dialog: two sections, a mark on an entry that has no name,
+   a team's members, and the alarm ring of a refused drop */
+.picasso-lists { display: grid; gap: 0.5rem; }
+.picasso-list-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.picasso-list-title { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.picasso-list-mark { color: var(--alarm); font-size: var(--fs-sm); white-space: nowrap; }
+.picasso-list-members { display: grid; gap: 0.25rem; font-size: var(--fs-sm); }
+.picasso-list-members-title { color: var(--muted); }
+.picasso-list-member { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.1rem 0.4rem; border: 1px solid var(--line); border-radius: 4px; }
+.picasso-list-member-out { border: 0; background: none; color: var(--alarm); cursor: pointer; }
+.picasso-list-refused { outline: 2px solid var(--alarm); outline-offset: -2px; }
+
 /* the selection keeps the text's own colour, as the browser's default turns
    it grey on a blue ground in the dark theme */
 .cell-input::selection {
