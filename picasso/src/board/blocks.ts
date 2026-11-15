@@ -80,7 +80,8 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
     .filter((c) => used.has(c.id))
     .map((c) => ({ name: c.name, prefix: categoryPrefix(c), color: c.color, ink: inkOn(c.color) }))
 
-  const responsibles: ResponsibleEntry[] = doc.responsibles.map((r) => ({
+  // people first, then the teams of leaders, each in the editor's order
+  const responsibles: ResponsibleEntry[] = [...doc.responsibles.filter((r) => r.isTeam !== true), ...doc.responsibles.filter((r) => r.isTeam === true)].map((r) => ({
     abbrev: r.abbrev,
     name: r.name,
     role: r.role ?? null,

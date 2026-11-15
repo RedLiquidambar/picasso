@@ -1985,7 +1985,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     updateCard(session)
     place(node, box, cols)
     card.height = node.offsetHeight
-    input.focus()
+    // the card is already placed in view: a focus that scrolled would move the board under it
+    input.focus({ preventScroll: true })
     // a card rebuilt by a repaint mid-typing must not select what was typed,
     // or the next letter would replace it
     if (session.touched.size === 0) input.select()
@@ -2020,7 +2021,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // …and so does a focus left on nothing by the removal of its own row
     const lost = document.activeElement === null || document.activeElement === document.body
     if ((lost || card.node.contains(document.activeElement)) && document.activeElement !== active) {
-      active.focus()
+      active.focus({ preventScroll: true })
       active.select()
     }
     showList(session)

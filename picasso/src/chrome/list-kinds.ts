@@ -246,8 +246,8 @@ function responsibleColumns(all: readonly Responsible[]): string[] {
     return `calc(${Math.min(max, Math.max(min, longest + 2))}ch + 0.7rem)`
   }
   return [
-    fit(all.map((r) => r.abbrev), 4, 9),
-    fit(all.map((r) => r.name), 10, 26),
+    fit(all.map((r) => r.abbrev), 5, 16),
+    fit(all.map((r) => r.name), 16, 26),
     fit(all.map((r) => r.role ?? ''), 8, 30),
   ]
 }
