@@ -355,6 +355,7 @@ export const BLOCK_NAMES: Record<ViewBlock, string> = {
   responsibles: 'Responsibles',
   metadata: 'About this camp',
   notes: 'Notes',
+  teams: 'Teams',
 }
 
 /** The checklist of Affichage: each bloc with a tick, in the order a panel

@@ -203,3 +203,16 @@ test('the responsibles bloc carries a count only when the document asks, direct 
   assert.equal(responsibleUsage(counted, thv), 0)
   assert.deepEqual(counts(setResponsibleCounts(setResponsibleCounts(counted, true), false)), [null, null, null])
 })
+
+test('the teams legend is hidden by default, waits in the left panel, and lists the teams once shown', () => {
+  const doc = camp(1, [''])
+  assert.ok(!boardBlocks(doc, lookup(doc)).some((b) => b.kind === 'teams'))
+  const shown = setBlockView(addTeam(doc, { name: 'Les Loups' }), 'teams', { show: true })
+  const block = boardBlocks(shown, lookup(shown)).find((b) => b.kind === 'teams')
+  assert.equal(block?.place, 'left')
+  assert.deepEqual(block?.kind === 'teams' && block.entries.map((e) => e.name), ['Les Loups'])
+  // nothing to list, nothing drawn — and never on paper unless asked
+  const bare = setBlockView(doc, 'teams', { show: true })
+  assert.ok(!boardBlocks(bare, lookup(bare)).some((b) => b.kind === 'teams'))
+  assert.ok(!boardBlocks(shown, lookup(shown), 'paper').some((b) => b.kind === 'teams'))
+})

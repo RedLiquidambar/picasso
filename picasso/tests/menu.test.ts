@@ -190,7 +190,7 @@ test('the blocs checklist ticks what is shown, stays open, and offers the opposi
   const { doc } = fixture()
   const items = blocksMenu(doc) as MenuLeaf[]
   assert.deepEqual(items.map((i) => [i.label, i.mark]), [
-    ['Legend', 'all'], ['Responsibles', 'all'], ['About this camp', 'all'], ['Notes', 'none'],
+    ['Legend', 'all'], ['Responsibles', 'all'], ['About this camp', 'all'], ['Notes', 'none'], ['Teams', 'none'],
   ])
   assert.ok(items.every((i) => i.keepOpen === true && i.disabled === false))
   assert.deepEqual(items[0].action, { kind: 'bloc-visibility', block: 'legend', show: false })
@@ -198,6 +198,6 @@ test('the blocs checklist ticks what is shown, stays open, and offers the opposi
   // the order is the document's, and a hidden bloc is unticked
   const arranged = setBlockView(setBlockView(doc, 'notes', { order: -1 }), 'legend', { show: false })
   assert.deepEqual((blocksMenu(arranged) as MenuLeaf[]).map((i) => [i.label, i.mark]), [
-    ['Notes', 'none'], ['Legend', 'none'], ['Responsibles', 'all'], ['About this camp', 'all'],
+    ['Notes', 'none'], ['Legend', 'none'], ['Responsibles', 'all'], ['About this camp', 'all'], ['Teams', 'none'],
   ])
 })

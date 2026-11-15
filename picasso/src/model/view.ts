@@ -18,7 +18,7 @@ export const DATE_FORMATS = ['dd/mm/yyyy', 'Monday dd mmmm', 'day N', 'Monday'] 
 export type DateFormat = (typeof DATE_FORMATS)[number]
 
 /** The Board blocks a document places. */
-export const VIEW_BLOCKS = ['legend', 'responsibles', 'metadata', 'notes'] as const
+export const VIEW_BLOCKS = ['legend', 'responsibles', 'metadata', 'notes', 'teams'] as const
 export type ViewBlock = (typeof VIEW_BLOCKS)[number]
 
 /** Where a block sits. The place IS the orientation — a side block reads as
@@ -86,12 +86,14 @@ export interface ResolvedView {
  *  on every page so a multi-page picasso decodes without flipping back; the
  *  rest are reference, printed once. À propos above the board, the
  *  responsibles beside it, the legend below it (notes 300); the notes stay
- *  hidden until asked for, and never print unless told to. */
+ *  hidden until asked for, and never print unless told to; so does the teams'
+ *  legend, which waits in the left panel. */
 const DEFAULT_BLOCKS: Record<ViewBlock, Omit<Required<BlockView>, 'order'>> = {
   legend: { show: true, place: 'bottom', printOn: 'every-page' },
   responsibles: { show: true, place: 'right', printOn: 'first-page' },
   metadata: { show: true, place: 'top', printOn: 'first-page' },
   notes: { show: false, place: 'right', printOn: 'none' },
+  teams: { show: false, place: 'left', printOn: 'none' },
 }
 
 /** What a size may be: a hand-edited file holding more or less is reported

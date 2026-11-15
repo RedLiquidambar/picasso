@@ -268,7 +268,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const panelGrip = at?.closest<HTMLElement>('.board-panel-grip')
     if (editBloc) {
       const kind = editBloc.closest<HTMLElement>('.board-block')?.dataset.bloc
-      openList(kind === 'legend' ? openCategoriesDialog : openResponsiblesDialog)
+      openList(kind === 'legend' ? openCategoriesDialog : kind === 'teams' ? openTeamsDialog : openResponsiblesDialog)
       return
     }
     if (remove) { store.setBlockShown(remove.closest<HTMLElement>('.board-block')?.dataset.bloc as ViewBlock, false); return }

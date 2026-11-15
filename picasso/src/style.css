@@ -511,6 +511,8 @@ body {
 }
 /* the last group has nothing after it to part from */
 .picasso-group:last-child { border-right: 0; }
+.picasso-group { box-sizing: border-box; }
+.picasso-group-sliding { overflow: hidden; }
 .picasso-group-body { display: flex; gap: 0.2rem; flex: 1; }
 .picasso-group-small {
   display: grid;
@@ -1861,7 +1863,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 }
 .pl-locked { color: var(--muted); }
 .pl-field input:disabled, .pl-field select:disabled { opacity: 0.45; background: color-mix(in srgb, var(--fg) 5%, transparent); }
-.pl-hint { margin: 0.25rem 0 0; font-size: var(--fs-xs); color: var(--muted); font-style: italic; }
+.pl-hint { margin: 0.25rem 0 0.7rem; text-align: center; font-size: var(--fs-xs); color: var(--muted); font-style: italic; }
 .pl-hint[hidden] { display: none; }
 .pl-members { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.1rem 0 0.2rem 6.4rem; font-size: var(--fs-sm); }
 .pl-members-title { color: var(--muted); font-size: var(--fs-xs); }

@@ -13,7 +13,7 @@ import {
 
 test('the closed sets are exactly the ones the Board knows how to draw', () => {
   assert.deepEqual([...DATE_FORMATS], ['dd/mm/yyyy', 'Monday dd mmmm', 'day N', 'Monday'])
-  assert.deepEqual([...VIEW_BLOCKS], ['legend', 'responsibles', 'metadata', 'notes'])
+  assert.deepEqual([...VIEW_BLOCKS], ['legend', 'responsibles', 'metadata', 'notes', 'teams'])
   assert.deepEqual([...BLOCK_PLACES], ['top', 'bottom', 'left', 'right'])
   assert.deepEqual([...PRINT_ON], ['first-page', 'every-page', 'none'])
 })
@@ -32,6 +32,7 @@ test('a new planning carries no view block, and reads with the defaults', () => 
       responsibles: { show: true, place: 'right', printOn: 'first-page', order: 1 },
       metadata: { show: true, place: 'top', printOn: 'first-page', order: 2 },
       notes: { show: false, place: 'right', printOn: 'none', order: 3 },
+      teams: { show: false, place: 'left', printOn: 'none', order: 4 },
     },
     panels: { top: null, bottom: null, left: null, right: null },
   })
@@ -183,13 +184,13 @@ test('validatePlanning keeps unknown fields inside the view block', () => {
 
 test('order puts blocs in a panel’s sequence, with VIEW_BLOCKS breaking a tie', () => {
   const doc = createPlanning('Camp', { dayCount: 1 })
-  assert.deepEqual(blocksInOrder(resolveView(doc)), ['legend', 'responsibles', 'metadata', 'notes'])
+  assert.deepEqual(blocksInOrder(resolveView(doc)), ['legend', 'responsibles', 'metadata', 'notes', 'teams'])
   const moved = setBlockView(doc, 'notes', { order: -1 })
-  assert.deepEqual(blocksInOrder(resolveView(moved)), ['notes', 'legend', 'responsibles', 'metadata'])
+  assert.deepEqual(blocksInOrder(resolveView(moved)), ['notes', 'legend', 'responsibles', 'metadata', 'teams'])
   assert.deepEqual(moved.view, { blocks: { notes: { order: -1 } } })
   // two blocs holding the same number: the VIEW_BLOCKS order decides
   const tie = setBlockView(setBlockView(doc, 'metadata', { order: 0 }), 'responsibles', { order: 0 })
-  assert.deepEqual(blocksInOrder(resolveView(tie)), ['legend', 'responsibles', 'metadata', 'notes'])
+  assert.deepEqual(blocksInOrder(resolveView(tie)), ['legend', 'responsibles', 'metadata', 'notes', 'teams'])
   assert.throws(() => setBlockView(doc, 'legend', { order: Number.NaN }), /order/)
   assert.deepEqual(validatePlanning(moved), { ok: true, problems: [] })
   const bad = { ...doc, view: { blocks: { legend: { order: 'first' } } } }

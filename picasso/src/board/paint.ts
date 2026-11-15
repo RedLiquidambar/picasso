@@ -358,7 +358,7 @@ function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
   title.append(el('h2', 'board-block-title', t(BLOCK_NAMES[block.kind])))
   // the two blocs that fill themselves are edited in their own editor, which
   // this button opens (notes 309)
-  if (editing && (block.kind === 'legend' || block.kind === 'responsibles')) {
+  if (editing && (block.kind === 'legend' || block.kind === 'responsibles' || block.kind === 'teams')) {
     const edit = el('button', 'board-block-edit picasso-iconbtn') as HTMLButtonElement
     edit.type = 'button'
     edit.append(icon('edit'))
@@ -392,6 +392,13 @@ function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
         li.append(el('strong', 'board-abbrev', entry.abbrev), el('span', '', entry.name))
         if (entry.members.length > 0) li.append(el('span', 'board-muted', `(${entry.members.join(', ')})`))
         if (entry.role !== null) li.append(el('span', 'board-muted', entry.role))
+        if (entry.count !== null) li.append(el('span', 'board-muted board-count', t(usageKey(entry.count), { n: String(entry.count) })))
+      }
+      break
+    case 'teams':
+      for (const entry of block.entries) {
+        const li = item()
+        li.append(el('span', '', entry.name))
         if (entry.count !== null) li.append(el('span', 'board-muted board-count', t(usageKey(entry.count), { n: String(entry.count) })))
       }
       break

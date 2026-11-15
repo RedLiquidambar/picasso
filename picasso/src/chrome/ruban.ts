@@ -123,8 +123,20 @@ export function createRuban(host: RubanHost): Ruban {
     widths = { natural, folded }
   }
 
+  /** A group that opens or folds slides to its new width rather than jumping:
+   *  the width it had to the one it has, its content clipped on the way. Only
+   *  a look — the row's arithmetic has already used the final widths. */
+  function slide(root: HTMLElement, from: number): void {
+    const to = root.getBoundingClientRect().width
+    if (from === to || typeof root.animate !== 'function') return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    root.classList.add('picasso-group-sliding')
+    root.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 180, easing: 'ease-out' })
+      .addEventListener('finish', () => root.classList.remove('picasso-group-sliding'))
+  }
+
   /** Fold what the row's width calls for. */
-  function fit(): void {
+  function fit(animate = true): void {
     if (!node.isConnected || node.clientWidth === 0 || groups.length === 0) return
     if (widths === null) measure()
     if (widths === null) return
@@ -134,7 +146,10 @@ export function createRuban(host: RubanHost): Ruban {
     for (const { id, folded } of result) {
       const one = built.get(id)
       if (one === undefined) continue
+      const was = one.root.classList.contains('picasso-group-folded')
+      const from = one.root.getBoundingClientRect().width
       one.root.classList.toggle('picasso-group-folded', folded)
+      if (was !== folded && animate) slide(one.root, from)
       one.title.setAttribute('aria-expanded', String(!folded))
     }
   }
@@ -149,7 +164,7 @@ export function createRuban(host: RubanHost): Ruban {
       groups = next
       if (shape !== signature) { signature = shape; build(next) }
       patch(next)
-      fit()
+      fit(false)
     },
   }
 }

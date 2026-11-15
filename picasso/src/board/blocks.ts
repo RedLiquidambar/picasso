@@ -20,6 +20,13 @@ export interface LegendEntry {
   ink: Ink
 }
 
+export interface TeamEntry {
+  name: string
+  /** How many activities it is on — present only when the document asks for
+   *  the counts, as for the responsibles. */
+  count: number | null
+}
+
 export interface ResponsibleEntry {
   abbrev: string
   name: string
@@ -52,6 +59,8 @@ export type BoardBlock =
   | Placed & { kind: 'metadata'; entries: MetadataEntry[] }
   /** The planning's note, raw: the text a leader wrote, '' when none. */
   | Placed & { kind: 'notes'; text: string }
+  /** The participant teams, in the order the document lists them. */
+  | Placed & { kind: 'teams'; entries: TeamEntry[] }
 
 /** Where the blocs are wanted: on the screen, or on paper. */
 export type Surface = 'screen' | 'paper'
@@ -97,13 +106,19 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
     .map((field) => ({ fieldId: field.id, name: field.name, text: find.fieldText(field.type, field.content, 'name') }))
     .filter((entry) => surface === 'screen' || entry.text !== '')
 
+  const teams: TeamEntry[] = doc.teams.map((team) => ({
+    name: team.name,
+    count: resolved.responsibleCounts ? doc.activities.filter((a) => (a.teamIds ?? []).includes(team.id)).length : null,
+  }))
+
   const all: Record<BoardBlock['kind'], BoardBlock> = {
     legend: { kind: 'legend', ...placed('legend'), entries: legend },
     responsibles: { kind: 'responsibles', ...placed('responsibles'), entries: responsibles },
     metadata: { kind: 'metadata', ...placed('metadata'), entries: metadata },
     notes: { kind: 'notes', ...placed('notes'), text: doc.notes ?? '' },
+    teams: { kind: 'teams', ...placed('teams'), entries: teams },
   }
-  const derived = (kind: BoardBlock['kind']) => kind === 'legend' || kind === 'responsibles'
+  const derived = (kind: BoardBlock['kind']) => kind === 'legend' || kind === 'responsibles' || kind === 'teams'
   const isEmpty = (b: BoardBlock) => b.kind === 'notes' ? b.text.trim() === '' : b.entries.length === 0
   return blocksInOrder(resolved)
     .map((kind) => all[kind])
