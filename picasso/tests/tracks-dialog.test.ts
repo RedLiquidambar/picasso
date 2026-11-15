@@ -206,3 +206,18 @@ test('the Categories verbs: a new one is coloured, names are exact, delete casca
   assert.equal(s2.categoryUsage(cat), 0)
   assert.equal(createStore(doc, 'show').addCategory('Jeu'), null)
 })
+
+test('a Category’s prefix and numbering are set from the store, and an anchor Day the camp lacks is refused', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  const cat = store.addCategory('Jeu')!
+  assert.equal(store.setCategoryPrefix(cat, 'AC'), true)
+  assert.equal(store.doc.categories[0].prefix, 'AC')
+  assert.equal(store.setCategoryNumbering(cat, { strategy: 'day-number', scope: 'track', anchorDayId: store.doc.days[1].id }), true)
+  assert.equal(store.doc.categories[0].numbering?.anchorDayId, store.doc.days[1].id)
+  assert.equal(store.setCategoryNumbering(cat, { strategy: 'day-number', scope: 'day', anchorDayId: 'nope' }), false)
+  assert.equal(store.setCategoryNumbering(cat, null), true)
+  assert.equal(store.doc.categories[0].numbering, undefined)
+  assert.equal(store.setCategoryPrefix(cat, ''), true)
+  assert.equal(store.doc.categories[0].prefix, undefined)
+})

@@ -53,7 +53,9 @@ prefix ("AC"), a numbering strategy from a closed set, the Day its numbering
 counts from, and whether it counts per Day or per Track. Either the number is
 computed or there is none: a Category with no strategy shows its Activities'
 names exactly as typed, and someone who wants a number Picasso can't compute
-types it into the name. A computed number is never stored — see
+types it into the name. The prefix is independent of the numbering: a
+Category with a prefix and no strategy shows that prefix alone on every one
+of its boxes. A computed number is never stored — see
 [docs/DECISIONS.md](docs/DECISIONS.md).
 _Avoid_: Library entry, type (when "type" is used loosely for either concept)
 

@@ -149,3 +149,16 @@ test('every numbering strategy and scope reaches the boxes', () => {
   put(d1, t2, '11:00', 'cl'); put(d2, t2, '11:00', 'cl'); put(d2, t1, '11:00', 'cl')
   assert.deepEqual(ids.map((id) => boxOf(doc, id).number), ['AC 2.A', 'AC 2.B', 'CDF 1', 'CDF 2', 'A', 'B', 'A'])
 })
+
+test('a prefix with no numbering is on every box of its Category, a bare Category on none (editors 347 reverses the old suppression)', () => {
+  let doc = camp(1, ['1B'])
+  doc = addCategory(doc, { id: 'vie', name: 'Vie de camp', color: '#d9d4c7', prefix: 'VC' })
+  doc = addCategory(doc, { id: 'rien', name: 'Rien', color: '#d9d4c7' })
+  const ids: string[] = []
+  for (const [start, categoryId] of [['09:00', 'vie'], ['10:00', 'vie'], ['11:00', 'rien']] as const) {
+    let id: string
+    ;[doc, id] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start, end: `${start.slice(0, 3)}45`, label: 'x', categoryId })
+    ids.push(id)
+  }
+  assert.deepEqual(ids.map((id) => boxOf(doc, id).number), ['VC', 'VC', null])
+})

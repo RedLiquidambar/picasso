@@ -810,7 +810,7 @@ test('a common activity is counted against the first Track its Day shows', () =>
   assert.deepEqual(camp.numbers(hidden).slice(1), ['AC 1.1', 'AC 1.2'])
 })
 
-test('changing an activity’s Category loses no text, and a prefix alone is no number', () => {
+test('changing an activity’s Category loses no text — and a prefix alone is now shown on its own (editors 347 reverses the old suppression)', () => {
   const { doc, monday } = campWithCategories()
   let planning = addCategory(doc, { id: 'sc', name: 'Sport de camp', color: '#036', prefix: 'SC' })
   planning = addActivity(planning, {
@@ -823,8 +823,8 @@ test('changing an activity’s Category loses no text, and a prefix alone is no 
     planning = setActivityCategory(planning, [id], categoryId)
     assert.equal(planning.activities[0].label, 'AdA 11.101 Constructions')
   }
-  // a prefix with no numbering shows nothing: the name is the whole text
-  assert.equal(computeActivityPrefix(setActivityCategory(planning, [id], 'sc'), id), null)
+  // REVERSED (editors notes 347): a prefix with no numbering is the tag every box of the Category carries
+  assert.equal(computeActivityPrefix(setActivityCategory(planning, [id], 'sc'), id), 'SC')
 })
 
 test('removing a Category’s starting Day falls back to the first Day, and stays valid', () => {
@@ -1926,4 +1926,18 @@ test('moveCategory and sortCategories reorder the document; categoryNameTaken is
   assert.equal(categoryNameTaken(doc, 'Zen'), true)
   assert.equal(categoryNameTaken(doc, 'zen'), false)
   assert.equal(categoryNameTaken(doc, 'Zen', 'z'), false)
+})
+
+test('the four cells of the prefix/numbering table, on a box (editors 347)', () => {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  const numbering = { strategy: 'day-number', scope: 'day' } as const
+  doc = addCategory(doc, { id: 'both', name: 'Both', color: '#000000', prefix: 'AC', numbering })
+  doc = addCategory(doc, { id: 'num', name: 'Num', color: '#000000', numbering })
+  doc = addCategory(doc, { id: 'pre', name: 'Pre', color: '#000000', prefix: 'AC' })
+  doc = addCategory(doc, { id: 'none', name: 'None', color: '#000000' })
+  const ids = ['both', 'num', 'pre', 'none'].map((categoryId, i) => {
+    doc = addActivity(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: `0${i + 5}:00`, end: `0${i + 6}:00`, label: 'x', categoryId })
+    return doc.activities[doc.activities.length - 1].id
+  })
+  assert.deepEqual(ids.map((id) => computeActivityPrefix(doc, id)), ['AC 1.1', '1.1', 'AC', null])
 })

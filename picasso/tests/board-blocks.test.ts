@@ -24,7 +24,7 @@ function furnished(): PlanningDoc {
   let doc = camp(1, ['1B', '2B'])
   doc = addCategory(doc, { id: 'repas', name: 'Repas', color: '#f3c77b' })
   doc = addCategory(doc, { id: 'sc', name: 'Technique scoute', color: '#8fc1a9', prefix: 'SC', numbering: { strategy: 'day-number', scope: 'track' } })
-  // a prefix but no numbering: its boxes show no prefix, so neither does the legend
+  // a prefix but no numbering: its boxes carry the prefix alone, so the legend's chip does too (editors 347)
   doc = addCategory(doc, { id: 'vie', name: 'Vie de camp', color: '#d9d4c7', prefix: 'VC' })
   doc = addCategory(doc, { id: 'jamais', name: 'Jamais utilisée', color: '#000000' })
   const [day] = doc.days.map((d) => d.id)
@@ -57,7 +57,7 @@ test('the legend lists the Categories activities use, in the planning’s order,
     { name: 'Repas', prefix: null, color: '#f3c77b', ink: 'dark' },
     // used only on a hidden Track: still used, since the activity still exists
     { name: 'Technique scoute', prefix: 'SC', color: '#8fc1a9', ink: 'dark' },
-    { name: 'Vie de camp', prefix: null, color: '#d9d4c7', ink: 'dark' },
+    { name: 'Vie de camp', prefix: 'VC', color: '#d9d4c7', ink: 'dark' },
   ])
 })
 
@@ -170,4 +170,12 @@ test('hiding a bloc keeps its place, so showing it again puts it back', () => {
   assert.equal(at(hidden), undefined)
   assert.equal(at(back), 'left')
   assert.deepEqual(back.view?.blocks?.legend, { place: 'left', order: 5, show: true })
+})
+
+test('the legend’s chip of a numbered Category with no prefix carries no text (editors 347, fourth cell)', () => {
+  let doc = furnished()
+  doc = addCategory(doc, { id: 'num', name: 'Numérotée', color: '#cccccc', numbering: { strategy: 'camp-number', scope: 'day' } })
+  doc = addActivity(doc, { dayId: doc.days[0].id, start: '14:00', end: '15:00', label: 'Atelier', categoryId: 'num' })
+  const legend = blockOf(doc, 'legend')
+  assert.equal(legend?.kind === 'legend' && legend.entries.find((e) => e.name === 'Numérotée')?.prefix, null)
 })

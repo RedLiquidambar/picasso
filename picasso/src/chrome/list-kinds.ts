@@ -6,7 +6,8 @@
 import { inkOn } from '../board/ink.ts'
 import { t } from '../i18n.ts'
 import { usageKey } from '../messages.ts'
-import { CATEGORY_PALETTE } from '../model.ts'
+import { CATEGORY_PALETTE, NUMBERING_SCOPES, NUMBERING_STRATEGIES } from '../model.ts'
+import type { NumberingScope, NumberingStrategy } from '../model.ts'
 import type { EditorStore } from '../store.ts'
 import { el } from './dom.ts'
 import { openListDialog } from './list-dialog.ts'
@@ -87,6 +88,7 @@ export function openCategoriesDialog(host: ListHost): void {
     sort: () => store.sortCategories(),
     removeTitle: (name) => t('Remove the category “{name}”?', { name }),
     removeText: (id) => categoryCost(store, id),
+    detail: (item, repaint) => (item === null ? null : categoryForm(store, item.id, repaint)),
     decorate: (row, item, repaint) => {
       const category = store.doc.categories.find((c) => c.id === item.id)
       if (category === undefined) return
@@ -122,4 +124,75 @@ function categoryCost(store: EditorStore, id: string): string {
     lines.push(entries === 1 ? t('1 library entry is deleted with it.') : t('{n} library entries are deleted with it.', { n: String(entries) }))
   }
   return lines.join(' ')
+}
+
+const STRATEGY_WORDS: Record<NumberingStrategy, string> = {
+  'day-number': 'Per day, in digits (AC 6.2)',
+  'day-letter': 'Per day, in letters (AC 6.B)',
+  'camp-letter': 'Across the camp, in letters (AC C)',
+  'camp-number': 'Across the camp, in digits (AC 9)',
+}
+const SCOPE_WORDS: Record<NumberingScope, string> = {
+  day: 'Together across the day’s tracks',
+  track: 'Restarting on each track',
+}
+
+function choice(label: string, options: [string, string][], value: string, change: (value: string) => void): HTMLElement {
+  const field = el('label', 'picasso-list-field', label)
+  const select = document.createElement('select')
+  for (const [v, text] of options) {
+    const option = document.createElement('option')
+    option.value = v
+    option.textContent = text
+    select.append(option)
+  }
+  select.value = value
+  select.addEventListener('change', () => { change(select.value) })
+  field.append(select)
+  return field
+}
+
+/** A Category's prefix and numbering (notes 346, 347): the prefix is its own
+ *  field, shown with or without numbering; the numbering's strategy, scope and
+ *  starting Day appear only once a strategy is chosen. The starting Day is
+ *  written only when it is not the first, which is what an absent one means. */
+function categoryForm(store: EditorStore, id: string, repaint: () => void): HTMLElement | null {
+  const category = store.doc.categories.find((c) => c.id === id)
+  if (category === undefined) return null
+  const form = el('div', 'picasso-list-form')
+  const prefixField = el('label', 'picasso-list-field', t('Prefix'))
+  const prefix = document.createElement('input')
+  prefix.type = 'text'
+  prefix.autocomplete = 'off'
+  prefix.value = category.prefix ?? ''
+  const commit = (): void => { if (store.setCategoryPrefix(id, prefix.value.trim())) repaint() }
+  prefix.addEventListener('keydown', (event) => {
+    event.stopPropagation()
+    if (event.key === 'Enter') { event.preventDefault(); commit() }
+  })
+  prefix.addEventListener('change', commit)
+  prefixField.append(prefix)
+  form.append(prefixField)
+
+  const numbering = category.numbering
+  form.append(choice(t('Numbering'),
+    [['', t('None')], ...NUMBERING_STRATEGIES.map((s): [string, string] => [s, t(STRATEGY_WORDS[s])])],
+    numbering?.strategy ?? '',
+    (value) => {
+      const next = value === '' ? null : { ...(numbering ?? { scope: 'day' as const }), strategy: value as NumberingStrategy }
+      if (store.setCategoryNumbering(id, next)) repaint()
+    }))
+  if (numbering !== undefined) {
+    form.append(choice(t('Count'), NUMBERING_SCOPES.map((s): [string, string] => [s, t(SCOPE_WORDS[s])]), numbering.scope,
+      (value) => { if (store.setCategoryNumbering(id, { ...numbering, scope: value as NumberingScope })) repaint() }))
+    const days = store.doc.days
+    const first = days[0].id
+    form.append(choice(t('Count from'), days.map((d, i): [string, string] => [d.id, t('Day {n}', { n: String(i + 1) })]),
+      numbering.anchorDayId ?? first,
+      (value) => {
+        const { anchorDayId: _drop, ...rest } = numbering
+        if (store.setCategoryNumbering(id, value === first ? rest : { ...rest, anchorDayId: value })) repaint()
+      }))
+  }
+  return form
 }

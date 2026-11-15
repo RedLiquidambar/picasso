@@ -833,6 +833,11 @@ body {
 .picasso-palette-on { outline: 2px solid var(--selected); outline-offset: 1px; }
 .picasso-palette-other { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; font-size: var(--fs-sm); color: var(--muted); }
 
+/* the form under a list, for the selected row */
+.picasso-list-form { display: grid; gap: 0.4rem; margin: 0 0 0.5rem; }
+.picasso-list-field { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: 0.5rem; font-size: var(--fs-sm); }
+.picasso-list-field input, .picasso-list-field select { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.2rem 0.4rem; }
+
 /* the selection keeps the text's own colour, as the browser's default turns
    it grey on a blue ground in the dark theme */
 .cell-input::selection {

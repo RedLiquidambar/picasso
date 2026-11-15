@@ -58,6 +58,7 @@ import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderFie
 import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
 import type { StepLabel } from './steps.ts'
+import type { Numbering } from './model.ts'
 import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
@@ -351,6 +352,12 @@ export interface EditorStore {
   renameCategory(categoryId: string, name: string): boolean
   /** Any CSS colour in `#rrggbb` form: none is refused. */
   recolorCategory(categoryId: string, color: string): boolean
+  /** Set (or, with an empty string, clear) a Category's prefix, which shows
+   *  with or without numbering (notes 347). */
+  setCategoryPrefix(categoryId: string, prefix: string): boolean
+  /** Set a Category's numbering, or null for none. An anchor Day the camp
+   *  does not have is refused. */
+  setCategoryNumbering(categoryId: string, numbering: Numbering | null): boolean
   /** Remove a Category; its activities lose it, its library entries go. */
   removeCategory(categoryId: string): boolean
   moveCategory(categoryId: string, position: number): boolean
@@ -1314,6 +1321,16 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     recolorCategory(categoryId, color) {
       if (!canEdit() || !/^#[0-9a-f]{6}$/i.test(color)) return false
       return commitChange(() => updateCategory(current, categoryId, { color })) !== 'missing'
+    },
+
+    setCategoryPrefix(categoryId, prefix) {
+      if (!canEdit()) return false
+      return commitChange(() => updateCategory(current, categoryId, { prefix: prefix === '' ? null : prefix })) === 'changed'
+    },
+
+    setCategoryNumbering(categoryId, numbering) {
+      if (!canEdit()) return false
+      return commitChange(() => updateCategory(current, categoryId, { numbering })) === 'changed'
     },
 
     removeCategory(categoryId) {

@@ -52,6 +52,11 @@ function signed(n: number, format: (n: number) => string): string {
   return n < 0 ? `-${format(-n)}` : format(n)
 }
 
+/** The prefix a Category shows, or null: an empty one is none (editors 347). */
+export function categoryPrefix(category: { prefix?: string }): string | null {
+  return category.prefix ? category.prefix : null
+}
+
 /** The 1-based position of `index` counted from `anchor`, skipping zero:
  *  the anchor is 1, the one just before it -1. */
 function fromAnchor(index: number, anchor: number): number {
@@ -60,7 +65,8 @@ function fromAnchor(index: number, anchor: number): number {
 
 /**
  * The number an Activity displays, with its Category's prefix ("AC 2.1"),
- * or null when its Category doesn't number (or it has none). Computed LIVE
+ * or null when its Category has neither a number nor a prefix (or it has
+ * none); a prefix alone is shown by itself. Computed LIVE
  * from the current document, so the grid, the phone view and the PDF share
  * one source of truth.
  *
@@ -75,8 +81,11 @@ export function computeActivityPrefix(doc: PlanningDoc, activityId: string): str
   if (!activity) throw new Error(`picasso model: no Activity with id ${activityId}`)
   if (activity.categoryId === undefined) return null
   const category = doc.categories.find((c) => c.id === activity.categoryId)
-  const numbering = category?.numbering
-  if (!category || !numbering) return null
+  if (!category) return null
+  const numbering = category.numbering
+  // prefix and numbering are independent (editors notes 347): a prefix with
+  // no numbering is the one short tag every box of the Category carries
+  if (!numbering) return categoryPrefix(category)
 
   const dayIndex = (dayId: string) => doc.days.findIndex((d) => d.id === dayId)
   // a dangling anchor falls back like an absent one — validatePlanning
@@ -102,5 +111,6 @@ export function computeActivityPrefix(doc: PlanningDoc, activityId: string): str
     'camp-letter': () => signed(rank, letters),
     'camp-number': () => String(rank),
   }[numbering.strategy]()
-  return category.prefix == null ? number : `${category.prefix} ${number}`
+  const prefix = categoryPrefix(category)
+  return prefix === null ? number : `${prefix} ${number}`
 }

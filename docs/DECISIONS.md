@@ -2901,3 +2901,21 @@ Journal : `.scratch/picasso-editors/notes.md` (332, 333, 348, 351).
   nouvelle Catégorie prend la première non portée, puis la palette recommence
   (351). Le store n'écrit qu'une couleur `#rrggbb` ; aucune n'est refusée pour
   son contraste, la pastille montre l'encre que `inkOn` calcule.
+
+## 2026-11-15 — Les éditeurs dédiés : préfixe et numérotation (ticket 03)
+
+Journal : `.scratch/picasso-editors/notes.md` (346, 347).
+
+- **Renversement, tel que consigné en 347** : le préfixe d'une Catégorie ne
+  dépend plus de sa numérotation. `computeActivityPrefix` rend le préfixe seul
+  quand il n'y a pas de numérotation (et `null` quand il n'y a ni l'un ni
+  l'autre) ; la pastille de la légende porte le préfixe qu'il y ait ou non un
+  décompte. Les trois tests qui figeaient l'ancienne suppression
+  (`model.test.ts`, `board-blocks.test.ts`) ont été changés exprès, leurs titres
+  ou commentaires nomment le renversement ; `board-activities.test.ts` gagne le
+  cas du préfixe seul sur une boîte. Un préfixe vide vaut aucun préfixe.
+- **Le sous-formulaire** est dans le dialogue des Catégories, sous la liste, pour
+  la ligne sélectionnée (`ListKind.detail`). Le préfixe est un champ à part ;
+  Numérotation / Décompte / « Compter à partir du » n'apparaissent que lorsqu'une
+  méthode est choisie. Le jour de départ n'est écrit que s'il n'est pas le
+  premier : l'absence veut dire « le premier jour ».

@@ -5,6 +5,7 @@
 // .scratch/picasso-board-render/, ticket 06).
 
 import { blocksInOrder, resolveView } from '../model.ts'
+import { categoryPrefix } from '../model.ts'
 import type { BlockPlace, PlanningDoc, PrintOn } from '../model.ts'
 import { inkOn } from './ink.ts'
 import type { Ink } from './ink.ts'
@@ -12,8 +13,8 @@ import type { Lookup } from './lookup.ts'
 
 export interface LegendEntry {
   name: string
-  /** What its numbered activities start with ("SC") — null when it numbers
-   *  nothing, since its boxes then show no prefix either. */
+  /** What its activities start with ("SC") — null when it has no prefix; a
+   *  Category that does not number still carries it (editors notes 347). */
   prefix: string | null
   color: string
   ink: Ink
@@ -74,7 +75,7 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
   const used = new Set(doc.activities.map((a) => a.categoryId))
   const legend: LegendEntry[] = doc.categories
     .filter((c) => used.has(c.id))
-    .map((c) => ({ name: c.name, prefix: c.numbering ? c.prefix ?? null : null, color: c.color, ink: inkOn(c.color) }))
+    .map((c) => ({ name: c.name, prefix: categoryPrefix(c), color: c.color, ink: inkOn(c.color) }))
 
   const responsibles: ResponsibleEntry[] = doc.responsibles.map((r) => ({
     abbrev: r.abbrev,

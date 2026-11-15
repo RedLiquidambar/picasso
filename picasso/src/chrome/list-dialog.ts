@@ -55,6 +55,9 @@ export interface ListKind {
   removeText(id: string): string
   /** Anything a row carries beyond its name, drawn before the count. */
   decorate?(row: HTMLElement, item: ListItem, repaint: () => void): void
+  /** A form under the list for the selected row, redrawn whenever the
+   *  selection or the document changes; null leaves it empty. */
+  detail?(item: ListItem | null, repaint: () => void): HTMLElement | null
 }
 
 /** Pixels the pointer travels before a press becomes a drag. */
@@ -102,7 +105,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   ok.textContent = t('OK')
   const actions = el('div', 'picasso-dialog-actions')
   actions.append(sort, el('span', 'picasso-teams-spacer'), cancel, ok)
-  dialog.append(tools, list, empty, actions)
+  const detail = el('div', 'picasso-list-detail')
+  dialog.append(tools, list, empty, detail, actions)
 
   const indexOf = (id: string | null) => kind.items().findIndex((x) => x.id === id)
 
@@ -129,6 +133,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
         selected = team.id
         for (const r of list.children) r.classList.toggle('picasso-tracks-on', (r as HTMLElement).dataset.itemId === team.id)
         syncTools()
+        paintDetail()
       })
       row.addEventListener('dblclick', () => { selected = team.id; paint(); rename(team.id) })
       row.addEventListener('pointerdown', (event) => { beginPress(event, team.id, row) })
@@ -136,6 +141,14 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     }
     syncTools()
     empty.hidden = teams.length > 0
+    paintDetail()
+  }
+
+  function paintDetail(): void {
+    if (kind.detail === undefined) return
+    const item = kind.items().find((x) => x.id === selected) ?? null
+    const form = kind.detail(item, paint)
+    detail.replaceChildren(...(form === null ? [] : [form]))
   }
 
   function syncTools(): void {
