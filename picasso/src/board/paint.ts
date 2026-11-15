@@ -20,6 +20,7 @@
 // with a sticky piece whose containing block spans the whole board.
 
 import { t } from '../i18n.ts'
+import { usageKey } from '../messages.ts'
 import { icon } from '../chrome/icons.ts'
 import { BLOCK_NAMES } from '../menu.ts'
 import type { BlockPlace } from '../model.ts'
@@ -356,14 +357,12 @@ function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
   const title = el('div', 'board-block-head')
   title.append(el('h2', 'board-block-title', t(BLOCK_NAMES[block.kind])))
   // the two blocs that fill themselves are edited in their own editor, which
-  // the next slice builds: the button is here, dead, so nobody looks for the
-  // editing anywhere else (notes 309)
+  // this button opens (notes 309)
   if (editing && (block.kind === 'legend' || block.kind === 'responsibles')) {
     const edit = el('button', 'board-block-edit picasso-iconbtn') as HTMLButtonElement
     edit.type = 'button'
-    edit.disabled = true
     edit.append(icon('edit'))
-    edit.title = edit.ariaLabel = `${t('Edit')} — ${t('Not available yet')}`
+    edit.title = edit.ariaLabel = t('Edit')
     title.append(edit)
   }
   if (editing) {
@@ -393,6 +392,7 @@ function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
         li.append(el('strong', 'board-abbrev', entry.abbrev), el('span', '', entry.name))
         if (entry.members.length > 0) li.append(el('span', 'board-muted', `(${entry.members.join(', ')})`))
         if (entry.role !== null) li.append(el('span', 'board-muted', entry.role))
+        if (entry.count !== null) li.append(el('span', 'board-muted board-count', t(usageKey(entry.count), { n: String(entry.count) })))
       }
       break
     case 'metadata':

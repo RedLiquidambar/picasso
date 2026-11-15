@@ -5,7 +5,7 @@
 // .scratch/picasso-board-render/, ticket 06).
 
 import { blocksInOrder, resolveView } from '../model.ts'
-import { categoryPrefix } from '../model.ts'
+import { categoryPrefix, responsibleUsage } from '../model.ts'
 import type { BlockPlace, PlanningDoc, PrintOn } from '../model.ts'
 import { inkOn } from './ink.ts'
 import type { Ink } from './ink.ts'
@@ -24,6 +24,9 @@ export interface ResponsibleEntry {
   abbrev: string
   name: string
   role: string | null
+  /** How many activities it is on, directly — present only when the document
+   *  asks for the counts, and then always, a zero included (editors notes 329–331). */
+  count: number | null
   /** A team of leaders' members, by abbreviation — one level deep, as the
    *  model reads them. Empty for a person. */
   members: string[]
@@ -81,6 +84,7 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
     abbrev: r.abbrev,
     name: r.name,
     role: r.role ?? null,
+    count: resolved.responsibleCounts ? responsibleUsage(doc, r.id) : null,
     members: (r.members ?? []).flatMap((id) => { const m = find.responsible(id); return m === undefined ? [] : m.abbrev !== '' ? m.abbrev : m.name }),
   }))
 

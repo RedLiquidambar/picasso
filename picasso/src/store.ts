@@ -50,7 +50,7 @@ import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
-import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat } from './model.ts'
+import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat, setResponsibleCounts } from './model.ts'
 import type { DateFormat } from './model.ts'
 import { hoursProblem, placeBloc, setBackground, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
 import type { BlockPlace, HoursProblem, ViewBlock } from './model.ts'
@@ -396,6 +396,8 @@ export interface EditorStore {
   dayActivityCount(at: 'start' | 'end'): number
   /** The format Days are headed in. None when already so. */
   setDateFormat(format: DateFormat): boolean
+  /** Put the activity counts on the responsibles bloc, or take them off. */
+  setResponsibleCounts(on: boolean): boolean
   /** A context menu opened and one closed: whatever changed between them is
    *  ONE undo entry, and an open that changed nothing costs none (notes 218). */
   beginMenu(): void
@@ -1445,6 +1447,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     dayActivityCount(at) {
       const day = dayAt(at)
       return day === undefined ? 0 : current.activities.filter((a) => a.dayId === day.id).length
+    },
+
+    setResponsibleCounts(on) {
+      if (!canEdit()) return false
+      return commitChange(() => setResponsibleCounts(current, on)) === 'changed'
     },
 
     setDateFormat(format) {

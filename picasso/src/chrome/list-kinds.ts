@@ -312,5 +312,14 @@ export function openResponsiblesDialog(host: ListHost): void {
         : t('This entry is on {n} activities, which lose it.', { n: String(n) })
     },
     detail: form,
+    foot: () => {
+      const label = el('label', 'picasso-list-check')
+      const box = document.createElement('input')
+      box.type = 'checkbox'
+      box.checked = store.doc.view?.responsibleCounts === true
+      box.addEventListener('change', () => { store.setResponsibleCounts(box.checked) })
+      label.append(box, document.createTextNode(` ${t('Show the activity count on the printed list')}`))
+      return label
+    },
   })
 }

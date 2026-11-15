@@ -23,6 +23,7 @@ test('a new planning carries no view block, and reads with the defaults', () => 
   assert.ok(!('view' in dated))
   assert.deepEqual(resolveView(dated), {
     dateFormat: 'Monday dd mmmm',
+    responsibleCounts: false,
     axisWidth: null,
     rowHeight: null,
     background: null,
@@ -238,4 +239,19 @@ test('the background is a #rrggbb colour, optional, and clearing it gives the do
   assert.throws(() => setBackground(doc, 'red'))
   assert.equal(resolveView({ ...doc, view: { background: 'red' } }).background, null)
   assert.ok(!validatePlanning({ ...doc, view: { background: 'red' } }).ok)
+})
+
+import { setResponsibleCounts, validatePlanning as validateForCounts } from '../src/model.ts'
+
+test('the counts flag is optional, additive and off by default; off leaves no view behind', () => {
+  const doc = createPlanning('Camp', { dayCount: 1 })
+  assert.equal(resolveView(doc).responsibleCounts, false)
+  const on = setResponsibleCounts(doc, true)
+  assert.equal(on.view?.responsibleCounts, true)
+  assert.equal(resolveView(on).responsibleCounts, true)
+  assert.equal(validateForCounts(on).ok, true)
+  const off = setResponsibleCounts(on, false)
+  assert.equal('view' in off, false, 'setting and clearing gives back the document it was')
+  assert.equal(validateForCounts({ ...doc, view: { responsibleCounts: 'yes' } }).ok, false)
+  assert.equal(doc.version, on.version, 'no format version is bumped')
 })

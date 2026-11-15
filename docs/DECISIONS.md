@@ -2953,3 +2953,19 @@ Journal : `.scratch/picasso-editors/notes.md` (334–337, 340, 343–345).
   build avec une équipe vidée de ses membres garde `isTeam`, qu'un build plus
   ancien ne connaît pas et lira comme une personne. C'est la limite ordinaire
   d'un champ additif.
+
+## 2026-11-15 — Les éditeurs dédiés : les compteurs et les six boutons (ticket 05)
+
+Journal : `.scratch/picasso-editors/notes.md` (329–331, 350).
+
+- **`view.responsibleCounts`**, optionnel, absent = faux, sans changement de
+  version : une donnée du document, car le bloc s'imprime. La case est au pied
+  du dialogue des Responsables, et nulle part ailleurs. Le compte est direct
+  (`responsibleUsage`, la même fonction que l'avertissement de suppression),
+  écrit en toutes lettres, un zéro montré. `ResolvedView.responsibleCounts` est
+  toujours un booléen ; `ResponsibleEntry.count` est `null` quand le drapeau est
+  éteint.
+- **Les six boutons** : le crayon des blocs Légende et Responsables ouvre le
+  dialogue des Catégories / des Responsables ; les trois `↗` de la fiche valident
+  la fiche (`commitEditor`, une entrée d'annulation) puis ouvrent le dialogue,
+  sans rouvrir la fiche ; la sélection reste, `Entrée` la rouvre.

@@ -247,3 +247,14 @@ test('the Responsables verbs: a name is required, an existing nameless entry may
   assert.equal(undos(store), 1)
   assert.equal(store.doc.responsibles.length, 0)
 })
+
+test('the counts switch is a store verb: one entry, and inert in Lecture', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  assert.equal(store.setResponsibleCounts(true), true)
+  assert.equal(store.setResponsibleCounts(true), false, 'already on')
+  assert.equal(store.doc.view?.responsibleCounts, true)
+  assert.equal(store.undo(), true)
+  assert.equal(store.doc.view, undefined)
+  assert.equal(createStore(doc, 'show').setResponsibleCounts(true), false)
+})

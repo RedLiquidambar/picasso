@@ -9,8 +9,8 @@ import { boardBlocks } from '../src/board/blocks.ts'
 import { lookup } from '../src/board/lookup.ts'
 import { layoutBoard } from '../src/board/layout.ts'
 import {
-  addActivity, addCategory, addHeaderField, addResponsible, addTeam, hideTrack, setBlockView,
-  setNotes, setPlanningFieldValue, setResponsibleMembers,
+  addActivity, addCategory, addHeaderField, addResponsible, addTeam, hideTrack, responsibleUsage, setBlockView,
+  setNotes, setPlanningFieldValue, setResponsibleCounts, setResponsibleMembers,
 } from '../src/model.ts'
 import type { PlanningDoc, ViewBlock } from '../src/model.ts'
 import { SHOW, camp, last } from './board-fixtures.ts'
@@ -64,9 +64,9 @@ test('the legend lists the Categories activities use, in the planning’s order,
 test('the responsibles list gives abbreviation, name and role, a team of leaders as one entry', () => {
   const list = blockOf(furnished(), 'responsibles')
   assert.deepEqual(list?.kind === 'responsibles' && list.entries, [
-    { abbrev: 'LuB', name: 'Lucie Borel', role: 'Chef de camp', members: [] },
-    { abbrev: 'ThV', name: 'Théo Vuilleumier', role: null, members: [] },
-    { abbrev: 'EThème', name: 'Équipe Thème', role: 'Thème', members: ['LuB', 'ThV'] },
+    { abbrev: 'LuB', name: 'Lucie Borel', role: 'Chef de camp', count: null, members: [] },
+    { abbrev: 'ThV', name: 'Théo Vuilleumier', role: null, count: null, members: [] },
+    { abbrev: 'EThème', name: 'Équipe Thème', role: 'Thème', count: null, members: ['LuB', 'ThV'] },
   ])
 })
 
@@ -178,4 +178,20 @@ test('the legend’s chip of a numbered Category with no prefix carries no text 
   doc = addActivity(doc, { dayId: doc.days[0].id, start: '14:00', end: '15:00', label: 'Atelier', categoryId: 'num' })
   const legend = blockOf(doc, 'legend')
   assert.equal(legend?.kind === 'legend' && legend.entries.find((e) => e.name === 'Numérotée')?.prefix, null)
+})
+
+test('the responsibles bloc carries a count only when the document asks, direct references only, a zero included (editors 329–331)', () => {
+  const doc = furnished()
+  const [lub, thv, team] = doc.responsibles.map((r) => r.id)
+  let counted = addActivity(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '10:00', end: '11:00', label: 'a', responsibleIds: [lub, team] })
+  counted = addActivity(counted, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '11:00', end: '12:00', label: 'b', responsibleIds: [team] })
+  const counts = (d: PlanningDoc) => {
+    const b = blockOf(d, 'responsibles')
+    return b?.kind === 'responsibles' ? b.entries.map((e) => e.count) : []
+  }
+  assert.deepEqual(counts(counted), [null, null, null], 'off by default')
+  // on: LuB her own 1 (not the team's 2), the team its own 2, ThV a zero shown
+  assert.deepEqual(counts(setResponsibleCounts(counted, true)), [1, 0, 2])
+  assert.equal(responsibleUsage(counted, thv), 0)
+  assert.deepEqual(counts(setResponsibleCounts(setResponsibleCounts(counted, true), false)), [null, null, null])
 })

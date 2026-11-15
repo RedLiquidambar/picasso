@@ -262,9 +262,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // The blocs and the panels are arranged where they stand, in Édition: the ✕
     // hides a bloc, its title takes it, a panel's inner edge resizes it. None of
     // these is on the planning, so none of them starts a gesture on it
+    const editBloc = at?.closest<HTMLElement>('.board-block-edit')
     const remove = at?.closest<HTMLElement>('.board-block-remove')
     const head = at?.closest<HTMLElement>('.board-block-head')
     const panelGrip = at?.closest<HTMLElement>('.board-panel-grip')
+    if (editBloc) {
+      const kind = editBloc.closest<HTMLElement>('.board-block')?.dataset.bloc
+      openList(kind === 'legend' ? openCategoriesDialog : openResponsiblesDialog)
+      return
+    }
     if (remove) { store.setBlockShown(remove.closest<HTMLElement>('.board-block')?.dataset.bloc as ViewBlock, false); return }
     if (panelGrip) { grabPanel(panelGrip, event); return }
     if (head && !at?.closest('button')) { grabBloc(head.closest<HTMLElement>('.board-block')!, event); return }
@@ -1843,8 +1849,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const inputs = { label: input } as Record<'label' | 'category', HTMLInputElement>
     const holders = { label: head } as Record<'label' | 'category', HTMLElement>
     const lists = {} as NonNullable<typeof card>['lists']
-    // the three reference rows; each ↗ is inert for now and points at the
-    // editor of its own entity (notes 156)
+    // the three reference rows; each ↗ opens the editor of its own entity
+    // (notes 156, 350)
     const rows: [Exclude<EditorField, 'label'>, string][] = [['category', t('Category')], ['responsible', t('Responsible')], ['team', t('Team')]]
     for (const [name, title] of rows) {
       const row = el('div', 'activity-card-field')
@@ -1852,6 +1858,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
       goto.setAttribute('type', 'button')
       goto.setAttribute('tabindex', '-1')
       goto.setAttribute('aria-label', t('Edit {what}', { what: title }))
+      // the card commits what was typed and closes, and only then does the
+      // editor open: a session inside a session would make « one card is one
+      // undo entry » false (editors notes 350). It does not come back.
+      goto.addEventListener('mousedown', (event) => { event.preventDefault() })
+      goto.addEventListener('click', () => {
+        store.commitEditor()
+        openList(name === 'category' ? openCategoriesDialog : name === 'responsible' ? openResponsiblesDialog : openTeamsDialog)
+      })
       // the ↗ sits beside the label, once for the whole field (notes 215)
       const labelled = el('span', 'activity-card-field-name')
       labelled.append(el('span', '', title), goto)

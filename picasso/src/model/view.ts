@@ -46,6 +46,10 @@ export interface BlockView {
 /** The `view` block as the file stores it — sparse, additive, optional. */
 export interface View {
   dateFormat?: DateFormat
+  /** Whether the responsibles bloc says how many activities each entry is on.
+   *  Document data, not a screen preference: the bloc is printed content
+   *  (editors notes 329). Absent = off. */
+  responsibleCounts?: boolean
   /** The time axis's width, in character widths (`ch`) like a Track's — it is
    *  not a Track, so it lives here (notes 235). Absent = the default. */
   axisWidth?: number
@@ -65,6 +69,7 @@ export interface View {
 /** The view with every default applied: what a renderer reads. */
 export interface ResolvedView {
   dateFormat: DateFormat
+  responsibleCounts: boolean
   /** `ch`, or null for the board's own default width. */
   axisWidth: number | null
   /** `em`, or null for the board's own default row height. */
@@ -146,6 +151,7 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
   }
   return {
     dateFormat: view.dateFormat ?? (doc.startDate == null ? 'day N' : 'Monday dd mmmm'),
+    responsibleCounts: view.responsibleCounts === true,
     // no default is written here: the stylesheet owns the look of a planning
     // that says nothing, which is what keeps such a file looking as it did
     // a value out of range is the validator's to report, and reads as absent
@@ -190,6 +196,15 @@ export function setDateFormat(doc: PlanningDoc, dateFormat: DateFormat | null): 
     assertOneOf(dateFormat, DATE_FORMATS, 'date format')
     view.dateFormat = dateFormat
   }
+  return withView(doc, view)
+}
+
+/** Switch the counts on the responsibles bloc on or off; off gives the choice
+ *  back to the default and leaves no trace in the file. */
+export function setResponsibleCounts(doc: PlanningDoc, on: boolean): PlanningDoc {
+  const view: View & Record<string, unknown> = { ...(doc.view ?? {}) }
+  if (on) view.responsibleCounts = true
+  else delete view.responsibleCounts
   return withView(doc, view)
 }
 

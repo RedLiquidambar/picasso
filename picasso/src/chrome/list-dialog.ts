@@ -77,6 +77,8 @@ export interface ListKind {
   /** A form under the list for the selected row, redrawn whenever the
    *  selection or the document changes; null leaves it empty. */
   detail?(item: ListItem | null, repaint: () => void): HTMLElement | null
+  /** What sits at the foot of the dialog, above its buttons. */
+  foot?(): HTMLElement
 }
 
 /** Pixels the pointer travels before a press becomes a drag. */
@@ -128,7 +130,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   const actions = el('div', 'picasso-dialog-actions')
   actions.append(sort, el('span', 'picasso-teams-spacer'), cancel, ok)
   const detail = el('div', 'picasso-list-detail')
-  dialog.append(tools, lists, empty, detail, actions)
+  dialog.append(tools, lists, empty, detail, ...(kind.foot === undefined ? [] : [kind.foot()]), actions)
 
   const sectionOf = (item: ListItem) => item.section ?? PLAIN
   const indexOf = (id: string | null) => kind.items().findIndex((x) => x.id === id)

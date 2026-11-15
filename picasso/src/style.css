@@ -850,6 +850,9 @@ body {
 .picasso-list-member-out { border: 0; background: none; color: var(--alarm); cursor: pointer; }
 .picasso-list-refused { outline: 2px solid var(--alarm); outline-offset: -2px; }
 
+.picasso-list-check { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.5rem; font-size: var(--fs-sm); }
+.board-count { white-space: nowrap; }
+
 /* the selection keeps the text's own colour, as the browser's default turns
    it grey on a blue ground in the dark theme */
 .cell-input::selection {

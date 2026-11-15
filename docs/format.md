@@ -353,6 +353,9 @@ de qui a cliqué sur « imprimer ». Optionnel et **clairsemé** : le fichier
 ne stocke que les choix faits ; `resolveView` applique les valeurs par
 défaut à la lecture.
 
+- `responsibleCounts` (booléen, absent = faux) : le bloc des responsables dit
+  sur combien d'activités chaque entrée figure, en toutes lettres (« 0 activité »).
+  C'est une donnée du document, non une préférence d'écran : le bloc s'imprime.
 - `dateFormat` ∈ `dd/mm/yyyy` | `Monday dd mmmm` | `day N` | `Monday`. Par
   défaut `Monday dd mmmm` avec une `startDate`, `day N` sans. (Pour un
   planning sans date, le jour 1 sera traité comme un lundi — convention

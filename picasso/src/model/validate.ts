@@ -146,6 +146,9 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
     return
   }
   checkOneOf(view.dateFormat, 'view.dateFormat', DATE_FORMATS, fail)
+  if (view.responsibleCounts !== undefined && view.responsibleCounts !== null && typeof view.responsibleCounts !== 'boolean') {
+    fail('view.responsibleCounts', 'expected true or false')
+  }
   checkSize(view.axisWidth, 'view.axisWidth', isWidth, `a width from ${WIDTH_RANGE.min} to ${WIDTH_RANGE.max}`, fail)
   checkSize(view.rowHeight, 'view.rowHeight', isRowHeight, `a row height from ${ROW_HEIGHT_RANGE.min} to ${ROW_HEIGHT_RANGE.max}`, fail)
   if (view.background !== undefined && view.background !== null && !isColor(view.background)) {

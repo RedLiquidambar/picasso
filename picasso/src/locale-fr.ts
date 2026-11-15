@@ -106,6 +106,7 @@ export const FR: Record<string, string> = {
   'This entry is on no activity.': 'Cette entrée n’est sur aucune activité.',
   'This entry is on 1 activity, which loses it.': 'Cette entrée est sur 1 activité, qui la perdra.',
   'This entry is on {n} activities, which lose it.': 'Cette entrée est sur {n} activités, qui la perdront.',
+  'Show the activity count on the printed list': 'Afficher le nombre d’activités dans la liste imprimée',
   'Prefix': 'Préfixe',
   'Numbering': 'Numérotation',
   'None': 'Aucune',
