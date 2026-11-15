@@ -70,6 +70,14 @@ test('the responsibles list gives abbreviation, name and role, a team of leaders
   ])
 })
 
+test('the responsibles list puts the teams of leaders last, each group in the document order', () => {
+  const doc = furnished()
+  const [lu, th, team] = doc.responsibles
+  const later = { ...th, id: 'late', abbrev: 'ZeZ', name: 'Zélie Zwahlen' }
+  const list = blockOf({ ...doc, responsibles: [team, lu, later, th] }, 'responsibles')
+  assert.deepEqual(list?.kind === 'responsibles' && list.entries.map((e) => e.abbrev), ['LuB', 'ZeZ', 'ThV', 'EThème'])
+})
+
 test('the metadata block lists every planning field on screen, references resolved, an unset one empty', () => {
   const doc = furnished()
   const meta = blockOf(doc, 'metadata')

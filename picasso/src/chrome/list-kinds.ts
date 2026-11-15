@@ -6,7 +6,7 @@
 import { inkOn } from '../board/ink.ts'
 import { t } from '../i18n.ts'
 import { usageKey } from '../messages.ts'
-import { CATEGORY_PALETTE, NUMBERING_SCOPES, NUMBERING_STRATEGIES, PREFIX_MAX } from '../model.ts'
+import { CATEGORY_PALETTE, NUMBERING_SCOPES, NUMBERING_STRATEGIES, PREFIX_MAX, responsiblesInOrder } from '../model.ts'
 import type { NumberingScope, NumberingStrategy } from '../model.ts'
 import type { EditorStore } from '../store.ts'
 import { el, shake } from './dom.ts'
@@ -240,15 +240,22 @@ function responsibleCell(
 /** The widths of the three fields of a Responsible's row: each as wide as the
  *  longest text it holds in the camp, between a floor and a ceiling — so a long
  *  role is read whole and the spare room of the row stays grabbable. */
+/** A column's floor and ceiling, in characters of the fields' own font. The
+ *  abbreviation is never cut for any real one: its ceiling is only a guard
+ *  against a pasted paragraph. */
+const ABBREV_COLUMN = { min: 5, max: 40 }
+const NAME_COLUMN = { min: 16, max: 26 }
+const ROLE_COLUMN = { min: 8, max: 30 }
+
 function responsibleColumns(all: readonly Responsible[]): string[] {
-  const fit = (texts: string[], min: number, max: number): string => {
+  const fit = (texts: string[], { min, max }: { min: number; max: number }): string => {
     const longest = Math.max(0, ...texts.map((x) => [...x].length))
     return `calc(${Math.min(max, Math.max(min, longest + 2))}ch + 0.7rem)`
   }
   return [
-    fit(all.map((r) => r.abbrev), 5, 16),
-    fit(all.map((r) => r.name), 16, 26),
-    fit(all.map((r) => r.role ?? ''), 8, 30),
+    fit(all.map((r) => r.abbrev), ABBREV_COLUMN),
+    fit(all.map((r) => r.name), NAME_COLUMN),
+    fit(all.map((r) => r.role ?? ''), ROLE_COLUMN),
   ]
 }
 
@@ -298,7 +305,7 @@ export function openResponsiblesDialog(host: ListHost): void {
       { id: TEAMS, title: t('Teams of responsibles'), add: t('New team of responsibles…') },
     ],
     // people above, teams below, each in the document's order
-    items: () => [...store.doc.responsibles.filter((r) => r.isTeam !== true), ...store.doc.responsibles.filter((r) => r.isTeam === true)]
+    items: () => responsiblesInOrder(store.doc)
       .map((r): ListItem => ({ id: r.id, name: called(r) === '' ? t('(unnamed)') : called(r), section: r.isTeam === true ? TEAMS : PEOPLE })),
     count: (id) => activities(store.responsibleUsage(id)),
     addItem: (name, section) => store.addResponsible(name, section === TEAMS),

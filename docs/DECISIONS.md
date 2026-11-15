@@ -3005,6 +3005,15 @@ plafond, et suivent le texte le plus long du camp (un rôle long se lit en entie
 un conseil sous la liste des personnes (« glisser pour réordonner, fusionner deux
 personnes ou ajouter une personne à une équipe ») disparaît dès que la liste défile.
 
+Quatrième passe (2026-11-15) : le bloc des responsables liste les personnes puis les
+équipes de responsables, chaque groupe dans l'ordre du document — l'ordre de
+l'éditeur, une seule fonction (`responsiblesInOrder`) pour les deux. Planchers des
+champs : abréviation 5 caractères (plafond 40, simple garde-fou : elle ne se coupe
+pas), nom 16 (environ 60 % de son plafond de 26), rôle 8. L'en-tête partage la
+police des champs pour son `ch` et réserve lui-même la gouttière des listes : ses
+cellules restent sur celles des champs. La fiche d'activité prend le focus sans
+faire défiler le plateau (`preventScroll`) : elle est déjà placée en vue.
+
 ## 2026-11-15 — Les trois éditeurs dédiés : écarts, renversements, risque accepté
 
 Cette entrée coiffe les entrées de la tranche (tickets 01 à 05, ci-dessus) ; le

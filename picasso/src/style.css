@@ -1769,7 +1769,9 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .pl-responsibles .pl-section-people { flex: 1 1 0; min-height: 5rem; }
 .pl-responsibles .pl-section-teams { flex: 0 1 auto; min-height: 7.5rem; max-height: 50%; }
 .pl-responsibles .pl-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
-.pl-responsibles .pl-colheads { scrollbar-gutter: stable; padding-right: calc(0.4rem + 0.75rem); }
+/* the header reserves the lists' scrollbar gutter itself (an invisible one), so its
+   cells keep the fields' x whatever the width of the system's scrollbar */
+.pl-responsibles .pl-colheads { overflow-y: scroll; scrollbar-gutter: stable; scrollbar-color: transparent transparent; }
 .pl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
 .pl-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
 .picasso-dialog button.pl-sort {
@@ -1786,6 +1788,8 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .pl-list { list-style: none; margin: 0; padding: 0; }
 .pl-colheads, .pl-main { font-size: var(--fs-md); display: grid; grid-template-columns: var(--pl-cols) 1fr 4.6rem; align-items: center; column-gap: 0.4rem; }
 .pl-colheads { padding: 0 0.4rem; color: var(--muted); }
+/* the grid's `ch` is the fields' (md); only the labels are small, or the header's
+   columns would drift from the fields' */
 .pl-colheads > * { font-size: var(--fs-2xs); }
 .pl-colheads::after { content: ''; }
 .pl-row { position: relative; padding: 0.1rem 0.4rem; border-radius: 5px; transition: background-color 100ms; }

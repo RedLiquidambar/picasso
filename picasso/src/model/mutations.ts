@@ -641,6 +641,12 @@ export function addActivityFromLibrary(
   })
 }
 
+/** The Responsibles as the editor and the printed list show them: the people,
+ *  then the teams of leaders, each in the document's own order. */
+export function responsiblesInOrder(doc: PlanningDoc): Responsible[] {
+  return [...doc.responsibles.filter((r) => r.isTeam !== true), ...doc.responsibles.filter((r) => r.isTeam === true)]
+}
+
 /**
  * Add a person to the document's curated Responsibles list. Like every
  * `add*` here the entry is APPENDED, so the caller reads the new id back

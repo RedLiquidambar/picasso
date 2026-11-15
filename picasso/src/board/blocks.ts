@@ -5,7 +5,7 @@
 // .scratch/picasso-board-render/, ticket 06).
 
 import { blocksInOrder, resolveView } from '../model.ts'
-import { categoryPrefix, responsibleUsage } from '../model.ts'
+import { categoryPrefix, responsibleUsage, responsiblesInOrder } from '../model.ts'
 import type { BlockPlace, PlanningDoc, PrintOn } from '../model.ts'
 import { inkOn } from './ink.ts'
 import type { Ink } from './ink.ts'
@@ -81,7 +81,7 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
     .map((c) => ({ name: c.name, prefix: categoryPrefix(c), color: c.color, ink: inkOn(c.color) }))
 
   // people first, then the teams of leaders, each in the editor's order
-  const responsibles: ResponsibleEntry[] = [...doc.responsibles.filter((r) => r.isTeam !== true), ...doc.responsibles.filter((r) => r.isTeam === true)].map((r) => ({
+  const responsibles: ResponsibleEntry[] = responsiblesInOrder(doc).map((r) => ({
     abbrev: r.abbrev,
     name: r.name,
     role: r.role ?? null,
