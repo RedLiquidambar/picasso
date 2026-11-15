@@ -48,7 +48,7 @@ test('the three dedicated editors and printing are present, disabled, and say wh
   const groups = editing()
   const deadOnes = groups.flatMap((g) => g.commands).filter((c) => c.dead)
   assert.deepEqual(deadOnes.map((c) => c.id).sort(),
-    ['categories', 'help', 'page-setup', 'print', 'responsibles', 'teams'].sort())
+    ['categories', 'help', 'page-setup', 'print', 'responsibles'].sort())
   for (const c of deadOnes) {
     assert.equal(c.enabled, false, c.id)
     assert.ok(c.reason && c.reason.length > 0, c.id)

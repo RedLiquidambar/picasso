@@ -20,6 +20,7 @@ import { createGeneral } from './chrome/general.ts'
 import { createHelp } from './chrome/help.ts'
 import { createMessages } from './chrome/messages.ts'
 import { boardNotices, saveFailure, saveMessage } from './messages.ts'
+import { openTeamsDialog } from './chrome/teams-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
@@ -893,9 +894,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  at the button, where refusing leaves everything as it was (notes 261, 264,
    *  269, amended by Julien after the first browser pass). */
   function openTracksDialog(): void {
-    if (store.mode !== 'edit' || tracksOpen) return
+    if (store.mode !== 'edit' || visitOpen) return
     store.beginMenu()
-    tracksOpen = true
+    visitOpen = true
     let selected = store.doc.tracks[0].id
     let dragging: string | null = null
 
@@ -1017,7 +1018,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const finishVisit = (keep: boolean): void => {
       if (keep) store.endMenu()
       else store.cancelMenu()
-      tracksOpen = false
+      visitOpen = false
       dialog.close()
       render()
     }
@@ -1027,6 +1028,16 @@ function planningView(doc: PlanningDoc): HTMLElement {
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); finishVisit(false) })
     paintTracks()
     showDialog(dialog)
+  }
+
+  /** The Teams dialog, a visit of the same kind as the Tracks': the board is
+   *  held until it closes, and then repaints once. */
+  function openTeams(): void {
+    if (store.mode !== 'edit' || visitOpen) return
+    openTeamsDialog({
+      store, dialogs: { newDialog, showDialog, ask }, say: (message) => { messages.say(message) },
+      visit: (open) => { visitOpen = open; if (!open) render() },
+    })
   }
 
   /** A Day at an end of the camp. At the front it pushes every column right by
@@ -1527,12 +1538,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   /** True while the Tracks dialog is open: the data is ahead of the paint, and
    *  the board repaints once, on close (notes 264). */
-  let tracksOpen = false
+  let visitOpen = false
   /** Columns a Day added at the front has pushed the rest by, for one repaint. */
   let carriedColumns = 0
 
   function render(): void {
-    if (tracksOpen) return
+    if (visitOpen) return
     // Nothing repaints between the grab and the drop: the element being
     // dragged holds the pointer capture, and replacing it would kill the
     // gesture at the next movement (notes 68). The store refuses everything
@@ -2279,6 +2290,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'history': historyUi.toggle(); break
       case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
       case 'tracks-dialog': openTracksDialog(); break
+      case 'teams': openTeams(); break
       case 'start-date': general.startDate(); break
       case 'hours': general.hours(); break
       case 'day-count': general.days(); break

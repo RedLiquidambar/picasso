@@ -51,3 +51,16 @@ test('a refused change of hours fades: the dialog keeps its own live count', () 
     assert.equal(hoursRefusal(problem).persistent, false, problem.kind)
   }
 })
+
+import { mergeMessage, usageKey } from '../src/messages.ts'
+
+test('a merge names both entries and how many activities moved; a count is never blank', () => {
+  assert.deepEqual(mergeMessage('Lynxs', 'Lynx', 14), {
+    key: '“{loser}” merged into “{winner}” — {n} activities reassigned',
+    params: { loser: 'Lynxs', winner: 'Lynx', n: '14' }, persistent: false,
+  })
+  assert.match(mergeMessage('a', 'b', 1).key, /1 activity reassigned/)
+  assert.equal(usageKey(0), '{n} activity')
+  assert.equal(usageKey(1), '{n} activity')
+  assert.equal(usageKey(2), '{n} activities')
+})

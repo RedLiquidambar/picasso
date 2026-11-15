@@ -105,3 +105,22 @@ export function hoursRefusal(problem: HoursProblem | { kind: 'locked' }): Messag
     case 'format': return { key: 'The camp’s hours must be times within one day.', persistent: false }
   }
 }
+
+/** What a merge says once it has happened (editors notes 342) — the whole of
+ *  the mitigation for a destructive act nothing asks about, so it names both
+ *  entries and how many activities were re-pointed. Transient. */
+export function mergeMessage(loser: string, winner: string, activities: number): Message {
+  return {
+    key: activities === 1
+      ? '“{loser}” merged into “{winner}” — 1 activity reassigned'
+      : '“{loser}” merged into “{winner}” — {n} activities reassigned',
+    params: { loser, winner, n: String(activities) },
+    persistent: false,
+  }
+}
+
+/** The catalog key for « 0 activité », « 1 activité », « 14 activités » — the count a list row
+ *  and the warning before a delete both write. Never blank. */
+export function usageKey(activities: number): string {
+  return activities <= 1 ? '{n} activity' : '{n} activities'
+}

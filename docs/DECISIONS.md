@@ -2858,3 +2858,28 @@ faut savoir avant de rouvrir l'une d'elles.
 `about.ts`, `steps.ts`, `chrome/*`, `board/bloc-landing.ts`, `board/markdown.ts`,
 `board/blocks.ts`, `board/paint.ts`, `model/view.ts`, `store.ts`, `main.ts`,
 `style.css`, `locale-fr.ts`.
+
+## 2026-11-15 — Les éditeurs dédiés : l'éditeur d'équipes (ticket 01)
+
+Journal : `.scratch/picasso-editors/notes.md` (326–351). Ce que le code fait et
+qu'une reprise pourrait contredire :
+
+- **Un glisser a deux sens dans une liste.** Entre deux lignes : un *réordonnancement*.
+  Centré sur une ligne (moitié centrale de sa hauteur) pendant `MERGE_DWELL_MS`
+  = 0,5 s : une *fusion*. Un glisser rapide, ou relâché avant le délai, réordonne
+  vers l'intervalle le plus proche. Le seuil vit dans `board/list-drop.ts`
+  (pur, testé) ; le DOM ne fait que mesurer les lignes et dire depuis combien de
+  temps le pointeur y repose.
+- **La fusion ne demande pas confirmation** (341, risque accepté) ; elle est
+  annoncée par un message transitoire (342) qui nomme les deux entrées et le
+  nombre d'activités réaffectées. Le survivant garde son nom, sauf s'il est vide.
+- **L'ordre alphabétique réordonne le document** (349) — `localeCompare('fr')`,
+  sans tenir compte des accents ni de la casse — jamais une simple vue.
+- **Un nom d'équipe vide ou déjà pris à l'identique est refusé** (351), par le
+  store, avec la secousse et l'anneau d'alarme dans le dialogue.
+- **Le dialogue est la session du dialogue des Pistes** (327) : `beginMenu` /
+  `endMenu`, une seule entrée d'annulation, Annuler défait la visite. Le glisser
+  y est écrit aux pointeurs (et non en `draggable`) parce qu'il faut la position
+  du pointeur à l'arrêt ; celui des Pistes reste en `draggable`.
+- `list-drop.ts` sait déjà *ajouter comme membre* et *refuser* : le ticket demande
+  l'arithmétique complète, les tickets suivants n'activent que leurs cas.

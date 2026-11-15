@@ -235,6 +235,27 @@ function filterTrackContent(
   return Object.fromEntries(days.filter(([, byTrack]) => Object.keys(byTrack).length > 0))
 }
 
+/** The field lists with every value naming the Responsible or Team `from`
+ *  naming `to` instead — in fields of that type only, as `fieldsWithoutRef`. */
+export function fieldsWithRefReplaced(
+  doc: PlanningDoc,
+  type: 'responsible' | 'team',
+  from: string,
+  to: string,
+): Pick<PlanningDoc, 'dayFields' | 'trackFields' | 'planningFields'> {
+  const swap = (value: string) => (value === from ? to : value)
+  return {
+    dayFields: doc.dayFields.map((f) =>
+      (f.type === type ? { ...f, content: Object.fromEntries(Object.entries(f.content).map(([k, v]) => [k, swap(v)])) } : f)),
+    trackFields: doc.trackFields.map((f) =>
+      (f.type === type
+        ? { ...f, content: Object.fromEntries(Object.entries(f.content).map(([d, byTrack]) =>
+          [d, Object.fromEntries(Object.entries(byTrack).map(([k, v]) => [k, swap(v)]))])) }
+        : f)),
+    planningFields: doc.planningFields.map((f) => (f.type === type && f.content === from ? { ...f, content: to } : f)),
+  }
+}
+
 /** The field lists with no value left for `dayId`. */
 export function fieldsWithoutDay(doc: PlanningDoc, dayId: string): Pick<PlanningDoc, 'dayFields' | 'trackFields'> {
   return {

@@ -1828,3 +1828,53 @@ test('the widened setters refuse an unknown id without changing anything', () =>
   assert.throws(() => setActivityResponsible(doc, [ids[0], 'nope'], []), /no Activity/)
   assert.equal(setActivityCategory(doc, [], 'ac'), doc)
 })
+
+import { mergeTeam, moveTeam, sortTeams, teamNameTaken, teamUsage } from '../src/model.ts'
+
+test('mergeTeam re-points activities and header cells, once, and the loser goes', () => {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  doc = addTeam(addTeam(addTeam(doc, { name: 'Lynx' }), { name: 'Lynxs' }), { name: '' })
+  const [a, b, c] = doc.teams.map((t) => t.id)
+  const at = (label: string, start: string, end: string) => {
+    doc = addActivity(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start, end, label })
+    return doc.activities[doc.activities.length - 1].id
+  }
+  const one = at('un', '09:00', '10:00')
+  const both = at('deux', '10:00', '11:00')
+  at('trois', '11:00', '12:00')
+  doc = setActivityTeam(doc, [one], [b])
+  doc = setActivityTeam(doc, [both], [b, a])
+  assert.equal(teamUsage(doc, b), 2)
+  const merged = mergeTeam(doc, b, a)
+  assert.deepEqual(merged.teams.map((t) => t.id), [a, c])
+  assert.deepEqual(merged.activities[0].teamIds, [a])
+  assert.deepEqual(merged.activities[1].teamIds, [a], 'a Team held twice is held once')
+  assert.equal(teamUsage(merged, a), 2)
+  assert.equal(validatePlanning(merged).ok, true)
+  assert.throws(() => mergeTeam(doc, a, a))
+  // an empty name of the survivor is filled from the loser
+  assert.equal(mergeTeam(doc, a, c).teams.find((t) => t.id === c)!.name, 'Lynx')
+  assert.equal(mergeTeam(doc, c, a).teams.find((t) => t.id === a)!.name, 'Lynx')
+})
+
+test('mergeTeam re-points a header field of type team, and only those', () => {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  doc = addTeam(addTeam(doc, { name: 'A' }), { name: 'B' })
+  const [a, b] = doc.teams.map((t) => t.id)
+  doc = addHeaderField(doc, 'day', { name: 'Équipe du jour', type: 'team' })
+  const field = doc.dayFields[0].id
+  doc = setDayFieldValue(doc, field, doc.days[0].id, b)
+  assert.deepEqual(mergeTeam(doc, b, a).dayFields[0].content, { [doc.days[0].id]: a })
+})
+
+test('moveTeam and sortTeams reorder the document; teamNameTaken is exact', () => {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  for (const name of ['Zèbres', 'Alouettes', 'Élans']) doc = addTeam(doc, { name })
+  const [z, a, e] = doc.teams.map((t) => t.id)
+  assert.deepEqual(moveTeam(doc, z, 2).teams.map((t) => t.id), [a, e, z])
+  assert.throws(() => moveTeam(doc, z, 3))
+  assert.deepEqual(sortTeams(doc).teams.map((t) => t.id), [a, e, z])
+  assert.equal(teamNameTaken(doc, 'Élans'), true)
+  assert.equal(teamNameTaken(doc, 'élans'), false)
+  assert.equal(teamNameTaken(doc, 'Élans', e), false, 'a Team does not clash with itself')
+})

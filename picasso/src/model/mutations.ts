@@ -4,7 +4,7 @@
 
 import { addDays, isCalendarDate } from './dates.ts'
 import type { Numbering } from './numbering.ts'
-import { fieldsWithoutDay, fieldsWithoutRef, fieldsWithoutTrack } from './fields.ts'
+import { fieldsWithRefReplaced, fieldsWithoutDay, fieldsWithoutRef, fieldsWithoutTrack } from './fields.ts'
 import { checkResponsible, checkTeam, checkTrack, findDay } from './refs.ts'
 import { FORMAT_VERSION } from './types.ts'
 import { WIDTH_RANGE, isWidth } from './view.ts'
@@ -720,6 +720,57 @@ export function removeTeam(doc: PlanningDoc, teamId: string): PlanningDoc {
     ...fieldsWithoutRef(doc, 'team', teamId),
     teams: doc.teams.filter((t) => t.id !== teamId),
     activities: doc.activities.map((a) => withIds(a, 'teamIds', a.teamIds?.filter((id) => id !== teamId))),
+  }
+}
+
+/** Move a Team to `position` in the camp's list — the order the bloc prints. */
+export function moveTeam(doc: PlanningDoc, teamId: string, position: number): PlanningDoc {
+  checkTeam(doc, teamId)
+  if (!Number.isInteger(position) || position < 0 || position > doc.teams.length - 1) {
+    throw new Error(`picasso model: no position ${position} among ${doc.teams.length} Teams`)
+  }
+  const teams = [...doc.teams]
+  const [moved] = teams.splice(teams.findIndex((t) => t.id === teamId), 1)
+  teams.splice(position, 0, moved)
+  return { ...doc, teams }
+}
+
+/** The Teams in alphabetical order, as a reader of French sorts them. The
+ *  document itself is reordered: what prints is what was sorted. */
+export function sortTeams(doc: PlanningDoc): PlanningDoc {
+  const teams = [...doc.teams].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }))
+  return { ...doc, teams }
+}
+
+/** How many Activities hold this Team. Direct references only. */
+export function teamUsage(doc: PlanningDoc, teamId: string): number {
+  return doc.activities.filter((a) => a.teamIds?.includes(teamId)).length
+}
+
+/** True when another Team already has exactly this name. */
+export function teamNameTaken(doc: PlanningDoc, name: string, except?: string): boolean {
+  return doc.teams.some((t) => t.id !== except && t.name === name)
+}
+
+/** Merge the Team `loserId` into `winnerId`: every Activity and header cell
+ *  holding the loser holds the winner instead (once, where it held both), an
+ *  empty name of the winner is filled from the loser, and the loser goes. */
+export function mergeTeam(doc: PlanningDoc, loserId: string, winnerId: string): PlanningDoc {
+  checkTeam(doc, loserId)
+  checkTeam(doc, winnerId)
+  if (loserId === winnerId) throw new Error('picasso model: a Team cannot be merged into itself')
+  const loser = doc.teams.find((t) => t.id === loserId)!
+  return {
+    ...doc,
+    ...fieldsWithRefReplaced(doc, 'team', loserId, winnerId),
+    teams: doc.teams
+      .filter((t) => t.id !== loserId)
+      .map((t) => (t.id === winnerId && t.name === '' ? { ...t, name: loser.name } : t)),
+    activities: doc.activities.map((a) => {
+      if (a.teamIds === undefined || !a.teamIds.includes(loserId)) return a
+      const swapped = a.teamIds.map((id) => (id === loserId ? winnerId : id))
+      return withIds(a, 'teamIds', swapped.filter((id, i) => swapped.indexOf(id) === i))
+    }),
   }
 }
 

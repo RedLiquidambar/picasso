@@ -150,3 +150,33 @@ test('cancelling a visit leaves the redo stack and the saved state as they were'
   assert.equal(store.doc.tracks[0].label, 'Loutres')
   assert.equal(store.dirty, false, 'and the saved state is reachable again')
 })
+
+test('the Teams verbs write at once, refuse an empty or taken name, and a visit is ONE undo entry', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  store.beginMenu()
+  const lynx = store.addTeam('Lynx')!
+  const loutres = store.addTeam('Loutres')!
+  assert.equal(store.addTeam('Lynx'), null, 'an exact duplicate is refused')
+  assert.equal(store.addTeam(''), null)
+  assert.equal(store.renameTeam(loutres, 'Lynx'), false)
+  assert.equal(store.renameTeam(loutres, 'Castors'), true)
+  assert.equal(store.moveTeam(loutres, 0), true)
+  assert.equal(store.mergeTeam(loutres, lynx), true)
+  assert.deepEqual(store.doc.teams.map((t) => t.name), ['Lynx'])
+  store.endMenu()
+  assert.equal(undos(store), 1, 'one undo entry for the whole visit')
+  assert.equal(store.doc.teams.length, 0)
+})
+
+test('Cancel takes a Teams visit back, and Lecture refuses every Teams verb', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  store.beginMenu()
+  store.addTeam('Lynx')
+  store.cancelMenu()
+  assert.equal(store.doc.teams.length, 0)
+  const reading = createStore(doc, 'show')
+  assert.equal(reading.addTeam('Lynx'), null)
+  assert.equal(reading.sortTeams(), false)
+})

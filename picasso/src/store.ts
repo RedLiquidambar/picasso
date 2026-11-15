@@ -58,6 +58,7 @@ import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderFie
 import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
 import type { StepLabel } from './steps.ts'
+import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -329,6 +330,19 @@ export interface EditorStore {
   removeTrack(trackId: string): boolean
   /** Put a Track at `position`. False, and no entry, when it is already there. */
   moveTrack(trackId: string, position: number): boolean
+  /** The Teams dialog's verbs (editors ticket 01), written at once and
+   *  wrapped in `beginMenu` / `endMenu` like the Tracks'. A name already taken
+   *  exactly, or an empty one, is refused: null / false, nothing written. */
+  addTeam(name: string): string | null
+  renameTeam(teamId: string, name: string): boolean
+  removeTeam(teamId: string): boolean
+  moveTeam(teamId: string, position: number): boolean
+  /** Put the Teams in alphabetical order in the document itself. */
+  sortTeams(): boolean
+  /** Merge `loserId` into `winnerId` (see the model's `mergeTeam`). */
+  mergeTeam(loserId: string, winnerId: string): boolean
+  /** How many activities hold a Team, directly. */
+  teamUsage(teamId: string): number
   /** Hide (`hidden`) or show a Track on one Day, as ONE undo entry, none when
    *  nothing changes. What sits on the Track stays in the document. Hiding the
    *  last Track a Day shows is refused: there is always at least one. */
@@ -1234,6 +1248,41 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     moveTrack(trackId, position) {
       if (!canEdit()) return false
       return commitChange(() => moveTrack(current, trackId, position)) === 'changed'
+    },
+
+    addTeam(name) {
+      if (!canEdit() || name === '' || teamNameTaken(current, name)) return null
+      commit(addTeam(current, { name }), selection)
+      return current.teams[current.teams.length - 1].id
+    },
+
+    renameTeam(teamId, name) {
+      if (!canEdit() || name === '' || teamNameTaken(current, name, teamId)) return false
+      return commitChange(() => renameTeam(current, teamId, name)) !== 'missing'
+    },
+
+    removeTeam(teamId) {
+      if (!canEdit()) return false
+      return commitChange(() => removeTeam(current, teamId)) === 'changed'
+    },
+
+    moveTeam(teamId, position) {
+      if (!canEdit()) return false
+      return commitChange(() => moveTeam(current, teamId, position)) === 'changed'
+    },
+
+    sortTeams() {
+      if (!canEdit()) return false
+      return commitChange(() => sortTeams(current)) === 'changed'
+    },
+
+    mergeTeam(loserId, winnerId) {
+      if (!canEdit()) return false
+      return commitChange(() => mergeTeam(current, loserId, winnerId)) === 'changed'
+    },
+
+    teamUsage(teamId) {
+      return teamUsage(current, teamId)
     },
 
     setTrackHidden(trackId, dayId, hidden) {
