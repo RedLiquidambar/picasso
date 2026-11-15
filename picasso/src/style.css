@@ -318,7 +318,8 @@ body {
 .picasso-history-erase,
 .picasso-dialog button {
   font: inherit;
-  padding: 0.3rem 0.9rem;
+  font-size: var(--fs-sm);
+  padding: 0.2rem 0.7rem;
   color: var(--fg);
   background: transparent;
   border: 1px solid var(--line);
@@ -335,7 +336,8 @@ body {
 
 .picasso-dialog {
   max-width: 28rem;
-  padding: 0.7rem 0.9rem 0.8rem;
+  font-size: var(--fs-md);
+  padding: 0.6rem 0.8rem 0.7rem;
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--line);
@@ -343,7 +345,7 @@ body {
 }
 
 .picasso-dialog-text { margin: 0 0 0.7rem; }
-.picasso-dialog-title { margin: 0 0 0.5rem; font-size: var(--fs-xl); font-weight: 600; }
+.picasso-dialog-title { margin: 0 0 0.5rem; font-size: var(--fs-lg); font-weight: 600; }
 
 .picasso-dialog-actions {
   display: flex;
@@ -1476,8 +1478,15 @@ body {
   color: inherit;
   background: none;
   border: 0;
-  opacity: 0.35;
-  cursor: default;
+  border-radius: 4px;
+  opacity: 0.7;
+  cursor: pointer;
+  transition: opacity 120ms, background-color 120ms, color 120ms;
+}
+.activity-card-goto:hover {
+  opacity: 1;
+  color: var(--selected);
+  background: color-mix(in srgb, var(--selected) 14%, transparent);
 }
 /* A refused Enter or Tab: the field shakes and takes an alarm ring, and stays
    so until the next keystroke. The ring is the state; the shake only says it. */
@@ -1746,3 +1755,86 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .board-blocks { background: color-mix(in srgb, var(--chrome) 55%, var(--bg)); }
 .board-block { padding: 0.25rem 0.5rem 0.35rem; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
 .board-block-head { padding-bottom: 0.15rem; border-bottom: 1px solid var(--line); margin-bottom: 0.25rem; }
+
+
+/* ── the three editors: lists edited where they stand ─────────────────────── */
+.pl-dialog { min-width: 22rem; width: 26rem; }
+.pl-dialog.pl-responsibles { width: 52rem; max-width: 92vw; }
+.pl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
+.pl-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
+.picasso-dialog button.pl-sort {
+  padding: 0.05rem 0.4rem;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border-color: transparent;
+}
+.picasso-dialog button.pl-sort:hover:not(:disabled) { color: var(--fg); border-color: var(--line); }
+.pl-sort:disabled { opacity: 0.4; cursor: default; }
+.pl-lists { display: grid; gap: 0.6rem; max-height: 55vh; overflow-y: auto; padding-right: 0.15rem; }
+.pl-section-title { margin: 0 0 0.15rem; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.pl-list { list-style: none; margin: 0; padding: 0; }
+.pl-colheads, .pl-main { display: grid; grid-template-columns: var(--pl-cols) 6.5rem 4.6rem; align-items: center; column-gap: 0.4rem; }
+.pl-colheads { padding: 0 0.4rem; font-size: var(--fs-2xs); color: var(--muted); }
+.pl-colheads::after { content: ''; }
+.pl-row { position: relative; padding: 0.1rem 0.4rem; border-radius: 5px; transition: background-color 100ms; }
+.pl-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.pl-row.pl-on { background: color-mix(in srgb, var(--selected) 11%, transparent); }
+.pl-input {
+  min-width: 0;
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.15rem 0.3rem;
+}
+.pl-row:hover .pl-input { border-color: color-mix(in srgb, var(--line) 80%, transparent); }
+.pl-input:focus { outline: none; border-color: var(--selected); background: var(--surface); }
+.pl-input::placeholder { color: var(--muted); opacity: 0.8; font-style: italic; }
+.pl-missing::placeholder { color: var(--alarm); opacity: 1; }
+.pl-row-new .pl-input { color: var(--muted); }
+.pl-row-new:hover { background: transparent; }
+.pl-count { justify-self: end; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.pl-tools { display: flex; justify-content: flex-end; gap: 0.1rem; opacity: 0; transition: opacity 100ms; }
+.pl-row:hover .pl-tools, .pl-row:focus-within .pl-tools { opacity: 1; }
+.picasso-dialog button.pl-tool {
+  display: inline-grid; place-items: center;
+  width: 1.3rem; height: 1.3rem; padding: 0;
+  color: var(--muted); border: 0; border-radius: 4px;
+}
+.picasso-dialog button.pl-tool:hover:not(:disabled) { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); }
+.picasso-dialog button.pl-tool-out:hover:not(:disabled) { color: var(--alarm); background: color-mix(in srgb, var(--alarm) 14%, transparent); }
+.pl-tool:disabled { opacity: 0.25; cursor: default; }
+.pl-glyph { width: 0.85rem; height: 0.85rem; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.pl-grabbed { opacity: 0.55; }
+.pl-row { touch-action: none; }
+.pl-row[data-item-id] { cursor: grab; }
+.pl-gap-before { box-shadow: inset 0 2px 0 var(--selected); }
+.pl-gap-after { box-shadow: inset 0 -2px 0 var(--selected); }
+.pl-ring { outline: 2px solid var(--selected); outline-offset: -2px; }
+.pl-refused { outline: 2px solid var(--alarm); outline-offset: -2px; }
+.picasso-dialog button.pl-swatch {
+  display: grid; place-items: center;
+  width: 2.2rem; height: 1.4rem; padding: 0; line-height: 1;
+  font-size: var(--fs-sm); font-weight: 700;
+  border: 1px solid var(--line); border-radius: 4px;
+}
+.pl-detail { margin-top: 0.5rem; }
+.pl-form { display: grid; gap: 0.3rem; }
+.pl-field { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: 0.5rem; font-size: var(--fs-sm); }
+.pl-field input, .pl-field select {
+  font: inherit; font-size: var(--fs-sm); color: var(--fg);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.15rem 0.35rem;
+}
+.pl-locked { color: var(--muted); }
+.pl-field input:disabled, .pl-field select:disabled { opacity: 0.45; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.pl-members { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.1rem 0 0.2rem 6.4rem; font-size: var(--fs-sm); }
+.pl-members-title { color: var(--muted); font-size: var(--fs-xs); }
+.pl-chip { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0 0.2rem 0 0.45rem; border: 1px solid var(--line); border-radius: 999px; }
+.picasso-dialog button.pl-chip-out { padding: 0 0.25rem; border: 0; color: var(--muted); line-height: 1.2; }
+.picasso-dialog button.pl-chip-out:hover { color: var(--alarm); }
+.pl-add-member { font: inherit; font-size: var(--fs-xs); color: var(--muted); background: transparent; border: 1px dashed var(--line); border-radius: 999px; padding: 0 0.3rem; }
+.pl-check { display: flex; align-items: center; gap: 0.4rem; margin: 0.6rem 0 0.4rem; font-size: var(--fs-sm); }
+.pl-dialog .picasso-dialog-actions { margin-top: 0.4rem; }

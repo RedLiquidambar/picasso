@@ -2376,7 +2376,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about'])
+const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

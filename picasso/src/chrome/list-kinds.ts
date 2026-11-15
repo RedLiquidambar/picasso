@@ -11,7 +11,7 @@ import type { NumberingScope, NumberingStrategy } from '../model.ts'
 import type { EditorStore } from '../store.ts'
 import { el, shake } from './dom.ts'
 import { openListDialog } from './list-dialog.ts'
-import type { ListHost, ListItem, ListKind } from './list-dialog.ts'
+import type { ListHost, ListItem } from './list-dialog.ts'
 import type { Responsible } from '../model.ts'
 
 const activities = (n: number): string => t(usageKey(n), { n: String(n) })
@@ -19,11 +19,9 @@ const activities = (n: number): string => t(usageKey(n), { n: String(n) })
 export function openTeamsDialog(host: ListHost): void {
   const { store } = host
   openListDialog(host, {
-    className: 'picasso-teams-kind',
+    className: 'pl-teams',
     title: t('Camp teams'),
-    add: t('Add a team'),
-    remove: t('Remove the team'),
-    none: t('No teams yet.'),
+    add: t('New team…'),
     items: () => store.doc.teams,
     count: (id) => activities(store.teamUsage(id)),
     addItem: (name) => store.addTeam(name),
@@ -74,12 +72,10 @@ function openPalette(anchor: HTMLElement, current: string, pick: (color: string)
 
 export function openCategoriesDialog(host: ListHost): void {
   const { store } = host
-  const kind: ListKind = {
-    className: 'picasso-categories-kind',
+  openListDialog(host, {
+    className: 'pl-categories',
     title: t('Categories'),
-    add: t('Add a category'),
-    remove: t('Remove the category'),
-    none: t('No categories yet.'),
+    add: t('New category…'),
     items: () => store.doc.categories,
     count: (id) => activities(store.categoryUsage(id)),
     addItem: (name) => store.addCategory(name),
@@ -89,14 +85,14 @@ export function openCategoriesDialog(host: ListHost): void {
     sort: () => store.sortCategories(),
     removeTitle: (name) => t('Remove the category “{name}”?', { name }),
     removeText: (id) => categoryCost(store, id),
-    detail: (item, repaint) => (item === null ? null : categoryForm(store, item.id, repaint)),
-    decorate: (row, item, repaint) => {
+    columns: ['2.6rem', '1fr'],
+    nameCol: 1,
+    cells: (item, name, repaint) => {
       const category = store.doc.categories.find((c) => c.id === item.id)
-      if (category === undefined) return
+      if (category === undefined) return [name]
       const swatch = document.createElement('button')
       swatch.type = 'button'
-      swatch.className = 'picasso-category-swatch'
-      swatch.dataset.nodrag = ''
+      swatch.className = 'pl-swatch'
       swatch.textContent = 'Aa'
       swatch.title = t('Change the colour')
       swatch.style.background = category.color
@@ -106,10 +102,10 @@ export function openCategoriesDialog(host: ListHost): void {
         event.stopPropagation()
         openPalette(swatch, category.color, (color) => { store.recolorCategory(item.id, color); repaint() })
       })
-      row.append(swatch)
+      return [swatch, name]
     },
-  }
-  openListDialog(host, kind)
+    detail: (item, repaint) => categoryForm(store, item?.id ?? null, repaint),
+  })
 }
 
 /** What deleting a Category costs, in both its counts (notes 332). */
@@ -138,9 +134,10 @@ const SCOPE_WORDS: Record<NumberingScope, string> = {
   track: 'Restarting on each track',
 }
 
-function choice(label: string, options: [string, string][], value: string, change: (value: string) => void): HTMLElement {
-  const field = el('label', 'picasso-list-field', label)
+function choice(label: string, options: [string, string][], value: string, locked: boolean, change: (value: string) => void): HTMLElement {
+  const field = el('label', locked ? 'pl-field pl-locked' : 'pl-field', label)
   const select = document.createElement('select')
+  select.disabled = locked
   for (const [v, text] of options) {
     const option = document.createElement('option')
     option.value = v
@@ -155,18 +152,21 @@ function choice(label: string, options: [string, string][], value: string, chang
 
 /** A Category's prefix and numbering (notes 346, 347): the prefix is its own
  *  field, shown with or without numbering; the numbering's strategy, scope and
- *  starting Day appear only once a strategy is chosen. The starting Day is
- *  written only when it is not the first, which is what an absent one means. */
-function categoryForm(store: EditorStore, id: string, repaint: () => void): HTMLElement | null {
-  const category = store.doc.categories.find((c) => c.id === id)
-  if (category === undefined) return null
-  const form = el('div', 'picasso-list-form')
-  const prefixField = el('label', 'picasso-list-field', t('Prefix'))
+ *  starting Day are ALWAYS there — the dialog does not change height — and
+ *  locked until there is something to say them about, or a strategy to scope.
+ *  The starting Day is written only when it is not the first, which is what an
+ *  absent one means. */
+function categoryForm(store: EditorStore, id: string | null, repaint: () => void): HTMLElement {
+  const category = id === null ? undefined : store.doc.categories.find((c) => c.id === id)
+  const form = el('div', 'pl-form')
+  const live = category !== undefined
+  const prefixField = el('label', 'pl-field', t('Prefix'))
   const prefix = document.createElement('input')
   prefix.type = 'text'
   prefix.autocomplete = 'off'
-  prefix.value = category.prefix ?? ''
-  const commit = (): void => { if (store.setCategoryPrefix(id, prefix.value.trim())) repaint() }
+  prefix.disabled = !live
+  prefix.value = category?.prefix ?? ''
+  const commit = (): void => { if (category !== undefined && store.setCategoryPrefix(category.id, prefix.value.trim())) repaint() }
   prefix.addEventListener('keydown', (event) => {
     event.stopPropagation()
     if (event.key === 'Enter') { event.preventDefault(); commit() }
@@ -175,128 +175,114 @@ function categoryForm(store: EditorStore, id: string, repaint: () => void): HTML
   prefixField.append(prefix)
   form.append(prefixField)
 
-  const numbering = category.numbering
-  form.append(choice(t('Numbering'),
+  const numbering = category?.numbering
+  const days = store.doc.days
+  const first = days[0].id
+  const strategy = choice(t('Numbering'),
     [['', t('None')], ...NUMBERING_STRATEGIES.map((s): [string, string] => [s, t(STRATEGY_WORDS[s])])],
-    numbering?.strategy ?? '',
+    numbering?.strategy ?? '', !live,
     (value) => {
+      if (category === undefined) return
       const next = value === '' ? null : { ...(numbering ?? { scope: 'day' as const }), strategy: value as NumberingStrategy }
-      if (store.setCategoryNumbering(id, next)) repaint()
-    }))
-  if (numbering !== undefined) {
-    form.append(choice(t('Count'), NUMBERING_SCOPES.map((s): [string, string] => [s, t(SCOPE_WORDS[s])]), numbering.scope,
-      (value) => { if (store.setCategoryNumbering(id, { ...numbering, scope: value as NumberingScope })) repaint() }))
-    const days = store.doc.days
-    const first = days[0].id
-    form.append(choice(t('Count from'), days.map((d, i): [string, string] => [d.id, t('Day {n}', { n: String(i + 1) })]),
-      numbering.anchorDayId ?? first,
-      (value) => {
-        const { anchorDayId: _drop, ...rest } = numbering
-        if (store.setCategoryNumbering(id, value === first ? rest : { ...rest, anchorDayId: value })) repaint()
-      }))
-  }
+      if (store.setCategoryNumbering(category.id, next)) repaint()
+    })
+  const scope = choice(t('Count'), NUMBERING_SCOPES.map((s): [string, string] => [s, t(SCOPE_WORDS[s])]),
+    numbering?.scope ?? 'day', numbering === undefined,
+    (value) => { if (category !== undefined && numbering !== undefined && store.setCategoryNumbering(category.id, { ...numbering, scope: value as NumberingScope })) repaint() })
+  const from = choice(t('Count from'), days.map((d, i): [string, string] => [d.id, t('Day {n}', { n: String(i + 1) })]),
+    numbering?.anchorDayId ?? first, numbering === undefined,
+    (value) => {
+      if (category === undefined || numbering === undefined) return
+      const { anchorDayId: _drop, ...rest } = numbering
+      if (store.setCategoryNumbering(category.id, value === first ? rest : { ...rest, anchorDayId: value })) repaint()
+    })
+  form.append(strategy, scope, from)
   return form
 }
 
 const PEOPLE = 'people'
 const TEAMS = 'teams'
 
-/** What a Responsible is called in a list: its abbreviation and name, and a
- *  role after them. An entry with no name is marked — the app mints those,
- *  and the dialog is where they are mended (editors notes 345). */
-function responsibleItem(r: Responsible): ListItem {
-  const who = [r.abbrev, r.name].filter((x) => x !== '').join(' · ')
-  const label = who === '' ? t('(unnamed)') : r.role === undefined || r.role === '' ? who : `${who} — ${r.role}`
-  return {
-    id: r.id, name: label, section: r.isTeam === true ? TEAMS : PEOPLE,
-    ...(r.name === '' ? { marked: t('name missing') } : {}),
-  }
-}
+/** What a Responsible is called when a word is wanted: its name, or its
+ *  abbreviation when it has none. */
+const called = (r: Responsible): string => (r.name !== '' ? r.name : r.abbrev)
 
-/** One labelled text field that writes on Enter or on leaving, and says no
- *  with the shake and puts the old text back. */
-function textField(label: string, value: string, placeholder: string, write: (value: string) => boolean): HTMLElement {
-  const field = el('label', 'picasso-list-field', label)
+/** A cell of a Responsible's row: a field that writes on leaving, says no with
+ *  the shake and puts the old text back. An entry with no name is marked on
+ *  its name field (editors notes 345): the app mints those, and this is where
+ *  they are mended. */
+function responsibleCell(
+  value: string, placeholder: string, write: (value: string) => boolean, className = '',
+): HTMLInputElement {
   const input = document.createElement('input')
   input.type = 'text'
+  input.className = `pl-input ${className}`.trim()
   input.autocomplete = 'off'
   input.value = value
   input.placeholder = placeholder
-  const commit = (): void => {
-    if (input.value.trim() === value) return
-    if (!write(input.value.trim())) { shake(input); input.value = value }
-  }
+  let held = value
   input.addEventListener('keydown', (event) => {
     event.stopPropagation()
-    if (event.key === 'Enter') { event.preventDefault(); commit() }
+    if (event.key === 'Enter') { event.preventDefault(); input.blur() }
+    else if (event.key === 'Escape') { event.preventDefault(); input.value = held; input.blur() }
   })
-  input.addEventListener('change', commit)
-  field.append(input)
-  return field
+  input.addEventListener('input', () => { input.classList.remove('activity-card-refused') })
+  input.addEventListener('change', () => {
+    const next = input.value.trim()
+    if (next === held) return
+    if (write(next)) { held = next; input.value = next } else { shake(input); input.value = held }
+  })
+  return input
 }
 
 export function openResponsiblesDialog(host: ListHost): void {
   const { store } = host
   const find = (id: string) => store.doc.responsibles.find((r) => r.id === id)
-  const shown = (r: Responsible) => (r.abbrev !== '' ? r.abbrev : r.name)
 
-  const form = (item: ListItem | null, repaint: () => void): HTMLElement | null => {
-    const r = item === null ? undefined : find(item.id)
-    if (r === undefined) return null
-    const box = el('div', 'picasso-list-form')
-    box.append(
-      textField(t('Abbreviation'), r.abbrev, '', (v) => store.editResponsible(r.id, { abbrev: v }) && (repaint(), true)),
-      textField(t('Name'), r.name, t('name missing'), (v) => store.editResponsible(r.id, { name: v }) && (repaint(), true)),
-      textField(t('Role'), r.role ?? '', '', (v) => store.editResponsible(r.id, { role: v }) && (repaint(), true)),
-    )
-    if (r.isTeam === true) box.append(membersForm(r, repaint))
-    return box
-  }
-
-  const membersForm = (team: Responsible, repaint: () => void): HTMLElement => {
-    const wrap = el('div', 'picasso-list-members')
-    wrap.append(el('div', 'picasso-list-members-title', t('Members')))
+  /** A team's members, inline under its row, each with a ✕ and a select to
+   *  add one — a person or another team. */
+  const members = (item: ListItem, repaint: () => void): HTMLElement | null => {
+    const team = find(item.id)
+    if (team === undefined || team.isTeam !== true) return null
+    const line = el('div', 'pl-members')
+    line.dataset.nodrag = ''
+    line.append(el('span', 'pl-members-title', t('Members')))
     for (const id of team.members ?? []) {
       const member = find(id)
       if (member === undefined) continue
-      const row = el('div', 'picasso-list-member')
+      const chip = el('span', 'pl-chip')
       const out = document.createElement('button')
       out.type = 'button'
-      out.className = 'picasso-list-member-out'
-      out.textContent = '✕'
+      out.className = 'pl-chip-out'
       out.title = t('Remove from the team')
+      out.textContent = '×'
       out.addEventListener('click', () => { store.removeResponsibleMember(team.id, id); repaint() })
-      row.append(el('span', '', shown(member) === '' ? t('(unnamed)') : shown(member)), out)
-      wrap.append(row)
+      chip.append(el('span', '', called(member) === '' ? t('(unnamed)') : called(member)), out)
+      line.append(chip)
     }
-    // anyone else, a person or another team, may be added; dragging a person
-    // onto a team does the same for a person
     const addable = store.doc.responsibles.filter((r) => r.id !== team.id && !(team.members ?? []).includes(r.id))
     if (addable.length > 0) {
       const select = document.createElement('select')
+      select.className = 'pl-add-member'
       select.append(new Option(t('Add a member…'), ''))
-      for (const r of addable) select.append(new Option(shown(r) === '' ? t('(unnamed)') : shown(r), r.id))
+      for (const r of addable) select.append(new Option(called(r) === '' ? t('(unnamed)') : called(r), r.id))
       select.addEventListener('change', () => { if (select.value !== '') { store.addResponsibleMember(team.id, select.value); repaint() } })
-      wrap.append(select)
+      line.append(select)
     }
-    return wrap
+    return line
   }
 
   openListDialog(host, {
-    className: 'picasso-responsibles-kind',
+    className: 'pl-responsibles',
     title: t('Responsibles'),
-    add: t('Add a person'),
-    remove: t('Remove the entry'),
-    none: t('No responsibles yet.'),
+    add: t('New person…'),
     sections: [
-      { id: PEOPLE, title: t('People'), add: t('Add a person') },
-      { id: TEAMS, title: t('Teams of leaders'), add: t('Add a team of leaders') },
+      { id: PEOPLE, title: t('People'), add: t('New person…') },
+      { id: TEAMS, title: t('Teams of leaders'), add: t('New team of leaders…') },
     ],
     // people above, teams below, each in the document's order
-    items: () => [
-      ...store.doc.responsibles.filter((r) => r.isTeam !== true).map(responsibleItem),
-      ...store.doc.responsibles.filter((r) => r.isTeam === true).map(responsibleItem),
-    ],
+    items: () => [...store.doc.responsibles.filter((r) => r.isTeam !== true), ...store.doc.responsibles.filter((r) => r.isTeam === true)]
+      .map((r): ListItem => ({ id: r.id, name: called(r) === '' ? t('(unnamed)') : called(r), section: r.isTeam === true ? TEAMS : PEOPLE })),
     count: (id) => activities(store.responsibleUsage(id)),
     addItem: (name, section) => store.addResponsible(name, section === TEAMS),
     removeItem: (id) => store.removeResponsible(id),
@@ -311,9 +297,22 @@ export function openResponsiblesDialog(host: ListHost): void {
         : n === 1 ? t('This entry is on 1 activity, which loses it.')
         : t('This entry is on {n} activities, which lose it.', { n: String(n) })
     },
-    detail: form,
+    columns: ['6rem', '1fr', '11rem'],
+    nameCol: 1,
+    heads: [t('Abbreviation'), t('Name'), t('Role')],
+    cells: (item) => {
+      const r = find(item.id)
+      if (r === undefined) return []
+      const missing = r.name === ''
+      return [
+        responsibleCell(r.abbrev, '', (v) => store.editResponsible(r.id, { abbrev: v })),
+        responsibleCell(r.name, t('name missing'), (v) => store.editResponsible(r.id, { name: v }), missing ? 'pl-missing' : ''),
+        responsibleCell(r.role ?? '', '', (v) => store.editResponsible(r.id, { role: v })),
+      ]
+    },
+    sub: members,
     foot: () => {
-      const label = el('label', 'picasso-list-check')
+      const label = el('label', 'pl-check')
       const box = document.createElement('input')
       box.type = 'checkbox'
       box.checked = store.doc.view?.responsibleCounts === true

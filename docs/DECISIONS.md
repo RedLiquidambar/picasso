@@ -2969,3 +2969,20 @@ Journal : `.scratch/picasso-editors/notes.md` (329–331, 350).
   dialogue des Catégories / des Responsables ; les trois `↗` de la fiche valident
   la fiche (`commitEditor`, une entrée d'annulation) puis ouvrent le dialogue,
   sans rouvrir la fiche ; la sélection reste, `Entrée` la rouvre.
+
+## 2026-11-15 — Les trois éditeurs, après le premier essai à la main
+
+Remarques de Julien, appliquées dans `chrome/list-dialog.ts` (réécrit) et `style.css` :
+
+- **Les listes s'éditent là où elles sont** : plus de barre de boutons au-dessus ;
+  chaque cellule est un champ, une **ligne vide en fin de section** crée, le ✕ et
+  les flèches (traits fins, SVG) n'apparaissent que sous le pointeur ou au clavier
+  (`:focus-within`), le tri est un petit « a ⇄ z » au-dessus de la liste. Les
+  Responsables deviennent un tableau (abréviation, nom, rôle, compte), élargi ;
+  les membres d'une équipe sont des pastilles sous sa ligne, avec leur ✕.
+- **Le formulaire des Catégories ne change plus de hauteur** : préfixe,
+  numérotation, décompte et « compter à partir du » sont toujours là, grisés tant
+  qu'ils n'ont rien à dire.
+- **Les dialogues** : texte et boutons plus petits pour tous (`.picasso-dialog`).
+- **Les `↗` de la fiche** sont plus foncés et réagissent au survol ; **les trois
+  boutons de la bande Activité** s'allument (ils manquaient à `WIRED` de `main.ts`).

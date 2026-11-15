@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: MIT
-// A camp's list as a dialog (editors tickets 01, 02): the Teams, the
-// Categories — each a `ListKind` — as a modal list: rename in place, add,
-// delete, reorder by hand or by the icons, sort, and, where the kind allows,
-// merge one onto another by resting on it. The Tracks dialog's
-// session exactly: every verb writes at once, the board repaints once at
-// closure, and the visit is ONE undo entry (`beginMenu` / `endMenu`).
+// A camp's list as a dialog (editors tickets 01, 02, 04): the Teams, the
+// Categories, the Responsables — each a `ListKind` — as a modal list edited
+// where it stands. Every row's cells are fields; a blank row at the end of
+// each section creates; a row's ✕ and arrows appear under the pointer; a
+// press that travels reorders, and resting half a second on another row of its
+// own list merges (where the kind allows it). The Tracks dialog's session
+// exactly: every verb writes at once, the board repaints once at closure, and
+// the visit is ONE undo entry (`beginMenu` / `endMenu`).
 //
 // What a drop MEANS is `board/list-drop.ts`'s, pure and tested; this file
 // measures the rows, tells it how long the pointer has rested, and shows the
-// answer — a gap line for a reorder, the selection ring for a merge, the
-// alarm ring and the shake for a refusal.
+// answer — a gap line for a reorder, the selection ring for a merge or a
+// joining, the alarm ring and the shake for a refusal.
 
 import { dropOnRow } from '../board/list-drop.ts'
 import type { ListRow, RowDrop } from '../board/list-drop.ts'
@@ -35,48 +37,55 @@ export interface ListItem {
   /** The section it sits in, when the kind has several; its position among
    *  the items of that section is what `move` is given. */
   section?: string
-  /** Said on its row when it is true: an entry that needs correcting. */
-  marked?: string
 }
 
 /** A list made of several, as the Responsables are people above and teams
- *  below — one dialog, and a row may be dropped from one onto the other. */
+ *  below — one dialog, and a row may be dropped from one onto the other.
+ *  `add` is what the blank row at its end says. */
 export interface ListSection { id: string; title: string; add: string }
 
 /** What a list is: its words and its verbs, written at once through the
  *  store. The dialog is the same for all of them. */
 export interface ListKind {
-  /** The dialog's CSS class, the title, and the words of its buttons. */
+  /** The dialog's CSS class and its title. */
   className: string
   title: string
+  /** What the blank row says, for a list of one section. */
   add: string
-  remove: string
-  none: string
   items(): ListItem[]
   /** The sections, in order; absent for a plain list. */
   sections?: ListSection[]
-  /** What a row says on the right: how many activities it is on. */
+  /** What a row says at its right: how many activities it is on. */
   count(id: string): string
   addItem(name: string, section?: string): string | null
-  /** Absent when the row is edited in the form under the list instead. */
+  /** Rename in the row's own name field. Absent when `cells` builds its own. */
   rename?(id: string, name: string): boolean
   removeItem(id: string): boolean
   move(id: string, position: number): boolean
   sort(): boolean
+  /** The question before a delete: its title and what it will cost. */
+  removeTitle(name: string): string
+  removeText(id: string): string
   /** Present when a row of one section may be dropped on a row of another to
    *  join it (a person onto a team): `rules` says from which section onto
    *  which. A drop already joined is a no-op, not a refusal. */
   member?: { rules: Record<string, string>; do(memberId: string, teamId: string): boolean }
   /** Present when one row may be merged into another (never for Categories). */
   merge?: { do(loser: string, winner: string): boolean; usage(id: string): number }
-  /** The question before a delete: its title and what it will cost. */
-  removeTitle(name: string): string
-  removeText(id: string): string
-  /** Anything a row carries beyond its name, drawn before the count. */
-  decorate?(row: HTMLElement, item: ListItem, repaint: () => void): void
+  /** The widths of the row's cells, as a CSS grid says them; one cell, `1fr`,
+   *  when absent — the name. `nameCol` is the one a blank row fills. */
+  columns?: string[]
+  nameCol?: number
+  /** Said above the columns, once per section. */
+  heads?: string[]
+  /** The row's cells, given the name field the dialog made for it. */
+  cells?(item: ListItem, name: HTMLInputElement, repaint: () => void): HTMLElement[]
+  /** A second line under a row (a team's members). */
+  sub?(item: ListItem, repaint: () => void): HTMLElement | null
   /** A form under the list for the selected row, redrawn whenever the
-   *  selection or the document changes; null leaves it empty. */
-  detail?(item: ListItem | null, repaint: () => void): HTMLElement | null
+   *  selection or the document changes. It is always there, locked when it has
+   *  nothing to say, so the dialog never changes height. */
+  detail?(item: ListItem | null, repaint: () => void): HTMLElement
   /** What sits at the foot of the dialog, above its buttons. */
   foot?(): HTMLElement
 }
@@ -87,6 +96,28 @@ const DRAG_SLOP = 4
 const REST_TICK_MS = 60
 
 const PLAIN = 'items'
+const SVG = 'http://www.w3.org/2000/svg'
+
+/** A thin stroke glyph on a 16-point square, for the row's tools. */
+function glyph(d: string): SVGElement {
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('class', 'pl-glyph')
+  const path = document.createElementNS(SVG, 'path')
+  path.setAttribute('d', d)
+  svg.append(path)
+  return svg
+}
+
+function tool(d: string, label: string, tone = ''): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = `pl-tool ${tone}`.trim()
+  button.title = label
+  button.setAttribute('aria-label', label)
+  button.append(glyph(d))
+  return button
+}
 
 export function openListDialog(host: ListHost, kind: ListKind): void {
   const { store, dialogs } = host
@@ -96,31 +127,24 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   host.visit(true)
   let selected: string | null = kind.items()[0]?.id ?? null
 
-  const dialog = newDialog(`picasso-tracks-dialog picasso-teams-dialog ${kind.className}`)
-  const icon = (glyph: string, tone: string, label: string): HTMLButtonElement => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = `picasso-tracks-icon picasso-tracks-icon-${tone}`
-    button.textContent = glyph
-    button.title = label
-    button.setAttribute('aria-label', label)
-    return button
-  }
+  const dialog = newDialog(`pl-dialog ${kind.className}`)
   const sections: ListSection[] = kind.sections ?? [{ id: PLAIN, title: '', add: kind.add }]
   const sectioned = sections.length > 1
-  const add = icon('+', 'add', kind.add)
-  const remove = icon('−', 'remove', kind.remove)
-  const up = icon('▲', 'move', t('Move up'))
-  const down = icon('▼', 'move', t('Move down'))
+  const columns = kind.columns ?? ['1fr']
+  const nameCol = kind.nameCol ?? 0
+  dialog.style.setProperty('--pl-cols', columns.join(' '))
+
   const sort = document.createElement('button')
   sort.type = 'button'
-  sort.className = 'picasso-teams-sort'
-  sort.textContent = t('Sort alphabetically')
-  const tools = el('div', 'picasso-tracks-tools')
-  tools.append(el('h2', 'picasso-tracks-title', kind.title), ...(sectioned ? [] : [add]), remove, up, down)
-  const lists = el('div', 'picasso-lists')
+  sort.className = 'pl-sort'
+  sort.textContent = 'a ⇄ z'
+  sort.title = t('Sort alphabetically')
+  sort.setAttribute('aria-label', t('Sort alphabetically'))
+  const head = el('div', 'pl-head')
+  head.append(el('h2', 'pl-title', kind.title), sort)
+  const lists = el('div', 'pl-lists')
   const listOf = new Map<string, HTMLElement>()
-  const empty = el('p', 'picasso-tracks-hint', kind.none)
+  const detail = el('div', 'pl-detail')
   const cancel = document.createElement('button')
   cancel.type = 'button'
   cancel.textContent = t('Cancel')
@@ -128,153 +152,137 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   ok.type = 'button'
   ok.textContent = t('OK')
   const actions = el('div', 'picasso-dialog-actions')
-  actions.append(sort, el('span', 'picasso-teams-spacer'), cancel, ok)
-  const detail = el('div', 'picasso-list-detail')
-  dialog.append(tools, lists, empty, detail, ...(kind.foot === undefined ? [] : [kind.foot()]), actions)
+  actions.append(cancel, ok)
+  dialog.append(head, lists, detail, ...(kind.foot === undefined ? [] : [kind.foot()]), actions)
 
   const sectionOf = (item: ListItem) => item.section ?? PLAIN
-  const indexOf = (id: string | null) => kind.items().findIndex((x) => x.id === id)
   /** The items of the section `id` sits in, and where in them it stands. */
-  const peersOf = (id: string | null): ListItem[] => {
+  const peersOf = (id: string): ListItem[] => {
     const item = kind.items().find((x) => x.id === id)
     return item === undefined ? [] : kind.items().filter((x) => sectionOf(x) === sectionOf(item))
   }
-  const sectionIndex = (id: string | null) => peersOf(id).findIndex((x) => x.id === id)
-
-  const refuse = shake
+  const sectionIndex = (id: string) => peersOf(id).findIndex((x) => x.id === id)
 
   function paint(): void {
-    const teams = kind.items()
-    if (indexOf(selected) < 0) selected = teams[0]?.id ?? null
+    const items = kind.items()
+    if (!items.some((x) => x.id === selected)) selected = items[0]?.id ?? null
     lists.replaceChildren()
     listOf.clear()
     for (const section of sections) {
-      const block = el('section', 'picasso-list-section')
-      if (sectioned) {
-        const head = el('div', 'picasso-list-head')
-        const plus = icon('+', 'add', section.add)
-        plus.addEventListener('click', () => { addIn(section.id) })
-        head.append(el('h3', 'picasso-list-title', section.title), plus)
-        block.append(head)
+      const block = el('section', 'pl-section')
+      if (sectioned) block.append(el('h3', 'pl-section-title', section.title))
+      if (kind.heads !== undefined) {
+        const heads = el('div', 'pl-colheads')
+        for (const h of kind.heads) heads.append(el('span', '', h))
+        block.append(heads)
       }
-      const ul = el('ul', 'picasso-tracks-list picasso-teams-list')
+      const ul = el('ul', 'pl-list')
       ul.dataset.section = section.id
       listOf.set(section.id, ul)
       block.append(ul)
       lists.append(block)
     }
-    for (const team of teams) {
-      const list = listOf.get(sectionOf(team)) ?? listOf.get(PLAIN)!
-      const row = el('li', team.id === selected ? 'picasso-tracks-row picasso-tracks-on' : 'picasso-tracks-row')
-      row.dataset.itemId = team.id
-      row.append(el('span', 'picasso-tracks-grip', '⠿'))
-      kind.decorate?.(row, team, paint)
-      row.append(el('span', team.marked === undefined ? 'picasso-tracks-name' : 'picasso-tracks-name picasso-tracks-unnamed', team.name))
-      if (team.marked !== undefined) row.append(el('span', 'picasso-list-mark', team.marked))
-      row.append(el('span', 'picasso-teams-count', kind.count(team.id)))
-      // the rows stay where they are: replacing them would swallow the
-      // double-click that follows
-      row.addEventListener('click', () => {
-        selected = team.id
-        for (const r of lists.querySelectorAll<HTMLElement>('[data-item-id]')) r.classList.toggle('picasso-tracks-on', r.dataset.itemId === team.id)
-        syncTools()
-        paintDetail()
+    for (const item of items) listOf.get(sectionOf(item))?.append(row(item))
+    for (const section of sections) listOf.get(section.id)?.append(blankRow(section))
+    sort.disabled = items.length < 2
+    paintDetail()
+  }
+
+  /** A text field that looks like text until it is pointed at. */
+  function field(value: string, placeholder: string, className = ''): HTMLInputElement {
+    const input = document.createElement('input')
+    input.type = 'text'
+    input.className = `pl-input ${className}`.trim()
+    input.autocomplete = 'off'
+    input.value = value
+    input.placeholder = placeholder
+    input.addEventListener('keydown', (event) => {
+      // the dialog's own Escape and the board's keys are not for a field
+      event.stopPropagation()
+      if (event.key === 'Enter') { event.preventDefault(); input.blur() }
+      else if (event.key === 'Escape') { event.preventDefault(); input.value = value; input.blur() }
+    })
+    input.addEventListener('input', () => { input.classList.remove('activity-card-refused') })
+    return input
+  }
+
+  function row(item: ListItem): HTMLElement {
+    const li = el('li', item.id === selected ? 'pl-row pl-on' : 'pl-row')
+    li.dataset.itemId = item.id
+    const main = el('div', 'pl-main')
+    const name = field(item.name, '', 'pl-name')
+    name.addEventListener('change', () => {
+      const value = name.value.trim()
+      if (value === item.name) return
+      if (kind.rename?.(item.id, value) === true) { item.name = value; name.value = value }
+      else { shake(name); name.value = item.name }
+    })
+    const cells = kind.cells?.(item, name, paint) ?? [name]
+    main.append(...cells, el('span', 'pl-count', kind.count(item.id)))
+
+    const tools = el('span', 'pl-tools')
+    const at = sectionIndex(item.id)
+    const up = tool('M4 10l4-4 4 4', t('Move up'))
+    const down = tool('M4 6l4 4 4-4', t('Move down'))
+    const out = tool('M4.5 4.5l7 7M11.5 4.5l-7 7', t('Remove'), 'pl-tool-out')
+    up.disabled = at <= 0
+    down.disabled = at >= peersOf(item.id).length - 1
+    up.addEventListener('click', () => { selected = item.id; kind.move(item.id, at - 1); paint() })
+    down.addEventListener('click', () => { selected = item.id; kind.move(item.id, at + 1); paint() })
+    out.addEventListener('click', () => {
+      ask(kind.removeTitle(item.name), kind.removeText(item.id), t('Remove'), () => {
+        if (!kind.removeItem(item.id)) return
+        if (selected === item.id) selected = null
+        paint()
       })
-      if (kind.rename !== undefined) row.addEventListener('dblclick', () => { selected = team.id; paint(); rename(team.id) })
-      row.addEventListener('pointerdown', (event) => { beginPress(event, team.id, row) })
-      list.append(row)
+    })
+    tools.append(up, down, out)
+    main.append(tools)
+    li.append(main)
+    const sub = kind.sub?.(item, paint)
+    if (sub !== null && sub !== undefined) li.append(sub)
+
+    li.addEventListener('focusin', () => { select(item.id) })
+    li.addEventListener('pointerdown', (event) => { beginPress(event, item.id, li) })
+    return li
+  }
+
+  /** The empty row at the end of a section: what is typed in it is a new
+   *  entry, the next blank row opening under it. */
+  function blankRow(section: ListSection): HTMLElement {
+    const li = el('li', 'pl-row pl-row-new')
+    const main = el('div', 'pl-main')
+    const input = field('', section.add, 'pl-name')
+    const make = (): void => {
+      const value = input.value.trim()
+      if (value === '') return
+      input.value = ''
+      const id = kind.addItem(value, section.id)
+      if (id === null) { input.value = value; shake(input); input.focus(); return }
+      selected = id
+      paint()
+      listOf.get(section.id)?.querySelector<HTMLInputElement>('.pl-row-new .pl-name')?.focus()
     }
-    syncTools()
-    empty.hidden = teams.length > 0
+    input.addEventListener('change', make)
+    const cells = columns.map((_, i) => (i === nameCol ? input : el('span', '')))
+    main.append(...cells)
+    li.append(main)
+    return li
+  }
+
+  function select(id: string): void {
+    if (selected === id) return
+    selected = id
+    for (const r of lists.querySelectorAll<HTMLElement>('[data-item-id]')) r.classList.toggle('pl-on', r.dataset.itemId === id)
     paintDetail()
   }
 
   function paintDetail(): void {
     if (kind.detail === undefined) return
     const item = kind.items().find((x) => x.id === selected) ?? null
-    const form = kind.detail(item, paint)
-    detail.replaceChildren(...(form === null ? [] : [form]))
+    detail.replaceChildren(kind.detail(item, paint))
   }
 
-  function syncTools(): void {
-    const teams = kind.items()
-    const at = sectionIndex(selected)
-    remove.disabled = selected === null
-    up.disabled = at <= 0
-    down.disabled = at < 0 || at >= peersOf(selected).length - 1
-    sort.disabled = teams.length < 2
-  }
-
-  /** A name typed where it stands — a new Team's, or a rename. Enter commits,
-   *  Escape abandons; an empty or duplicate name is refused with the shake and
-   *  the ring, and the input stays. */
-  function typeName(where: HTMLElement, start: string, commit: (name: string) => boolean): void {
-    const input = document.createElement('input')
-    input.type = 'text'
-    input.className = 'picasso-tracks-input'
-    input.value = start
-    input.autocomplete = 'off'
-    let done = false
-    const finish = (write: boolean): void => {
-      if (done) return
-      if (write && !commit(input.value.trim())) { refuse(input); input.focus(); return }
-      done = true
-      paint()
-    }
-    input.addEventListener('input', () => { input.classList.remove('activity-card-refused') })
-    input.addEventListener('keydown', (event) => {
-      event.stopPropagation()
-      if (event.key === 'Enter') { event.preventDefault(); finish(true) }
-      else if (event.key === 'Escape') { event.preventDefault(); finish(false) }
-    })
-    input.addEventListener('blur', () => {
-      // leaving a name that cannot be kept is abandoning it, not an error
-      if (!done && !commit(input.value.trim())) { done = true; paint(); return }
-      done = true
-      paint()
-    })
-    where.replaceChildren(input)
-    input.focus()
-    input.select()
-  }
-
-  function rename(id: string): void {
-    const name = lists.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"] .picasso-tracks-name`)
-    const team = kind.items().find((x) => x.id === id)
-    if (name === null || team === undefined) return
-    typeName(name, team.name, (value) => value === team.name || kind.rename?.(id, value) === true)
-  }
-
-  function addIn(section: string): void {
-    const row = el('li', 'picasso-tracks-row picasso-tracks-on')
-    const name = el('span', 'picasso-tracks-name')
-    row.append(el('span', 'picasso-tracks-grip', '⠿'), name)
-    listOf.get(section)?.append(row)
-    empty.hidden = true
-    row.scrollIntoView({ block: 'nearest' })
-    typeName(name, '', (value) => {
-      const id = kind.addItem(value, section)
-      if (id === null) return false
-      selected = id
-      return true
-    })
-  }
-  add.addEventListener('click', () => { addIn(sections[0].id) })
-
-  remove.addEventListener('click', () => {
-    const id = selected
-    const team = kind.items().find((x) => x.id === id)
-    if (id === null || team === undefined) return
-    const at = indexOf(id)
-    const go = (): void => {
-      if (!kind.removeItem(id)) return
-      selected = kind.items()[Math.min(at, kind.items().length - 1)]?.id ?? null
-      paint()
-    }
-    ask(kind.removeTitle(team.name), kind.removeText(id), t('Remove'), go)
-  })
-  up.addEventListener('click', () => { if (selected !== null) { kind.move(selected, sectionIndex(selected) - 1); paint() } })
-  down.addEventListener('click', () => { if (selected !== null) { kind.move(selected, sectionIndex(selected) + 1); paint() } })
   sort.addEventListener('click', () => { kind.sort(); paint() })
 
   // ── the drag ─────────────────────────────────────────────────────────────
@@ -289,9 +297,9 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   let ticker: number | null = null
 
   const measured = (): ListRow[] =>
-    [...lists.querySelectorAll<HTMLElement>('[data-item-id]')].map((row) => {
-      const box = row.getBoundingClientRect()
-      return { id: row.dataset.itemId!, list: row.parentElement?.dataset.section ?? PLAIN, top: box.top, bottom: box.bottom }
+    [...lists.querySelectorAll<HTMLElement>('[data-item-id]')].map((li) => {
+      const box = li.getBoundingClientRect()
+      return { id: li.dataset.itemId!, list: li.parentElement?.dataset.section ?? PLAIN, top: box.top, bottom: box.bottom }
     })
 
   const rules = { merge: merges, ...(kind.member === undefined ? {} : { member: kind.member.rules }) }
@@ -309,32 +317,32 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   }
 
   function show(drop: RowDrop): void {
-    for (const row of lists.querySelectorAll<HTMLElement>('[data-item-id]')) {
-      row.classList.remove('picasso-list-gap-before', 'picasso-list-gap-after', 'picasso-list-ring', 'picasso-list-refused')
+    for (const r of lists.querySelectorAll<HTMLElement>('[data-item-id]')) {
+      r.classList.remove('pl-gap-before', 'pl-gap-after', 'pl-ring', 'pl-refused')
     }
     if (press === null) return
     const own = press.row.parentElement
     const others = [...lists.querySelectorAll<HTMLElement>('[data-item-id]')].filter((r) => r.dataset.itemId !== press!.id && r.parentElement === own)
     if (drop.kind === 'reorder') {
-      if (drop.index < others.length) others[drop.index].classList.add('picasso-list-gap-before')
-      else if (others.length > 0) others[others.length - 1].classList.add('picasso-list-gap-after')
+      if (drop.index < others.length) others[drop.index].classList.add('pl-gap-before')
+      else if (others.length > 0) others[others.length - 1].classList.add('pl-gap-after')
     } else if (drop.kind === 'merge' || drop.kind === 'member' || drop.kind === 'refused') {
       const target = drop.kind === 'merge' ? drop.into : drop.kind === 'member' ? drop.of : drop.on
       // the ring says « I will »; the alarm ring says « I understood and will not »
       lists.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(target)}"]`)
-        ?.classList.add(drop.kind === 'refused' ? 'picasso-list-refused' : 'picasso-list-ring')
+        ?.classList.add(drop.kind === 'refused' ? 'pl-refused' : 'pl-ring')
     }
   }
 
-  function beginPress(event: PointerEvent, id: string, row: HTMLElement): void {
+  function beginPress(event: PointerEvent, id: string, li: HTMLElement): void {
     if (event.button !== 0 || press !== null) return
-    // a control inside the row (a swatch) is pressed, not dragged
-    if ((event.target as HTMLElement).closest('[data-nodrag]') !== null) return
-    press = { id, row, x: event.clientX, y: event.clientY, pointerId: event.pointerId, started: false }
-    row.setPointerCapture(event.pointerId)
-    row.addEventListener('pointermove', onMove)
-    row.addEventListener('pointerup', onUp)
-    row.addEventListener('pointercancel', onCancel)
+    // a field, a button, a select inside the row is pressed, not dragged
+    if ((event.target as HTMLElement).closest('input, select, button, [data-nodrag]') !== null) return
+    press = { id, row: li, x: event.clientX, y: event.clientY, pointerId: event.pointerId, started: false }
+    li.setPointerCapture(event.pointerId)
+    li.addEventListener('pointermove', onMove)
+    li.addEventListener('pointerup', onUp)
+    li.addEventListener('pointercancel', onCancel)
   }
 
   function onMove(event: PointerEvent): void {
@@ -343,7 +351,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_SLOP) return
       press.started = true
       selected = press.id
-      press.row.classList.add('picasso-list-grabbed')
+      press.row.classList.add('pl-grabbed')
       ticker = window.setInterval(() => { show(dropAt(press!.id, lastY)) }, REST_TICK_MS)
     }
     lastY = event.clientY
@@ -358,7 +366,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
       was.row.removeEventListener('pointermove', onMove)
       was.row.removeEventListener('pointerup', onUp)
       was.row.removeEventListener('pointercancel', onCancel)
-      was.row.classList.remove('picasso-list-grabbed')
+      was.row.classList.remove('pl-grabbed')
     }
     show({ kind: 'nothing' })
     press = null
@@ -377,7 +385,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   function onCancel(): void { endPress(); paint() }
 
   function apply(id: string, drop: RowDrop): void {
-    const team = kind.items().find((x) => x.id === id)
+    const item = kind.items().find((x) => x.id === id)
     if (drop.kind === 'reorder') kind.move(id, drop.index)
     else if (drop.kind === 'member' && kind.member !== undefined) {
       // the team is selected after, so its members — and the new one — show
@@ -385,15 +393,15 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     } else if (drop.kind === 'refused') {
       paint()
       const target = lists.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(drop.on)}"]`)
-      if (target !== null) refuse(target)
+      if (target !== null) shake(target)
       return
     }
-    if (drop.kind === 'merge' && kind.merge !== undefined && team !== undefined) {
+    if (drop.kind === 'merge' && kind.merge !== undefined && item !== undefined) {
       const winner = kind.items().find((x) => x.id === drop.into)
       const held = kind.merge.usage(id)
       if (winner !== undefined && kind.merge.do(id, drop.into)) {
         selected = drop.into
-        host.say(mergeMessage(team.name, winner.name, held))
+        host.say(mergeMessage(item.name, winner.name, held))
       }
     }
     paint()
