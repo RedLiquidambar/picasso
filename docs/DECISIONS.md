@@ -2986,3 +2986,14 @@ Remarques de Julien, appliquées dans `chrome/list-dialog.ts` (réécrit) et `st
 - **Les dialogues** : texte et boutons plus petits pour tous (`.picasso-dialog`).
 - **Les `↗` de la fiche** sont plus foncés et réagissent au survol ; **les trois
   boutons de la bande Activité** s'allument (ils manquaient à `WIRED` de `main.ts`).
+
+Deuxième passe sur les éditeurs (2026-11-15) : un clic n'importe où sur une ligne la
+sélectionne ; la pastille d'une Catégorie montre son **préfixe** (rien s'il n'y
+en a pas) et un préfixe tient en **5 caractères au plus** (`PREFIX_MAX`, demandé
+par le champ et par le store, non vérifié dans un fichier déjà écrit) ; le
+formulaire est un creux (ombre intérieure) entre la liste et les boutons ; les
+Responsables ont deux régions défilantes, en-têtes fixes, les équipes prenant au
+plus la moitié de la hauteur ; les champs sont étroits, le reste de la ligne
+s'attrape ; un fantôme (le nom seul) suit le pointeur pendant un glisser ; dans la
+fiche, la liste des responsables met les personnes d'abord, puis un filet, puis
+les équipes de responsables. « Équipe de chefs » devient « équipe de responsables ».

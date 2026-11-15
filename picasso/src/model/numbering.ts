@@ -52,6 +52,11 @@ function signed(n: number, format: (n: number) => string): string {
   return n < 0 ? `-${format(-n)}` : format(n)
 }
 
+/** The longest prefix a Category may be given: it sits in a swatch and in front
+ *  of a number. Asked of whoever writes one; a longer one already in a file is
+ *  read as it is. */
+export const PREFIX_MAX = 5
+
 /** The prefix a Category shows, or null: an empty one is none (editors 347). */
 export function categoryPrefix(category: { prefix?: string }): string | null {
   return category.prefix ? category.prefix : null

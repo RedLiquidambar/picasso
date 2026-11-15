@@ -258,3 +258,12 @@ test('the counts switch is a store verb: one entry, and inert in Lecture', () =>
   assert.equal(store.doc.view, undefined)
   assert.equal(createStore(doc, 'show').setResponsibleCounts(true), false)
 })
+
+test('a Category’s prefix is at most five characters, and longer is refused', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  const cat = store.addCategory('Jeu')!
+  assert.equal(store.setCategoryPrefix(cat, 'ABCDE'), true)
+  assert.equal(store.setCategoryPrefix(cat, 'ABCDEF'), false)
+  assert.equal(store.doc.categories[0].prefix, 'ABCDE')
+})

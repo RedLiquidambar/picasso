@@ -393,3 +393,17 @@ test('a click into a field opens its whole list, and Tab does not', () => {
   store.editorPress({ kind: 'focus', field: 'responsible' })
   assert.ok(session(store).suggestions !== null)
 })
+
+import { addResponsible as addR, createPlanning as newPlanning } from '../src/model.ts'
+import { suggestReferences as suggest } from '../src/editor.ts'
+
+test('the card lists the people first and the teams of leaders after, whatever their rank', () => {
+  let doc = newPlanning('Camp', { dayCount: 1 })
+  doc = addR(doc, { abbrev: 'ET', name: 'Équipe Thème', isTeam: true })
+  doc = addR(doc, { abbrev: 'ZZ', name: 'Zoé' })
+  doc = addR(doc, { abbrev: 'AA', name: 'Alice' })
+  const found = suggest(doc, 'responsible', '')
+  assert.deepEqual(found.map((e) => e.label), ['Alice', 'Zoé', 'Équipe Thème'])
+  assert.deepEqual(found.map((e) => e.team === true), [false, false, true])
+  assert.ok(suggest(doc, 'team', '').every((e) => e.team === undefined))
+})

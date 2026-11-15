@@ -1758,8 +1758,18 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 
 
 /* ── the three editors: lists edited where they stand ─────────────────────── */
-.pl-dialog { min-width: 22rem; width: 26rem; }
-.pl-dialog.pl-responsibles { width: 52rem; max-width: 92vw; }
+.pl-dialog { min-width: 24rem; width: 31rem; }
+.pl-dialog.pl-responsibles { width: 54rem; max-width: 94vw; }
+/* the Responsables fill a window of their own: people above, teams below, each
+   scrolling by itself under a header that stays; the teams ask for room for one
+   row at least and take up to half */
+.pl-dialog.pl-responsibles[open] { display: flex; flex-direction: column; height: min(46rem, 90vh); max-width: 94vw; }
+.pl-responsibles .pl-lists { flex: 1 1 0; min-height: 0; max-height: none; overflow: visible; display: flex; flex-direction: column; gap: 0.6rem; padding-right: 0; }
+.pl-responsibles .pl-section { display: flex; flex-direction: column; min-height: 0; }
+.pl-responsibles .pl-section-people { flex: 1 1 0; min-height: 5rem; }
+.pl-responsibles .pl-section-teams { flex: 0 1 auto; min-height: 7.5rem; max-height: 50%; }
+.pl-responsibles .pl-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.pl-responsibles .pl-colheads { scrollbar-gutter: stable; padding-right: calc(0.4rem + 0.75rem); }
 .pl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.3rem; }
 .pl-title { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
 .picasso-dialog button.pl-sort {
@@ -1774,7 +1784,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .pl-lists { display: grid; gap: 0.6rem; max-height: 55vh; overflow-y: auto; padding-right: 0.15rem; }
 .pl-section-title { margin: 0 0 0.15rem; font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .pl-list { list-style: none; margin: 0; padding: 0; }
-.pl-colheads, .pl-main { display: grid; grid-template-columns: var(--pl-cols) 6.5rem 4.6rem; align-items: center; column-gap: 0.4rem; }
+.pl-colheads, .pl-main { display: grid; grid-template-columns: var(--pl-cols) 1fr 4.6rem; align-items: center; column-gap: 0.4rem; }
 .pl-colheads { padding: 0 0.4rem; font-size: var(--fs-2xs); color: var(--muted); }
 .pl-colheads::after { content: ''; }
 .pl-row { position: relative; padding: 0.1rem 0.4rem; border-radius: 5px; transition: background-color 100ms; }
@@ -1817,11 +1827,27 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .pl-refused { outline: 2px solid var(--alarm); outline-offset: -2px; }
 .picasso-dialog button.pl-swatch {
   display: grid; place-items: center;
-  width: 2.2rem; height: 1.4rem; padding: 0; line-height: 1;
+  width: 3rem; height: 1.4rem; padding: 0 0.2rem; line-height: 1; overflow: hidden; white-space: nowrap;
   font-size: var(--fs-sm); font-weight: 700;
   border: 1px solid var(--line); border-radius: 4px;
 }
-.pl-detail { margin-top: 0.5rem; }
+.pl-detail:empty { display: none; }
+/* the form is a recess: slightly sunk below the list and the buttons */
+.pl-detail {
+  margin: 0.6rem 0 0.5rem;
+  padding: 0.55rem 0.7rem;
+  background: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: 7px;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+.pl-ghost {
+  position: fixed; z-index: 100; pointer-events: none;
+  padding: 0.15rem 0.6rem; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-sm); color: var(--fg); background: var(--surface);
+  border: 1px solid var(--selected); border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); opacity: 0.92;
+}
 .pl-form { display: grid; gap: 0.3rem; }
 .pl-field { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: 0.5rem; font-size: var(--fs-sm); }
 .pl-field input, .pl-field select {
@@ -1838,3 +1864,6 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .pl-add-member { font: inherit; font-size: var(--fs-xs); color: var(--muted); background: transparent; border: 1px dashed var(--line); border-radius: 999px; padding: 0 0.3rem; }
 .pl-check { display: flex; align-items: center; gap: 0.4rem; margin: 0.6rem 0 0.4rem; font-size: var(--fs-sm); }
 .pl-dialog .picasso-dialog-actions { margin-top: 0.4rem; }
+
+/* the card's list of responsibles: a rule between the people and the teams of leaders */
+.activity-card-rule { height: 1px; margin: 0.2rem 0.5rem; background: var(--line); list-style: none; }

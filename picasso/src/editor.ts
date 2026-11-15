@@ -86,6 +86,8 @@ export interface Entry {
   readonly label: string
   /** A Category's colour; nothing else has one (notes 193). */
   readonly color: string | null
+  /** A team of leaders, listed after the people with a rule between. */
+  readonly team?: true
 }
 
 export type Row = Suggestion | Entry
@@ -142,21 +144,24 @@ const responsibleLabel = (r: Responsible): string => r.name === '' ? r.abbrev : 
  *  `abbrev`. A team of leaders is just its own entry — its members are never
  *  searched (notes 160). */
 function entriesOf(doc: PlanningDoc, field: ReferenceField): { entry: Entry; key: string; name: string }[] {
-  const make = (id: string, label: string, color: string | null, key: string, name: string) =>
-    ({ entry: { kind: 'entry', id, label, color } as Entry, key, name })
+  const make = (id: string, label: string, color: string | null, key: string, name: string, team = false) =>
+    ({ entry: { kind: 'entry', id, label, color, ...(team ? { team: true } : {}) } as Entry, key, name })
   if (field === 'category') return doc.categories.map((c) => make(c.id, c.name, c.color, c.prefix ?? '', c.name))
-  if (field === 'responsible') return doc.responsibles.map((r) => make(r.id, responsibleLabel(r), null, r.abbrev, r.name))
+  if (field === 'responsible') return doc.responsibles.map((r) => make(r.id, responsibleLabel(r), null, r.abbrev, r.name, r.isTeam === true))
   return doc.teams.map((x) => make(x.id, x.name, null, '', x.name))
 }
 
 /** The real entries `query` finds, by rank then alphabetically. */
 export function suggestReferences(doc: PlanningDoc, field: ReferenceField, query: string): Entry[] {
   const q = fold(query).trim()
-  return entriesOf(doc, field)
+  const ranked = entriesOf(doc, field)
     .map((x) => ({ x, r: q !== '' && x.key !== '' && fold(x.key).startsWith(q) ? 0 : rank(x.name, query) }))
     .filter((m): m is { x: ReturnType<typeof entriesOf>[number]; r: number } => m.r !== null)
     .sort((a, b) => a.r - b.r || a.x.entry.label.localeCompare(b.x.entry.label, 'fr'))
     .map((m) => m.x.entry)
+  // the teams of leaders come after the people, whatever their rank (the card
+  // draws a rule between)
+  return field === 'responsible' ? [...ranked.filter((e) => e.team !== true), ...ranked.filter((e) => e.team === true)] : ranked
 }
 
 /** The whole list for a reference field's text: the « aucune … » row first on

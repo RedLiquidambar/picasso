@@ -1756,6 +1756,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     list.hidden = rows.length === 0
     if (list.hidden) return
     rows.forEach((row, i) => {
+      const entry = 'kind' in row ? row : null
+      // a rule between the people and the teams of leaders that follow them
+      if (entry?.team === true && i > 0 && (rows[i - 1] as Entry).team !== true) list.append(el('li', 'activity-card-rule'))
       const item = el('li', i === session.highlighted ? 'activity-card-row activity-card-row-on' : 'activity-card-row')
       item.setAttribute('role', 'option')
       item.dataset.index = String(i)
@@ -2106,12 +2109,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (list.hidden) return
     if (empty) list.append(el('li', 'activity-card-row activity-card-none', t('no result')))
     rows.forEach((row, i) => {
+      const entry = 'kind' in row ? row : null
+      // a rule between the people and the teams of leaders that follow them
+      if (entry?.team === true && i > 0 && (rows[i - 1] as Entry).team !== true) list.append(el('li', 'activity-card-rule'))
       const item = el('li', i === session.highlighted ? 'activity-card-row activity-card-row-on' : 'activity-card-row')
       item.setAttribute('role', 'option')
       item.dataset.index = String(i)
       const chip = el('span', 'activity-card-chip')
       if (row.color !== null) chip.style.background = row.color
-      const entry = 'kind' in row ? row : null
       // only a Category has a colour, so only its rows carry a chip (notes 193)
       if (session.field === 'category' || session.field === 'label') item.append(chip)
       item.append(el('span', 'activity-card-row-text', entry === null ? row.label : entryText(entry, session.field)))

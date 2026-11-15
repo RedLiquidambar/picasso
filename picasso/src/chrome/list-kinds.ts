@@ -6,7 +6,7 @@
 import { inkOn } from '../board/ink.ts'
 import { t } from '../i18n.ts'
 import { usageKey } from '../messages.ts'
-import { CATEGORY_PALETTE, NUMBERING_SCOPES, NUMBERING_STRATEGIES } from '../model.ts'
+import { CATEGORY_PALETTE, NUMBERING_SCOPES, NUMBERING_STRATEGIES, PREFIX_MAX } from '../model.ts'
 import type { NumberingScope, NumberingStrategy } from '../model.ts'
 import type { EditorStore } from '../store.ts'
 import { el, shake } from './dom.ts'
@@ -85,7 +85,7 @@ export function openCategoriesDialog(host: ListHost): void {
     sort: () => store.sortCategories(),
     removeTitle: (name) => t('Remove the category “{name}”?', { name }),
     removeText: (id) => categoryCost(store, id),
-    columns: ['2.6rem', '1fr'],
+    columns: ['3.4rem', 'minmax(7rem, 14rem)'],
     nameCol: 1,
     cells: (item, name, repaint) => {
       const category = store.doc.categories.find((c) => c.id === item.id)
@@ -93,7 +93,8 @@ export function openCategoriesDialog(host: ListHost): void {
       const swatch = document.createElement('button')
       swatch.type = 'button'
       swatch.className = 'pl-swatch'
-      swatch.textContent = 'Aa'
+      // the prefix its boxes carry, and nothing when it has none
+      swatch.textContent = category.prefix ?? ''
       swatch.title = t('Change the colour')
       swatch.style.background = category.color
       // the ink a box of this colour will carry, so the preview is the box
@@ -165,6 +166,7 @@ function categoryForm(store: EditorStore, id: string | null, repaint: () => void
   prefix.type = 'text'
   prefix.autocomplete = 'off'
   prefix.disabled = !live
+  prefix.maxLength = PREFIX_MAX
   prefix.value = category?.prefix ?? ''
   const commit = (): void => { if (category !== undefined && store.setCategoryPrefix(category.id, prefix.value.trim())) repaint() }
   prefix.addEventListener('keydown', (event) => {
@@ -278,7 +280,7 @@ export function openResponsiblesDialog(host: ListHost): void {
     add: t('New person…'),
     sections: [
       { id: PEOPLE, title: t('People'), add: t('New person…') },
-      { id: TEAMS, title: t('Teams of leaders'), add: t('New team of leaders…') },
+      { id: TEAMS, title: t('Teams of responsibles'), add: t('New team of responsibles…') },
     ],
     // people above, teams below, each in the document's order
     items: () => [...store.doc.responsibles.filter((r) => r.isTeam !== true), ...store.doc.responsibles.filter((r) => r.isTeam === true)]
@@ -297,7 +299,7 @@ export function openResponsiblesDialog(host: ListHost): void {
         : n === 1 ? t('This entry is on 1 activity, which loses it.')
         : t('This entry is on {n} activities, which lose it.', { n: String(n) })
     },
-    columns: ['6rem', '1fr', '11rem'],
+    columns: ['5rem', '14rem', '9rem'],
     nameCol: 1,
     heads: [t('Abbreviation'), t('Name'), t('Role')],
     cells: (item) => {

@@ -130,7 +130,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   const dialog = newDialog(`pl-dialog ${kind.className}`)
   const sections: ListSection[] = kind.sections ?? [{ id: PLAIN, title: '', add: kind.add }]
   const sectioned = sections.length > 1
-  const columns = kind.columns ?? ['1fr']
+  const columns = kind.columns ?? ['minmax(7rem, 14rem)']
   const nameCol = kind.nameCol ?? 0
   dialog.style.setProperty('--pl-cols', columns.join(' '))
 
@@ -169,7 +169,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     lists.replaceChildren()
     listOf.clear()
     for (const section of sections) {
-      const block = el('section', 'pl-section')
+      const block = el('section', `pl-section pl-section-${section.id}`)
       if (sectioned) block.append(el('h3', 'pl-section-title', section.title))
       if (kind.heads !== undefined) {
         const heads = el('div', 'pl-colheads')
@@ -243,7 +243,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     if (sub !== null && sub !== undefined) li.append(sub)
 
     li.addEventListener('focusin', () => { select(item.id) })
-    li.addEventListener('pointerdown', (event) => { beginPress(event, item.id, li) })
+    // a press anywhere on the row selects it; one off the fields may drag it
+    li.addEventListener('pointerdown', (event) => { select(item.id); beginPress(event, item.id, li) })
     return li
   }
 
@@ -295,6 +296,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   let rest: { into: string; since: number } | null = null
   let lastY = 0
   let ticker: number | null = null
+  /** What flies with the pointer while a row is dragged: its name, nothing else. */
+  let ghost: HTMLElement | null = null
 
   const measured = (): ListRow[] =>
     [...lists.querySelectorAll<HTMLElement>('[data-item-id]')].map((li) => {
@@ -352,9 +355,12 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
       press.started = true
       selected = press.id
       press.row.classList.add('pl-grabbed')
+      ghost = el('div', 'pl-ghost', kind.items().find((x) => x.id === press!.id)?.name ?? '')
+      dialog.append(ghost)
       ticker = window.setInterval(() => { show(dropAt(press!.id, lastY)) }, REST_TICK_MS)
     }
     lastY = event.clientY
+    if (ghost !== null) { ghost.style.left = `${event.clientX + 12}px`; ghost.style.top = `${event.clientY + 8}px` }
     show(dropAt(press.id, lastY))
   }
 
@@ -362,6 +368,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     const was = press
     if (ticker !== null) window.clearInterval(ticker)
     ticker = null
+    ghost?.remove()
+    ghost = null
     if (was !== null) {
       was.row.removeEventListener('pointermove', onMove)
       was.row.removeEventListener('pointerup', onUp)

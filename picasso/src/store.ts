@@ -60,6 +60,7 @@ import { describeStep } from './steps.ts'
 import type { StepLabel } from './steps.ts'
 import type { Numbering } from './model.ts'
 import { addResponsibleMember, mergeResponsible, moveResponsible, removeResponsible, renameResponsible, responsibleNameTaken, responsibleUsage, setResponsibleMembers, sortResponsibles } from './model.ts'
+import { PREFIX_MAX } from './model.ts'
 import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
@@ -1394,6 +1395,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     setCategoryPrefix(categoryId, prefix) {
       if (!canEdit()) return false
+      if ([...prefix].length > PREFIX_MAX) return false
       return commitChange(() => updateCategory(current, categoryId, { prefix: prefix === '' ? null : prefix })) === 'changed'
     },
 
