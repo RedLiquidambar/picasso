@@ -2997,3 +2997,10 @@ plus la moitié de la hauteur ; les champs sont étroits, le reste de la ligne
 s'attrape ; un fantôme (le nom seul) suit le pointeur pendant un glisser ; dans la
 fiche, la liste des responsables met les personnes d'abord, puis un filet, puis
 les équipes de responsables. « Équipe de chefs » devient « équipe de responsables ».
+
+Troisième passe (2026-11-15) : le délai de fusion passe de **0,5 s à 0,3 s**
+(`MERGE_DWELL_MS`, qui corrige les entrées de ce journal qui disent 0,5 s) ;
+les trois champs d'une ligne de Responsable ont chacun une largeur plancher et un
+plafond, et suivent le texte le plus long du camp (un rôle long se lit en entier) ;
+un conseil sous la liste des personnes (« glisser pour réordonner, fusionner deux
+personnes ou ajouter une personne à une équipe ») disparaît dès que la liste défile.

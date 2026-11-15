@@ -237,6 +237,21 @@ function responsibleCell(
   return input
 }
 
+/** The widths of the three fields of a Responsible's row: each as wide as the
+ *  longest text it holds in the camp, between a floor and a ceiling — so a long
+ *  role is read whole and the spare room of the row stays grabbable. */
+function responsibleColumns(all: readonly Responsible[]): string[] {
+  const fit = (texts: string[], min: number, max: number): string => {
+    const longest = Math.max(0, ...texts.map((x) => [...x].length))
+    return `calc(${Math.min(max, Math.max(min, longest + 2))}ch + 0.7rem)`
+  }
+  return [
+    fit(all.map((r) => r.abbrev), 4, 9),
+    fit(all.map((r) => r.name), 10, 26),
+    fit(all.map((r) => r.role ?? ''), 8, 30),
+  ]
+}
+
 export function openResponsiblesDialog(host: ListHost): void {
   const { store } = host
   const find = (id: string) => store.doc.responsibles.find((r) => r.id === id)
@@ -279,7 +294,7 @@ export function openResponsiblesDialog(host: ListHost): void {
     title: t('Responsibles'),
     add: t('New person…'),
     sections: [
-      { id: PEOPLE, title: t('People'), add: t('New person…') },
+      { id: PEOPLE, title: t('People'), add: t('New person…'), hint: t('Drag to reorder, merge two people, or add a person to a team.') },
       { id: TEAMS, title: t('Teams of responsibles'), add: t('New team of responsibles…') },
     ],
     // people above, teams below, each in the document's order
@@ -299,9 +314,9 @@ export function openResponsiblesDialog(host: ListHost): void {
         : n === 1 ? t('This entry is on 1 activity, which loses it.')
         : t('This entry is on {n} activities, which lose it.', { n: String(n) })
     },
-    columns: ['5rem', '14rem', '9rem'],
+    columns: () => responsibleColumns(store.doc.responsibles),
     nameCol: 1,
-    heads: [t('Abbreviation'), t('Name'), t('Role')],
+    heads: [t('Abbr.'), t('Name'), t('Role')],
     cells: (item) => {
       const r = find(item.id)
       if (r === undefined) return []

@@ -42,7 +42,14 @@ export interface ListItem {
 /** A list made of several, as the Responsables are people above and teams
  *  below — one dialog, and a row may be dropped from one onto the other.
  *  `add` is what the blank row at its end says. */
-export interface ListSection { id: string; title: string; add: string }
+export interface ListSection {
+  id: string
+  title: string
+  add: string
+  /** A line of advice under the section's list, shown only while the list
+   *  fits: once it scrolls, the room is worth more than the advice. */
+  hint?: string
+}
 
 /** What a list is: its words and its verbs, written at once through the
  *  store. The dialog is the same for all of them. */
@@ -74,7 +81,7 @@ export interface ListKind {
   merge?: { do(loser: string, winner: string): boolean; usage(id: string): number }
   /** The widths of the row's cells, as a CSS grid says them; one cell, `1fr`,
    *  when absent — the name. `nameCol` is the one a blank row fills. */
-  columns?: string[]
+  columns?: string[] | (() => string[])
   nameCol?: number
   /** Said above the columns, once per section. */
   heads?: string[]
@@ -130,9 +137,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   const dialog = newDialog(`pl-dialog ${kind.className}`)
   const sections: ListSection[] = kind.sections ?? [{ id: PLAIN, title: '', add: kind.add }]
   const sectioned = sections.length > 1
-  const columns = kind.columns ?? ['minmax(7rem, 14rem)']
+  const columnsNow = (): string[] => (typeof kind.columns === 'function' ? kind.columns() : kind.columns ?? ['minmax(7rem, 14rem)'])
   const nameCol = kind.nameCol ?? 0
-  dialog.style.setProperty('--pl-cols', columns.join(' '))
 
   const sort = document.createElement('button')
   sort.type = 'button'
@@ -164,6 +170,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   const sectionIndex = (id: string) => peersOf(id).findIndex((x) => x.id === id)
 
   function paint(): void {
+    const columns = columnsNow()
+    dialog.style.setProperty('--pl-cols', columns.join(' '))
     const items = kind.items()
     if (!items.some((x) => x.id === selected)) selected = items[0]?.id ?? null
     lists.replaceChildren()
@@ -180,13 +188,29 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
       ul.dataset.section = section.id
       listOf.set(section.id, ul)
       block.append(ul)
+      if (section.hint !== undefined) block.append(el('p', 'pl-hint', section.hint))
       lists.append(block)
     }
     for (const item of items) listOf.get(sectionOf(item))?.append(row(item))
-    for (const section of sections) listOf.get(section.id)?.append(blankRow(section))
+    for (const section of sections) listOf.get(section.id)?.append(blankRow(section, columns))
     sort.disabled = items.length < 2
     paintDetail()
+    syncHints()
   }
+
+  /** Each section's advice shows while its list fits and goes when it scrolls.
+   *  Measured once the layout is in, and again when the window changes. */
+  function syncHints(): void {
+    requestAnimationFrame(() => {
+      for (const h of lists.querySelectorAll<HTMLElement>('.pl-hint')) {
+        const ul = h.previousElementSibling as HTMLElement
+        h.hidden = false
+        h.hidden = ul.scrollHeight > ul.clientHeight + 1
+      }
+    })
+  }
+  window.addEventListener('resize', syncHints)
+  dialog.addEventListener('close', () => { window.removeEventListener('resize', syncHints) })
 
   /** A text field that looks like text until it is pointed at. */
   function field(value: string, placeholder: string, className = ''): HTMLInputElement {
@@ -250,7 +274,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
 
   /** The empty row at the end of a section: what is typed in it is a new
    *  entry, the next blank row opening under it. */
-  function blankRow(section: ListSection): HTMLElement {
+  function blankRow(section: ListSection, columns: string[]): HTMLElement {
     const li = el('li', 'pl-row pl-row-new')
     const main = el('div', 'pl-main')
     const input = field('', section.add, 'pl-name')
@@ -265,8 +289,10 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
       listOf.get(section.id)?.querySelector<HTMLInputElement>('.pl-row-new .pl-name')?.focus()
     }
     input.addEventListener('change', make)
-    const cells = columns.map((_, i) => (i === nameCol ? input : el('span', '')))
-    main.append(...cells)
+    // the blank field takes the width of every column from its own to the last:
+    // what it says is longer than a narrow cell
+    input.style.gridColumn = `${nameCol + 1} / ${columns.length + 1}`
+    main.append(...columns.slice(0, nameCol).map(() => el('span', '')), input)
     li.append(main)
     return li
   }
