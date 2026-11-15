@@ -289,6 +289,8 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
       listOf.get(section.id)?.querySelector<HTMLInputElement>('.pl-row-new .pl-name')?.focus()
     }
     input.addEventListener('change', make)
+    // Enter creates at once, without waiting for the field to be left
+    input.addEventListener('keydown', (event) => { if (event.key === 'Enter') make() })
     // the blank field takes the width of every column from its own to the last:
     // what it says is longer than a narrow cell
     input.style.gridColumn = `${nameCol + 1} / ${columns.length + 1}`

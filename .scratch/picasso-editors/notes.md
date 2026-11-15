@@ -210,3 +210,6 @@ is not merely ugly; it is invisible.
 | A rolled-up usage count | 330 — « 8 (+6) », wanting a legend of its own |
 | Past-midnight limits | unchanged, still its own slice |
 | Phone mode | nothing |
+| Team onto team by dragging | built as the « Add a member… » picker instead (a drag in the teams list is already reorder or merge); say if the drag is wanted |
+| Print of the prefix table | the legend chip carries the prefix with or without numbering; paper must honour it |
+| The merge dwell | built at 0.3 s, not 0.5 s (Julien, after the first hand trial) |

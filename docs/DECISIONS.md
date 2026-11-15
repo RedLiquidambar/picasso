@@ -3004,3 +3004,54 @@ les trois champs d'une ligne de Responsable ont chacun une largeur plancher et u
 plafond, et suivent le texte le plus long du camp (un rôle long se lit en entier) ;
 un conseil sous la liste des personnes (« glisser pour réordonner, fusionner deux
 personnes ou ajouter une personne à une équipe ») disparaît dès que la liste défile.
+
+## 2026-11-15 — Les trois éditeurs dédiés : écarts, renversements, risque accepté
+
+Cette entrée coiffe les entrées de la tranche (tickets 01 à 05, ci-dessus) ; le
+journal est `.scratch/picasso-editors/notes.md` (326–351). Ce qu'une reprise doit
+savoir *avant* de décider à nouveau :
+
+### Trois renversements
+
+- **`isTeam` renverse « avoir des membres fait de l'entrée une équipe de
+  responsables »** (2026-09-26). Cette règle ne peut pas exprimer une équipe
+  vide, et Julien veut qu'une équipe vidée reste une équipe — y compris quand on
+  supprime son dernier membre de la liste des personnes. Le drapeau décide ;
+  `upgradePlanning` lit `isTeam = members.length > 0` quand il manque (jamais
+  « faux », qui aurait rangé chaque Équipe Thème parmi les personnes), à toute
+  version, puisque aucune n'a changé.
+- **La règle du préfixe renverse la suppression de `blocks.ts`** (`prefix: c.numbering
+  ? c.prefix : null`) : préfixe et numérotation sont indépendants, d'où le tableau
+  à quatre cases — c'est la case « préfixe, pas de numérotation » qui compte : toute
+  boîte de la Catégorie porte une courte étiquette, et la pastille de la légende
+  devient lisible sans décompte. Les tests qui figeaient l'ancienne règle ont été
+  changés exprès, leurs titres nomment le renversement.
+- **La décision 102 — « aucune opération n'est réservée au pointeur » — est
+  *bornée*, non rompue.** Julien tranche qu'elle gouverne l'édition du planning,
+  non ces dialogues : la **fusion n'existe qu'au glisser**, sans équivalent clavier
+  (« Fusionner avec… » a été proposé puis écarté : deux chemins vers un acte
+  destructeur sans confirmation doublent la surface où l'atteindre par accident).
+  Le réordonnancement garde son jumeau clavier (flèches de ligne). Un lecteur qui
+  verrait une opération pointeur seule dans ces dialogues pourrait croire à une
+  dérive : c'est la portée écrite ici.
+
+### Un risque accepté, nommé comme tel
+
+**Une fusion ne demande pas de confirmation** (341). C'est le seul acte destructeur
+de l'application que rien ne confirme, armé en reposant 0,3 s sur une ligne en
+réordonnant. Le message transitoire (« X fusionnée dans Y — N activités
+réaffectées ») est **toute** l'atténuation ; il est donc *porteur*, non décoratif :
+si une tranche ultérieure le retire comme du bruit, le risque change de nature.
+L'annulation (une seule entrée) est le filet.
+
+### Écarts au ticket, tels que construits
+
+- Le délai de fusion est de **0,3 s** (0,5 s au ticket), à la main.
+- **Équipe sur équipe** : permis par le sélecteur « Ajouter un membre… » (qui
+  propose personnes et équipes), non par le glisser, qui y est déjà réordonner ou
+  fusionner.
+- La pastille d'une Catégorie montre son préfixe (cinq caractères au plus), et le
+  formulaire de numérotation est toujours là, grisé — le dialogue ne change pas de
+  hauteur.
+- Les listes s'éditent là où elles sont (ligne vide pour créer, ✕ et flèches sous
+  le pointeur) ; les Responsables sont un tableau à deux régions défilantes.

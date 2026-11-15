@@ -104,6 +104,13 @@ shift from one Day to the next. Planning-level fields exist too, and are
 what the metadata block shows (place, coach, theme…).
 _Avoid_: Column, property, custom field, metadata (that's one use of them)
 
+**Team of leaders** (« équipe de responsables », earlier « équipe de chefs »):
+a Responsible carrying `isTeam` — the flag decides, not the members, so an
+emptied team stays one. It lists people (and may list other teams) as `members`,
+and is edited in the Responsables dialog, in its own section. Never a
+participant **Team**, below.
+_Avoid_: Group, squad, "team" alone (it means the participant Team)
+
 **Team**:
 A named group of participants an Activity can be handed to — the Sunday
 dishes to "Lynx", Monday's to "Grizzly". A name and nothing else: no people

@@ -397,6 +397,25 @@ hors du Board, jamais dans une rangée de la page. Un message est **persistant**
 `messages.ts` (pur) décide lequel. Les avis du Board (une activité hors des
 heures) et ceux de l'historique y passent aussi.
 
+### La couture de la tranche des éditeurs : ce qu'un dépôt ferait
+
+Une seule couture pure nouvelle : `board/list-drop.ts`, `dropOnRow`. La ligne
+saisie, la hauteur du pointeur, les rectangles mesurés des lignes (chacune dans
+sa liste) et le temps que le pointeur a passé immobile y entrent ; en sortent
+*réordonner avant n*, *fusionner dans r*, *ajouter comme membre de r*, *refusé*
+ou *rien* — trois gestes de sens dans une seule fonction, comme
+`board/landing.ts` pour le plateau et `bloc-landing.ts` pour les blocs.
+
+Le délai (`MERGE_DWELL_MS`, 0,3 s) et la règle « un glisser rapide réordonne »
+**vivent dans la fonction**, non dans une minuterie du DOM : le DOM mesure et dit
+depuis combien de temps le pointeur repose sur une ligne qui *serait* une
+fusion (la fonction, appelée avec un délai infini, dit si la position seule le
+permet), puis la rappelle avec le vrai délai. Ce qu'un geste veut dire par sa
+position et sa durée est précisément ce qu'une lecture ne peut pas vérifier : il
+fallait un test. Le dialogue de liste (`chrome/list-dialog.ts`) n'en est que le
+peintre : anneau de sélection pour une fusion ou un ajout, anneau d'alarme et
+secousse pour un refus, ligne d'intervalle pour un réordonnancement.
+
 ### Les quatre coutures pures de la tranche du ruban
 
 - `keymap.ts` — une touche et les lettres tenues entrent, des intentions

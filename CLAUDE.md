@@ -181,6 +181,28 @@ reversal and survived); the log is `.scratch/picasso-ruban/notes.md` (decisions
 Julien's; the adapter in `main.ts` (drag, grips, notes focus, gate) is not
 testable without a browser.
 
+**The ninth slice is in** (on `main`, 2026-11-15): the three dedicated editors.
+« Responsables… », « Catégories… » and « Teams… » (the ruban's Activité group,
+the legend and responsibles blocs' pencils, the card's three `↗`, which commit
+and close the card first) open a modal list edited **where it stands**: every
+cell a field, a blank row at the end of each section to create, a ✕ and arrows
+under the pointer, a small « a ⇄ z » to sort the document itself, a ghost with
+the row's name flying with the pointer. One generic dialog (`chrome/list-dialog.ts`,
+a `ListKind` per list in `list-kinds.ts`), one undo entry per visit, one repaint
+at closure. **A drag that rests 0.3 s on another row of its list merges into
+it**, with no confirmation — a transient message is the whole mitigation; a
+person dropped on a team of responsibles joins it; the pure arithmetic is
+`board/list-drop.ts`. The Responsables are a table, people above and teams
+below, each scrolling under its header; the Catégories carry their prefix (five
+characters at most, shown in the swatch, **independent of the numbering** — it
+reverses the old suppression) and a form that never changes height; the counts
+(`view.responsibleCounts`, off by default) print on the responsibles bloc.
+**`Responsible.isTeam`** — the flag, not the members — reverses the 2026-09-26
+rule; no format version moved. The decisions are the 2026-11-15 entries of
+`docs/DECISIONS.md`, headed by the « Écarts » entry that names the reversals and
+the accepted risk; the log is `.scratch/picasso-editors/notes.md` (decisions
+326–351).
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -189,15 +211,14 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps.** The ruban slice is closed; what remains, roughly in order:
-**the three dedicated editors** (Responsible, Category, Team — the blocs' pencil
-buttons and the card's inert `↗` light together, and a Responsible minted from a
-cell or the card has no name), **past-midnight limits** (its own model and
-geometry slice, a format bump), **the activity library** (and its own Categories),
-**cross-document paste** — and after those, **print** when Julien calls for it
-(the paper's `place` and `order`), phone mode, PDF export, live collaboration, a
-« start a new planning from this one » flow, and « Mettre à jour » the day the
-Picasso keypair exists. The trees under `.scratch/` have the decision logs and
+**The next steps.** The editors slice is closed; what remains, roughly in order:
+**the activity library** (and its own Categories — its entries are only *deleted*
+with a Category today), **past-midnight limits** (its own model and geometry
+slice, a format bump), **cross-document paste** — and after those, **print** when
+Julien calls for it (the paper's `place` and `order`, the counts and the prefix
+table on paper), phone mode, PDF export, live collaboration, a « start a new
+planning from this one » flow, and « Mettre à jour » the day the Picasso keypair
+exists. The trees under `.scratch/` have the decision logs and
 their "Decided now, built later" tables: most of the above is already *designed*
 there, which is what a slice should read before re-deciding it.
 

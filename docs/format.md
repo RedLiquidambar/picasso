@@ -353,6 +353,9 @@ de qui a cliqué sur « imprimer ». Optionnel et **clairsemé** : le fichier
 ne stocke que les choix faits ; `resolveView` applique les valeurs par
 défaut à la lecture.
 
+- **Aucune version du format n'a bougé** pour `isTeam` ni pour `responsibleCounts` :
+  tous deux sont additifs et facultatifs, et un fichier qui n'en a pas s'ouvre tel
+  quel (`isTeam` est lu depuis `members` quand il manque).
 - `responsibleCounts` (booléen, absent = faux) : le bloc des responsables dit
   sur combien d'activités chaque entrée figure, en toutes lettres (« 0 activité »).
   C'est une donnée du document, non une préférence d'écran : le bloc s'imprime.
