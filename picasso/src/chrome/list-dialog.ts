@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// The Teams dialog (editors ticket 01): the camp's participant Teams as a
-// modal list — rename in place, add, delete, reorder by hand or by the icons,
-// sort, and merge one onto another by resting on it. The Tracks dialog's
+// A camp's list as a dialog (editors tickets 01, 02): the Teams, the
+// Categories — each a `ListKind` — as a modal list: rename in place, add,
+// delete, reorder by hand or by the icons, sort, and, where the kind allows,
+// merge one onto another by resting on it. The Tracks dialog's
 // session exactly: every verb writes at once, the board repaints once at
 // closure, and the visit is ONE undo entry (`beginMenu` / `endMenu`).
 //
@@ -13,13 +14,13 @@
 import { dropOnRow } from '../board/list-drop.ts'
 import type { ListRow, RowDrop } from '../board/list-drop.ts'
 import { t } from '../i18n.ts'
-import { mergeMessage, usageKey } from '../messages.ts'
+import { mergeMessage } from '../messages.ts'
 import type { Message } from '../messages.ts'
 import type { EditorStore } from '../store.ts'
 import { el } from './dom.ts'
 import type { Dialogs } from './dialogs.ts'
 
-export interface TeamsDialogHost {
+export interface ListHost {
   store: EditorStore
   dialogs: Dialogs
   say(message: Message): void
@@ -27,21 +28,51 @@ export interface TeamsDialogHost {
   visit(open: boolean): void
 }
 
+/** One entry of a list as the dialog shows it. */
+export interface ListItem { id: string; name: string }
+
+/** What a list is: its words and its verbs, written at once through the
+ *  store. The dialog is the same for all of them. */
+export interface ListKind {
+  /** The dialog's CSS class, the title, and the words of its buttons. */
+  className: string
+  title: string
+  add: string
+  remove: string
+  none: string
+  items(): ListItem[]
+  /** What a row says on the right: how many activities it is on. */
+  count(id: string): string
+  addItem(name: string): string | null
+  rename(id: string, name: string): boolean
+  removeItem(id: string): boolean
+  move(id: string, position: number): boolean
+  sort(): boolean
+  /** Present when one row may be merged into another (never for Categories). */
+  merge?: { do(loser: string, winner: string): boolean; usage(id: string): number }
+  /** The question before a delete: its title and what it will cost. */
+  removeTitle(name: string): string
+  removeText(id: string): string
+  /** Anything a row carries beyond its name, drawn before the count. */
+  decorate?(row: HTMLElement, item: ListItem, repaint: () => void): void
+}
+
 /** Pixels the pointer travels before a press becomes a drag. */
 const DRAG_SLOP = 4
 /** How often a resting pointer is asked again what its drop would be. */
 const REST_TICK_MS = 60
 
-const LIST = 'teams'
+const LIST = 'items'
 
-export function openTeamsDialog(host: TeamsDialogHost): void {
+export function openListDialog(host: ListHost, kind: ListKind): void {
   const { store, dialogs } = host
   const { newDialog, showDialog, ask } = dialogs
+  const merges = kind.merge !== undefined
   store.beginMenu()
   host.visit(true)
-  let selected: string | null = store.doc.teams[0]?.id ?? null
+  let selected: string | null = kind.items()[0]?.id ?? null
 
-  const dialog = newDialog('picasso-tracks-dialog picasso-teams-dialog')
+  const dialog = newDialog(`picasso-tracks-dialog picasso-teams-dialog ${kind.className}`)
   const icon = (glyph: string, tone: string, label: string): HTMLButtonElement => {
     const button = document.createElement('button')
     button.type = 'button'
@@ -51,8 +82,8 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
     button.setAttribute('aria-label', label)
     return button
   }
-  const add = icon('+', 'add', t('Add a team'))
-  const remove = icon('−', 'remove', t('Remove the team'))
+  const add = icon('+', 'add', kind.add)
+  const remove = icon('−', 'remove', kind.remove)
   const up = icon('▲', 'move', t('Move up'))
   const down = icon('▼', 'move', t('Move down'))
   const sort = document.createElement('button')
@@ -60,9 +91,9 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
   sort.className = 'picasso-teams-sort'
   sort.textContent = t('Sort alphabetically')
   const tools = el('div', 'picasso-tracks-tools')
-  tools.append(el('h2', 'picasso-tracks-title', t('Camp teams')), add, remove, up, down)
+  tools.append(el('h2', 'picasso-tracks-title', kind.title), add, remove, up, down)
   const list = el('ul', 'picasso-tracks-list picasso-teams-list')
-  const empty = el('p', 'picasso-tracks-hint', t('No teams yet.'))
+  const empty = el('p', 'picasso-tracks-hint', kind.none)
   const cancel = document.createElement('button')
   cancel.type = 'button'
   cancel.textContent = t('Cancel')
@@ -73,8 +104,7 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
   actions.append(sort, el('span', 'picasso-teams-spacer'), cancel, ok)
   dialog.append(tools, list, empty, actions)
 
-  const indexOf = (id: string | null) => store.doc.teams.findIndex((x) => x.id === id)
-  const countText = (id: string) => t(usageKey(store.teamUsage(id)), { n: String(store.teamUsage(id)) })
+  const indexOf = (id: string | null) => kind.items().findIndex((x) => x.id === id)
 
   /** The alarm ring and the shake, restarted. */
   const refuse = (node: HTMLElement): void => {
@@ -84,22 +114,20 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
   }
 
   function paint(): void {
-    const teams = store.doc.teams
+    const teams = kind.items()
     if (indexOf(selected) < 0) selected = teams[0]?.id ?? null
     list.replaceChildren()
     for (const team of teams) {
       const row = el('li', team.id === selected ? 'picasso-tracks-row picasso-tracks-on' : 'picasso-tracks-row')
-      row.dataset.teamId = team.id
-      row.append(
-        el('span', 'picasso-tracks-grip', '⠿'),
-        el('span', 'picasso-tracks-name', team.name),
-        el('span', 'picasso-teams-count', countText(team.id)),
-      )
+      row.dataset.itemId = team.id
+      row.append(el('span', 'picasso-tracks-grip', '⠿'))
+      kind.decorate?.(row, team, paint)
+      row.append(el('span', 'picasso-tracks-name', team.name), el('span', 'picasso-teams-count', kind.count(team.id)))
       // the rows stay where they are: replacing them would swallow the
       // double-click that follows
       row.addEventListener('click', () => {
         selected = team.id
-        for (const r of list.children) r.classList.toggle('picasso-tracks-on', (r as HTMLElement).dataset.teamId === team.id)
+        for (const r of list.children) r.classList.toggle('picasso-tracks-on', (r as HTMLElement).dataset.itemId === team.id)
         syncTools()
       })
       row.addEventListener('dblclick', () => { selected = team.id; paint(); rename(team.id) })
@@ -111,7 +139,7 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
   }
 
   function syncTools(): void {
-    const teams = store.doc.teams
+    const teams = kind.items()
     const at = indexOf(selected)
     remove.disabled = selected === null
     up.disabled = at <= 0
@@ -153,10 +181,10 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
   }
 
   function rename(id: string): void {
-    const name = list.querySelector<HTMLElement>(`[data-team-id="${CSS.escape(id)}"] .picasso-tracks-name`)
-    const team = store.doc.teams.find((x) => x.id === id)
+    const name = list.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"] .picasso-tracks-name`)
+    const team = kind.items().find((x) => x.id === id)
     if (name === null || team === undefined) return
-    typeName(name, team.name, (value) => value === team.name || store.renameTeam(id, value))
+    typeName(name, team.name, (value) => value === team.name || kind.rename(id, value))
   }
 
   add.addEventListener('click', () => {
@@ -167,7 +195,7 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
     empty.hidden = true
     row.scrollIntoView({ block: 'nearest' })
     typeName(name, '', (value) => {
-      const id = store.addTeam(value)
+      const id = kind.addItem(value)
       if (id === null) return false
       selected = id
       return true
@@ -176,22 +204,19 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
 
   remove.addEventListener('click', () => {
     const id = selected
-    const team = store.doc.teams.find((x) => x.id === id)
+    const team = kind.items().find((x) => x.id === id)
     if (id === null || team === undefined) return
     const at = indexOf(id)
     const go = (): void => {
-      if (!store.removeTeam(id)) return
-      selected = store.doc.teams[Math.min(at, store.doc.teams.length - 1)]?.id ?? null
+      if (!kind.removeItem(id)) return
+      selected = kind.items()[Math.min(at, kind.items().length - 1)]?.id ?? null
       paint()
     }
-    const held = store.teamUsage(id)
-    ask(t('Remove the team “{name}”?', { name: team.name }),
-      held === 0 ? t('This team is on no activity.') : held === 1 ? t('This team is on 1 activity, which loses it.') : t('This team is on {n} activities, which lose it.', { n: String(held) }),
-      t('Remove'), go)
+    ask(kind.removeTitle(team.name), kind.removeText(id), t('Remove'), go)
   })
-  up.addEventListener('click', () => { if (selected !== null) { store.moveTeam(selected, indexOf(selected) - 1); paint() } })
-  down.addEventListener('click', () => { if (selected !== null) { store.moveTeam(selected, indexOf(selected) + 1); paint() } })
-  sort.addEventListener('click', () => { store.sortTeams(); paint() })
+  up.addEventListener('click', () => { if (selected !== null) { kind.move(selected, indexOf(selected) - 1); paint() } })
+  down.addEventListener('click', () => { if (selected !== null) { kind.move(selected, indexOf(selected) + 1); paint() } })
+  sort.addEventListener('click', () => { kind.sort(); paint() })
 
   // ── the drag ─────────────────────────────────────────────────────────────
   // A press commits nothing until the hand has travelled; then the pointer is
@@ -205,9 +230,9 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
   let ticker: number | null = null
 
   const measured = (): ListRow[] =>
-    [...list.querySelectorAll<HTMLElement>('[data-team-id]')].map((row) => {
+    [...list.querySelectorAll<HTMLElement>('[data-item-id]')].map((row) => {
       const box = row.getBoundingClientRect()
-      return { id: row.dataset.teamId!, list: LIST, top: box.top, bottom: box.bottom }
+      return { id: row.dataset.itemId!, list: LIST, top: box.top, bottom: box.bottom }
     })
 
   function dropAt(grabbed: string, y: number): RowDrop {
@@ -215,29 +240,31 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
     const held = rows.find((r) => r.id === grabbed)
     if (held === undefined) return { kind: 'nothing' }
     // is the point merge-eligible by position alone? if so, how long has it rested there
-    const would = dropOnRow(held, y, rows, Infinity, { merge: true })
+    const would = dropOnRow(held, y, rows, Infinity, { merge: merges })
     if (would.kind === 'merge') {
       if (rest === null || rest.into !== would.into) rest = { into: would.into, since: performance.now() }
     } else rest = null
-    return dropOnRow(held, y, rows, rest === null ? 0 : performance.now() - rest.since, { merge: true })
+    return dropOnRow(held, y, rows, rest === null ? 0 : performance.now() - rest.since, { merge: merges })
   }
 
   function show(drop: RowDrop): void {
-    for (const row of list.querySelectorAll<HTMLElement>('[data-team-id]')) {
+    for (const row of list.querySelectorAll<HTMLElement>('[data-item-id]')) {
       row.classList.remove('picasso-list-gap-before', 'picasso-list-gap-after', 'picasso-list-ring')
     }
     if (press === null) return
-    const others = [...list.querySelectorAll<HTMLElement>('[data-team-id]')].filter((r) => r.dataset.teamId !== press!.id)
+    const others = [...list.querySelectorAll<HTMLElement>('[data-item-id]')].filter((r) => r.dataset.itemId !== press!.id)
     if (drop.kind === 'reorder') {
       if (drop.index < others.length) others[drop.index].classList.add('picasso-list-gap-before')
       else if (others.length > 0) others[others.length - 1].classList.add('picasso-list-gap-after')
     } else if (drop.kind === 'merge') {
-      list.querySelector<HTMLElement>(`[data-team-id="${CSS.escape(drop.into)}"]`)?.classList.add('picasso-list-ring')
+      list.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(drop.into)}"]`)?.classList.add('picasso-list-ring')
     }
   }
 
   function beginPress(event: PointerEvent, id: string, row: HTMLElement): void {
     if (event.button !== 0 || press !== null) return
+    // a control inside the row (a swatch) is pressed, not dragged
+    if ((event.target as HTMLElement).closest('[data-nodrag]') !== null) return
     press = { id, row, x: event.clientX, y: event.clientY, pointerId: event.pointerId, started: false }
     row.setPointerCapture(event.pointerId)
     row.addEventListener('pointermove', onMove)
@@ -285,12 +312,12 @@ export function openTeamsDialog(host: TeamsDialogHost): void {
   function onCancel(): void { endPress(); paint() }
 
   function apply(id: string, drop: RowDrop): void {
-    const team = store.doc.teams.find((x) => x.id === id)
-    if (drop.kind === 'reorder') store.moveTeam(id, drop.index)
-    else if (drop.kind === 'merge' && team !== undefined) {
-      const winner = store.doc.teams.find((x) => x.id === drop.into)
-      const held = store.teamUsage(id)
-      if (winner !== undefined && store.mergeTeam(id, drop.into)) {
+    const team = kind.items().find((x) => x.id === id)
+    if (drop.kind === 'reorder') kind.move(id, drop.index)
+    else if (drop.kind === 'merge' && kind.merge !== undefined && team !== undefined) {
+      const winner = kind.items().find((x) => x.id === drop.into)
+      const held = kind.merge.usage(id)
+      if (winner !== undefined && kind.merge.do(id, drop.into)) {
         selected = drop.into
         host.say(mergeMessage(team.name, winner.name, held))
       }

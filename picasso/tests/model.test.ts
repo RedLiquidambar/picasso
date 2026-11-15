@@ -1878,3 +1878,52 @@ test('moveTeam and sortTeams reorder the document; teamNameTaken is exact', () =
   assert.equal(teamNameTaken(doc, 'élans'), false)
   assert.equal(teamNameTaken(doc, 'Élans', e), false, 'a Team does not clash with itself')
 })
+
+import {
+  CATEGORY_PALETTE, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor,
+  removeCategory, sortCategories,
+} from '../src/model.ts'
+
+test('removeCategory clears its activities and deletes its library entries, and only those', () => {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  doc = addCategory(addCategory(doc, { id: 'jeu', name: 'Jeu', color: '#d9534f', numbering: { strategy: 'day-number', scope: 'day' } }),
+    { id: 'repas', name: 'Repas', color: '#37b26c' })
+  const at = (label: string, start: string, end: string, categoryId: string) => {
+    doc = addActivity(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start, end, label, categoryId })
+  }
+  at('a', '09:00', '10:00', 'jeu')
+  at('b', '10:00', '11:00', 'repas')
+  doc = addLibraryEntry(doc, { label: 'Grand jeu', categoryId: 'jeu', defaultDurationMinutes: 60 })
+  doc = addLibraryEntry(doc, { label: 'Dîner', categoryId: 'repas', defaultDurationMinutes: 60 })
+  assert.equal(categoryUsage(doc, 'jeu'), 1)
+  assert.equal(categoryLibraryCount(doc, 'jeu'), 1)
+  const out = removeCategory(doc, 'jeu')
+  assert.deepEqual(out.categories.map((c) => c.id), ['repas'])
+  assert.equal(out.activities[0].categoryId, undefined)
+  assert.equal('categoryId' in out.activities[0], false)
+  assert.equal(out.activities[1].categoryId, 'repas')
+  assert.deepEqual(out.library.map((e) => e.label), ['Dîner'])
+  assert.equal(validatePlanning(out).ok, true)
+  assert.throws(() => removeCategory(doc, 'nope'))
+})
+
+test('a new Category takes the next unused palette colour, and the palette goes round', () => {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  assert.equal(nextCategoryColor(doc), CATEGORY_PALETTE[0])
+  doc = addCategory(doc, { id: 'a', name: 'A', color: CATEGORY_PALETTE[0].toUpperCase() })
+  doc = addCategory(doc, { id: 'b', name: 'B', color: '#123456' })
+  assert.equal(nextCategoryColor(doc), CATEGORY_PALETTE[1])
+  CATEGORY_PALETTE.forEach((c, i) => { doc = addCategory(doc, { id: `p${i}`, name: `P${i}`, color: c }) })
+  assert.equal(nextCategoryColor(doc), CATEGORY_PALETTE[doc.categories.length % CATEGORY_PALETTE.length])
+})
+
+test('moveCategory and sortCategories reorder the document; categoryNameTaken is exact', () => {
+  let doc = createPlanning('Camp', { dayCount: 1 })
+  for (const [id, name] of [['z', 'Zen'], ['a', 'Atelier'], ['e', 'Éveil']]) doc = addCategory(doc, { id, name, color: '#000000' })
+  assert.deepEqual(moveCategory(doc, 'z', 2).categories.map((c) => c.id), ['a', 'e', 'z'])
+  assert.throws(() => moveCategory(doc, 'z', 3))
+  assert.deepEqual(sortCategories(doc).categories.map((c) => c.id), ['a', 'e', 'z'])
+  assert.equal(categoryNameTaken(doc, 'Zen'), true)
+  assert.equal(categoryNameTaken(doc, 'zen'), false)
+  assert.equal(categoryNameTaken(doc, 'Zen', 'z'), false)
+})

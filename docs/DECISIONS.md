@@ -2883,3 +2883,21 @@ qu'une reprise pourrait contredire :
   du pointeur à l'arrêt ; celui des Pistes reste en `draggable`.
 - `list-drop.ts` sait déjà *ajouter comme membre* et *refuser* : le ticket demande
   l'arithmétique complète, les tickets suivants n'activent que leurs cas.
+
+## 2026-11-15 — Les éditeurs dédiés : l'éditeur de catégories (ticket 02)
+
+Journal : `.scratch/picasso-editors/notes.md` (332, 333, 348, 351).
+
+- **Un dialogue de liste, deux sortes** : `chrome/list-dialog.ts` est le dialogue
+  des Teams du ticket 01 rendu générique (`ListKind` : ses mots, ses verbes sur
+  le store) ; `chrome/list-kinds.ts` dit ce qu'est une équipe et ce qu'est une
+  catégorie. Le ticket 04 y ajoutera les Responsables.
+- **Pas de fusion pour une Catégorie** (333) : `ListKind.merge` est absent, et
+  `dropOnRow` est appelé avec `merge: false` — le glisser ne fait que réordonner.
+- **`removeCategory` cascade** (332) : les activités perdent leur Catégorie (donc
+  couleur et numéro), les entrées de bibliothèque qui la nomment disparaissent ;
+  l'avertissement donne les deux comptes.
+- **La palette** (`CATEGORY_PALETTE`, douze couleurs) est dans le modèle : une
+  nouvelle Catégorie prend la première non portée, puis la palette recommence
+  (351). Le store n'écrit qu'une couleur `#rrggbb` ; aucune n'est refusée pour
+  son contraste, la pastille montre l'encre que `inkOn` calcule.

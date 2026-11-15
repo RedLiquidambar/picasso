@@ -58,6 +58,7 @@ import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderFie
 import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
 import type { StepLabel } from './steps.ts'
+import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
 import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
@@ -343,6 +344,19 @@ export interface EditorStore {
   mergeTeam(loserId: string, winnerId: string): boolean
   /** How many activities hold a Team, directly. */
   teamUsage(teamId: string): number
+  /** The Categories dialog's verbs (editors ticket 02), as the Teams': an
+   *  empty or exactly-taken name is refused. A new Category takes the next
+   *  unused palette colour. */
+  addCategory(name: string): string | null
+  renameCategory(categoryId: string, name: string): boolean
+  /** Any CSS colour in `#rrggbb` form: none is refused. */
+  recolorCategory(categoryId: string, color: string): boolean
+  /** Remove a Category; its activities lose it, its library entries go. */
+  removeCategory(categoryId: string): boolean
+  moveCategory(categoryId: string, position: number): boolean
+  sortCategories(): boolean
+  categoryUsage(categoryId: string): number
+  categoryLibraryCount(categoryId: string): number
   /** Hide (`hidden`) or show a Track on one Day, as ONE undo entry, none when
    *  nothing changes. What sits on the Track stays in the document. Hiding the
    *  last Track a Day shows is refused: there is always at least one. */
@@ -1283,6 +1297,46 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     teamUsage(teamId) {
       return teamUsage(current, teamId)
+    },
+
+    addCategory(name) {
+      if (!canEdit() || name === '' || categoryNameTaken(current, name)) return null
+      const id = crypto.randomUUID()
+      commit(addCategory(current, { id, name, color: nextCategoryColor(current) }), selection)
+      return id
+    },
+
+    renameCategory(categoryId, name) {
+      if (!canEdit() || name === '' || categoryNameTaken(current, name, categoryId)) return false
+      return commitChange(() => updateCategory(current, categoryId, { name })) !== 'missing'
+    },
+
+    recolorCategory(categoryId, color) {
+      if (!canEdit() || !/^#[0-9a-f]{6}$/i.test(color)) return false
+      return commitChange(() => updateCategory(current, categoryId, { color })) !== 'missing'
+    },
+
+    removeCategory(categoryId) {
+      if (!canEdit()) return false
+      return commitChange(() => removeCategory(current, categoryId)) === 'changed'
+    },
+
+    moveCategory(categoryId, position) {
+      if (!canEdit()) return false
+      return commitChange(() => moveCategory(current, categoryId, position)) === 'changed'
+    },
+
+    sortCategories() {
+      if (!canEdit()) return false
+      return commitChange(() => sortCategories(current)) === 'changed'
+    },
+
+    categoryUsage(categoryId) {
+      return categoryUsage(current, categoryId)
+    },
+
+    categoryLibraryCount(categoryId) {
+      return categoryLibraryCount(current, categoryId)
     },
 
     setTrackHidden(trackId, dayId, hidden) {

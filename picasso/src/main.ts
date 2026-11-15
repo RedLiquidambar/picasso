@@ -20,7 +20,8 @@ import { createGeneral } from './chrome/general.ts'
 import { createHelp } from './chrome/help.ts'
 import { createMessages } from './chrome/messages.ts'
 import { boardNotices, saveFailure, saveMessage } from './messages.ts'
-import { openTeamsDialog } from './chrome/teams-dialog.ts'
+import { openCategoriesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
+import type { ListHost } from './chrome/list-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
@@ -1030,11 +1031,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     showDialog(dialog)
   }
 
-  /** The Teams dialog, a visit of the same kind as the Tracks': the board is
+  /** The Teams and Categories dialogs, a visit of the same kind as the Tracks': the board is
    *  held until it closes, and then repaints once. */
-  function openTeams(): void {
+  function openList(open: (host: ListHost) => void): void {
     if (store.mode !== 'edit' || visitOpen) return
-    openTeamsDialog({
+    open({
       store, dialogs: { newDialog, showDialog, ask }, say: (message) => { messages.say(message) },
       visit: (open) => { visitOpen = open; if (!open) render() },
     })
@@ -2290,7 +2291,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'history': historyUi.toggle(); break
       case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
       case 'tracks-dialog': openTracksDialog(); break
-      case 'teams': openTeams(); break
+      case 'teams': openList(openTeamsDialog); break
+      case 'categories': openList(openCategoriesDialog); break
       case 'start-date': general.startDate(); break
       case 'hours': general.hours(); break
       case 'day-count': general.days(); break

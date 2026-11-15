@@ -404,6 +404,73 @@ export function updateCategory(
   }
 }
 
+/** The colours a Category is offered, in the order a new one takes them. No
+ *  colour is ever refused — `inkOn` reads on any — these are only the ones
+ *  worth offering (editors notes 348). */
+export const CATEGORY_PALETTE = [
+  '#d9534f', '#e8833a', '#f0c040', '#8cc152', '#37b26c', '#2fb8b0',
+  '#4a9fe0', '#5b6fd6', '#8e5bd0', '#c95bb5', '#8b6b4a', '#7b8794',
+] as const
+
+/** The first palette colour no Category wears yet; once all are worn, the
+ *  palette goes round again (notes 351). */
+export function nextCategoryColor(doc: PlanningDoc): string {
+  const worn = new Set(doc.categories.map((c) => c.color.toLowerCase()))
+  return CATEGORY_PALETTE.find((c) => !worn.has(c)) ?? CATEGORY_PALETTE[doc.categories.length % CATEGORY_PALETTE.length]
+}
+
+/** Remove a Category. It cascades, as every remove here does (notes 332):
+ *  each Activity of it loses its Category — its colour and its number with
+ *  it — and every library entry naming it goes, its `categoryId` being
+ *  required. A UI counts both with `categoryUsage` and `categoryLibraryCount`
+ *  first. */
+export function removeCategory(doc: PlanningDoc, categoryId: string): PlanningDoc {
+  checkCategory(doc, categoryId)
+  return {
+    ...doc,
+    categories: doc.categories.filter((c) => c.id !== categoryId),
+    library: doc.library.filter((e) => e.categoryId !== categoryId),
+    activities: doc.activities.map((a) => {
+      if (a.categoryId !== categoryId) return a
+      const next = { ...a }
+      delete next.categoryId
+      return next
+    }),
+  }
+}
+
+/** Move a Category to `position` in the legend's order. */
+export function moveCategory(doc: PlanningDoc, categoryId: string, position: number): PlanningDoc {
+  checkCategory(doc, categoryId)
+  if (!Number.isInteger(position) || position < 0 || position > doc.categories.length - 1) {
+    throw new Error(`picasso model: no position ${position} among ${doc.categories.length} Categories`)
+  }
+  const categories = [...doc.categories]
+  const [moved] = categories.splice(categories.findIndex((c) => c.id === categoryId), 1)
+  categories.splice(position, 0, moved)
+  return { ...doc, categories }
+}
+
+/** The Categories in alphabetical order, in the document itself. */
+export function sortCategories(doc: PlanningDoc): PlanningDoc {
+  return { ...doc, categories: [...doc.categories].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })) }
+}
+
+/** How many Activities are of this Category. */
+export function categoryUsage(doc: PlanningDoc, categoryId: string): number {
+  return doc.activities.filter((a) => a.categoryId === categoryId).length
+}
+
+/** How many library entries name this Category. */
+export function categoryLibraryCount(doc: PlanningDoc, categoryId: string): number {
+  return doc.library.filter((e) => e.categoryId === categoryId).length
+}
+
+/** True when another Category already has exactly this name. */
+export function categoryNameTaken(doc: PlanningDoc, name: string, except?: string): boolean {
+  return doc.categories.some((c) => c.id !== except && c.name === name)
+}
+
 /** Set the label of every listed Activity. An empty label is legal (it is
  *  how a deliberately unnamed activity is made). One pass; an unknown id
  *  throws and nothing changes; an empty list returns the document as is. */

@@ -180,3 +180,29 @@ test('Cancel takes a Teams visit back, and Lecture refuses every Teams verb', ()
   assert.equal(reading.addTeam('Lynx'), null)
   assert.equal(reading.sortTeams(), false)
 })
+
+test('the Categories verbs: a new one is coloured, names are exact, delete cascades, a visit is ONE entry', () => {
+  const { doc } = fixture()
+  const store = createStore(doc, 'edit')
+  store.beginMenu()
+  const jeu = store.addCategory('Jeu')!
+  const repas = store.addCategory('Repas')!
+  assert.notEqual(store.doc.categories[0].color, store.doc.categories[1].color)
+  assert.equal(store.addCategory('Jeu'), null)
+  assert.equal(store.addCategory(''), null)
+  assert.equal(store.renameCategory(repas, 'Jeu'), false)
+  assert.equal(store.recolorCategory(repas, 'rouge'), false, 'only a #rrggbb colour is written')
+  assert.equal(store.recolorCategory(repas, '#123456'), true)
+  assert.equal(store.moveCategory(repas, 0), true)
+  assert.equal(store.sortCategories(), true)
+  assert.deepEqual(store.doc.categories.map((c) => c.id), [jeu, repas])
+  store.endMenu()
+  assert.equal(undos(store), 1)
+  assert.equal(store.doc.categories.length, 0)
+  // the cascade
+  const s2 = createStore(doc, 'edit')
+  const cat = s2.addCategory('Jeu')!
+  assert.equal(s2.removeCategory(cat), true)
+  assert.equal(s2.categoryUsage(cat), 0)
+  assert.equal(createStore(doc, 'show').addCategory('Jeu'), null)
+})
