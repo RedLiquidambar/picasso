@@ -1948,7 +1948,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheet .board-blocks-bottom { height: var(--panel-h, 6em); }
 .sheet .board-blocks-left,
 .sheet .board-blocks-right { max-height: none; }
-.sheet .board-block[draggable="true"] { cursor: grab; }
+.sheet .board-block-head[draggable="true"] { cursor: grab; }
 .sheet .board {
   --u: calc(12.8px * var(--sheet-scale, 1));
   --px: calc(1px * var(--sheet-scale, 1));

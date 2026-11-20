@@ -78,7 +78,7 @@ function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, fur
   const slice = sliceLayout(layout, sheet)
   const frame = paintBoard(sheet.axes === 0 ? { ...slice, axisWidth: 0 } : slice, { mode: 'show' })
   dress(frame, sheet)
-  if (movable) for (const bloc of frame.querySelectorAll<HTMLElement>('.board-block')) bloc.draggable = true
+  if (movable) for (const head of frame.querySelectorAll<HTMLElement>('.board-block-head')) head.draggable = true
   content.append(frame)
   if (furniture.header !== null) node.append(band('head', furniture.header))
   node.append(content)

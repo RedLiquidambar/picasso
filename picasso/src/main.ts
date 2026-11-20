@@ -2399,12 +2399,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // panel of the edge nearest the drop — or in the tray, which removes it from
     // the paper: the same store action as « Retirer du papier » (notes 379)
     scroll.addEventListener('dragstart', (event) => {
-      const bloc = (event.target instanceof Element ? event.target.closest<HTMLElement>('.board-block') : null)?.dataset.bloc
+      // only the title is the handle: a drag that starts in a bloc's text is a text selection
+      if (!(event.target instanceof Element) || event.target.closest('.board-block-head') === null) return
+      const bloc = event.target.closest<HTMLElement>('.board-block')?.dataset.bloc
       if (bloc === undefined) return
       event.dataTransfer?.setData('text/x-picasso-bloc', bloc)
       draggedBloc = bloc as ViewBlock
     })
-    scroll.addEventListener('dragend', () => { draggedBloc = null })
+    const clearOver = (): void => { for (const other of scroll.querySelectorAll('.sheet-over')) other.classList.remove('sheet-over') }
+    scroll.addEventListener('dragend', () => { draggedBloc = null; clearOver() })
     scroll.addEventListener('dragover', (event) => {
       if (draggedBloc === null) return
       const sheet = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet') : null
@@ -2414,6 +2417,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       sheet.classList.add('sheet-over')
     })
     scroll.addEventListener('drop', (event) => {
+      clearOver()
       const sheet = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet') : null
       const block = draggedBloc
       draggedBloc = null

@@ -13,7 +13,7 @@
 // as it was designed (notes 356, 357).
 
 import type { MarginSide, Orientation, PaperSize, ResolvedPaper, ResolvedPrint, ViewBlock } from '../model.ts'
-import { MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, SCALE_RANGE } from '../model.ts'
+import { MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, SCALE_RANGE, VIEW_BLOCKS } from '../model.ts'
 import { t } from '../i18n.ts'
 import { BLOCK_NAMES } from '../menu.ts'
 import { el } from './dom.ts'
@@ -180,7 +180,7 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
       event.preventDefault()
       tray.classList.remove('print-tray-over')
       const block = event.dataTransfer?.getData('text/x-picasso-bloc')
-      if (block !== undefined && block in BLOCK_NAMES) host.dropOnTray(block as ViewBlock)
+      if (block !== undefined && (VIEW_BLOCKS as readonly string[]).includes(block)) host.dropOnTray(block as ViewBlock)
     })
   }
   section('Not printed', tray)

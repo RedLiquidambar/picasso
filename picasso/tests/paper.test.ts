@@ -225,3 +225,10 @@ test('a paper place outside the four is refused, and a hand-edited one is report
   const bad = { ...doc(), view: { blocks: { legend: { paperPlace: 'middle' } } } }
   assert.deepEqual(validatePlanning(bad).problems.map((p) => p.path), ['view.blocks.legend.paperPlace'])
 })
+
+test('dropping a bloc on the panel it already holds writes nothing', () => {
+  const base = doc()
+  const onPaper = placeOnPaper(base, 'legend', 'bottom')
+  assert.equal(onPaper, base)
+  assert.equal(createStore(base, 'edit').placeBlocOnPaper('legend', 'bottom'), false)
+})

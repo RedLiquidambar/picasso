@@ -266,7 +266,10 @@ export function unusedBlocs(doc: PlanningDoc): ViewBlock[] {
  *  first sheet only — the safer default — and one that already prints keeps the
  *  sheets it was on. One change, so one undo entry. */
 export function placeOnPaper(doc: PlanningDoc, block: ViewBlock, place: BlockPlace): PlanningDoc {
-  const held = resolveView(doc).blocks[block].printOn
+  const now = resolveView(doc).blocks[block]
+  const held = now.printOn
+  // already there: nothing to write, so no undo entry and no dirty file
+  if (held !== 'none' && now.paperPlace === place) return doc
   return setBlockView(doc, block, { paperPlace: place, printOn: held === 'none' ? 'first-page' : held })
 }
 
