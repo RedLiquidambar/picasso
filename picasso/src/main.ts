@@ -39,7 +39,7 @@ import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import { paintSheets } from './board/paint-sheets.ts'
 import { paperMillimetres } from './model.ts'
-import { PX_PER_U, edgeDrop, furnitureOf, planSheets, panelSizeU } from './board/print.ts'
+import { PX_PER_U, edgeDrop, furnitureOf, miniRects, planSheets, panelSizeU } from './board/print.ts'
 import { paintPrintPanel } from './chrome/print-panel.ts'
 import { createSlotEditor } from './chrome/slot-editor.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
@@ -2422,8 +2422,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const { width: pw, height: ph } = paperMillimetres(paper)
     plan.sheets.forEach((sheet) => {
       // the annexe is just « A »: its name is too wide for a small sheet
-      const label = sheet.annexe === true ? 'A' : String(sheet.index + 1)
-      const thumb = el('button', 'sheets-thumb', label) as HTMLButtonElement
+      const thumb = el('button', 'sheets-thumb', sheet.annexe === true ? 'A' : '') as HTMLButtonElement
+      // the sheet as its activities and nothing else: its number is in the tooltip
+      for (const r of miniRects(sheetLayout, sheet)) {
+        const mark = el('span', 'sheets-mini')
+        mark.style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%;background:${r.color ?? '#b9b5ac'}`
+        thumb.append(mark)
+      }
       thumb.type = 'button'
       thumb.style.aspectRatio = `${pw} / ${ph}`
       thumb.dataset.sheet = String(sheet.index)

@@ -344,3 +344,24 @@ export function edgeDrop(x: number, y: number, width: number, height: number): B
   const distances: [BlockPlace, number][] = [['left', x], ['right', width - x], ['top', y], ['bottom', height - y]]
   return distances.reduce((best, d) => (d[1] < best[1] ? d : best))[0]
 }
+
+/** One activity of a sheet as a rectangle of the sheet, each side a fraction from
+ *  0 to 1 of the planning's width or height on it, and the colour it is drawn in
+ *  (null for the neutral one). */
+export interface MiniRect { x: number; y: number; w: number; h: number; color: string | null }
+
+/** The activities of one sheet as rectangles — and nothing else — for the small
+ *  picture of the sheet in the aperçu's row of pages. Columns are drawn of equal
+ *  width: it is a schematic, not a scale drawing. The annexe has none. */
+export function miniRects(layout: BoardLayout, sheet: Sheet): MiniRect[] {
+  const slice = sliceLayout(layout, sheet)
+  const columns = slice.columns.length
+  if (columns === 0 || slice.spanMinutes <= 0) return []
+  return slice.boxes.map((box) => ({
+    x: (box.column + (box.span * box.lane) / box.lanes) / columns,
+    w: box.span / box.lanes / columns,
+    y: box.offset / slice.spanMinutes,
+    h: box.height / slice.spanMinutes,
+    color: box.color,
+  }))
+}

@@ -362,7 +362,7 @@ test('a band switched off is null, and the other is untouched', () => {
 // ── the blocs on paper (ticket 05) ──
 
 import { carriedOn, panelReserve, DEFAULT_SIDE_PANEL_U } from '../src/board/print.ts'
-import { addCategory, setBlockView } from '../src/model.ts'
+import { addAnnexe, addCategory, setBlockView } from '../src/model.ts'
 
 /** A camp with a used Category, so that the legend has something to say. */
 function withLegend(days: number) {
@@ -499,4 +499,43 @@ test('a side panel on the first sheet only keeps its room down the first group, 
 test('a panel is empty on a sheet that carries nothing, and a sheet with no bloc keeps no room', () => {
   const none = layoutPaper(setBlockView(withLegend(1), 'legend', { printOn: 'none' }))
   assert.deepEqual(planSheets(none, DEFAULT_PAPER, CH, settings()).sheets[0].panels, [])
+})
+
+// ── the small picture of a sheet ──
+
+import { miniRects } from '../src/board/print.ts'
+
+test('a sheet in miniature is its activities as rectangles, each side a fraction of the sheet', () => {
+  let doc = camp(2, ['A', 'B'], '2026-07-06')
+  ;[doc] = place(doc, { dayId: doc.days[1].id, trackId: doc.tracks[1].id, start: '07:00', end: '15:00', label: 'Half' })
+  const layout = layoutBoard(doc, PAPER)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings({ scale: 40 }))
+  const rects = miniRects(layout, p.sheets[0])
+  assert.equal(rects.length, 1)
+  const [r] = rects
+  // the last of four columns, from the top, for half of the sixteen hours
+  assert.equal(r.x, 0.75)
+  assert.equal(r.w, 0.25)
+  assert.equal(r.y, 0)
+  assert.equal(r.h, 0.5)
+  for (const v of [r.x, r.y, r.w, r.h]) assert.ok(v >= 0 && v <= 1)
+})
+
+test('overlapping activities share their column by lane, and a clipped one is cut at the sheet', () => {
+  let doc = camp(1, ['A'], '2026-07-06')
+  ;[doc] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '11:00', label: 'One' })
+  ;[doc] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '10:00', end: '12:00', label: 'Two' })
+  const layout = layoutBoard(doc, PAPER)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings({ scale: 40 }))
+  const rects = miniRects(layout, p.sheets[0])
+  assert.deepEqual(rects.map((r) => [r.x, r.w]).sort(), [[0, 0.5], [0.5, 0.5]])
+  const tall = planSheets(layout, DEFAULT_PAPER, CH, settings({ scale: 100 }))
+  for (const sheet of tall.sheets) for (const r of miniRects(layout, sheet)) assert.ok(r.y >= 0 && r.y + r.h <= 1 + 1e-9)
+})
+
+test('a sheet with nothing on it, and the annexe, have no rectangles', () => {
+  const layout = layoutBoard(addAnnexe(camp(1, ['A'], '2026-07-06')), PAPER)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings({ scale: 100, annexe: { blocs: {} } }))
+  assert.deepEqual(miniRects(layout, p.sheets[0]), [])
+  assert.deepEqual(miniRects(layout, p.sheets[p.sheets.length - 1]), [])
 })

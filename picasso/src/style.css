@@ -2211,6 +2211,8 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   flex: none; height: 3.1rem; padding: 0 0.3rem; min-width: 2.2rem; font: inherit; font-size: var(--fs-sm); color: #1d1c1a;
   background: #ffffff; border: 1px solid var(--day-edge); border-radius: 2px; cursor: pointer;
 }
+.sheets-thumb { position: relative; overflow: hidden; }
+.sheets-mini { position: absolute; min-height: 1px; min-width: 1px; }
 .sheets-thumb-on { border-color: #2f6fd0; box-shadow: 0 0 0 2px rgb(47 111 208 / 0.45); font-weight: 700; }
 .sheets-thumb:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--day-edge) 60%, transparent); }
 .sheets-zoombox { flex: none; display: grid; gap: 0.2rem; justify-items: end; }
