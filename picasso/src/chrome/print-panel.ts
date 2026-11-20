@@ -30,6 +30,10 @@ export interface PrintPanelHost {
   /** True when « échelle des jours » is the cause: neither fit is on. */
   scaleTyped: boolean
   editing: boolean
+  /** Whether there is an annexe sheet, and the two things to do about it. */
+  hasAnnexe: boolean
+  addAnnexe(): void
+  removeAnnexe(): void
   /** The blocs that do not print, in a panel's order, and what the tray does. */
   unused: readonly ViewBlock[]
   /** A bloc is being taken from the tray (to the paper) or has been dropped on it. */
@@ -167,6 +171,17 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
   const titleRow = el('div', 'print-row')
   titleRow.append(el('span', 'print-row-label', t('Fields')), help)
   section('Header and footer', bandRow('header'), bandRow('footer'), titleRow)
+
+  // L'annexe: one extra sheet, at the end, for what belongs with the picasso but
+  // not on it. Blocs are dragged onto it and placed freely, on a 5 mm grid
+  const annexeButton = el('button', 'print-btn print-annexe', t(host.hasAnnexe ? 'Remove the annexe sheet' : 'Add an annexe sheet')) as HTMLButtonElement
+  annexeButton.type = 'button'
+  locked(annexeButton)
+  annexeButton.addEventListener('click', () => { if (host.hasAnnexe) host.removeAnnexe(); else host.addAnnexe() })
+  section('Annexe', annexeButton,
+    el('p', 'print-note', t(host.hasAnnexe
+      ? 'Drag a bloc onto the annexe sheet to place it; let it go off the sheet to take it off the paper.'
+      : 'One extra sheet at the end, laid out by hand: the staff list, the legend, the notes.')))
 
   // the blocs that do not print — paper only: what the screen shows is no concern
   // of this list. Taken from here to a sheet, or dropped here from one

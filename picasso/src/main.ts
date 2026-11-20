@@ -33,7 +33,7 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { PAPER_PANEL_RANGE, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
+import { PAPER_PANEL_RANGE, annexeBounds, landOnAnnexe, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
@@ -176,6 +176,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
   })
   /** The bloc in the hand, from a sheet or from the tray. */
   let draggedBloc: ViewBlock | null = null
+  /** Where in the dragged bloc the hand holds it, in screen pixels; none from the tray. */
+  let grabOffset = { x: 0, y: 0 }
   /** The document's identity for this session: the file's own, until a copy's
    *  first save mints another. Every save stamps it, so undoing back past that
    *  save cannot send the copy's file the original's id. */
@@ -2396,6 +2398,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       setPaper: (change) => { store.setPaper(change) },
       setPrint: (change) => { store.setPrint(change) },
       printNow: () => { window.print() },
+      hasAnnexe: print.annexe !== null,
+      addAnnexe: () => { store.addAnnexe() },
+      removeAnnexe: () => { store.removeAnnexe() },
       unused: unusedBlocs(store.doc),
       dragBloc: (block) => { draggedBloc = block },
       dropOnTray: (block) => { store.setBlockPrint(block, 'none') },
@@ -2418,17 +2423,49 @@ function planningView(doc: PlanningDoc): HTMLElement {
       if (bloc === undefined) return
       event.dataTransfer?.setData('text/x-picasso-bloc', bloc)
       draggedBloc = bloc as ViewBlock
+      // where in the bloc the hand holds it, so that it lands where it was carried to
+      const held = (event.target as Element).closest<HTMLElement>('.board-block')!.getBoundingClientRect()
+      grabOffset = { x: event.clientX - held.left, y: event.clientY - held.top }
     })
     const clearOver = (): void => {
       for (const other of scroll.querySelectorAll('.sheet-over')) other.classList.remove('sheet-over')
       for (const zone of scroll.querySelectorAll('.sheet-drop')) zone.remove()
     }
     scroll.addEventListener('dragend', () => { draggedBloc = null; clearOver() })
+    /** The annexe's millimetre under a pointer: the margin box's top-left is the origin. */
+    const annexePoint = (sheet: HTMLElement, event: DragEvent): { x: number; y: number } | null => {
+      const area = sheet.querySelector<HTMLElement>('.sheet-annexe-area')
+      if (area === null) return null
+      const box = area.getBoundingClientRect()
+      const perMm = box.width / annexeBounds(paper).width
+      if (!(perMm > 0)) return null
+      return { x: (event.clientX - grabOffset.x - box.left) / perMm, y: (event.clientY - grabOffset.y - box.top) / perMm }
+    }
     scroll.addEventListener('dragover', (event) => {
       if (draggedBloc === null) return
       const sheet = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet') : null
       if (sheet === null) { clearOver(); return }
       event.preventDefault()
+      // on the annexe: a box at the snapped place it would land, or none where it would be removed
+      if (sheet.classList.contains('sheet-annexe')) {
+        const at = annexePoint(sheet, event)
+        for (const other of scroll.querySelectorAll('.sheet-drop')) other.remove()
+        if (at === null) return
+        const landing = landOnAnnexe(at.x, at.y, annexeBounds(paper))
+        const zone = el('div', `sheet-drop sheet-drop-annexe${landing.kind === 'removed' ? ' sheet-drop-removed' : ''}`)
+        const perMm = sheet.querySelector<HTMLElement>('.sheet-annexe-area')!.getBoundingClientRect().width / annexeBounds(paper).width
+        if (landing.kind === 'land') {
+          zone.style.left = `${landing.x}mm`
+          zone.style.top = `${landing.y}mm`
+        } else {
+          // let go here and it leaves the paper: said where the hand is
+          const box = sheet.querySelector<HTMLElement>('.sheet-annexe-area')!.getBoundingClientRect()
+          zone.style.left = `${(event.clientX - box.left) / perMm - 25}mm`
+          zone.style.top = `${(event.clientY - box.top) / perMm - 12}mm`
+        }
+        sheet.querySelector('.sheet-annexe-area')?.append(zone)
+        return
+      }
       // show where the bloc would land: the panel of the nearest edge, as wide as it will be
       const box = sheet.getBoundingClientRect()
       const place = edgeDrop(event.clientX - box.left, event.clientY - box.top, box.width, box.height)
@@ -2455,6 +2492,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
       if (sheet === null || block === null) return
       event.preventDefault()
       const box = sheet.getBoundingClientRect()
+      if (sheet.classList.contains('sheet-annexe')) {
+        const at = annexePoint(sheet, event)
+        if (at !== null) store.placeBlocOnAnnexe(block, at.x, at.y)
+        return
+      }
       store.placeBlocOnPaper(block, edgeDrop(event.clientX - box.left, event.clientY - box.top, box.width, box.height))
     })
     // a header or footer field is edited where it stands: a click opens its popup

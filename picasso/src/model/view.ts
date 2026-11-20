@@ -12,7 +12,7 @@
 
 import { resolvePaper } from './paper.ts'
 import type { Paper, ResolvedPaper } from './paper.ts'
-import { resolvePrint } from './print.ts'
+import { resolvePrint, setPrint } from './print.ts'
 import type { PrintSettings, ResolvedPrint } from './print.ts'
 import type { PlanningDoc } from './types.ts'
 
@@ -266,6 +266,13 @@ export function unusedBlocs(doc: PlanningDoc): ViewBlock[] {
  *  first sheet only — the safer default — and one that already prints keeps the
  *  sheets it was on. One change, so one undo entry. */
 export function placeOnPaper(doc: PlanningDoc, block: ViewBlock, place: BlockPlace): PlanningDoc {
+  // a bloc is on the annexe or on the grid sheets, never both
+  const annexe = resolvePrint(doc).annexe
+  if (annexe?.blocs[block] !== undefined) {
+    const { [block]: _gone, ...rest } = annexe.blocs
+    void _gone
+    doc = setPrint(doc, { annexe: { blocs: rest } })
+  }
   const now = resolveView(doc).blocks[block]
   const held = now.printOn
   // already there: nothing to write, so no undo entry and no dirty file

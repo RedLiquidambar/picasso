@@ -39,7 +39,7 @@ test('a new planning carries no view block, and reads with the defaults', () => 
     print: { band: 'every-row', axis: 'every-sheet', scale: 100, fitHours: true, fitDays: false, header: true, footer: true,
       headerGap: 2, footerGap: 2,
       headerSlots: DEFAULT_HEADER_SLOTS, footerSlots: DEFAULT_FOOTER_SLOTS,
-      panels: { top: null, bottom: null, left: null, right: null } },
+      panels: { top: null, bottom: null, left: null, right: null }, annexe: null },
   })
 })
 

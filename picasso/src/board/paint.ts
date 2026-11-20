@@ -350,7 +350,7 @@ export function markSelection(root: HTMLElement, ids: readonly string[]): void {
 
 /** One block. Its place IS its orientation: beside the grid it is a list,
  *  above or below it a strip — the stylesheet reads the class. */
-function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
+export function paintBlock(block: BoardBlock, editing: boolean): HTMLElement {
   const side = block.place === 'left' || block.place === 'right'
   const node = el('section', `board-block board-block-${block.kind} ${side ? 'board-block-list' : 'board-block-strip'}`)
   node.dataset.bloc = block.kind

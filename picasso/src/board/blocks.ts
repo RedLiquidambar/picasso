@@ -77,7 +77,7 @@ export type Surface = 'screen' | 'paper'
  * fill themselves — the legend, the responsibles — stay out until they have
  * entries.
  */
-export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = 'screen'): BoardBlock[] {
+function buildBlocks(doc: PlanningDoc, find: Lookup, surface: Surface) {
   const resolved = resolveView(doc)
   const { blocks: view } = resolved
   // where it sits depends on the surface: the screen's place, or the paper's own
@@ -123,7 +123,32 @@ export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = '
   }
   const derived = (kind: BoardBlock['kind']) => kind === 'legend' || kind === 'responsibles' || kind === 'teams'
   const isEmpty = (b: BoardBlock) => b.kind === 'notes' ? b.text.trim() === '' : b.entries.length === 0
-  return blocksInOrder(resolved)
-    .map((kind) => all[kind])
-    .filter((b) => (surface === 'screen' ? view[b.kind].show : view[b.kind].printOn !== 'none') && (!isEmpty(b) || (surface === 'screen' && !derived(b.kind))))
+  const wanted = (b: BoardBlock) =>
+    (surface === 'screen' ? view[b.kind].show : view[b.kind].printOn !== 'none') && (!isEmpty(b) || (surface === 'screen' && !derived(b.kind)))
+  return { resolved, all, wanted }
+}
+
+export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = 'screen'): BoardBlock[] {
+  const { resolved, all, wanted } = buildBlocks(doc, find, surface)
+  // on paper a bloc is on the annexe or on the grid sheets, never both
+  const annexe = surface === 'paper' ? resolved.print.annexe : null
+  return blocksInOrder(resolved).map((kind) => all[kind]).filter((b) => wanted(b) && annexe?.blocs[b.kind] === undefined)
+}
+
+/** A bloc on the annexe sheet and where it stands there, in whole millimetres
+ *  from the margin. */
+export interface AnnexeBloc { block: BoardBlock; x: number; y: number }
+
+/** The blocs the annexe sheet carries, in a panel's order: the ones placed on
+ *  it that have something to say — an empty bloc is dropped from the paper
+ *  wherever it stands. */
+export function annexeBlocks(doc: PlanningDoc, find: Lookup): AnnexeBloc[] {
+  const { resolved, all, wanted } = buildBlocks(doc, find, 'paper')
+  const annexe = resolved.print.annexe
+  if (annexe === null) return []
+  return blocksInOrder(resolved).flatMap((kind) => {
+    const at = annexe.blocs[kind]
+    // on the annexe a bloc reads as a list, the one shape that has no panel to ask
+    return at !== undefined && wanted(all[kind]) ? [{ block: { ...all[kind], place: 'right' as const }, x: at.x, y: at.y }] : []
+  })
 }

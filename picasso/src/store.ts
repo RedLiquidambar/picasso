@@ -52,7 +52,7 @@ import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat, setResponsibleCounts } from './model.ts'
 import type { DateFormat } from './model.ts'
-import { hoursProblem, placeBloc, placeOnPaper, setBackground, setPaper, setPrint, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
+import { addAnnexe, hoursProblem, placeBloc, placeOnAnnexe, placeOnPaper, removeAnnexe, removeFromPaper, setBackground, setPaperKeepingAnnexe, setPrint, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
 import type { BlockPlace, HoursProblem, PrintOn, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
@@ -173,7 +173,14 @@ export interface EditorStore {
   placeBlocOnPaper(block: ViewBlock, place: BlockPlace): boolean
   /** The paper — size, orientation, margins — as one undo entry; null gives it
    *  all back to the default. In Lecture nothing changes (print notes 357). */
-  setPaper(change: Parameters<typeof setPaper>[1]): boolean
+  setPaper(change: Parameters<typeof setPaperKeepingAnnexe>[1]): boolean
+  /** Add the one annexe sheet, as one undo entry. Only one: a second changes nothing. */
+  addAnnexe(): boolean
+  /** Take the annexe sheet away, and its blocs off the paper, as one undo entry. */
+  removeAnnexe(): boolean
+  /** Put a bloc on the annexe where it was let go, in millimetres from the margin
+   *  (snapped to 5); let go off the sheet it is removed from the paper. One entry. */
+  placeBlocOnAnnexe(block: ViewBlock, x: number, y: number): boolean
   /** The print settings — repeats, fits, scale — as one undo entry. */
   setPrint(change: Parameters<typeof setPrint>[1]): boolean
   /** The planning's note, as one undo entry. None when unchanged. */
@@ -850,11 +857,24 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
     setBlockPrint(block, printOn) {
       if (!canEdit()) return false
-      return commitChange(() => setBlockView(current, block, { printOn })) === 'changed'
+      return commitChange(() => printOn === 'none' ? removeFromPaper(current, block) : setBlockView(current, block, { printOn })) === 'changed'
     },
     setPaper(change) {
       if (!canEdit()) return false
-      return commitChange(() => setPaper(current, change)) === 'changed'
+      // the paper AND what it orphans on the annexe: one mutation, so one undo entry
+      return commitChange(() => setPaperKeepingAnnexe(current, change)) === 'changed'
+    },
+    addAnnexe() {
+      if (!canEdit()) return false
+      return commitChange(() => addAnnexe(current)) === 'changed'
+    },
+    removeAnnexe() {
+      if (!canEdit()) return false
+      return commitChange(() => removeAnnexe(current)) === 'changed'
+    },
+    placeBlocOnAnnexe(block, x, y) {
+      if (!canEdit()) return false
+      return commitChange(() => placeOnAnnexe(current, block, x, y)) === 'changed'
     },
     setPrint(change) {
       if (!canEdit()) return false

@@ -66,6 +66,8 @@ export interface Sheet {
   panels: BlockPlace[]
   /** How many time axes it carries: none, one at the left, or one at each edge. */
   axes: 0 | 1 | 2
+  /** The annexe sheet: laid out by hand, after every sheet of the grid. */
+  annexe?: true
 }
 
 /** Where the scale came from. In `manual` it is the leader's « échelle des
@@ -282,6 +284,14 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
       header: b.header, axes: axesOf(settings.axis, group), panels: reservedPlaces(layout, group),
     })
   }))
+  // the annexe, when there is one, is the last sheet: it follows the grid in the
+  // pile and in the one « feuille x / y » numbering, and stands in a column of its own
+  if (settings.annexe !== null) {
+    sheets.push({
+      index: sheets.length, group: groups.length, band: 0, days: [0, 0], columns: [0, 0], minutes: [0, 0],
+      header: false, axes: 0, panels: [], annexe: true,
+    })
+  }
   return { scale, source, low: scale < LEGIBLE_SCALE, across: groups.length, down: bands.length, sheets }
 }
 

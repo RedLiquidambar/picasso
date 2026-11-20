@@ -136,7 +136,7 @@ export function usageKey(activities: number): string {
  */
 export function printReadout(plan: PrintPlan, paper: Pick<ResolvedPaper, 'size'>, say: Say): { summary: string; footer: string; warnings: string[] } {
   const percent = String(Math.round(plan.scale * 100))
-  const perGroup = plan.sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0])
+  const perGroup = plan.sheets.filter((s) => s.band === 0 && s.annexe !== true).map((s) => s.days[1] - s.days[0])
   const days = perGroup.join(', ')
   const summary = plan.sheets.length === 1
     ? say('1 sheet · scale {percent} %', { percent })

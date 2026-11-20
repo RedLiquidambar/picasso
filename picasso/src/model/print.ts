@@ -5,7 +5,8 @@
 // format version moves, and a file from before the slice reads as the defaults.
 
 import type { PlanningDoc } from './types.ts'
-import type { BlockPlace } from './view.ts'
+import { VIEW_BLOCKS } from './view.ts'
+import type { BlockPlace, ViewBlock } from './view.ts'
 
 /** The header band repeats DOWN: on every row of sheets, or only on the first
  *  row — the top of the day. */
@@ -69,6 +70,24 @@ export const isPaperPanel = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= PAPER_PANEL_RANGE.min && v <= PAPER_PANEL_RANGE.max
 const PLACES: readonly BlockPlace[] = ['top', 'bottom', 'left', 'right']
 
+/** Where a bloc stands on the annexe sheet, in whole millimetres from the margin. */
+export interface AnnexePosition { x: number; y: number }
+/** The annexe sheet as the file stores it: its presence is the sheet, and each
+ *  bloc on it has a place. Absent = no annexe. */
+export interface AnnexeSettings { blocs?: Partial<Record<ViewBlock, AnnexePosition>> }
+export type Annexe = { blocs: Partial<Record<ViewBlock, AnnexePosition>> }
+const isCoordinate = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+export const isAnnexePosition = (v: unknown): v is AnnexePosition =>
+  typeof v === 'object' && v !== null && isCoordinate((v as AnnexePosition).x) && isCoordinate((v as AnnexePosition).y)
+/** Whether `v` is a stored annexe: an object whose blocs are known and placed in whole millimetres. */
+export const isAnnexe = (v: unknown): boolean => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const blocs = (v as AnnexeSettings).blocs
+  if (blocs === undefined) return true
+  return typeof blocs === 'object' && blocs !== null && !Array.isArray(blocs)
+    && Object.entries(blocs).every(([k, p]) => (VIEW_BLOCKS as readonly string[]).includes(k) && isAnnexePosition(p))
+}
+
 /** The print settings as the file stores them — sparse. */
 export interface PrintSettings {
   band?: BandRepeat
@@ -90,6 +109,8 @@ export interface PrintSettings {
   headerSlots?: Partial<Slot>[]
   footerSlots?: Partial<Slot>[]
   panels?: Partial<Record<BlockPlace, number>>
+  /** The annexe sheet, when there is one (print notes 377). */
+  annexe?: AnnexeSettings
 }
 
 export interface ResolvedPrint {
@@ -107,6 +128,8 @@ export interface ResolvedPrint {
   footerSlots: Slots
   /** Each paper panel's size in `u`, or null for the default. */
   panels: Record<BlockPlace, number | null>
+  /** The annexe sheet and the blocs on it, or null for none. */
+  annexe: Annexe | null
 }
 
 export const DEFAULT_PRINT: ResolvedPrint = {
@@ -115,6 +138,7 @@ export const DEFAULT_PRINT: ResolvedPrint = {
   // sheets show of the picasso, and which sheet this is
   headerGap: 2, footerGap: 2, headerSlots: DEFAULT_HEADER_SLOTS, footerSlots: DEFAULT_FOOTER_SLOTS,
   panels: { top: null, bottom: null, left: null, right: null },
+  annexe: null,
 }
 
 const FIELD_OK: { [K in keyof Slot]: (v: unknown) => boolean } = {
@@ -160,6 +184,20 @@ const patchesOf = (slots: Slots, defaults: Slots): Partial<Slot>[] | null => {
   return patches.every((p) => Object.keys(p).length === 0) ? null : patches
 }
 
+/** The annexe as read: what is stored, less any bloc the model cannot place. */
+const annexeOf = (v: unknown): Annexe | null => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const out: Annexe = { blocs: {} }
+  const blocs = (v as AnnexeSettings).blocs
+  if (typeof blocs === 'object' && blocs !== null) {
+    for (const block of VIEW_BLOCKS) {
+      const at = (blocs as Record<string, unknown>)[block]
+      if (isAnnexePosition(at)) out.blocs[block] = { x: at.x, y: at.y }
+    }
+  }
+  return out
+}
+
 /** The settings the document declares, field by field: a value out of its set
  *  (the validator reports it) reads as that field's default. */
 export function resolvePrint(doc: PlanningDoc): ResolvedPrint {
@@ -179,11 +217,13 @@ export function resolvePrint(doc: PlanningDoc): ResolvedPrint {
     headerSlots: slotsOf(own?.headerSlots, DEFAULT_HEADER_SLOTS),
     footerSlots: slotsOf(own?.footerSlots, DEFAULT_FOOTER_SLOTS),
     panels,
+    annexe: annexeOf(own?.annexe),
   }
 }
 
 /** What `setPrint` takes: any field, or null to give that field back. */
-export type PrintChange = { [K in Exclude<keyof PrintSettings, 'panels' | 'headerSlots' | 'footerSlots'>]?: PrintSettings[K] | null }
+export type PrintChange = { [K in Exclude<keyof PrintSettings, 'panels' | 'headerSlots' | 'footerSlots' | 'annexe'>]?: PrintSettings[K] | null }
+  & { annexe?: Annexe | null }
   & { headerSlots?: Slots | null; footerSlots?: Slots | null }
   & { panels?: { [P in BlockPlace]?: number | null } | null }
 
@@ -228,6 +268,12 @@ export function setPrint(doc: PlanningDoc, change: PrintChange | null): Planning
       const patches = patchesOf(slots, defaults)
       if (patches === null) delete print[key]
       else print[key] = patches
+    }
+    // the annexe arrives whole: present with its blocs, or null for none
+    if (change.annexe === null) delete print.annexe
+    else if (change.annexe !== undefined) {
+      if (!isAnnexe(change.annexe)) bad('annexe', change.annexe, 'blocs placed in whole millimetres')
+      print.annexe = change.annexe
     }
     if (change.panels === null) delete print.panels
     else if (change.panels !== undefined) {

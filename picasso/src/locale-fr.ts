@@ -335,6 +335,11 @@ export const FR: Record<string, string> = {
   'If the printer has no {size} paper, the browser will scale the sheet to what is loaded':
     'Si l’imprimante n’a pas de papier {size}, le navigateur mettra la feuille à l’échelle de celui qui est chargé',
   'Scale of the days': 'Échelle des jours',
+  'Annexe': 'Annexe',
+  'Add an annexe sheet': 'Ajouter une feuille d’annexe',
+  'Remove the annexe sheet': 'Retirer la feuille d’annexe',
+  'Drag a bloc onto the annexe sheet to place it; let it go off the sheet to take it off the paper.': 'Glissez un bloc sur la feuille d’annexe pour le placer ; lâchez-le hors de la feuille pour le retirer du papier.',
+  'One extra sheet at the end, laid out by hand: the staff list, the legend, the notes.': 'Une feuille de plus à la fin, mise en page à la main : la liste des responsables, la légende, les notes.',
   'Click to edit': 'Cliquer pour modifier',
   'Edit this field': 'Modifier ce champ',
   'Text, or a field such as {title}': 'Texte, ou un champ comme {title}',

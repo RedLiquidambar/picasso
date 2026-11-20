@@ -2182,3 +2182,20 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
     hsl(calc(197 + var(--loop)) var(--ruban-s) calc(var(--ruban-l) - 4%)) 100%);
 }
 .picasso-sheets-scroll { --desk: hsl(calc(120 + var(--loop)) var(--desk-s) var(--desk-l)); }
+
+
+/* The annexe sheet: blocs placed freely, in millimetres from the margin. The
+   area is the margin box; a bloc is clipped at its edge, never shrunk, and the
+   running bands lie over it, at its top and bottom. */
+.sheet-annexe { display: block; }
+.sheet-annexe-area {
+  position: absolute; left: var(--m-left); top: var(--m-top); right: var(--m-right); bottom: var(--m-bottom);
+  overflow: hidden;
+}
+.sheet-annexe-area > .board-block { position: absolute; width: max-content; max-width: none; zoom: 1; }
+.sheet-annexe .sheet-band { position: absolute; z-index: 3; left: var(--m-left); right: var(--m-right); margin: 0 !important; }
+.sheet-annexe .sheet-band-head { top: var(--m-top); }
+.sheet-annexe .sheet-band-foot { bottom: var(--m-bottom); }
+.sheet-drop-annexe { width: 50mm; height: 25mm; }
+.sheet-drop-removed { background: rgb(192 57 43 / 0.14); border-color: #c0392b; }
+.print-annexe { width: 100%; text-align: left; }

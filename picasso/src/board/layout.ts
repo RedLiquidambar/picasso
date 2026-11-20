@@ -15,9 +15,9 @@
 
 import { computeActivityPrefix, isWidth, resolveView, visibleTracks } from '../model.ts'
 import type { BlockPlace, PlanningDoc, TimeOfDay } from '../model.ts'
-import { boardBlocks } from './blocks.ts'
+import { annexeBlocks, boardBlocks } from './blocks.ts'
 import { minutesOf, timeOf } from './clock.ts'
-import type { BoardBlock, Surface } from './blocks.ts'
+import type { AnnexeBloc, BoardBlock, Surface } from './blocks.ts'
 import { ENGLISH_NAMES, headerRows } from './header.ts'
 import type { DateNames, HeaderRow } from './header.ts'
 import { inkOn } from './ink.ts'
@@ -26,7 +26,7 @@ import { assignLanes, overlaps } from './lanes.ts'
 import type { Span } from './lanes.ts'
 import { lookup } from './lookup.ts'
 
-export type { BoardBlock, LegendEntry, MetadataEntry, ResponsibleEntry } from './blocks.ts'
+export type { AnnexeBloc, BoardBlock, LegendEntry, MetadataEntry, ResponsibleEntry } from './blocks.ts'
 export { ENGLISH_NAMES } from './header.ts'
 export type { DateNames, HeaderCell, HeaderRow } from './header.ts'
 // the forward half of the board's geometry: where a box is drawn, at a
@@ -163,6 +163,9 @@ export interface BoardLayout {
   headerRows: HeaderRow[]
   boxes: BoardBox[]
   blocks: BoardBlock[]
+  /** Paper only: the blocs on the annexe sheet, with their places in millimetres,
+   *  or absent when the planning has no annexe. */
+  annexe?: AnnexeBloc[]
   /** Each panel's size the document chose — `ch` wide for left and right, `em`
    *  high for top and bottom — or null for the stylesheet's own. */
   panels: Record<BlockPlace, number | null>
@@ -368,6 +371,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
     boxes,
     blocks: boardBlocks(doc, find, options.surface),
+    ...(options.surface === 'paper' && resolved.print.annexe !== null ? { annexe: annexeBlocks(doc, find) } : {}),
     panels: resolved.panels,
     outOfBounds,
     ...(options.mode === 'edit' ? { hiddenMarkers: hiddenMarkers(doc, days), phantomDays: [{ place: 'before' }, { place: 'after' }] satisfies PhantomDay[] } : {}),

@@ -13,7 +13,7 @@ import type { BlockPlace, FontFamily, ResolvedPaper, ResolvedPrint, Slots } from
 import { t } from '../i18n.ts'
 import { paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
-import { paintBoard } from './paint.ts'
+import { paintBlock, paintBoard } from './paint.ts'
 import { PX_PER_U, bandMm, pageRule, panelSizeU, sliceLayout } from './print.ts'
 import type { PrintPlan, Sheet } from './print.ts'
 
@@ -42,7 +42,8 @@ export function paintSheets(
   grid.style.setProperty('--sheet-w', `${width}mm`)
   grid.style.setProperty('--sheet-h', `${height}mm`)
   grid.style.setProperty('--sheet-scale', String(plan.scale))
-  grid.style.setProperty('--sheets-across', String(plan.across))
+  // the annexe stands in a column of its own, after the grid's
+  grid.style.setProperty('--sheets-across', String(plan.across + (plan.sheets.some((s) => s.annexe === true) ? 1 : 0)))
   for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper, furniture(sheet), print, movable))
   root.append(grid)
   return root
@@ -99,6 +100,7 @@ function paintSheet(
 ): HTMLElement {
   const node = el('section', 'sheet')
   node.dataset.sheet = String(sheet.index)
+  if (sheet.annexe === true) return paintAnnexe(layout, sheet, paper, furniture, print, movable, node)
   // on screen the sheets lie in the grid they form: group across, band down.
   // The document order stays the printing order, which is down then over.
   node.style.gridColumn = String(sheet.group + 1)
@@ -169,4 +171,35 @@ function panels(frame: HTMLElement, sheet: Sheet, print: ResolvedPrint, movable:
       area.append(grip)
     }
   }
+}
+
+/** The annexe sheet: the blocs laid where the leader put them, in millimetres from
+ *  the margin, at the size they have on screen — not the grid's scale, which is a
+ *  matter of the planning — and clipped at the sheet's edge rather than shrunk.
+ *  The header and the footer are laid over its margin box, so what a leader
+ *  places is placed against the margin whatever the bands. */
+function paintAnnexe(
+  layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, furniture: Furniture, print: ResolvedPrint, movable: boolean, node: HTMLElement,
+): HTMLElement {
+  node.classList.add('sheet-annexe')
+  node.style.gridColumn = String(sheet.group + 1)
+  node.style.gridRow = '1'
+  const { top, right, bottom, left } = paper.margins
+  node.style.setProperty('--sheet-scale', '1')
+  node.style.setProperty('--m-top', `${top}mm`)
+  node.style.setProperty('--m-right', `${right}mm`)
+  node.style.setProperty('--m-bottom', `${bottom}mm`)
+  node.style.setProperty('--m-left', `${left}mm`)
+  const area = el('div', 'sheet-annexe-area')
+  for (const { block, x, y } of layout.annexe ?? []) {
+    const bloc = paintBlock(block, false)
+    bloc.style.left = `${x}mm`
+    bloc.style.top = `${y}mm`
+    if (movable) bloc.draggable = true
+    area.append(bloc)
+  }
+  if (furniture.header !== null) node.append(band('head', furniture.header, print, movable))
+  node.append(area)
+  if (furniture.footer !== null) node.append(band('foot', furniture.footer, print, movable))
+  return node
 }

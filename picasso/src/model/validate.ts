@@ -6,7 +6,7 @@ import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
 import { MARGIN_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, isMargin } from './paper.ts'
-import { AXIS_REPEATS, BAND_REPEATS, GAP_RANGE, PAPER_PANEL_RANGE, SCALE_RANGE, isGap, isPaperPanel, isScale, isSlotPatches } from './print.ts'
+import { AXIS_REPEATS, BAND_REPEATS, GAP_RANGE, PAPER_PANEL_RANGE, isAnnexe, SCALE_RANGE, isGap, isPaperPanel, isScale, isSlotPatches } from './print.ts'
 import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isColor, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
@@ -199,6 +199,9 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
       }
       for (const gap of ['headerGap', 'footerGap']) {
         checkSize(print[gap], `view.print.${gap}`, isGap, `a gap from ${GAP_RANGE.min} to ${GAP_RANGE.max} mm`, fail)
+      }
+      if (print.annexe !== undefined && print.annexe !== null && !isAnnexe(print.annexe)) {
+        fail('view.print.annexe', 'expected an object whose blocs are known and placed in whole millimetres from the margin')
       }
       const panels = print.panels
       if (panels !== undefined && panels !== null) {
