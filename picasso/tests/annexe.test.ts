@@ -85,12 +85,21 @@ test('a bloc is on the annexe or on the grid, never both: putting it on a panel 
   assert.equal(resolveView(onGrid).blocks.legend.paperPlace, 'left')
 })
 
-test('taking the annexe away puts its blocs in the tray', () => {
-  const full = placeOnAnnexe(placeOnAnnexe(withAnnexe(), 'legend', 10, 10), 'notes', 50, 50)
-  const gone = removeAnnexe(full)
+test('taking the annexe away sends its blocs back to the grid as they were set to print, losing none', () => {
+  let d = setBlockView(withAnnexe(), 'legend', { printOn: 'every-page' })
+  d = placeOnAnnexe(placeOnAnnexe(d, 'legend', 10, 10), 'notes', 50, 50)
+  const gone = removeAnnexe(d)
   assert.equal(resolveView(gone).print.annexe, null)
-  assert.ok(unusedBlocs(gone).includes('legend') && unusedBlocs(gone).includes('notes'))
+  assert.equal(resolveView(gone).blocks.legend.printOn, 'every-page')
+  assert.ok(!unusedBlocs(gone).includes('legend') && !unusedBlocs(gone).includes('notes'))
   assert.equal(removeAnnexe(doc()).view, undefined)
+})
+
+test('a drop a hair from the sheet\'s end is still on it', () => {
+  const bounds = annexeBounds(DEFAULT_PAPER)
+  assert.deepEqual(landOnAnnexe(bounds.width - 2, 10, bounds), { kind: 'land', x: 275, y: 10 })
+  assert.deepEqual(landOnAnnexe(10, bounds.height - 1, bounds), { kind: 'land', x: 10, y: 185 })
+  assert.deepEqual(landOnAnnexe(bounds.width, 10, bounds), { kind: 'removed' })
 })
 
 // ── the sheets and the layout ──

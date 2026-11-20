@@ -2402,7 +2402,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
       addAnnexe: () => { store.addAnnexe() },
       removeAnnexe: () => { store.removeAnnexe() },
       unused: unusedBlocs(store.doc),
-      dragBloc: (block) => { draggedBloc = block },
+      // from the tray the hand holds no part of the bloc: it lands where the pointer is
+      dragBloc: (block) => { draggedBloc = block; grabOffset = { x: 0, y: 0 } },
       dropOnTray: (block) => { store.setBlockPrint(block, 'none') },
     })
     const left = el('div', 'sheets-left')
@@ -2431,7 +2432,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       for (const other of scroll.querySelectorAll('.sheet-over')) other.classList.remove('sheet-over')
       for (const zone of scroll.querySelectorAll('.sheet-drop')) zone.remove()
     }
-    scroll.addEventListener('dragend', () => { draggedBloc = null; clearOver() })
+    scroll.addEventListener('dragend', () => { draggedBloc = null; grabOffset = { x: 0, y: 0 }; clearOver() })
     /** The annexe's millimetre under a pointer: the margin box's top-left is the origin. */
     const annexePoint = (sheet: HTMLElement, event: DragEvent): { x: number; y: number } | null => {
       const area = sheet.querySelector<HTMLElement>('.sheet-annexe-area')

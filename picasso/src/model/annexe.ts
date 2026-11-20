@@ -16,7 +16,7 @@ import type { Annexe } from './print.ts'
 import { setPaper } from './paper.ts'
 import type { Paper } from './paper.ts'
 import type { PlanningDoc } from './types.ts'
-import { setBlockView } from './view.ts'
+import { resolveView, setBlockView } from './view.ts'
 import type { ViewBlock } from './view.ts'
 
 /** The grid blocs snap to, in millimetres. */
@@ -42,9 +42,15 @@ export const snapMm = (mm: number): number => Math.round(mm / ANNEXE_GRID_MM) * 
 export function landOnAnnexe(
   x: number, y: number, bounds: { width: number; height: number },
 ): { kind: 'land'; x: number; y: number } | { kind: 'removed' } {
-  const sx = snapMm(x)
-  const sy = snapMm(y)
-  return sx < 0 || sy < 0 || sx >= bounds.width || sy >= bounds.height ? { kind: 'removed' } : { kind: 'land', x: sx, y: sy }
+  // a point on the sheet stays on it: one that snaps up to the very edge lands
+  // on the last cell before it, it is not removed for being a hair from the end
+  const onto = (v: number, size: number): number => {
+    const snapped = snapMm(v)
+    return snapped >= size && v < size ? Math.floor(v / ANNEXE_GRID_MM) * ANNEXE_GRID_MM : snapped
+  }
+  const sx = onto(x, bounds.width)
+  const sy = onto(y, bounds.height)
+  return sx < 0 || sy < 0 || x >= bounds.width || y >= bounds.height ? { kind: 'removed' } : { kind: 'land', x: sx, y: sy }
 }
 
 /** The document with a bloc taken off the paper altogether — off the annexe too. */
@@ -62,14 +68,11 @@ export function addAnnexe(doc: PlanningDoc): PlanningDoc {
   return resolvePrint(doc).annexe === null ? setPrint(doc, { annexe: { blocs: {} } }) : doc
 }
 
-/** Take the annexe sheet away, and the blocs on it off the paper: they were on
- *  no other sheet, and are in the tray to be put back. */
+/** Take the annexe sheet away. Its blocs keep what they were set to print as, so
+ *  they go back to the sheets of the grid where they were told to be — nothing
+ *  that was printed is lost to a click, and undo puts them back on the annexe. */
 export function removeAnnexe(doc: PlanningDoc): PlanningDoc {
-  const annexe = resolvePrint(doc).annexe
-  if (annexe === null) return doc
-  let next = doc
-  for (const block of Object.keys(annexe.blocs) as ViewBlock[]) next = setBlockView(next, block, { printOn: 'none' })
-  return setPrint(next, { annexe: null })
+  return resolvePrint(doc).annexe === null ? doc : setPrint(doc, { annexe: null })
 }
 
 /** Put a bloc on the annexe where it was let go. One that did not print starts to
@@ -81,13 +84,10 @@ export function placeOnAnnexe(doc: PlanningDoc, block: ViewBlock, x: number, y: 
   if (annexe === null) return doc
   const landing = landOnAnnexe(x, y, annexeBounds(resolvePaper(doc)))
   if (landing.kind === 'removed') return removeFromPaper(doc, block)
-  const held = resolvePrintOn(doc, block)
+  const held = resolveView(doc).blocks[block].printOn
   const placed = setPrint(doc, { annexe: { blocs: { ...annexe.blocs, [block]: { x: landing.x, y: landing.y } } } })
   return held === 'none' ? setBlockView(placed, block, { printOn: 'first-page' }) : placed
 }
-
-const resolvePrintOn = (doc: PlanningDoc, block: ViewBlock) => doc.view?.blocks?.[block]?.printOn ?? defaultPrintOn[block]
-const defaultPrintOn: Record<ViewBlock, string> = { legend: 'every-page', responsibles: 'first-page', metadata: 'first-page', notes: 'none', teams: 'none' }
 
 /** Take a bloc off the annexe, leaving its other settings as they were. */
 export function leaveAnnexe(doc: PlanningDoc, block: ViewBlock): PlanningDoc {
