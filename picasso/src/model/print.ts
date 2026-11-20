@@ -25,17 +25,24 @@ export const isScale = (v: unknown): v is number =>
 export interface PrintSettings {
   band?: BandRepeat
   axis?: AxisRepeat
+  /** « Échelle des jours », set by hand: read only when neither fit is on. */
   scale?: number
+  /** All the camp's hours on one sheet's height; all its Days on one sheet's
+   *  width (the two fit icons). Absent = hours fit, days free. */
+  fitHours?: boolean
+  fitDays?: boolean
 }
 
 export interface ResolvedPrint {
   band: BandRepeat
   axis: AxisRepeat
-  /** Percent. */
+  /** Percent — what a leader typed, which counts only when neither fit is on. */
   scale: number
+  fitHours: boolean
+  fitDays: boolean
 }
 
-export const DEFAULT_PRINT: ResolvedPrint = { band: 'every-row', axis: 'every-sheet', scale: 100 }
+export const DEFAULT_PRINT: ResolvedPrint = { band: 'every-row', axis: 'every-sheet', scale: 100, fitHours: true, fitDays: false }
 
 /** The settings the document declares, field by field: a value out of its set
  *  (the validator reports it) reads as that field's default. */
@@ -45,6 +52,8 @@ export function resolvePrint(doc: PlanningDoc): ResolvedPrint {
     band: BAND_REPEATS.includes(own?.band as BandRepeat) ? own!.band! : DEFAULT_PRINT.band,
     axis: AXIS_REPEATS.includes(own?.axis as AxisRepeat) ? own!.axis! : DEFAULT_PRINT.axis,
     scale: isScale(own?.scale) ? own!.scale! : DEFAULT_PRINT.scale,
+    fitHours: typeof own?.fitHours === 'boolean' ? own.fitHours : DEFAULT_PRINT.fitHours,
+    fitDays: typeof own?.fitDays === 'boolean' ? own.fitDays : DEFAULT_PRINT.fitDays,
   }
 }
 
@@ -64,8 +73,13 @@ export function setPrint(doc: PlanningDoc, change: { [K in keyof PrintSettings]?
     if (change.scale != null && !isScale(change.scale)) {
       throw new Error(`picasso model: scale ${JSON.stringify(change.scale)} is not a percentage from ${SCALE_RANGE.min} to ${SCALE_RANGE.max}`)
     }
+    for (const key of ['fitHours', 'fitDays'] as const) {
+      if (change[key] != null && typeof change[key] !== 'boolean') {
+        throw new Error(`picasso model: ${key} ${JSON.stringify(change[key])} is not true or false`)
+      }
+    }
     const print: Record<string, unknown> = { ...((view.print ?? {}) as PrintSettings) }
-    for (const key of ['band', 'axis', 'scale'] as const) {
+    for (const key of ['band', 'axis', 'scale', 'fitHours', 'fitDays'] as const) {
       if (change[key] === null) delete print[key]
       else if (change[key] !== undefined) print[key] = change[key]
     }

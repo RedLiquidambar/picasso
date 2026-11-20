@@ -540,6 +540,7 @@ body {
 }
 .picasso-cmd:hover:not(:disabled) { background: var(--bg); border-color: var(--line); }
 .picasso-cmd:disabled { opacity: 0.4; cursor: not-allowed; }
+.picasso-cmd-on { background: var(--bg); border-color: var(--day-edge); }
 .picasso-cmd-small { gap: 0.3rem; padding: 0 0.35rem; text-align: left; }
 .picasso-cmd-big {
   flex-direction: column;
@@ -1963,6 +1964,20 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
    (provisional, print notes 381) */
 .sheet .board-box { border: 1px solid rgb(0 0 0 / 0.55); }
 
+.sheets-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--chrome);
+  font-size: var(--fs-md);
+}
+.sheets-scale { width: 4.5rem; margin-right: 0.25rem; font: inherit; }
+/* the derived one: the same box, but plainly not the one to type into */
+.sheets-scale-derived { opacity: 0.55; background: transparent; border-style: dashed; cursor: not-allowed; }
+.sheets-warning { color: var(--alarm); font-size: var(--fs-md); }
+
 .sheets-strip {
   display: flex;
   justify-content: flex-end;
@@ -1990,7 +2005,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   html, body { background: #ffffff; }
   .picasso-planning > :not(.picasso-body),
   .picasso-history,
-  .sheets-strip { display: none; }
+  .sheets-strip, .sheets-controls { display: none; }
   .picasso-planning, .picasso-body, .picasso-sheets-view, .picasso-sheets-scroll {
     display: block;
     position: static;

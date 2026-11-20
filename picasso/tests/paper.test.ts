@@ -98,5 +98,43 @@ test('a hand-edited print block is reported by validation and reads as the defau
   const bad = { ...doc(), view: { print: { band: 'never', axis: 'left', scale: 5 } } }
   const paths = validatePlanning(bad).problems.map((p) => p.path)
   assert.deepEqual(paths.sort(), ['view.print.axis', 'view.print.band', 'view.print.scale'])
+  const flags = { ...doc(), view: { print: { fitHours: 'yes', fitDays: 1 } } }
+  assert.deepEqual(validatePlanning(flags).problems.map((p) => p.path).sort(), ['view.print.fitDays', 'view.print.fitHours'])
   assert.deepEqual(resolveView(bad as never).print, DEFAULT_PRINT)
+})
+
+test('the two fit flags are optional, default to hours fit and days free, and clear with null', () => {
+  const base = doc()
+  assert.equal(resolveView(base).print.fitHours, true)
+  assert.equal(resolveView(base).print.fitDays, false)
+  const both = setPrint(base, { fitHours: false, fitDays: true })
+  assert.equal(resolveView(both).print.fitHours, false)
+  assert.equal(resolveView(both).print.fitDays, true)
+  assert.deepEqual(setPrint(setPrint(both, { fitHours: null }), { fitDays: null }), base)
+  assert.throws(() => setPrint(base, { fitDays: 'yes' as never }), /fitDays/)
+  assert.throws(() => setPrint(base, { scale: 5 }), /scale/)
+})
+
+// ── through the store: one undo entry per act, and inert in Lecture ──
+
+import { createStore } from '../src/store.ts'
+
+test('each change of paper or print settings is its own undo entry', () => {
+  const store = createStore(doc(), 'edit')
+  assert.equal(store.setPaper({ orientation: 'portrait' }), true)
+  assert.equal(store.setPrint({ fitDays: true }), true)
+  assert.equal(store.setPrint({ fitDays: true }), false, 'a change that changes nothing writes nothing')
+  assert.equal(resolveView(store.doc).paper.orientation, 'portrait')
+  assert.equal(store.undo(), true)
+  assert.equal(resolveView(store.doc).print.fitDays, false)
+  assert.equal(resolveView(store.doc).paper.orientation, 'portrait')
+  assert.equal(store.undo(), true)
+  assert.equal(resolveView(store.doc).paper.orientation, 'landscape')
+})
+
+test('in Lecture the paper and the print settings cannot be changed', () => {
+  const store = createStore(doc(), 'show')
+  assert.equal(store.setPaper({ size: 'A3' }), false)
+  assert.equal(store.setPrint({ scale: 60 }), false)
+  assert.equal(store.dirty, false)
 })

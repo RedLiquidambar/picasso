@@ -13,7 +13,8 @@ import type { PlanningDoc } from '../src/model.ts'
 import { SHOW, camp, place } from './board-fixtures.ts'
 
 const CH = 0.6
-const settings = (change: Partial<typeof DEFAULT_PRINT> = {}) => ({ ...DEFAULT_PRINT, ...change })
+// the page grid's tests set the scale by hand: both fits off, the field is the cause
+const settings = (change: Partial<typeof DEFAULT_PRINT> = {}) => ({ ...DEFAULT_PRINT, fitHours: false, fitDays: false, ...change })
 const plan = (doc: PlanningDoc, change: Partial<typeof DEFAULT_PRINT> = {}, paper = DEFAULT_PAPER): PrintPlan =>
   planSheets(layoutBoard(doc, SHOW), paper, CH, settings(change))
 
@@ -190,7 +191,9 @@ test('the settings come from the document: resolveView carries what the plan rea
   const doc = camp(1, ['A'], '2026-07-06')
   const view = resolveView(doc)
   const p = planSheets(layoutBoard(doc, SHOW), view.paper, CH, view.print)
-  assert.equal(p.scale, 1)
+  // the defaults fit the hours on one sheet's height, and leave the days free
+  assert.equal(p.source, 'hours')
+  assert.equal(p.down, 1)
 })
 
 test('a millimetre is a fixed number of board units', () => {
@@ -203,4 +206,86 @@ test('A1 and A2 are emitted as explicit dimensions, the others as keywords', () 
   assert.equal(pageRule({ ...DEFAULT_PAPER, size: 'A2' }), '@page { size: 594mm 420mm; margin: 0 }')
   assert.equal(pageRule(DEFAULT_PAPER), '@page { size: A4 landscape; margin: 0 }')
   assert.equal(pageRule({ ...DEFAULT_PAPER, size: 'A3', orientation: 'portrait' }), '@page { size: A3 portrait; margin: 0 }')
+})
+
+// ── the scale: two icons, four states (ticket 03) ──
+
+const fits = (hours: boolean, days: boolean) => ({ fitHours: hours, fitDays: days })
+const twelve = () => camp(12, names(3), '2026-07-06')
+const days = (p: PrintPlan) => p.sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0])
+
+test('hours fit, days free: the scale comes from the sheet\'s height, and the camp is one row of sheets', () => {
+  const p = plan(twelve(), fits(true, false))
+  assert.equal(p.source, 'hours')
+  assert.equal(p.down, 1)
+  assert.ok(p.across > 1)
+})
+
+test('hours free, days fit: the scale comes from the sheet\'s width, and the camp is one column of sheets', () => {
+  const p = plan(twelve(), fits(false, true))
+  assert.equal(p.source, 'days')
+  assert.equal(p.across, 1)
+  assert.deepEqual(days(p), [12])
+})
+
+test('both fit: the smaller of the two fits, and the camp is exactly one sheet', () => {
+  const doc = twelve()
+  const both = plan(doc, fits(true, true))
+  assert.equal(both.source, 'both')
+  assert.equal(both.sheets.length, 1)
+  assert.equal(both.scale, Math.min(plan(doc, fits(true, false)).scale, plan(doc, fits(false, true)).scale))
+})
+
+test('neither fits: the leader\'s « échelle des jours » is the scale, as many sheets as it needs', () => {
+  const doc = twelve()
+  const a = plan(doc, { ...fits(false, false), scale: 100 })
+  assert.equal(a.source, 'manual')
+  assert.equal(a.scale, 1)
+  const b = plan(doc, { ...fits(false, false), scale: 70 })
+  assert.equal(b.scale, 0.7)
+  assert.ok(b.sheets.length < a.sheets.length)
+})
+
+test('the typed scale counts only in the fourth state: in the three others it is ignored', () => {
+  const doc = twelve()
+  for (const [h, d] of [[true, false], [false, true], [true, true]] as const) {
+    assert.equal(plan(doc, { ...fits(h, d), scale: 30 }).scale, plan(doc, { ...fits(h, d), scale: 200 }).scale)
+  }
+})
+
+test('in a fit state the days per sheet are derived by filling, and may differ from sheet to sheet', () => {
+  let doc = camp(8, names(4), '2026-07-06')
+  for (const day of doc.days.slice(0, 4)) for (const t of doc.tracks.slice(1)) doc = hideTrack(doc, day.id, t.id)
+  const p = plan(doc, fits(true, false))
+  assert.equal(days(p).reduce((a, b) => a + b, 0), 8)
+  assert.ok(new Set(days(p)).size > 1, `expected unequal day counts, got ${days(p)}`)
+})
+
+test('a repeated axis eats width on the sheets it appears on', () => {
+  const doc = twelve()
+  const once = plan(doc, { ...fits(true, false), axis: 'first-sheet' })
+  const everywhere = plan(doc, { ...fits(true, false), axis: 'every-sheet' })
+  // same scale — it comes from the height — but the later sheets take more Days
+  assert.equal(once.scale, everywhere.scale)
+  assert.ok(days(once)[1] >= days(everywhere)[1])
+  assert.ok(once.across <= everywhere.across)
+})
+
+test('fitting the days on one sheet counts the axes it wears', () => {
+  const doc = twelve()
+  assert.ok(plan(doc, { ...fits(false, true), axis: 'both-edges' }).scale < plan(doc, { ...fits(false, true), axis: 'every-sheet' }).scale)
+})
+
+test('below 50 % the plan says so, and still prints', () => {
+  const doc = camp(12, names(6), '2026-07-06')
+  const small = plan(doc, fits(true, true))
+  assert.ok(small.scale < 0.5)
+  assert.equal(small.low, true)
+  assert.ok(small.sheets.length >= 1)
+  assert.equal(plan(camp(1, ['A']), fits(true, false)).low, false)
+})
+
+test('a fit never asks for a scale outside the typed range', () => {
+  const tiny = plan(camp(1, ['A'], '2026-07-06'), fits(true, true))
+  assert.ok(tiny.scale <= 4 && tiny.scale >= 0.1)
 })

@@ -107,6 +107,11 @@ export function createRuban(host: RubanHost): Ruban {
         const why = !command.enabled ? command.reason : !wired ? 'Not available yet' : undefined
         const tip = why !== undefined ? `${label} — ${t(why)}` : command.binding !== null ? `${label} (${command.binding})` : label
         button.title = tip
+        // a toggle says whether it is on, to the eye (the stylesheet) and to a reader of the page
+        if (command.pressed !== undefined) {
+          button.setAttribute('aria-pressed', String(command.pressed))
+          button.classList.toggle('picasso-cmd-on', command.pressed)
+        }
         button.setAttribute('aria-label', tip)
       }
     }

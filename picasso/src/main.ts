@@ -19,7 +19,7 @@ import { el } from './chrome/dom.ts'
 import { createGeneral } from './chrome/general.ts'
 import { createHelp } from './chrome/help.ts'
 import { createMessages } from './chrome/messages.ts'
-import { boardNotices, saveFailure, saveMessage } from './messages.ts'
+import { boardNotices, printReadout, saveFailure, saveMessage } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
 import type { ListHost } from './chrome/list-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
@@ -33,7 +33,7 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { panelRange, resolveView, setActivityCategory } from './model.ts'
+import { DEFAULT_PRINT, SCALE_RANGE, panelRange, resolveView, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
@@ -127,7 +127,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   // Row two. It asks what the commands are, and which the shell can run.
   const ruban = createRuban({
-    state: () => ({ mode: store.mode, selected: store.selection.ids.length, previewing }),
+    state: () => {
+      const { paper, print } = resolveView(store.doc)
+      return {
+        mode: store.mode, selected: store.selection.ids.length, previewing,
+        fitHours: print.fitHours, fitDays: print.fitDays, landscape: paper.orientation === 'landscape',
+      }
+    },
     wired: (action) => WIRED.has(action.kind),
     run: runCommand,
   })
@@ -1559,7 +1565,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (visitOpen) return
     // while the sheets stand where the board was, the board is not repainted:
     // a changed document (an undo from the first row) repaints the sheets
-    if (previewing) { if (store.doc !== sheetsOf) showSheets(); return }
+    if (previewing) { if (store.doc !== sheetsOf || store.mode !== sheetsMode) showSheets(); return }
     // Nothing repaints between the grab and the drop: the element being
     // dragged holds the pointer capture, and replacing it would kill the
     // gesture at the next movement (notes 68). The store refuses everything
@@ -2320,6 +2326,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The sheets on screen, and the document they were painted from. */
   let sheetsNode: HTMLElement | null = null
   let sheetsOf: PlanningDoc | null = null
+  let sheetsMode = store.mode
   /** The board's own scroll, put back when the sheets are left. */
   let boardScroll = { left: 0, top: 0 }
   let chWidth = 0
@@ -2346,9 +2353,38 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const scroll = el('div', 'picasso-sheets-scroll')
     const sheets = paintSheets(sheetLayout, plan, paper)
     scroll.append(sheets)
+    // « Échelle des jours »: a cause in the one state where neither fit is on,
+    // an effect in the three others — greyed, showing the derived percentage —
+    // so nobody types into it and watches it snap back (print notes 364)
+    const controls = el('div', 'sheets-controls')
+    const field = document.createElement('input')
+    field.type = 'number'
+    field.min = String(SCALE_RANGE.min)
+    field.max = String(SCALE_RANGE.max)
+    field.step = '5'
+    field.className = 'sheets-scale'
+    field.value = String(Math.round(plan.scale * 100))
+    const typed = plan.source === 'manual'
+    const editing = store.mode === 'edit'
+    field.disabled = !typed || !editing
+    field.classList.toggle('sheets-scale-derived', !typed)
+    field.title = !typed ? t('Worked out from the sheet: turn off a fit to set it by hand')
+      : !editing ? t('Switch to edit mode to change this planning') : ''
+    field.addEventListener('change', () => {
+      const percent = Number(field.value)
+      if (Number.isFinite(percent) && percent >= SCALE_RANGE.min && percent <= SCALE_RANGE.max) store.setPrint({ scale: percent === DEFAULT_PRINT.scale ? null : percent })
+      else field.value = String(Math.round(plan.scale * 100))
+    })
+    const label = el('label', 'sheets-scale-label', t('Scale of the days'))
+    label.append(field, ' %')
+    controls.append(label)
+    // what the sheets cannot show at a glance, in the strip where this app says
+    // « my screen, not my document » — and what is worth a warning
+    const { summary, warnings } = printReadout(plan, paper, t)
     const stripNode = el('div', 'sheets-strip')
-    stripNode.append(el('span', 'picasso-readout', t('{n} sheet · scale {percent} %', { n: plan.sheets.length, percent: Math.round(plan.scale * 100) })))
-    frame.append(scroll, stripNode)
+    for (const warning of warnings) stripNode.append(el('span', 'sheets-warning', warning))
+    stripNode.append(el('span', 'picasso-readout', summary))
+    frame.append(controls, scroll, stripNode)
     // shrunk to fit the window, on screen only: the print ignores it
     const grid = sheets.querySelector<HTMLElement>('.sheets-grid')!
     const fit = (): void => {
@@ -2367,6 +2403,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     was.replaceWith(next)
     sheetsNode = next
     sheetsOf = store.doc
+    sheetsMode = store.mode
   }
 
   function enterPreview(): void {
@@ -2418,6 +2455,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'shortcuts': help.shortcuts(); break
       case 'about': help.about(); break
       case 'print': if (previewing) leavePreview(); else enterPreview(); break
+      case 'fit-hours': { const p = resolveView(store.doc).print; store.setPrint({ fitHours: p.fitHours ? false : null }); break }
+      case 'fit-days': { const p = resolveView(store.doc).print; store.setPrint({ fitDays: p.fitDays ? null : true }); break }
+      case 'orientation': store.setPaper({ orientation: resolveView(store.doc).paper.orientation === 'landscape' ? 'portrait' : 'landscape' }); break
       default: break
     }
   }
@@ -2477,7 +2517,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['print', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

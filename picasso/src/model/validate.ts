@@ -189,6 +189,10 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
     else {
       checkOneOf(print.band, 'view.print.band', BAND_REPEATS, fail)
       checkOneOf(print.axis, 'view.print.axis', AXIS_REPEATS, fail)
+      for (const flag of ['fitHours', 'fitDays']) {
+        const v = print[flag]
+        if (v !== undefined && v !== null && typeof v !== 'boolean') fail(`view.print.${flag}`, 'expected true or false')
+      }
       checkSize(print.scale, 'view.print.scale', isScale, `a scale from ${SCALE_RANGE.min} to ${SCALE_RANGE.max} %`, fail)
     }
   }

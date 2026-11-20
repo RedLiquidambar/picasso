@@ -12,7 +12,7 @@
 // guesses what the page will draw.
 
 import type { ResolvedPaper, ResolvedPrint } from '../model.ts'
-import { paperMillimetres } from '../model.ts'
+import { SCALE_RANGE, paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 
 /** The board's font-size unit `u` at a scale of 1 is 0.8rem of a 16px root:
@@ -29,6 +29,9 @@ export const DEFAULT_ROW_U = 1.40625
 export const HEADER_ROW_U = 1.875
 /** A 1px rule, in `u`: each column and each edge carries one. */
 const RULE_U = 1 / PX_PER_U
+/** A fit divides the sheet exactly by what it holds; floating point must not
+ *  then send the last Day or row to a sheet of its own. */
+const EPSILON = 1e-6
 
 /** One sheet of the plan: which Days, columns and minutes of the board it
  *  carries — half-open ranges, columns by index, minutes from the grid's top —
@@ -48,9 +51,20 @@ export interface Sheet {
   axes: 0 | 1 | 2
 }
 
+/** Where the scale came from. In `manual` it is the leader's « échelle des
+ *  jours »; in the three others it is derived from the sheet and the field is
+ *  only a readout (print notes 363, 364). */
+export type ScaleSource = 'both' | 'hours' | 'days' | 'manual'
+
+/** Below this the board's 9.6 pt base becomes 4.8 pt: the aperçu warns. */
+export const LEGIBLE_SCALE = 0.5
+
 export interface PrintPlan {
   /** The font-size multiplier: 1 is the board at 100 %. */
   scale: number
+  source: ScaleSource
+  /** Under `LEGIBLE_SCALE`: warned about, never refused. */
+  low: boolean
   /** How many groups of Days there are across, and bands of rows down. */
   across: number
   down: number
@@ -109,11 +123,22 @@ const axesOf = (axis: ResolvedPrint['axis'], group: number): 0 | 1 | 2 =>
  * group's sheets come out of the printer together (print notes 358–361, 365).
  */
 export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: number, settings: ResolvedPrint): PrintPlan {
-  const scale = settings.scale / 100
   const e = extentOf(layout, chInU)
   const area = printableMm(paper)
-  const widthU = area.width / MM_PER_U / scale
-  const heightU = area.height / MM_PER_U / scale
+  const rows = Math.max(1, Math.ceil(layout.spanMinutes / layout.slotMinutes))
+  // The four states of the two fit icons (print notes 363). « Hours » is the
+  // camp's hours, the same on every Day; « days » is every Day of the camp, on
+  // one sheet, which wears its axes like any first sheet does.
+  const source: ScaleSource = settings.fitHours && settings.fitDays ? 'both'
+    : settings.fitHours ? 'hours' : settings.fitDays ? 'days' : 'manual'
+  const fitHeight = area.height / MM_PER_U / (e.header + rows * e.rowU + 2 * RULE_U)
+  const fitWidth = area.width / MM_PER_U / (axesOf(settings.axis, 0) * e.axis + e.days.reduce((sum, d) => sum + d, 0))
+  const wanted = source === 'both' ? Math.min(fitHeight, fitWidth)
+    : source === 'hours' ? fitHeight : source === 'days' ? fitWidth : settings.scale / 100
+  // the same range a typed scale has: a fit that asks for more or less is held to it
+  const scale = Math.min(Math.max(wanted, SCALE_RANGE.min / 100), SCALE_RANGE.max / 100)
+  const widthU = area.width / MM_PER_U / scale + EPSILON
+  const heightU = area.height / MM_PER_U / scale + EPSILON
 
   // across: groups of Days, filled
   const groups: { days: [number, number]; columns: [number, number] }[] = []
@@ -133,7 +158,6 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
 
   // down: bands of rows, each cut at a row boundary. The first always wears the
   // header; the others do when the leader says so, and then have less room.
-  const rows = Math.max(1, Math.ceil(layout.spanMinutes / layout.slotMinutes))
   const bands: { minutes: [number, number]; header: boolean }[] = []
   for (let row = 0; row < rows; ) {
     const header = bands.length === 0 || settings.band === 'every-row'
@@ -153,7 +177,7 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
       header: b.header, axes: axesOf(settings.axis, group),
     })
   }))
-  return { scale, across: groups.length, down: bands.length, sheets }
+  return { scale, source, low: scale < LEGIBLE_SCALE, across: groups.length, down: bands.length, sheets }
 }
 
 /**

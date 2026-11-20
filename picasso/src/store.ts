@@ -52,7 +52,7 @@ import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat, setResponsibleCounts } from './model.ts'
 import type { DateFormat } from './model.ts'
-import { hoursProblem, placeBloc, setBackground, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
+import { hoursProblem, placeBloc, setBackground, setPaper, setPrint, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
 import type { BlockPlace, HoursProblem, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
@@ -166,6 +166,11 @@ export interface EditorStore {
   setPanelSize(place: BlockPlace, size: number | null): boolean
   /** The planning's background colour (`#rrggbb`, null = white), one undo entry. */
   setBackground(color: string | null): boolean
+  /** The paper — size, orientation, margins — as one undo entry; null gives it
+   *  all back to the default. In Lecture nothing changes (print notes 357). */
+  setPaper(change: Parameters<typeof setPaper>[1]): boolean
+  /** The print settings — repeats, fits, scale — as one undo entry. */
+  setPrint(change: Parameters<typeof setPrint>[1]): boolean
   /** The planning's note, as one undo entry. None when unchanged. */
   setNotes(text: string): boolean
   /** Called after anything above changed. The returned function unsubscribes. */
@@ -833,6 +838,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     setBackground(color) {
       if (!canEdit()) return false
       return commitChange(() => setBackground(current, color)) === 'changed'
+    },
+    setPaper(change) {
+      if (!canEdit()) return false
+      return commitChange(() => setPaper(current, change)) === 'changed'
+    },
+    setPrint(change) {
+      if (!canEdit()) return false
+      return commitChange(() => setPrint(current, change)) === 'changed'
     },
     setNotes(text) {
       if (!canEdit()) return false

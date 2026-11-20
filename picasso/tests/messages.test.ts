@@ -64,3 +64,32 @@ test('a merge names both entries and how many activities moved; a count is never
   assert.equal(usageKey(1), '{n} activity')
   assert.equal(usageKey(2), '{n} activities')
 })
+
+import { planSheets } from '../src/board/print.ts'
+import { layoutBoard } from '../src/board/layout.ts'
+import { DEFAULT_PAPER, DEFAULT_PRINT } from '../src/model.ts'
+import { printReadout } from '../src/messages.ts'
+import { camp } from './board-fixtures.ts'
+
+const sheetsOf = (days: number, tracks: number, change: Partial<typeof DEFAULT_PRINT>) =>
+  planSheets(layoutBoard(camp(days, Array.from({ length: tracks }, (_, i) => `T${i}`), '2026-07-06'), { mode: 'show' }), DEFAULT_PAPER, 0.6, { ...DEFAULT_PRINT, ...change })
+
+test('the aperçu says how many sheets, how many Days on each, and at what scale', () => {
+  const plan = sheetsOf(12, 3, { fitHours: true, fitDays: false })
+  const { summary } = printReadout(plan, DEFAULT_PAPER, say)
+  const days = plan.sheets.map((s) => s.days[1] - s.days[0]).join(', ')
+  assert.equal(summary, `${plan.sheets.length} sheets: ${days} days · scale ${Math.round(plan.scale * 100)} %`)
+})
+
+test('one sheet says so without a list of Days', () => {
+  const plan = sheetsOf(2, 1, { fitHours: true, fitDays: true })
+  assert.equal(printReadout(plan, DEFAULT_PAPER, say).summary, `1 sheet · scale ${Math.round(plan.scale * 100)} %`)
+})
+
+test('a scale under 50 % warns, and so does paper the browser may have to scale', () => {
+  const small = sheetsOf(12, 6, { fitHours: true, fitDays: true })
+  assert.deepEqual(printReadout(small, DEFAULT_PAPER, say).warnings, ['Below 50 % the text prints very small'])
+  const fine = sheetsOf(1, 1, { fitHours: true, fitDays: false })
+  assert.deepEqual(printReadout(fine, DEFAULT_PAPER, say).warnings, [])
+  assert.deepEqual(printReadout(fine, { size: 'A1' }, say).warnings, ['If the printer has no A1 paper, the browser will scale the sheet to what is loaded'])
+})

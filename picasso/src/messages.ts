@@ -6,7 +6,8 @@
 // here, once, so no call site decides it with a flag it can get wrong.
 
 import type { OutOfBounds } from './board/layout.ts'
-import type { HoursProblem } from './model.ts'
+import type { PrintPlan } from './board/print.ts'
+import type { HoursProblem, ResolvedPaper } from './model.ts'
 
 /** How long a transient message stays before it fades, in milliseconds. */
 export const TRANSIENT_MS = 5000
@@ -123,4 +124,27 @@ export function mergeMessage(loser: string, winner: string, activities: number):
  *  and the warning before a delete both write. Never blank. */
 export function usageKey(activities: number): string {
   return activities <= 1 ? '{n} activity' : '{n} activities'
+}
+
+/**
+ * What the sheets cannot show at a glance, said in the aperçu's bottom strip
+ * (print notes 355): how many sheets, how many Days each, at what scale —
+ * « 4 feuilles : 3, 3, 4, 2 jours · échelle 71 % » — and what is worth a
+ * warning: a scale under 50 %, where the text prints too small to read, and an
+ * A1 or A2 sheet, which the browser silently scales when the printer lacks the
+ * paper. It warns; it never refuses. Words are the shell's (`say`).
+ */
+export function printReadout(plan: PrintPlan, paper: Pick<ResolvedPaper, 'size'>, say: Say): { summary: string; warnings: string[] } {
+  const percent = String(Math.round(plan.scale * 100))
+  const perGroup = plan.sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0])
+  const days = perGroup.join(', ')
+  const summary = plan.sheets.length === 1
+    ? say('1 sheet · scale {percent} %', { percent })
+    : say('{n} sheets: {days} days · scale {percent} %', { n: String(plan.sheets.length), days, percent })
+  const warnings: string[] = []
+  if (plan.low) warnings.push(say('Below 50 % the text prints very small', { percent }))
+  if (paper.size === 'A1' || paper.size === 'A2') {
+    warnings.push(say('If the printer has no {size} paper, the browser will scale the sheet to what is loaded', { size: paper.size }))
+  }
+  return { summary, warnings }
 }

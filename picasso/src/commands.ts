@@ -25,7 +25,7 @@ export type GroupId = (typeof GROUP_IDS)[number]
 export type IconName =
   | 'new' | 'save' | 'save-as' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
   | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'blocks' | 'scale'
-  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'page' | 'help' | 'keyboard' | 'info' | 'palette'
+  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'page' | 'fit-hours' | 'fit-days' | 'orientation' | 'help' | 'keyboard' | 'info' | 'palette'
 
 /** What running a command asks of the shell. One kind per command, so the
  *  shell's dispatch is a switch the compiler checks for completeness. */
@@ -37,6 +37,7 @@ export type CommandAction =
   | { kind: 'blocks' } | { kind: 'background' } | { kind: 'time-scale' } | { kind: 'row-height' }
   | { kind: 'axis-width' } | { kind: 'date-format' } | { kind: 'theme' }
   | { kind: 'print' } | { kind: 'page-setup' }
+  | { kind: 'fit-hours' } | { kind: 'fit-days' } | { kind: 'orientation' }
   | { kind: 'help' } | { kind: 'shortcuts' } | { kind: 'about' }
 
 export type CommandId = CommandAction['kind']
@@ -55,6 +56,8 @@ export interface Command {
   /** Built in a later slice: present and disabled, with a reason, so a leader
    *  knows it is coming and does not look for it elsewhere (notes 65). */
   dead?: true
+  /** A toggle that is on: drawn pressed. Absent for a command that is not one. */
+  pressed?: boolean
   action: CommandAction
   /** The key that triggers it, as the shortcut sheet prints it. */
   binding: string | null
@@ -77,6 +80,11 @@ export interface CommandState {
   /** The aperçu is open: the sheets stand where the board was, and what acts
    *  on the planning waits until they are left (print notes 354). */
   previewing?: boolean
+  /** The print settings the three small controls of Impression show: whether
+   *  each fit is on, and whether the paper is landscape. */
+  fitHours?: boolean
+  fitDays?: boolean
+  landscape?: boolean
 }
 
 const NOT_YET = 'Not available yet'
@@ -88,6 +96,7 @@ const LEAVE_PREVIEW = 'Leave the preview first'
  *  way out and the help. Everything else acts on the board that is not there. */
 const IN_PREVIEW: ReadonlySet<CommandId> = new Set<CommandId>([
   'new-planning', 'save', 'save-as', 'theme', 'print', 'page-setup', 'help', 'shortcuts', 'about',
+  'fit-hours', 'fit-days', 'orientation',
 ])
 
 /** The six groups, in the ruban's order, for this state. Général and
@@ -111,6 +120,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     id, label, icon, size, enabled: false, reason: NOT_YET, dead: true, action: { kind: id } as CommandAction, binding: null,
   })
   const edit = { needs: 'edit' } as const
+  const toggle = (command: Command, on: boolean | undefined): Command => ({ ...command, pressed: on === true })
 
   const groups: CommandGroup[] = [
     {
@@ -153,6 +163,9 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     {
       id: 'print', label: 'Printing', commands: [
         live('print', 'Preview and print…', 'print', 'big'),
+        toggle(live('fit-hours', 'All hours on one sheet', 'fit-hours', 'small', edit), state.fitHours),
+        toggle(live('fit-days', 'All days on one sheet', 'fit-days', 'small', edit), state.fitDays),
+        toggle(live('orientation', 'Orientation', 'orientation', 'small', edit), state.landscape),
         dead('page-setup', 'Page setup…', 'page', 'small'),
       ],
     },
