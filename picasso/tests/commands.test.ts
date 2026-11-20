@@ -206,9 +206,9 @@ test('folding is pure: the inputs are never touched', () => {
   assert.deepEqual(use, snapshot)
 })
 
-test('while the sheets are on screen, only the file, the theme, the way out and the help stay live', () => {
+test('while the sheets are on screen, only the file, the theme, the print settings, the way out and the help stay live', () => {
   const groups = commandGroups({ mode: 'edit', selected: 1, previewing: true })
   const live = groups.flatMap((g) => g.commands).filter((c) => c.enabled).map((c) => c.id).sort()
-  assert.deepEqual(live, ['about', 'new-planning', 'print', 'save', 'save-as', 'shortcuts', 'theme'].sort())
+  assert.deepEqual(live, ['about', 'fit-days', 'fit-hours', 'new-planning', 'orientation', 'print', 'save', 'save-as', 'shortcuts', 'theme'].sort())
   assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })
