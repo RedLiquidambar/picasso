@@ -1979,7 +1979,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheet .board-block[draggable="true"]:hover { outline: 1px solid rgb(0 0 0 / 0.28); outline-offset: 0; }
 /* where a dragged bloc would land: the panel of the nearest edge */
 .sheet-content { position: relative; }
-.sheet-drop { position: absolute; z-index: 8; pointer-events: none; background: color-mix(in srgb, var(--selected) 16%, transparent); border: 2px dashed var(--selected); }
+.sheet-drop { position: absolute; z-index: 8; pointer-events: none; background: rgb(47 111 208 / 0.16); border: 2px dashed #2f6fd0; }
 .sheet-drop-left { left: 0; top: 0; bottom: 0; }
 .sheet-drop-right { right: 0; top: 0; bottom: 0; }
 .sheet-drop-top { top: 0; left: 0; right: 0; }
@@ -2120,7 +2120,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .print-chip { padding: 0.1rem 0.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); cursor: grab; user-select: none; }
 .print-chip[draggable="false"] { cursor: default; opacity: 0.6; }
 .print-tray-over { background: color-mix(in srgb, var(--selected) 12%, var(--bg)); border-style: solid; }
-.sheet-over { outline: 3px solid var(--selected); outline-offset: -3px; }
+.sheet-over { outline: 3px solid #2f6fd0; outline-offset: -3px; }
 
 
 /* the popup of a header or footer field: its text, and the type it is set in */
