@@ -2061,7 +2061,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 }
 .print-btn:hover:not(:disabled), .print-fit:hover:not(:disabled), .print-go:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .print-btn-on, .print-fit-on { border-color: var(--day-edge); background: color-mix(in srgb, var(--fg) 8%, transparent); font-weight: 600; }
-.print-fit { display: block; width: 100%; margin: 0.2rem 0; text-align: left; }
+.print-fit { display: block; width: 100%; margin: 0.2rem 0; text-align: center; }
 .print-fit:disabled, .print-panel input:disabled, .print-panel select:disabled { opacity: 0.55; cursor: not-allowed; }
 /* the derived « échelle des jours »: the same box, plainly not the one to type into */
 .print-scale-derived { opacity: 0.55; background: transparent; border-style: dashed; cursor: not-allowed; }
@@ -2198,4 +2198,5 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheet-annexe .sheet-band-foot { bottom: var(--m-bottom); }
 .sheet-drop-annexe { width: 50mm; height: 25mm; }
 .sheet-drop-removed { background: rgb(192 57 43 / 0.14); border-color: #c0392b; }
-.print-annexe { width: 100%; text-align: left; }
+.print-annexe { width: 100%; text-align: center; }
+.print-chip-empty { border-style: dashed; color: var(--muted); }

@@ -34,6 +34,9 @@ export interface PrintPanelHost {
   hasAnnexe: boolean
   addAnnexe(): void
   removeAnnexe(): void
+  /** The blocs set to print that have nothing to say yet — an empty note — and so
+   *  are on no sheet: listed with the others, so that none is lost from view. */
+  empty: readonly ViewBlock[]
   /** The blocs that do not print, in a panel's order, and what the tray does. */
   unused: readonly ViewBlock[]
   /** A bloc is being taken from the tray (to the paper) or has been dropped on it. */
@@ -178,17 +181,16 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
   annexeButton.type = 'button'
   locked(annexeButton)
   annexeButton.addEventListener('click', () => { if (host.hasAnnexe) host.removeAnnexe(); else host.addAnnexe() })
-  section('Annexe', annexeButton,
-    el('p', 'print-note', t(host.hasAnnexe
-      ? 'Drag a bloc onto the annexe sheet to place it; let it go off the sheet to take it off the paper.'
-      : 'One extra sheet at the end, laid out by hand: the staff list, the legend, the notes.')))
+  annexeButton.title = t('Annexe sheet at the end for the legend and the comments')
+  section('Annexe', annexeButton)
 
   // the blocs that do not print — paper only: what the screen shows is no concern
   // of this list. Taken from here to a sheet, or dropped here from one
   const tray = el('div', 'print-tray')
-  if (host.unused.length === 0) tray.append(el('span', 'print-tray-empty', t('Everything prints')))
-  for (const block of host.unused) {
-    const chip = el('span', 'print-chip', t(BLOCK_NAMES[block]))
+  if (host.unused.length === 0 && host.empty.length === 0) tray.append(el('span', 'print-tray-empty', t('Everything prints')))
+  for (const block of [...host.unused, ...host.empty]) {
+    const chip = el('span', host.unused.includes(block) ? 'print-chip' : 'print-chip print-chip-empty', t(BLOCK_NAMES[block]))
+    if (!host.unused.includes(block)) chip.title = t('Nothing to print yet')
     chip.draggable = host.editing
     if (host.editing) {
       chip.addEventListener('dragstart', (event) => {

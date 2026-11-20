@@ -33,7 +33,7 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { PAPER_PANEL_RANGE, annexeBounds, landOnAnnexe, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
+import { PAPER_PANEL_RANGE, VIEW_BLOCKS, annexeBounds, landOnAnnexe, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
@@ -2402,6 +2402,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       addAnnexe: () => { store.addAnnexe() },
       removeAnnexe: () => { store.removeAnnexe() },
       unused: unusedBlocs(store.doc),
+      // set to print, yet on no sheet: it has nothing to say (an empty note)
+      empty: VIEW_BLOCKS.filter((b) => resolveView(store.doc).blocks[b].printOn !== 'none'
+        && !sheetLayout.blocks.some((k) => k.kind === b) && !(sheetLayout.annexe ?? []).some((k) => k.block.kind === b)),
       // from the tray the hand holds no part of the bloc: it lands where the pointer is
       dragBloc: (block) => { draggedBloc = block; grabOffset = { x: 0, y: 0 } },
       dropOnTray: (block) => { store.setBlockPrint(block, 'none') },
