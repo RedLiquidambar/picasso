@@ -1,52 +1,196 @@
-// Black-box tests for the print geometry (print slice): what scale, which
-// sheets. Columns, minutes and millimetres in, plain data out — never a pixel
-// and never markup.
+// Black-box tests for the print geometry (print slice): which sheets, and what
+// each carries. Columns, minutes and millimetres in, plain data out — never a
+// pixel and never markup.
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { layoutBoard } from '../src/board/layout.ts'
-import { MM_PER_U, pageRule, planSheets } from '../src/board/print.ts'
-import { DEFAULT_PAPER, createPlanning } from '../src/model.ts'
+import { MM_PER_U, pageRule, planSheets, sliceLayout } from '../src/board/print.ts'
+import type { PrintPlan } from '../src/board/print.ts'
+import { DEFAULT_PAPER, DEFAULT_PRINT, hideTrack, resolveView, setGridHours } from '../src/model.ts'
+import type { PlanningDoc } from '../src/model.ts'
+import { SHOW, camp, place } from './board-fixtures.ts'
 
 const CH = 0.6
+const settings = (change: Partial<typeof DEFAULT_PRINT> = {}) => ({ ...DEFAULT_PRINT, ...change })
+const plan = (doc: PlanningDoc, change: Partial<typeof DEFAULT_PRINT> = {}, paper = DEFAULT_PAPER): PrintPlan =>
+  planSheets(layoutBoard(doc, SHOW), paper, CH, settings(change))
 
-const camp = (dayCount: number) => createPlanning('Camp', { dayCount, startDate: '2026-07-01' })
-const layoutOf = (dayCount: number) => layoutBoard(camp(dayCount), { mode: 'show' })
+// A4 landscape at 10 mm: 277 × 190 mm printable, which at 100 % is about
+// 81.8 × 56.1 board units. A day of one default track is about 8.8 units wide;
+// 07:00–23:00 at 15 minutes is 64 rows of 1.4 units.
+const names = (n: number) => Array.from({ length: n }, (_, i) => `T${i}`)
 
 test('a small camp is one sheet, holding every column and every minute', () => {
-  const layout = layoutOf(2)
-  const plan = planSheets(layout, DEFAULT_PAPER, CH)
-  assert.equal(plan.sheets.length, 1)
-  const [sheet] = plan.sheets
-  assert.deepEqual(sheet.columns, [0, layout.columns.length])
-  assert.deepEqual(sheet.minutes, [0, layout.spanMinutes])
+  const doc = camp(2, ['A'], '2026-07-06')
+  const layout = layoutBoard(doc, SHOW)
+  const p = plan(doc, { scale: 50 })
+  assert.equal(p.sheets.length, 1)
+  assert.deepEqual(p.sheets[0].columns, [0, layout.columns.length])
+  assert.deepEqual(p.sheets[0].minutes, [0, layout.spanMinutes])
+  assert.equal(p.scale, 0.5)
 })
 
-test('one sheet is as large as the paper allows: it touches the printable width or height', () => {
-  const layout = layoutOf(2)
-  const plan = planSheets(layout, DEFAULT_PAPER, CH)
-  // the content cannot be taller or wider than the printable area, and one
-  // dimension is exactly full — else the scale could have been larger
-  assert.ok(plan.scale > 0)
-  assert.ok(plan.content.widthMm <= 277 + 1e-6 && plan.content.heightMm <= 190 + 1e-6)
-  const fullWidth = Math.abs(plan.content.widthMm - 277) < 1e-6
-  const fullHeight = Math.abs(plan.content.heightMm - 190) < 1e-6
-  assert.ok(fullWidth || fullHeight)
+test('a camp too wide for one sheet is cut only between Days', () => {
+  const doc = camp(6, names(3), '2026-07-06')
+  const layout = layoutBoard(doc, SHOW)
+  const p = plan(doc, { scale: 50 })
+  assert.ok(p.across > 1)
+  const dayEdges = new Set(layout.days.flatMap((d) => [d.firstColumn, d.firstColumn + d.columnCount]))
+  for (const sheet of p.sheets) {
+    assert.ok(dayEdges.has(sheet.columns[0]) && dayEdges.has(sheet.columns[1]), `sheet ${sheet.index} cuts inside a Day`)
+  }
+  // every column is on exactly one sheet-column
+  const spans = p.sheets.filter((s) => s.band === 0).map((s) => s.columns)
+  assert.equal(spans[0][0], 0)
+  assert.equal(spans[spans.length - 1][1], layout.columns.length)
+  spans.slice(1).forEach((s, i) => assert.equal(s[0], spans[i][1]))
 })
 
-test('a larger paper gives a larger scale', () => {
-  const layout = layoutOf(3)
-  const a4 = planSheets(layout, DEFAULT_PAPER, CH)
-  const a3 = planSheets(layout, { ...DEFAULT_PAPER, size: 'A3' }, CH)
-  assert.ok(a3.scale > a4.scale)
+test('a day span too tall for one sheet runs onto further rows, cut at a row boundary', () => {
+  const doc = camp(1, ['A'], '2026-07-06')
+  const layout = layoutBoard(doc, SHOW)
+  const p = plan(doc)
+  assert.ok(p.down > 1)
+  const cuts = p.sheets.filter((s) => s.group === 0).map((s) => s.minutes)
+  assert.equal(cuts[0][0], 0)
+  assert.equal(cuts[cuts.length - 1][1], layout.spanMinutes)
+  cuts.slice(1).forEach((m, i) => assert.equal(m[0], cuts[i][1]))
+  for (const [from] of cuts) assert.equal(from % layout.slotMinutes, 0)
 })
 
-test('bigger margins give a smaller scale', () => {
-  const layout = layoutOf(3)
-  const tight = planSheets(layout, DEFAULT_PAPER, CH)
-  const wide = planSheets(layout, { ...DEFAULT_PAPER, margins: { top: 40, right: 40, bottom: 40, left: 40 } }, CH)
-  assert.ok(wide.scale < tight.scale)
+test('the sheets are emitted down then over: a day-group\'s sheets print together', () => {
+  const doc = camp(6, names(3), '2026-07-06')
+  const p = plan(doc, {})
+  assert.ok(p.across > 1 && p.down > 1)
+  assert.deepEqual(p.sheets.map((s) => s.index), p.sheets.map((_, i) => i))
+  const order = p.sheets.map((s) => [s.group, s.band])
+  const sorted = [...order].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  assert.deepEqual(order, sorted)
+  assert.equal(p.sheets.length, p.across * p.down)
+})
+
+test('the fill takes as many Days as the width allows, so Days that hide Tracks make sheets unequal', () => {
+  let doc = camp(8, names(4), '2026-07-06')
+  // days 1–4 show one track only: far narrower than the four-track ones after them
+  for (const day of doc.days.slice(0, 4)) for (const t of doc.tracks.slice(1)) doc = hideTrack(doc, day.id, t.id)
+  const layout = layoutBoard(doc, SHOW)
+  const p = plan(doc, { scale: 60 })
+  const perSheet = p.sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0])
+  assert.ok(new Set(perSheet).size > 1, `expected unequal day counts, got ${perSheet}`)
+  assert.equal(perSheet.reduce((a, b) => a + b, 0), layout.days.length)
+})
+
+test('a Day wider than a sheet still gets one, rather than none', () => {
+  const doc = camp(2, names(12), '2026-07-06')
+  const p = plan(doc, { scale: 200 })
+  assert.ok(p.sheets.filter((s) => s.band === 0).every((s) => s.days[1] - s.days[0] >= 1))
+})
+
+test('an activity crossing a row cut is on both sheets, clipped', () => {
+  let doc = camp(1, ['A'], '2026-07-06')
+  const layout0 = layoutBoard(doc, SHOW)
+  const p0 = plan(doc)
+  const cut = p0.sheets[0].minutes[1]
+  const start = layout0.startTime
+  void start
+  const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const base = 7 * 60
+  let id: string
+  ;[doc, id] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: hhmm(base + cut - 30), end: hhmm(base + cut + 45), label: 'Straddle' })
+  const layout = layoutBoard(doc, SHOW)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings())
+  const upper = sliceLayout(layout, p.sheets[0]).boxes.find((b) => b.activityId === id)!
+  const lower = sliceLayout(layout, p.sheets[1]).boxes.find((b) => b.activityId === id)!
+  assert.equal(upper.height, 30)
+  assert.equal(upper.offset + upper.height, p.sheets[0].minutes[1] - p.sheets[0].minutes[0])
+  assert.equal(lower.offset, 0)
+  assert.equal(lower.height, 45)
+  assert.equal(lower.label, 'Straddle')
+  // and a box in neither half is on neither
+  assert.equal(sliceLayout(layout, p.sheets[2] ?? p.sheets[1]).boxes.filter((b) => b.activityId === id && b.height > 75).length, 0)
+})
+
+test('a slice keeps its columns, its Days, its band and its gridlines, rebased to the sheet', () => {
+  const doc = camp(6, names(3), '2026-07-06')
+  const layout = layoutBoard(doc, SHOW)
+  const p = plan(doc, { scale: 50 })
+  const second = p.sheets.find((s) => s.group === 1 && s.band === 0)!
+  const slice = sliceLayout(layout, second)
+  assert.equal(slice.columns.length, second.columns[1] - second.columns[0])
+  assert.deepEqual(slice.columns.map((c) => c.index), slice.columns.map((_, i) => i))
+  assert.equal(slice.columns[0].dayStart, true)
+  assert.equal(slice.days.length, second.days[1] - second.days[0])
+  assert.equal(slice.days[0].firstColumn, 0)
+  for (const row of slice.headerRows) {
+    for (const cell of row.cells) assert.ok(cell.firstColumn >= 0 && cell.firstColumn + cell.span <= slice.columns.length)
+  }
+  assert.equal(slice.spanMinutes, second.minutes[1] - second.minutes[0])
+  assert.equal(slice.gridlines[0].offset, 0)
+})
+
+test('the header band repeats on every row of sheets, or only on the first', () => {
+  const doc = camp(1, ['A'], '2026-07-06')
+  const every = plan(doc, { band: 'every-row' })
+  assert.ok(every.down > 1)
+  assert.ok(every.sheets.every((s) => s.header))
+  const first = plan(doc, { band: 'first-row' })
+  assert.deepEqual(first.sheets.map((s) => s.header), first.sheets.map((s) => s.band === 0))
+})
+
+test('dropping the band from lower rows gives them room for more rows', () => {
+  const doc = camp(1, ['A'], '2026-07-06')
+  const span = (p: PrintPlan, band: number) => p.sheets[band].minutes[1] - p.sheets[band].minutes[0]
+  const every = plan(doc, { band: 'every-row' })
+  const first = plan(doc, { band: 'first-row' })
+  assert.ok(span(first, 1) >= span(every, 1))
+})
+
+test('the axis is on every sheet, on the first sheet of a row only, or on both edges of every sheet', () => {
+  const doc = camp(6, names(3), '2026-07-06')
+  const axes = (p: PrintPlan) => p.sheets.filter((s) => s.band === 0).map((s) => s.axes)
+  const every = plan(doc, { axis: 'every-sheet', scale: 50 })
+  assert.ok(every.across > 1)
+  assert.deepEqual(axes(every), every.sheets.filter((s) => s.band === 0).map(() => 1))
+  const first = plan(doc, { axis: 'first-sheet', scale: 50 })
+  assert.deepEqual(axes(first), axes(first).map((_, i) => (i === 0 ? 1 : 0)))
+  const both = plan(doc, { axis: 'both-edges', scale: 50 })
+  assert.deepEqual(axes(both), axes(both).map(() => 2))
+})
+
+test('an axis on both edges takes the width of two, so fewer Days fit', () => {
+  const doc = camp(12, ['A'], '2026-07-06')
+  const days = (p: PrintPlan) => p.sheets[0].days[1] - p.sheets[0].days[0]
+  assert.ok(days(plan(doc, { axis: 'both-edges' })) <= days(plan(doc, { axis: 'every-sheet' })))
+  assert.ok(days(plan(doc, { axis: 'first-sheet' })) >= days(plan(doc, { axis: 'every-sheet' })))
+})
+
+test('the plan is plain data: columns, minutes and millimetres, nothing a DOM holds', () => {
+  const p = plan(camp(6, names(3), '2026-07-06'), { scale: 50 })
+  assert.deepEqual(JSON.parse(JSON.stringify(p)), p)
+})
+
+test('a planning with no Days still has a group of sheets, not none', () => {
+  const doc = camp(0, ['A'])
+  const p = plan(doc)
+  assert.equal(p.across, 1)
+  assert.ok(p.sheets.length >= 1)
+  assert.deepEqual(p.sheets[0].columns, [0, 0])
+})
+
+test('shorter hours make fewer rows of sheets', () => {
+  const doc = camp(1, ['A'], '2026-07-06')
+  const short = setGridHours(doc, '08:00', '10:00')
+  assert.equal(plan(short).down, 1)
+  assert.ok(plan(doc).down > 1)
+})
+
+test('the settings come from the document: resolveView carries what the plan reads', () => {
+  const doc = camp(1, ['A'], '2026-07-06')
+  const view = resolveView(doc)
+  const p = planSheets(layoutBoard(doc, SHOW), view.paper, CH, view.print)
+  assert.equal(p.scale, 1)
 })
 
 test('a millimetre is a fixed number of board units', () => {

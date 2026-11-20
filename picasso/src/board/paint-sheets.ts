@@ -13,7 +13,7 @@ import type { ResolvedPaper } from '../model.ts'
 import { paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 import { paintBoard } from './paint.ts'
-import { pageRule } from './print.ts'
+import { pageRule, sliceLayout } from './print.ts'
 import type { PrintPlan, Sheet } from './print.ts'
 
 function el(tag: string, className: string): HTMLElement {
@@ -35,6 +35,7 @@ export function paintSheets(layout: BoardLayout, plan: PrintPlan, paper: Resolve
   grid.style.setProperty('--sheet-w', `${width}mm`)
   grid.style.setProperty('--sheet-h', `${height}mm`)
   grid.style.setProperty('--sheet-scale', String(plan.scale))
+  grid.style.setProperty('--sheets-across', String(plan.across))
   for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper))
   root.append(grid)
   return root
@@ -43,10 +44,47 @@ export function paintSheets(layout: BoardLayout, plan: PrintPlan, paper: Resolve
 function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper): HTMLElement {
   const node = el('section', 'sheet')
   node.dataset.sheet = String(sheet.index)
+  // on screen the sheets lie in the grid they form: group across, band down.
+  // The document order stays the printing order, which is down then over.
+  node.style.gridColumn = String(sheet.group + 1)
+  node.style.gridRow = String(sheet.band + 1)
   const { top, right, bottom, left } = paper.margins
   node.style.padding = `${top}mm ${right}mm ${bottom}mm ${left}mm`
+  // the margins are the padding and the content is exactly what is left, so
+  // nothing a sheet carries can be drawn into them
+  const content = el('div', 'sheet-content')
   // the blocs have no place on paper yet: they join the sheets with their own
   // ticket, and are not painted until they can be placed
-  node.append(paintBoard({ ...layout, blocks: [] }, { mode: 'show' }))
+  const slice = sliceLayout(layout, sheet)
+  const frame = paintBoard(sheet.axes === 0 ? { ...slice, axisWidth: 0 } : slice, { mode: 'show' })
+  dress(frame, sheet)
+  content.append(frame)
+  node.append(content)
   return node
+}
+
+/** What one sheet wears of the repeats: the board, painted whole, loses its
+ *  header band or its axis, or gains a second axis at its right edge. */
+function dress(frame: HTMLElement, sheet: Sheet): void {
+  const board = frame.querySelector<HTMLElement>('.board')
+  if (board === null) return
+  if (!sheet.header) board.classList.add('sheet-no-band')
+  if (sheet.axes === 0) board.classList.add('sheet-no-axis')
+  if (sheet.axes === 2) {
+    board.classList.add('sheet-both-axes')
+    const corner = board.querySelector('.board-corner')
+    const axis = board.querySelector('.board-axis')
+    const body = board.querySelector('.board-body')
+    const head = board.querySelector('.board-head')
+    if (corner && head) {
+      const twin = corner.cloneNode(true) as HTMLElement
+      twin.classList.add('board-corner-right')
+      head.append(twin)
+    }
+    if (axis && body) {
+      const twin = axis.cloneNode(true) as HTMLElement
+      twin.classList.add('board-axis-right')
+      body.append(twin)
+    }
+  }
 }

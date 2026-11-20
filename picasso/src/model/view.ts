@@ -12,6 +12,8 @@
 
 import { resolvePaper } from './paper.ts'
 import type { Paper, ResolvedPaper } from './paper.ts'
+import { resolvePrint } from './print.ts'
+import type { PrintSettings, ResolvedPrint } from './print.ts'
 import type { PlanningDoc } from './types.ts'
 
 /** How a Day's date is displayed. `day N` is the day-number form an undated
@@ -68,6 +70,8 @@ export interface View {
   panels?: Partial<Record<BlockPlace, number>>
   /** The paper it prints on: size, orientation, margins (print notes 367). */
   paper?: Paper
+  /** How it falls onto paper: the repeats and the scale (print notes 358–366). */
+  print?: PrintSettings
 }
 
 /** The view with every default applied: what a renderer reads. */
@@ -85,6 +89,7 @@ export interface ResolvedView {
    *  stylesheet's own. */
   panels: Record<BlockPlace, number | null>
   paper: ResolvedPaper
+  print: ResolvedPrint
 }
 
 /** The layout a block has when the document says nothing. The legend prints
@@ -168,6 +173,7 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
     blocks,
     panels,
     paper: resolvePaper(doc),
+    print: resolvePrint(doc),
   }
 }
 

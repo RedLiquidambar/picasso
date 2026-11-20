@@ -6,6 +6,7 @@ import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
 import { MARGIN_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, isMargin } from './paper.ts'
+import { AXIS_REPEATS, BAND_REPEATS, SCALE_RANGE, isScale } from './print.ts'
 import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isColor, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
@@ -180,6 +181,15 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
           }
         }
       }
+    }
+  }
+  const print = view.print
+  if (print !== undefined && print !== null) {
+    if (!isObject(print)) fail('view.print', 'expected an object')
+    else {
+      checkOneOf(print.band, 'view.print.band', BAND_REPEATS, fail)
+      checkOneOf(print.axis, 'view.print.axis', AXIS_REPEATS, fail)
+      checkSize(print.scale, 'view.print.scale', isScale, `a scale from ${SCALE_RANGE.min} to ${SCALE_RANGE.max} %`, fail)
     }
   }
   const blocks = view.blocks

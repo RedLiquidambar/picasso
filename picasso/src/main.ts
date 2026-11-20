@@ -2340,8 +2340,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  the sheets fitted to its width, over the strip that says what they are. */
   function paintPreview(): HTMLElement {
     const sheetLayout = layoutBoard(store.doc, { ...viewOptions(), mode: 'show' })
-    const paper = resolveView(store.doc).paper
-    const plan = planSheets(sheetLayout, paper, chInU())
+    const { paper, print } = resolveView(store.doc)
+    const plan = planSheets(sheetLayout, paper, chInU(), print)
     const frame = el('div', 'picasso-sheets-view')
     const scroll = el('div', 'picasso-sheets-scroll')
     const sheets = paintSheets(sheetLayout, plan, paper)

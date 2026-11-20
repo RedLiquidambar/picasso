@@ -70,3 +70,33 @@ test('paper does not bump the format: a file from before the slice opens unchang
   assert.ok(!('view' in old))
   assert.deepEqual(validatePlanning(old).problems, [])
 })
+
+// ── how it falls onto paper (ticket 02) ──
+
+import { AXIS_REPEATS, BAND_REPEATS, DEFAULT_PRINT, setPrint } from '../src/model.ts'
+
+test('the band and the axis each repeat as the leader chose, both defaulting to repeated', () => {
+  assert.deepEqual([...BAND_REPEATS], ['every-row', 'first-row'])
+  assert.deepEqual([...AXIS_REPEATS], ['every-sheet', 'first-sheet', 'both-edges'])
+  assert.equal(resolveView(doc()).print.band, 'every-row')
+  assert.equal(resolveView(doc()).print.axis, 'every-sheet')
+})
+
+test('setPrint writes only what is given, clears one field with null, and leaves no trace at the end', () => {
+  const base = doc()
+  const a = setPrint(base, { axis: 'both-edges' })
+  assert.deepEqual(a.view?.print, { axis: 'both-edges' })
+  const b = setPrint(a, { band: 'first-row' })
+  assert.deepEqual(resolveView(b).print, { ...DEFAULT_PRINT, band: 'first-row', axis: 'both-edges' })
+  assert.deepEqual(setPrint(setPrint(b, { band: null }), { axis: null }), base)
+  assert.throws(() => setPrint(doc(), { axis: 'nowhere' as never }), /axis repeat/)
+  assert.throws(() => setPrint(doc(), { band: 'sometimes' as never }), /band repeat/)
+  assert.deepEqual(validatePlanning(JSON.parse(JSON.stringify(b))).problems, [])
+})
+
+test('a hand-edited print block is reported by validation and reads as the default', () => {
+  const bad = { ...doc(), view: { print: { band: 'never', axis: 'left', scale: 5 } } }
+  const paths = validatePlanning(bad).problems.map((p) => p.path)
+  assert.deepEqual(paths.sort(), ['view.print.axis', 'view.print.band', 'view.print.scale'])
+  assert.deepEqual(resolveView(bad as never).print, DEFAULT_PRINT)
+})

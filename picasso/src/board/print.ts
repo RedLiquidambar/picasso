@@ -11,7 +11,7 @@
 // (`chInU`, the width of one `ch` in board font-size units), so nothing here
 // guesses what the page will draw.
 
-import type { ResolvedPaper } from '../model.ts'
+import type { ResolvedPaper, ResolvedPrint } from '../model.ts'
 import { paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 
@@ -30,32 +30,46 @@ export const HEADER_ROW_U = 1.875
 /** A 1px rule, in `u`: each column and each edge carries one. */
 const RULE_U = 1 / PX_PER_U
 
-/** One sheet of the plan: which columns and which minutes of the board it
- *  carries — half-open ranges, columns by index, minutes from the grid's top. */
+/** One sheet of the plan: which Days, columns and minutes of the board it
+ *  carries — half-open ranges, columns by index, minutes from the grid's top —
+ *  and which repeats it wears. */
 export interface Sheet {
-  /** 0-based, in printing order. */
+  /** 0-based, in printing order: down, then over. */
   index: number
+  /** Which group of Days (across, from 0) and which band of rows (down, from 0). */
+  group: number
+  band: number
+  days: [number, number]
   columns: [number, number]
   minutes: [number, number]
+  /** Whether the header band is drawn on this sheet. */
+  header: boolean
+  /** How many time axes it carries: none, one at the left, or one at each edge. */
+  axes: 0 | 1 | 2
 }
 
 export interface PrintPlan {
   /** The font-size multiplier: 1 is the board at 100 %. */
   scale: number
+  /** How many groups of Days there are across, and bands of rows down. */
+  across: number
+  down: number
   sheets: Sheet[]
-  /** The size of what one full sheet carries, in millimetres. */
-  content: { widthMm: number; heightMm: number }
 }
 
-/** The board's own extent in `u`: the axis, each column, the header and the
- *  body. */
+/** The board's own extent in `u`: the axis, each Day's width, the header and
+ *  one row. */
 export function extentOf(layout: BoardLayout, chInU: number) {
-  const axis = layout.axisWidth === null ? DEFAULT_AXIS_U : layout.axisWidth * chInU
+  const axis = (layout.axisWidth === null ? DEFAULT_AXIS_U : layout.axisWidth * chInU) + RULE_U
   const columns = layout.columns.map((c) => (c.width === null ? DEFAULT_COLUMN_U : c.width * chInU) + RULE_U)
+  const days = layout.days.map((d) => {
+    let width = 0
+    for (let c = d.firstColumn; c < d.firstColumn + d.columnCount; c++) width += columns[c]
+    return width
+  })
   const rowU = layout.rowHeight ?? DEFAULT_ROW_U
   const header = Math.max(layout.headerRows.length, 1) * HEADER_ROW_U + RULE_U
-  const body = (layout.spanMinutes / layout.slotMinutes) * rowU + RULE_U
-  return { axis: axis + RULE_U, columns, header, body, rowU }
+  return { axis, days, rowU, header }
 }
 
 /** The area a sheet prints on, in millimetres: the paper less its margins. */
@@ -80,16 +94,100 @@ export function pageRule(paper: ResolvedPaper): string {
   return `@page { size: ${paper.size} ${paper.orientation}; margin: 0 }`
 }
 
-/** One sheet holding the whole camp, at the largest scale it fits. */
-export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: number): PrintPlan {
+/** How many axes the sheet at `group` carries, by the leader's repeat. The
+ *  first sheet of a row is the first group. */
+const axesOf = (axis: ResolvedPrint['axis'], group: number): 0 | 1 | 2 =>
+  axis === 'both-edges' ? 2 : axis === 'first-sheet' && group > 0 ? 0 : 1
+
+/**
+ * The sheets for the board at `settings.scale`: a grid of them, cut ONLY
+ * between Days across — a Day is always one column — and at a row boundary as
+ * often as the height needs, down. Each sheet is filled with as many Days as
+ * the width takes, so sheets differ: Days differ in width (a Day may hide
+ * Tracks) and an axis takes room only where one is drawn. A Day wider than a
+ * whole sheet still gets its own, never none. Emitted down then over, so a
+ * group's sheets come out of the printer together (print notes 358–361, 365).
+ */
+export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: number, settings: ResolvedPrint): PrintPlan {
+  const scale = settings.scale / 100
   const e = extentOf(layout, chInU)
   const area = printableMm(paper)
-  const widthU = e.axis + e.columns.reduce((sum, c) => sum + c, 0)
-  const heightU = e.header + e.body
-  const scale = Math.min(area.width / MM_PER_U / widthU, area.height / MM_PER_U / heightU)
-  return {
-    scale,
-    sheets: [{ index: 0, columns: [0, layout.columns.length], minutes: [0, layout.spanMinutes] }],
-    content: { widthMm: widthU * scale * MM_PER_U, heightMm: heightU * scale * MM_PER_U },
+  const widthU = area.width / MM_PER_U / scale
+  const heightU = area.height / MM_PER_U / scale
+
+  // across: groups of Days, filled
+  const groups: { days: [number, number]; columns: [number, number] }[] = []
+  let day = 0
+  while (day < layout.days.length) {
+    const group = groups.length
+    let used = e.axis * axesOf(settings.axis, group)
+    const first = day
+    while (day < layout.days.length && (day === first || used + e.days[day] <= widthU)) used += e.days[day++]
+    const last = layout.days[day - 1]
+    groups.push({
+      days: [first, day],
+      columns: [layout.days[first].firstColumn, last.firstColumn + last.columnCount],
+    })
   }
+  if (groups.length === 0) groups.push({ days: [0, 0], columns: [0, 0] })
+
+  // down: bands of rows, each cut at a row boundary. The first always wears the
+  // header; the others do when the leader says so, and then have less room.
+  const rows = Math.max(1, Math.ceil(layout.spanMinutes / layout.slotMinutes))
+  const bands: { minutes: [number, number]; header: boolean }[] = []
+  for (let row = 0; row < rows; ) {
+    const header = bands.length === 0 || settings.band === 'every-row'
+    const room = Math.max(1, Math.floor((heightU - (header ? e.header : 0) - 2 * RULE_U) / e.rowU))
+    const end = Math.min(rows, row + room)
+    bands.push({
+      minutes: [row * layout.slotMinutes, Math.min(layout.spanMinutes, end * layout.slotMinutes)],
+      header,
+    })
+    row = end
+  }
+
+  const sheets: Sheet[] = []
+  groups.forEach((g, group) => bands.forEach((b, band) => {
+    sheets.push({
+      index: sheets.length, group, band, days: g.days, columns: g.columns, minutes: b.minutes,
+      header: b.header, axes: axesOf(settings.axis, group),
+    })
+  }))
+  return { scale, across: groups.length, down: bands.length, sheets }
+}
+
+/**
+ * The board's layout restricted to one sheet: its columns and Days rebased to
+ * start at 0, its header cells cut to those columns, its gridlines and boxes cut
+ * to the sheet's minutes. A box straddling a row cut is in both slices, clipped
+ * — its label, which a box draws from its top, is therefore repeated on the
+ * lower part (print notes 359). Pure; the blocs and edit mode's additions are
+ * left behind, as they have no place on a sheet.
+ */
+export function sliceLayout(layout: BoardLayout, sheet: Sheet): BoardLayout {
+  const [c0, c1] = sheet.columns
+  const [m0, m1] = sheet.minutes
+  const columns = layout.columns.slice(c0, c1).map((c) => ({ ...c, index: c.index - c0 }))
+  const days = layout.days.slice(sheet.days[0], sheet.days[1]).map((d) => ({ ...d, firstColumn: d.firstColumn - c0 }))
+  const headerRows = layout.headerRows.map((row) => ({
+    ...row,
+    cells: row.cells.flatMap((cell) => {
+      const from = Math.max(cell.firstColumn, c0)
+      const to = Math.min(cell.firstColumn + cell.span, c1)
+      return to > from ? [{ ...cell, firstColumn: from - c0, span: to - from }] : []
+    }),
+  }))
+  const boxes = layout.boxes.flatMap((box) => {
+    if (box.column + box.span <= c0 || box.column >= c1) return []
+    const top = Math.max(box.offset, m0)
+    const bottom = Math.min(box.offset + box.height, m1)
+    if (bottom <= top) return []
+    return [{ ...box, column: box.column - c0, offset: top - m0, height: bottom - top }]
+  })
+  const gridlines = layout.gridlines
+    .filter((line) => line.offset >= m0 && line.offset < m1)
+    .map((line) => ({ ...line, offset: line.offset - m0 }))
+  const { hiddenMarkers: _markers, phantomDays: _phantoms, ...kept } = layout
+  void _markers; void _phantoms
+  return { ...kept, spanMinutes: m1 - m0, days, columns, gridlines, headerRows, boxes, blocks: [], outOfBounds: [] }
 }
