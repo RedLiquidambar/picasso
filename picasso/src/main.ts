@@ -163,7 +163,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  kept across repaints, which replace the node the scroll lives on. */
   let sheetView = { x: 0, y: 0 }
   /** The header or footer slot being edited, and the popup that edits it. */
-  let slotEdit: { band: 'header' | 'footer'; index: number } | null = null
+  let slotEdit: { band: 'header' | 'footer'; index: number; sheet: number } | null = null
   const slotEditor = createSlotEditor({
     change: (patch) => {
       if (slotEdit === null) return
@@ -2413,22 +2413,39 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // panel of the edge nearest the drop — or in the tray, which removes it from
     // the paper: the same store action as « Retirer du papier » (notes 379)
     scroll.addEventListener('dragstart', (event) => {
-      // only the title is the handle: a drag that starts in a bloc's text is a text selection
-      if (!(event.target instanceof Element) || event.target.closest('.board-block-head') === null) return
-      const bloc = event.target.closest<HTMLElement>('.board-block')?.dataset.bloc
+      // a bloc is taken by any part of it
+      const bloc = (event.target instanceof Element ? event.target.closest<HTMLElement>('.board-block') : null)?.dataset.bloc
       if (bloc === undefined) return
       event.dataTransfer?.setData('text/x-picasso-bloc', bloc)
       draggedBloc = bloc as ViewBlock
     })
-    const clearOver = (): void => { for (const other of scroll.querySelectorAll('.sheet-over')) other.classList.remove('sheet-over') }
+    const clearOver = (): void => {
+      for (const other of scroll.querySelectorAll('.sheet-over')) other.classList.remove('sheet-over')
+      for (const zone of scroll.querySelectorAll('.sheet-drop')) zone.remove()
+    }
     scroll.addEventListener('dragend', () => { draggedBloc = null; clearOver() })
     scroll.addEventListener('dragover', (event) => {
       if (draggedBloc === null) return
       const sheet = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet') : null
-      for (const other of scroll.querySelectorAll('.sheet-over')) if (other !== sheet) other.classList.remove('sheet-over')
-      if (sheet === null) return
+      if (sheet === null) { clearOver(); return }
       event.preventDefault()
-      sheet.classList.add('sheet-over')
+      // show where the bloc would land: the panel of the nearest edge, as wide as it will be
+      const box = sheet.getBoundingClientRect()
+      const place = edgeDrop(event.clientX - box.left, event.clientY - box.top, box.width, box.height)
+      let zone = sheet.querySelector<HTMLElement>('.sheet-drop')
+      if (zone !== null && zone.dataset.place !== place) { zone.remove(); zone = null }
+      for (const other of scroll.querySelectorAll('.sheet-drop')) if (other.parentElement !== sheet.querySelector('.sheet-content')) other.remove()
+      if (zone === null) {
+        zone = el('div', `sheet-drop sheet-drop-${place}`)
+        zone.dataset.place = place
+        const side = place === 'left' || place === 'right'
+        zone.style[side ? 'width' : 'height'] = `${panelSizeU(print, place) * PX_PER_U * plan.scale}px`
+        sheet.querySelector('.sheet-content')?.append(zone)
+      }
+    })
+    scroll.addEventListener('dragleave', (event) => {
+      // out of the sheets altogether: nothing is the destination any more
+      if (!(event.relatedTarget instanceof Element) || event.relatedTarget.closest('.sheets-grid') === null) clearOver()
     })
     scroll.addEventListener('drop', (event) => {
       clearOver()
@@ -2444,7 +2461,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     scroll.addEventListener('click', (event) => {
       const slot = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet-slot-editable') : null
       if (slot === null || store.mode !== 'edit') return
-      slotEdit = { band: slot.dataset.band as 'header' | 'footer', index: Number(slot.dataset.slot) }
+      slotEdit = { band: slot.dataset.band as 'header' | 'footer', index: Number(slot.dataset.slot), sheet: Number(slot.closest<HTMLElement>('.sheet')?.dataset.sheet ?? 0) }
       syncSlotEditor()
       slotEditor.node.querySelector<HTMLInputElement>('.slot-text')?.focus()
     })
@@ -2515,6 +2532,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     let restoring = false
     scroll.addEventListener('scroll', () => {
       if (restoring) return
+      // the popup is anchored to a spot of the sheets: when they move, it goes
+      if (slotEdit !== null) { slotEdit = null; syncSlotEditor() }
       sheetView = { x: scroll.scrollLeft / shown, y: scroll.scrollTop / shown }
     })
     // Ctrl + wheel zooms the sheets, as it zooms a page: the screen's, not the paper's
@@ -2614,9 +2633,15 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** Put the slot popup under the slot being edited — after every repaint, which
    *  replaced the slot — or take it away when there is nothing to edit. */
   function syncSlotEditor(): void {
+    // the slot is looked for on the sheet it was clicked on: a field is on every sheet
     const anchor = slotEdit === null || !previewing || store.mode !== 'edit' || sheetsNode === null ? null
-      : sheetsNode.querySelector<HTMLElement>(`.sheet-slot[data-band="${slotEdit.band}"][data-slot="${slotEdit.index}"]`)
-    if (slotEdit === null || anchor === null) { slotEditor.close(); return }
+      : sheetsNode.querySelector<HTMLElement>(`.sheet[data-sheet="${slotEdit.sheet}"] .sheet-slot[data-band="${slotEdit.band}"][data-slot="${slotEdit.index}"]`)
+    if (slotEdit === null || anchor === null) {
+      slotEditor.close()
+      // the grey of a field being edited goes with the popup
+      for (const open of sheetsNode?.querySelectorAll('.sheet-slot-open') ?? []) open.classList.remove('sheet-slot-open')
+      return
+    }
     anchor.classList.add('sheet-slot-open')
     if (!slotEditor.node.isConnected) view.append(slotEditor.node)
     slotEditor.update(resolveView(store.doc).print[`${slotEdit.band}Slots`][slotEdit.index], anchor)

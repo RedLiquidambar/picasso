@@ -124,11 +124,8 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
   // Marges, with the soft floor
   const margins = MARGIN_SIDES.map((side) => row(SIDE_NAMES[side], number(host.paper.margins[side], 0, 100, '1',
     (v) => { host.setPaper({ margins: { [side]: v } }) }, () => {}), 'mm'))
-  // two by two, as the sheet is: top and bottom, left and right
-  const grid = el('div', 'print-grid')
-  grid.append(margins[0], margins[2], margins[3], margins[1])
   const tight = MARGIN_SIDES.some((side) => host.paper.margins[side] < MARGIN_FLOOR_MM)
-  section('Margins', grid,
+  section('Margins', ...margins,
     ...(tight ? [el('p', 'print-warning', t('Under {mm} mm a printer may cut the edge of the grid', { mm: String(MARGIN_FLOOR_MM) }))] : []))
 
   // En-tête et pied de page: a switch and a gap each. What they SAY is edited

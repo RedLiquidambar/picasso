@@ -114,7 +114,7 @@ function paintSheet(
   const frame = paintBoard(sheet.axes === 0 ? { ...slice, axisWidth: 0 } : slice, { mode: 'show' })
   dress(frame, sheet)
   panels(frame, sheet, print, movable)
-  if (movable) for (const head of frame.querySelectorAll<HTMLElement>('.board-block-head')) head.draggable = true
+  if (movable) for (const bloc of frame.querySelectorAll<HTMLElement>('.board-block')) bloc.draggable = true
   content.append(frame)
   if (furniture.header !== null) node.append(band('head', furniture.header, print, movable))
   node.append(content)

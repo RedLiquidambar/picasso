@@ -1974,7 +1974,16 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .print-panel-grip-right { top: 0; bottom: 0; left: 0; width: 6px; cursor: ew-resize; }
 .print-panel-grip-top { left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
 .print-panel-grip-bottom { left: 0; right: 0; top: 0; height: 6px; cursor: ns-resize; }
-.sheet .board-block-head[draggable="true"] { cursor: grab; }
+.sheet .board-block[draggable="true"] { cursor: grab; }
+/* a bloc that can be taken says so on hover: a hairline, light, that moves nothing */
+.sheet .board-block[draggable="true"]:hover { outline: 1px solid rgb(0 0 0 / 0.28); outline-offset: 0; }
+/* where a dragged bloc would land: the panel of the nearest edge */
+.sheet-content { position: relative; }
+.sheet-drop { position: absolute; z-index: 8; pointer-events: none; background: color-mix(in srgb, var(--selected) 16%, transparent); border: 2px dashed var(--selected); }
+.sheet-drop-left { left: 0; top: 0; bottom: 0; }
+.sheet-drop-right { right: 0; top: 0; bottom: 0; }
+.sheet-drop-top { top: 0; left: 0; right: 0; }
+.sheet-drop-bottom { bottom: 0; left: 0; right: 0; }
 .sheet .board {
   --u: calc(12.8px * var(--sheet-scale, 1));
   --px: calc(1px * var(--sheet-scale, 1));
@@ -2023,14 +2032,14 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheets-main { flex: 1; min-height: 0; display: flex; }
 .print-panel {
   flex: none;
-  width: 17rem;
+  width: 14.5rem;
   overflow-y: auto;
   padding: 0.5rem 0.75rem;
   border-left: 1px solid var(--day-edge);
   background: var(--bg);
   font-size: var(--fs-md);
 }
-.print-go { display: block; width: 100%; margin: 0.8rem 0 0.3rem; padding: 0.4rem; font-weight: 600; border-color: var(--day-edge); }
+.print-go { display: block; width: 100%; margin: 0.8rem 0 0.3rem; padding: 0.7rem 0.4rem; font-weight: 600; border-color: var(--day-edge); }
 .print-section { padding: 0.4rem 0 0.6rem; border-bottom: 1px solid var(--line); }
 .print-section-title { margin: 0 0 0.35rem; font-size: var(--fs-md); font-weight: 600; }
 .print-row { display: flex; align-items: center; gap: 0.4rem; margin: 0.2rem 0; }
@@ -2044,9 +2053,6 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .print-number { width: 4rem; }
 .print-number-narrow { width: 3.2rem; }
 .print-text { width: 100%; min-width: 0; flex: 1; }
-.print-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.1rem 0.8rem; }
-.print-grid .print-row { margin: 0.15rem 0; }
-.print-grid .print-number { width: 3.4rem; }
 .print-row .print-row-label { white-space: nowrap; }
 /* the app's own button: a hairline, rounded, nothing filled */
 .print-btn, .print-fit, .print-go {
@@ -2109,7 +2115,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 
 
 /* the tray of blocs that do not print, and a sheet or the tray taking a drop */
-.print-tray { display: flex; flex-wrap: wrap; gap: 0.3rem; min-height: 2rem; padding: 0.3rem; border: 1px dashed var(--day-edge); border-radius: 6px; }
+.print-tray { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0.3rem; min-height: 4.5rem; padding: 0.5rem; border: 1px dashed var(--day-edge); border-radius: 6px; }
 .print-tray-empty { color: var(--muted); font-size: var(--fs-sm); }
 .print-chip { padding: 0.1rem 0.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); cursor: grab; user-select: none; }
 .print-chip[draggable="false"] { cursor: default; opacity: 0.6; }
@@ -2162,7 +2168,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 @property --loop { syntax: "<number>"; inherits: true; initial-value: 0; }
 @keyframes picasso-hue-loop { to { --loop: 360; } }
 .picasso-planning {
-  --ruban-s: 100%; --ruban-l: 84%; --desk-s: 50%; --desk-l: 80%;
+  --ruban-s: 85%; --ruban-l: 92%; --desk-s: 50%; --desk-l: 80%;
   animation: picasso-hue-loop 1200s steps(720) infinite;
 }
 :root[data-theme="dark"] .picasso-planning { --ruban-s: 38%; --ruban-l: 17%; --desk-s: 22%; --desk-l: 21%; }
