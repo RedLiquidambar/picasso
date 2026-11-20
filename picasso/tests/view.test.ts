@@ -35,6 +35,7 @@ test('a new planning carries no view block, and reads with the defaults', () => 
       teams: { show: false, place: 'right', printOn: 'none', order: 4 },
     },
     panels: { top: null, bottom: null, left: null, right: null },
+    paper: { size: 'A4', orientation: 'landscape', margins: { top: 10, right: 10, bottom: 10, left: 10 } },
   })
 })
 
@@ -172,7 +173,7 @@ test('validatePlanning keeps unknown fields inside the view block', () => {
     ...doc,
     view: {
       dateFormat: 'dd/mm/yyyy',
-      paper: 'A3',
+      binding: 'spiral',
       blocks: { legend: { place: 'left', columns: 2 }, margin: { place: 'somewhere-new' } },
     },
   }

@@ -10,6 +10,8 @@
 // Everything is optional in the file: defaults are applied on READ by
 // resolveView, never written into a new planning.
 
+import { resolvePaper } from './paper.ts'
+import type { Paper, ResolvedPaper } from './paper.ts'
 import type { PlanningDoc } from './types.ts'
 
 /** How a Day's date is displayed. `day N` is the day-number form an undated
@@ -64,6 +66,8 @@ export interface View {
    *  for left and right, a height in `em` for top and bottom. Absent = the
    *  stylesheet's (notes 304). */
   panels?: Partial<Record<BlockPlace, number>>
+  /** The paper it prints on: size, orientation, margins (print notes 367). */
+  paper?: Paper
 }
 
 /** The view with every default applied: what a renderer reads. */
@@ -80,6 +84,7 @@ export interface ResolvedView {
   /** Each panel's size (`ch` or `em`, see `View.panels`), or null for the
    *  stylesheet's own. */
   panels: Record<BlockPlace, number | null>
+  paper: ResolvedPaper
 }
 
 /** The layout a block has when the document says nothing. The legend prints
@@ -162,6 +167,7 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
     background: isColor(view.background) ? view.background : null,
     blocks,
     panels,
+    paper: resolvePaper(doc),
   }
 }
 

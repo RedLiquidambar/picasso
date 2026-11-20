@@ -1883,3 +1883,111 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 
 /* the card's list of responsibles: a rule between the people and the teams of leaders */
 .activity-card-rule { height: 1px; margin: 0.2rem 0.5rem; background: var(--line); list-style: none; }
+
+
+/* ── The sheets (the aperçu and the paper) ──
+   One set of nodes, shown on screen and printed in place: the preview cannot
+   drift from the print because it IS the print (print notes 352). The paper is
+   LIGHT whatever the reader's theme, so the tokens the board reads are put back
+   to their light values here; a planning's own background is honoured through
+   the board's --board-bg as ever. */
+.sheets {
+  --bg: #fbfaf7;
+  --fg: #1d1c1a;
+  --muted: #6a6660;
+  --line: #e2ded6;
+  --rule: #efece6;
+  --rule-hour: #d6d1c7;
+  --day-edge: #8a857c;
+  --day-tint: #f3f1ec;
+  --board-bg-default: #ffffff;
+  --box-plain: #e9e6df;
+  color-scheme: light;
+  color: var(--fg);
+  /* Chrome and Firefox drop background colours unless the reader ticks
+     « background graphics », and a picasso's Category colours ARE its
+     readability (print notes 381) */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.sheets-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--sheets-across, 1), var(--sheet-w));
+  gap: 6mm;
+  justify-content: start;
+  padding: 4mm;
+  width: max-content;
+  transform-origin: 0 0;
+}
+
+.sheet {
+  width: var(--sheet-w);
+  height: var(--sheet-h);
+  overflow: hidden;
+  position: relative;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.35);
+  /* the board's own box model, at the sheet's scale: one multiplier, as the
+     screen's zoom is (grid-shape notes 241) */
+  --zoom: var(--sheet-scale, 1);
+  break-after: page;
+  break-inside: avoid;
+}
+
+/* the board laid out for paper: no scrolling, nothing sticky, the zoom of the
+   screen irrelevant — the unit is the sheet's own, in pixels, so the geometry
+   in millimetres that print.ts computed is the one drawn */
+.sheet .board-frame { display: block; }
+.sheet .board {
+  --u: calc(12.8px * var(--sheet-scale, 1));
+  --px: calc(1px * var(--sheet-scale, 1));
+  overflow: visible;
+}
+.sheet .board-head,
+.sheet .board-corner,
+.sheet .board-axis { position: static; }
+.sheet .board-head { z-index: auto; }
+/* a hairline round every box, so a print with no colour still parses
+   (provisional, print notes 381) */
+.sheet .board-box { border: 1px solid rgb(0 0 0 / 0.55); }
+
+.sheets-strip {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+.picasso-sheets-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.picasso-sheets-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--chrome);
+}
+
+@media print {
+  html, body { background: #ffffff; }
+  .picasso-planning > :not(.picasso-body),
+  .picasso-history,
+  .sheets-strip { display: none; }
+  .picasso-planning, .picasso-body, .picasso-sheets-view, .picasso-sheets-scroll {
+    display: block;
+    position: static;
+    height: auto;
+    overflow: visible;
+    background: none;
+  }
+  .sheets-grid { display: block; padding: 0; gap: 0; width: auto; zoom: 1 !important; }
+  .sheet { box-shadow: none; break-after: page; margin: 0; }
+  .sheet:last-child { break-after: auto; }
+}

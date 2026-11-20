@@ -44,16 +44,18 @@ test('a command is data: label, icon, enabled, action and binding — no markup'
   assert.deepEqual(JSON.parse(JSON.stringify(editing())), editing())
 })
 
-test('the three dedicated editors and printing are present, disabled, and say why', () => {
+test('what is not built yet is present, disabled, and says why', () => {
   const groups = editing()
   const deadOnes = groups.flatMap((g) => g.commands).filter((c) => c.dead)
   assert.deepEqual(deadOnes.map((c) => c.id).sort(),
-    ['help', 'page-setup', 'print'].sort())
+    ['help', 'page-setup'].sort())
   for (const c of deadOnes) {
     assert.equal(c.enabled, false, c.id)
     assert.ok(c.reason && c.reason.length > 0, c.id)
   }
-  assert.ok(group(groups, 'print').commands.every((c) => c.dead))
+  // « Aperçu et impression… » is the big button, and live (print slice, ticket 01)
+  assert.equal(command(groups, 'print').enabled, true)
+  assert.ok(!command(groups, 'print').dead)
   // Raccourcis and À propos ship live
   assert.equal(command(groups, 'shortcuts').enabled, true)
   assert.equal(command(groups, 'about').enabled, true)
@@ -202,4 +204,11 @@ test('folding is pure: the inputs are never touched', () => {
   recordUse(use, 'help', 2)
   fold(300, { use })
   assert.deepEqual(use, snapshot)
+})
+
+test('while the sheets are on screen, only the file, the theme, the way out and the help stay live', () => {
+  const groups = commandGroups({ mode: 'edit', selected: 1, previewing: true })
+  const live = groups.flatMap((g) => g.commands).filter((c) => c.enabled).map((c) => c.id).sort()
+  assert.deepEqual(live, ['about', 'new-planning', 'print', 'save', 'save-as', 'shortcuts', 'theme'].sort())
+  assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })

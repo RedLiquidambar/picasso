@@ -33,10 +33,12 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { panelRange, setActivityCategory } from './model.ts'
+import { panelRange, resolveView, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
+import { paintSheets } from './board/paint-sheets.ts'
+import { planSheets } from './board/print.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { CellTarget } from './board/header.ts'
 import type { CellSession } from './cell.ts'
@@ -125,7 +127,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   // Row two. It asks what the commands are, and which the shell can run.
   const ruban = createRuban({
-    state: () => ({ mode: store.mode, selected: store.selection.ids.length }),
+    state: () => ({ mode: store.mode, selected: store.selection.ids.length, previewing }),
     wired: (action) => WIRED.has(action.kind),
     run: runCommand,
   })
@@ -216,7 +218,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   setZoom(zoom)
   sayState()
 
-  mounted = { store, save: run, abandon: escape, keyed }
+  mounted = { store, save: run, abandon: escape, keyed, previewing: () => previewing, leave: leavePreview }
   // What the history was last told, so that a selection click — which the
   // store announces too — does not push the pause back and rewrite nothing.
   let told = { doc: store.doc, dirty: store.dirty }
@@ -245,6 +247,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // the board: the board is replaced on every repaint, and a listener per
   // paint would be a leak and a bug the day one is forgotten.
   view.addEventListener('pointerdown', (event) => {
+    // the sheets are for reading and printing: nothing under the hand is the planning's
+    if (previewing) return
     // the left button only — the right one belongs to the context menu, which
     // opens on `contextmenu` below
     if (event.button !== 0) return
@@ -711,6 +715,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // A double-click opens the card, as `Enter` does: the first click of it
   // has already selected the box (notes 195).
   view.addEventListener('dblclick', (event) => {
+    if (previewing) return
     // In Lecture a double-click ON THE PLANNING enters Édition and does
     // nothing else: it selects nothing and opens nothing, so that one gesture
     // arms and the next acts — on a box, on empty grid and on the band alike
@@ -738,6 +743,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   let menu: MenuHandle | null = null
   store.subscribe(() => { if (store.mode !== 'edit') menu?.close() })
   view.addEventListener('contextmenu', (event) => {
+    if (previewing) return
     if (store.mode !== 'edit') return
     const at = event.target instanceof Element ? event.target : null
     if (at === null || at.closest('.activity-card')) return
@@ -1551,6 +1557,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   function render(): void {
     if (visitOpen) return
+    // while the sheets stand where the board was, the board is not repainted:
+    // a changed document (an undo from the first row) repaints the sheets
+    if (previewing) { if (store.doc !== sheetsOf) showSheets(); return }
     // Nothing repaints between the grab and the drop: the element being
     // dragged holds the pointer capture, and replacing it would kill the
     // gesture at the next movement (notes 68). The store refuses everything
@@ -2303,6 +2312,91 @@ function planningView(doc: PlanningDoc): HTMLElement {
     })
   }
 
+  // ── The aperçu: the sheets stand where the board was ──
+  // A mode, not a dialog (print notes 354): the board and its panels give way,
+  // the bar and the ruban stay, so « non enregistré » stays true and the mode
+  // can be left from where it was entered.
+  let previewing = false
+  /** The sheets on screen, and the document they were painted from. */
+  let sheetsNode: HTMLElement | null = null
+  let sheetsOf: PlanningDoc | null = null
+  /** The board's own scroll, put back when the sheets are left. */
+  let boardScroll = { left: 0, top: 0 }
+  let chWidth = 0
+
+  /** How wide one `ch` is in the board's font, in board font-size units — the
+   *  one fact the print geometry cannot know, measured here once and handed in. */
+  function chInU(): number {
+    if (chWidth > 0) return chWidth
+    const probe = el('div', '')
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px;width:100ch;height:0'
+    view.append(probe)
+    chWidth = probe.getBoundingClientRect().width / 100 / 100
+    probe.remove()
+    return chWidth > 0 ? chWidth : 0.6
+  }
+
+  /** The sheets for the document as it is now, in their frame: a scroller with
+   *  the sheets fitted to its width, over the strip that says what they are. */
+  function paintPreview(): HTMLElement {
+    const sheetLayout = layoutBoard(store.doc, { ...viewOptions(), mode: 'show' })
+    const paper = resolveView(store.doc).paper
+    const plan = planSheets(sheetLayout, paper, chInU())
+    const frame = el('div', 'picasso-sheets-view')
+    const scroll = el('div', 'picasso-sheets-scroll')
+    const sheets = paintSheets(sheetLayout, plan, paper)
+    scroll.append(sheets)
+    const stripNode = el('div', 'sheets-strip')
+    stripNode.append(el('span', 'picasso-readout', t('{n} sheet · scale {percent} %', { n: plan.sheets.length, percent: Math.round(plan.scale * 100) })))
+    frame.append(scroll, stripNode)
+    // shrunk to fit the window, on screen only: the print ignores it
+    const grid = sheets.querySelector<HTMLElement>('.sheets-grid')!
+    const fit = (): void => {
+      grid.style.zoom = '1'
+      const wide = grid.getBoundingClientRect().width
+      const room = scroll.clientWidth
+      grid.style.zoom = String(wide > 0 && room > 0 ? Math.min(1, room / wide) : 1)
+    }
+    new ResizeObserver(fit).observe(scroll)
+    return frame
+  }
+
+  function showSheets(): void {
+    const next = paintPreview()
+    const was = sheetsNode ?? board
+    was.replaceWith(next)
+    sheetsNode = next
+    sheetsOf = store.doc
+  }
+
+  function enterPreview(): void {
+    if (previewing) return
+    // what is being typed is written first, as any other turn away from the board
+    store.commitEditor()
+    store.commitCell()
+    const scrolling = scroller()
+    boardScroll = { left: scrolling?.scrollLeft ?? 0, top: scrolling?.scrollTop ?? 0 }
+    previewing = true
+    showSheets()
+    sayState()
+  }
+
+  function leavePreview(): void {
+    if (!previewing || sheetsNode === null) return
+    previewing = false
+    // the board may be a document behind (an undo from the first row): it is
+    // repainted, then put back where the leader left it
+    painted = { doc: null as never, mode: store.mode }
+    const shown = sheetsNode
+    sheetsNode = null
+    sheetsOf = null
+    shown.replaceWith(board)
+    render()
+    const back = scroller()
+    if (back) { back.scrollLeft = boardScroll.left; back.scrollTop = boardScroll.top }
+    sayState()
+  }
+
   /** What a ruban button asks. Only what is built is wired: the rest is shown
    *  disabled and says so, until the ticket that builds it. */
   function runCommand(action: CommandAction, anchor: HTMLElement): void {
@@ -2323,6 +2417,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'background': openBackground(); break
       case 'shortcuts': help.shortcuts(); break
       case 'about': help.about(); break
+      case 'print': if (previewing) leavePreview(); else enterPreview(); break
       default: break
     }
   }
@@ -2382,7 +2477,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['print', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
@@ -2464,6 +2559,9 @@ interface Mounted {
   abandon: () => void
   /** A modifier key going down or up, for a drag that reads it live. */
   keyed: (event: KeyboardEvent) => void
+  /** Whether the sheets stand where the board was, and the way out of them. */
+  previewing: () => boolean
+  leave: () => void
 }
 let mounted: Mounted | null = null
 /** True while a save is in flight. */
@@ -2597,7 +2695,16 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     // the press means, and this only runs it. A held letter is remembered
     // BEFORE the drag in flight is told, so the drag reads the key it was
     // just told about.
-    const intents = resolveKey(pressOf(event), held)
+    // With the sheets on screen the keyboard is the sheets': Escape leaves, undo,
+    // redo and save keep their meaning, and nothing else reaches the hidden board
+    const inSheets = mounted.previewing()
+    const intents = resolveKey(pressOf(event), held).filter((i) =>
+      !inSheets || i.kind === 'abandon' || i.kind === 'undo' || i.kind === 'redo' || i.kind === 'save')
+    if (inSheets && event.key === 'Escape' && !event.defaultPrevented && !(event.target instanceof Element && event.target.closest('dialog'))) {
+      event.preventDefault()
+      mounted.leave()
+      return
+    }
     for (const intent of intents) if (intent.kind === 'hold') held.add(intent.letter)
     mounted.keyed(event)
     // the first intent the editor takes is the key's meaning; one it does not

@@ -5,6 +5,7 @@
 import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
+import { MARGIN_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, isMargin } from './paper.ts'
 import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isColor, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
@@ -161,6 +162,23 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
       for (const place of BLOCK_PLACES) {
         const { min, max } = panelRange(place)
         checkSize(panels[place], `view.panels.${place}`, (v) => isPanelSize(place, v), `a size from ${min} to ${max}`, fail)
+      }
+    }
+  }
+  const paper = view.paper
+  if (paper !== undefined && paper !== null) {
+    if (!isObject(paper)) fail('view.paper', 'expected an object')
+    else {
+      checkOneOf(paper.size, 'view.paper.size', PAPER_SIZES, fail)
+      checkOneOf(paper.orientation, 'view.paper.orientation', ORIENTATIONS, fail)
+      const margins = paper.margins
+      if (margins !== undefined && margins !== null) {
+        if (!isObject(margins)) fail('view.paper.margins', 'expected an object')
+        else {
+          for (const side of MARGIN_SIDES) {
+            checkSize(margins[side], `view.paper.margins.${side}`, isMargin, `a margin from ${MARGIN_RANGE.min} to ${MARGIN_RANGE.max} mm`, fail)
+          }
+        }
       }
     }
   }

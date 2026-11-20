@@ -324,6 +324,8 @@ export const FR: Record<string, string> = {
   'Built from Bento': 'Construit à partir de Bento',
   'Next or previous cell of a header row': 'Cellule suivante ou précédente d’une ligne d’en-tête',
   'Not available yet': 'Pas encore disponible',
+  'Leave the preview first': "Quittez d'abord l'aperçu",
+  '{n} sheet · scale {percent} %': '{n} feuille · échelle {percent} %',
   'Select an activity first': 'Sélectionnez d’abord une activité',
   'Keyboard': 'Clavier',
   'Move an activity': 'Déplacer une activité',

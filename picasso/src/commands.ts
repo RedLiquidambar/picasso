@@ -74,11 +74,21 @@ export interface CommandGroup {
 export interface CommandState {
   mode: BoardMode
   selected: number
+  /** The aperçu is open: the sheets stand where the board was, and what acts
+   *  on the planning waits until they are left (print notes 354). */
+  previewing?: boolean
 }
 
 const NOT_YET = 'Not available yet'
 const NEEDS_EDIT = 'Switch to edit mode to change this planning'
 const NEEDS_SELECTION = 'Select an activity first'
+const LEAVE_PREVIEW = 'Leave the preview first'
+
+/** What stays live while the sheets are on screen: the file, the theme, the
+ *  way out and the help. Everything else acts on the board that is not there. */
+const IN_PREVIEW: ReadonlySet<CommandId> = new Set<CommandId>([
+  'new-planning', 'save', 'save-as', 'theme', 'print', 'page-setup', 'help', 'shortcuts', 'about',
+])
 
 /** The six groups, in the ruban's order, for this state. Général and
  *  Activité act on the planning, so in Lecture they are ABSENT — not greyed
@@ -89,7 +99,8 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     id: CommandId, label: string, icon: IconName, size: Command['size'],
     gate: { needs?: 'edit' | 'selection' } = {},
   ): Command => {
-    const blocked = gate.needs === 'edit' && !editing ? NEEDS_EDIT
+    const blocked = state.previewing === true && !IN_PREVIEW.has(id) ? LEAVE_PREVIEW
+      : gate.needs === 'edit' && !editing ? NEEDS_EDIT
       : gate.needs === 'selection' && state.selected === 0 ? NEEDS_SELECTION : undefined
     return {
       id, label, icon, size, enabled: blocked === undefined, ...(blocked === undefined ? {} : { reason: blocked }),
@@ -141,7 +152,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     },
     {
       id: 'print', label: 'Printing', commands: [
-        dead('print', 'Preview and print…', 'print', 'big'),
+        live('print', 'Preview and print…', 'print', 'big'),
         dead('page-setup', 'Page setup…', 'page', 'small'),
       ],
     },
