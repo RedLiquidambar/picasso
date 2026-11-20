@@ -1,4 +1,4 @@
-Status: built — the whole-slice print pass is Julien's
+Status: done
 
 # Print and PDF export — the aperçu, the sheets, the paper
 

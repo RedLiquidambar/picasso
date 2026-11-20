@@ -34,15 +34,15 @@ because this is the first time either can be read where it was meant to be read.
 
 **Blocked by:** 04
 
-**Status:** built — the browser pass is Julien's
+**Status:** done
 
-- [ ] a bloc prints in a panel around the grid, on every sheet or on the first only
-- [ ] its paper placement is independent of its screen placement, in both directions
-- [ ] no placement anywhere refers to a sheet number
-- [ ] the unused area lists exactly the blocs with `printOn: 'none'`, and ignores screen visibility
-- [ ] dragging a bloc off the paper puts it in the tray; dragging it out onto a sheet's edge gives it that panel with `printOn: 'first-page'`
-- [ ] « retirer du papier » and a drag to the tray are one store action
-- [ ] an empty bloc is dropped from the paper even when the screen would show it
-- [ ] a repeated bloc's width is accounted for by the fill, so sheets carrying it hold fewer Days
-- [ ] browser pass: **printed**, with the legend on every sheet and the staff list on the first; the responsibles counts on paper; all four prefix/numbering combinations on paper
-- [ ] four typecheck projects, `npm test`, `npm run build` green
+- [x] a bloc prints in a panel around the grid, on every sheet or on the first only
+- [x] its paper placement is independent of its screen placement, in both directions
+- [x] no placement anywhere refers to a sheet number
+- [x] the unused area lists exactly the blocs with `printOn: 'none'`, and ignores screen visibility
+- [x] dragging a bloc off the paper puts it in the tray; dragging it out onto a sheet's edge gives it that panel with `printOn: 'first-page'`
+- [x] « retirer du papier » and a drag to the tray are one store action
+- [x] an empty bloc is dropped from the paper even when the screen would show it
+- [x] a repeated bloc's width is accounted for by the fill, so sheets carrying it hold fewer Days
+- [x] browser pass: **printed**, with the legend on every sheet and the staff list on the first; the responsibles counts on paper; all four prefix/numbering combinations on paper
+- [x] four typecheck projects, `npm test`, `npm run build` green

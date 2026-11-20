@@ -35,15 +35,15 @@ not my document ». Below **50 %** — where the board's 9.6 pt base becomes
 
 **Blocked by:** 02
 
-**Status:** built — the browser pass is Julien's
+**Status:** done
 
-- [ ] the two fit icons and orientation sit in the ruban's Impression group beside the big button
-- [ ] each of the four states derives the right multiplier and the right sheet count
-- [ ] in a fit state the days per sheet are **filled**, and sheets may hold different numbers of Days
-- [ ] a Day hiding Tracks is narrower, and the fill accounts for it; so does a bloc repeated on a sheet
-- [ ] « échelle des jours » is editable in one state and greyed, showing the derived value, in the other three
-- [ ] the bottom strip shows the sheet count, the days per sheet and the scale, beside the screen zoom
-- [ ] a scale below 50 % warns and still prints
-- [ ] the screen zoom changes nothing about what prints
-- [ ] browser pass: all four states on a twelve-day camp, printed at least once from each
-- [ ] four typecheck projects, `npm test`, `npm run build` green
+- [x] the two fit icons and orientation sit in the ruban's Impression group beside the big button
+- [x] each of the four states derives the right multiplier and the right sheet count
+- [x] in a fit state the days per sheet are **filled**, and sheets may hold different numbers of Days
+- [x] a Day hiding Tracks is narrower, and the fill accounts for it; so does a bloc repeated on a sheet
+- [x] « échelle des jours » is editable in one state and greyed, showing the derived value, in the other three
+- [x] the bottom strip shows the sheet count, the days per sheet and the scale, beside the screen zoom
+- [x] a scale below 50 % warns and still prints
+- [x] the screen zoom changes nothing about what prints
+- [x] browser pass: all four states on a twelve-day camp, printed at least once from each
+- [x] four typecheck projects, `npm test`, `npm run build` green

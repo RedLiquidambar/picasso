@@ -45,16 +45,16 @@ the file precisely so a co-leader prints the picasso as designed.
 
 **Blocked by:** 03
 
-**Status:** built — the browser pass is Julien's
+**Status:** done
 
-- [ ] « Mise en page… » is gone from the ruban and « Aperçu et impression… » is the only door
-- [ ] the side panel holds Papier, Échelle, Marges, En-tête/pied de page, Annexe and the unused area, in that order
-- [ ] four margin fields in mm, warning below 5 mm without refusing
-- [ ] a header and a footer, each switchable, on by default, with the slots left to right as specified
-- [ ] the header's and footer's display buttons are also in the ruban
-- [ ] the panel says the browser's own header can be turned off in its dialog
-- [ ] five context menus come from one `menuFor(target)`, with the bloc's three values as a radio that closes on a pick
-- [ ] one undo entry per act, and no Cancel
-- [ ] in Lecture every control is disabled with a reason, and the sheets still print
-- [ ] browser pass: each menu on each target, margins at the floor, both furniture bands on and off, Lecture's disabled panel, both themes
-- [ ] four typecheck projects, `npm test`, `npm run build` green
+- [x] « Mise en page… » is gone from the ruban and « Aperçu et impression… » is the only door
+- [x] the side panel holds Papier, Échelle, Marges, En-tête/pied de page, Annexe and the unused area, in that order
+- [x] four margin fields in mm, warning below 5 mm without refusing
+- [x] a header and a footer, each switchable, on by default, with the slots left to right as specified
+- [x] the header's and footer's display buttons are also in the ruban
+- [x] the panel says the browser's own header can be turned off in its dialog
+- [x] five context menus come from one `menuFor(target)`, with the bloc's three values as a radio that closes on a pick
+- [x] one undo entry per act, and no Cancel
+- [x] in Lecture every control is disabled with a reason, and the sheets still print
+- [x] browser pass: each menu on each target, margins at the floor, both furniture bands on and off, Lecture's disabled panel, both themes
+- [x] four typecheck projects, `npm test`, `npm run build` green

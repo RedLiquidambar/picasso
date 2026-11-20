@@ -157,6 +157,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   let boardScroll = { left: 0, top: 0 }
   let chWidth = 0
   let previewObserver: ResizeObserver | null = null
+  let thumbObserver: IntersectionObserver | null = null
   /** The aperçu's screen zoom in percent of real size, or null for « fit the
    *  height of the view ». A reader's choice for this session, never the file's. */
   let sheetZoom: number | null = null
@@ -2420,11 +2421,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const carousel = el('div', 'sheets-carousel')
     const { width: pw, height: ph } = paperMillimetres(paper)
     plan.sheets.forEach((sheet) => {
-      const label = sheet.annexe === true ? t('Annexe') : String(sheet.index + 1)
+      // the annexe is just « A »: its name is too wide for a small sheet
+      const label = sheet.annexe === true ? 'A' : String(sheet.index + 1)
       const thumb = el('button', 'sheets-thumb', label) as HTMLButtonElement
       thumb.type = 'button'
       thumb.style.aspectRatio = `${pw} / ${ph}`
-      thumb.title = t('sheet {x} / {y}', { x: String(sheet.index + 1), y: String(plan.sheets.length) })
+      thumb.dataset.sheet = String(sheet.index)
+      thumb.title = sheet.annexe === true ? t('Annexe') : t('sheet {x} / {y}', { x: String(sheet.index + 1), y: String(plan.sheets.length) })
       thumb.addEventListener('click', () => {
         // the sheets scroll to show it, wherever it is; the popup of a field goes with the move
         scroll.querySelector<HTMLElement>(`.sheet[data-sheet="${sheet.index}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'center' })
@@ -2432,6 +2435,19 @@ function planningView(doc: PlanningDoc): HTMLElement {
       carousel.append(thumb)
     })
     stripNode.append(carousel)
+    // the sheets in view are lit in the row: one observer per painted preview
+    thumbObserver?.disconnect()
+    const ratios = new Map<string, number>()
+    thumbObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) ratios.set((entry.target as HTMLElement).dataset.sheet ?? '', entry.intersectionRatio)
+      const best = Math.max(0, ...ratios.values())
+      // those at least a third in view, or the one most in view when none is
+      for (const thumb of carousel.querySelectorAll<HTMLElement>('.sheets-thumb')) {
+        const r = ratios.get(thumb.dataset.sheet ?? '') ?? 0
+        thumb.classList.toggle('sheets-thumb-on', r > 0 && (r >= 0.33 || r === best))
+      }
+    }, { root: scroll, threshold: [0, 0.1, 0.33, 0.5, 0.75, 1] })
+    for (const sheetNode of sheets.querySelectorAll('.sheet')) thumbObserver.observe(sheetNode)
     left.append(stripNode)
     frame.append(main)
     // A bloc is taken by its title on a sheet and put down on another sheet — the
@@ -2750,6 +2766,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     sheetsOf = null
     previewObserver?.disconnect()
     previewObserver = null
+    thumbObserver?.disconnect()
+    thumbObserver = null
     shown.replaceWith(board)
     render()
     const back = scroller()

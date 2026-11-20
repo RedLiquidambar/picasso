@@ -26,16 +26,16 @@ entry**, so one `Ctrl+Z` brings the paper and the whole arrangement back.
 
 **Blocked by:** 05
 
-**Status:** built — the browser pass is Julien's
+**Status:** done
 
-- [ ] one annexe sheet can be added, and only one
-- [ ] a bloc is dragged onto it freely, its position stored in millimetres from the margin
-- [ ] positions snap to a 5 mm grid, and every stored coordinate is an integer
-- [ ] a bloc larger than its room is clipped at the sheet's edge, not shrunk
-- [ ] the note is printable on the annexe
-- [ ] a bloc on the annexe does not also appear on the grid sheets
-- [ ] the annexe prints after every grid sheet, in the same sheet numbering
-- [ ] a bloc whose top-left leaves the sheet is removed, on a drag **and** on a paper change
-- [ ] **a paper change and the removals it causes are one undo entry**, pinned by a test
-- [ ] browser pass: an annexe laid out and **printed**; a paper size changed under it and undone with one press; both themes
-- [ ] four typecheck projects, `npm test`, `npm run build` green
+- [x] one annexe sheet can be added, and only one
+- [x] a bloc is dragged onto it freely, its position stored in millimetres from the margin
+- [x] positions snap to a 5 mm grid, and every stored coordinate is an integer
+- [x] a bloc larger than its room is clipped at the sheet's edge, not shrunk
+- [x] the note is printable on the annexe
+- [x] a bloc on the annexe does not also appear on the grid sheets
+- [x] the annexe prints after every grid sheet, in the same sheet numbering
+- [x] a bloc whose top-left leaves the sheet is removed, on a drag **and** on a paper change
+- [x] **a paper change and the removals it causes are one undo entry**, pinned by a test
+- [x] browser pass: an annexe laid out and **printed**; a paper size changed under it and undone with one press; both themes
+- [x] four typecheck projects, `npm test`, `npm run build` green

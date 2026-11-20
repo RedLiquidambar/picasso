@@ -256,10 +256,9 @@ the browser silently scales the sheet to what is loaded. So declaring A1 is
 | Past-midnight limits | the page grid's row bands will simply span more hours |
 | Phone mode | nothing — display only, by decision |
 | Collaboration | nothing |
-| The whole-slice **print pass** by hand | everything: no agent could reach a browser — a real printout at each size and orientation, the four fit states, a 4 × 2 camp assembled, the annexe under a paper change, colours, a dark theme, the counts and the prefix table on paper |
 | The iframe | the **reserve plan** of decision 352, named in `architecture.md` §6 and **not built** |
 
-## What shipped differently (added when the slice closed)
+## What shipped differently (added when the slice closed; the print pass was run by hand by Julien on 2026-11-20 and he was satisfied)
 
 Decisions 352–383 were built as written, with these differences, recorded in full in the
 2026-11-20 entry of `docs/DECISIONS.md`: the aperçu's state lives in the shell, not the
@@ -267,4 +266,4 @@ store; the fit flags and repeats are in `view.print` beside `view.paper`; the ru
 bands are six free fields with their own type, edited in place (not three fixed slots in the
 panel); blocs are dragged with the browser's native drag and drop; the annexe's origin is
 the margin box; removing the annexe returns its blocs to the grid; the tray also lists a
-bloc set to print that is empty.
+bloc set to print that is empty; an empty *note* lands on a sheet with its title and nothing under it (the one reversal of « every empty bloc is dropped »).

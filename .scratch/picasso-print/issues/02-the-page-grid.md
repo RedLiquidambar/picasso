@@ -37,15 +37,15 @@ The sheets' DOM multiplies by one font-size multiplier, as the board's does.
 
 **Blocked by:** 01
 
-**Status:** built — the browser pass is Julien's
+**Status:** done
 
-- [ ] a camp too wide for one sheet becomes several, cut **only between Days**
-- [ ] a day span too tall for one sheet runs onto further rows of sheets, cut at a row boundary
-- [ ] an activity crossing a row cut appears on both sheets, clipped, its label repeated below
-- [ ] the header band repeats on every sheet-row, or only at the top of the day, by a document setting
-- [ ] the time axis repeats on every sheet, on the first of the row only, or on both edges of every sheet
-- [ ] both default to repeated
-- [ ] sheets are emitted **down then over**, so a day-group's sheets print consecutively
-- [ ] the pagination is pure and answers in columns and minutes, with no pixels and no DOM
-- [ ] browser pass: a 4 × 2 camp **printed and assembled by hand**, checking the repeats line up across the joins
-- [ ] four typecheck projects, `npm test`, `npm run build` green
+- [x] a camp too wide for one sheet becomes several, cut **only between Days**
+- [x] a day span too tall for one sheet runs onto further rows of sheets, cut at a row boundary
+- [x] an activity crossing a row cut appears on both sheets, clipped, its label repeated below
+- [x] the header band repeats on every sheet-row, or only at the top of the day, by a document setting
+- [x] the time axis repeats on every sheet, on the first of the row only, or on both edges of every sheet
+- [x] both default to repeated
+- [x] sheets are emitted **down then over**, so a day-group's sheets print consecutively
+- [x] the pagination is pure and answers in columns and minutes, with no pixels and no DOM
+- [x] browser pass: a 4 × 2 camp **printed and assembled by hand**, checking the repeats line up across the joins
+- [x] four typecheck projects, `npm test`, `npm run build` green

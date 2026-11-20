@@ -222,11 +222,7 @@ footer are six fields, each with its own type, edited where they stand. **One ac
 named as such:** a paper change removes the annexe blocs it orphans — one mutation, one
 undo entry, pinned by a test. The decisions are the 2026-11-20 entry of `docs/DECISIONS.md`
 (read its « Écarts »); the log is `.scratch/picasso-print/notes.md` (decisions 352–383).
-**The whole-slice print pass has not been run**: no agent could reach a browser, and for this
-slice reading the sheets on screen is not trying it — a real printout at each paper size,
-the four fit states, a 4 × 2 camp assembled by hand, the annexe under a paper change,
-colours with « background graphics » off, a dark theme printing light, the responsibles
-counts and the four prefix/numbering combinations on paper are Julien's.
+**The whole-slice print pass was run by Julien by hand (2026-11-20) and he was satisfied** — real printouts, the four fit states, the annexe under a paper change, the counts and the prefix table on paper.
 
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried

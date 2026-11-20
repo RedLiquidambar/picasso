@@ -1962,6 +1962,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 
 /* a bloc on paper is the screen's bloc a little quieter: no rim at all, a rule
    under its title instead of a card, a smaller title, tighter lines. The planning itself is not touched. */
+.sheet .board-box { box-shadow: none; }   /* the screen's volume — a lit rim, a drop shadow — is not wanted on paper */
 .sheet .board-block { background: #ffffff; border: 0; border-radius: 0; padding: 2px 4px 3px; }
 .sheet .board-block-head { margin: 0 0 7px; padding-bottom: 2px; border-bottom: 1px solid #c9c4ba; }
 .sheet .board-block-title { font-size: 0.85em; letter-spacing: 0.02em; }
@@ -2207,9 +2208,10 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheets-strip { align-items: center; gap: 0.75rem; }
 .sheets-carousel { flex: 1; min-width: 0; display: flex; gap: 0.35rem; justify-content: center; overflow-x: auto; padding: 0.15rem; }
 .sheets-thumb {
-  flex: none; height: 2.1rem; padding: 0 0.25rem; min-width: 1.6rem; font: inherit; font-size: var(--fs-xs); color: #1d1c1a;
+  flex: none; height: 3.1rem; padding: 0 0.3rem; min-width: 2.2rem; font: inherit; font-size: var(--fs-sm); color: #1d1c1a;
   background: #ffffff; border: 1px solid var(--day-edge); border-radius: 2px; cursor: pointer;
 }
+.sheets-thumb-on { border-color: #2f6fd0; box-shadow: 0 0 0 2px rgb(47 111 208 / 0.45); font-weight: 700; }
 .sheets-thumb:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--day-edge) 60%, transparent); }
 .sheets-zoombox { flex: none; display: grid; gap: 0.2rem; justify-items: end; }
 .sheets-zoomrow { display: flex; align-items: center; gap: 0.35rem; }

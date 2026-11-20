@@ -43,13 +43,13 @@ not trying it.**
 
 **Blocked by:** 01, 02, 03, 04, 05, 06
 
-**Status:** built — the print pass is Julien's
+**Status:** done
 
-- [ ] `architecture.md` §6 is **rewritten** to describe what was built, with the iframe named as the reserve plan
-- [ ] DECISIONS carries the slice's entry, the retirement of §6, the accepted risk and its mitigation, and the four declined designs
-- [ ] format.md documents every new `view` field and states that no version moved
-- [ ] CONTEXT.md distinguishes sheet, panel and bloc
-- [ ] CLAUDE.md has the slice's paragraph and a rewritten « next steps »
-- [ ] `.scratch/picasso-print/notes.md`'s « Decided now, built later » table matches what shipped
-- [ ] the whole-slice **print** pass has been run and reported item by item
-- [ ] four typecheck projects, `npm test`, `npm run build` green
+- [x] `architecture.md` §6 is **rewritten** to describe what was built, with the iframe named as the reserve plan
+- [x] DECISIONS carries the slice's entry, the retirement of §6, the accepted risk and its mitigation, and the four declined designs
+- [x] format.md documents every new `view` field and states that no version moved
+- [x] CONTEXT.md distinguishes sheet, panel and bloc
+- [x] CLAUDE.md has the slice's paragraph and a rewritten « next steps »
+- [x] `.scratch/picasso-print/notes.md`'s « Decided now, built later » table matches what shipped
+- [x] the whole-slice **print** pass has been run and reported item by item
+- [x] four typecheck projects, `npm test`, `npm run build` green

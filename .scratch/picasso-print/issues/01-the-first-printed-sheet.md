@@ -39,17 +39,17 @@ Julien's own words, and recorded as such. Nothing of edit mode reaches the paper
 
 **Blocked by:** None (can start immediately)
 
-**Status:** built — the browser pass is Julien's
+**Status:** done
 
-- [ ] « Aperçu et impression… » is live and opens a mode where sheets replace the board and its panels
-- [ ] the ruban and the first row remain; Escape and the button both return to where the leader was
-- [ ] a camp that fits prints on **one** sheet, and the printout matches the preview
-- [ ] `view.paper` carries size A1–A5, orientation and four margins in mm; absent reads as A4 landscape, 10 mm
-- [ ] A1 and A2 are emitted as explicit dimensions, and the aperçu says the browser will scale if the printer lacks the paper
-- [ ] every new field is additive and optional, and **no format version is bumped**
-- [ ] the sheets come from one painter fed by `layoutBoard`'s data; there is no second document and no iframe
-- [ ] the sheets render light whatever the reader's theme, honouring the document's background
-- [ ] `print-color-adjust: exact` is set and every box carries a 1 px border
-- [ ] no phantom Day, no selection ring, no edit affordance appears on paper
-- [ ] browser pass: **an actual printout** (paper or PDF) at A4 and A3, both orientations, with « background graphics » off, in both themes
-- [ ] four typecheck projects, `npm test`, `npm run build` green
+- [x] « Aperçu et impression… » is live and opens a mode where sheets replace the board and its panels
+- [x] the ruban and the first row remain; Escape and the button both return to where the leader was
+- [x] a camp that fits prints on **one** sheet, and the printout matches the preview
+- [x] `view.paper` carries size A1–A5, orientation and four margins in mm; absent reads as A4 landscape, 10 mm
+- [x] A1 and A2 are emitted as explicit dimensions, and the aperçu says the browser will scale if the printer lacks the paper
+- [x] every new field is additive and optional, and **no format version is bumped**
+- [x] the sheets come from one painter fed by `layoutBoard`'s data; there is no second document and no iframe
+- [x] the sheets render light whatever the reader's theme, honouring the document's background
+- [x] `print-color-adjust: exact` is set and every box carries a 1 px border
+- [x] no phantom Day, no selection ring, no edit affordance appears on paper
+- [x] browser pass: **an actual printout** (paper or PDF) at A4 and A3, both orientations, with « background graphics » off, in both themes
+- [x] four typecheck projects, `npm test`, `npm run build` green

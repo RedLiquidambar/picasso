@@ -3177,3 +3177,33 @@ plancher, l'annexe sous un changement de format, les couleurs sans « graphismes
 un thème sombre qui imprime clair, les compteurs des Responsables et les quatre combinaisons
 préfixe/numérotation lus sur le papier — **n'a pas été faite par l'agent** : aucun navigateur ne
 lui était accessible. Elle est à Julien.
+
+## 2026-11-20 — Impression : ce que la passe à la main a changé
+
+Suite de l'entrée « Impression et PDF » ci-dessus (qu'on n'édite pas) : la passe d'impression
+de Julien a eu lieu et il en est satisfait ; elle a ajouté ou renversé ceci.
+
+- **Renverse « tout bloc vide est écarté du papier » (379, 298) pour la note seule** : la
+  note vide **atterrit** sur une feuille avec son titre et rien dessous — un chef qui la
+  dépose la voit là et l'écrit ensuite. Légende, Responsables, À propos et Teams, qui se
+  remplissent seuls, restent écartés tant qu'ils n'ont rien à dire. Un bloc réglé pour
+  s'imprimer mais vide (hors la note) est **listé** avec les blocs non imprimés, grisé.
+- **La zone se nomme « Blocs non imprimés »** ; elle accepte les blocs déposés depuis une
+  feuille, et ses puces en sortent vers un bord de feuille ou l'annexe.
+- **Les blocs se prennent par toute leur surface** (non par leur titre seul) ; au survol un
+  liseré intérieur d'un pixel, que le rognage du panneau ne coupe pas ; une zone en pointillés
+  dit le panneau où le bloc tomberait (en bleu clair même en thème sombre : la feuille est
+  toujours claire).
+- **Les panneaux de papier ont leur taille** (`view.print.panels`), tirés par le bord intérieur ;
+  un panneau gardé pour la première feuille garde sa place sur toutes les feuilles pour que le
+  planning ne soit pas décalé.
+- **Sur le papier, les boîtes n'ont plus le relief de l'écran** (liseré lumineux, ombre portée) :
+  il restait le filet d'un pixel de la décision 381, provisoire.
+- **Le pied de l'aperçu** : à gauche les avertissements, **au centre un carrousel des feuilles**
+  (clic = défilement jusqu'à la feuille, la feuille en vue est allumée ; l'annexe n'y est qu'un
+  « A »), à droite le zoom d'écran sur deux rangées. Le récapitulatif est parti du pied de
+  l'aperçu : il est sur le papier, dans le pied de page.
+- **La porte du ruban dit « Fermer l'aperçu »** pendant qu'il est ouvert et reste active, même en
+  Lecture ; « Orientation » suit « Imprimer… » et dit l'orientation du papier.
+- Le ruban et le fond des feuilles font, très lentement, le tour du spectre (un tour en vingt
+  minutes, par pas entiers).
