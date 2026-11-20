@@ -513,6 +513,11 @@ body {
 .picasso-group:last-child { border-right: 0; }
 .picasso-group { box-sizing: border-box; }
 .picasso-group-sliding { overflow: hidden; }
+/* the clipped content keeps its own width and its lines: a narrowing group
+   must not rewrap, which would make the whole ruban taller for a moment */
+.picasso-group-sliding .picasso-group-body { flex: none; width: max-content; }
+.picasso-group-sliding .picasso-cmd-big { white-space: nowrap; }
+.picasso-group-title { white-space: nowrap; }
 .picasso-group-body { display: flex; gap: 0.2rem; flex: 1; }
 .picasso-group-small {
   display: grid;
@@ -1806,6 +1811,8 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   border: 1px solid transparent;
   border-radius: 4px;
   padding: 0.15rem 0.3rem;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 .pl-row:hover .pl-input { border-color: color-mix(in srgb, var(--line) 80%, transparent); }
 .pl-input:focus { outline: none; border-color: var(--selected); background: var(--surface); }
@@ -1849,7 +1856,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
 .pl-ghost {
-  position: fixed; z-index: 100; pointer-events: none;
+  position: fixed; z-index: 100; pointer-events: none; transform: translateX(-50%);
   padding: 0.15rem 0.6rem; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: var(--fs-sm); color: var(--fg); background: var(--surface);
   border: 1px solid var(--selected); border-radius: 999px;
@@ -1865,7 +1872,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .pl-field input:disabled, .pl-field select:disabled { opacity: 0.45; background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .pl-hint { margin: 0.25rem 0 0.7rem; text-align: center; font-size: var(--fs-xs); color: var(--muted); font-style: italic; }
 .pl-hint[hidden] { display: none; }
-.pl-members { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.1rem 0 0.2rem 6.4rem; font-size: var(--fs-sm); }
+.pl-members { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; padding: 0.1rem 0 0.2rem 1.5rem; font-size: var(--fs-sm); }
 .pl-members-title { color: var(--muted); font-size: var(--fs-xs); }
 .pl-chip { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0 0.2rem 0 0.45rem; border: 1px solid var(--line); border-radius: 999px; }
 .picasso-dialog button.pl-chip-out { padding: 0 0.25rem; border: 0; color: var(--muted); line-height: 1.2; }

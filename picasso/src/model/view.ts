@@ -87,13 +87,13 @@ export interface ResolvedView {
  *  rest are reference, printed once. À propos above the board, the
  *  responsibles beside it, the legend below it (notes 300); the notes stay
  *  hidden until asked for, and never print unless told to; so does the teams'
- *  legend, which waits in the left panel. */
+ *  legend, which waits in the right panel. */
 const DEFAULT_BLOCKS: Record<ViewBlock, Omit<Required<BlockView>, 'order'>> = {
   legend: { show: true, place: 'bottom', printOn: 'every-page' },
   responsibles: { show: true, place: 'right', printOn: 'first-page' },
   metadata: { show: true, place: 'top', printOn: 'first-page' },
   notes: { show: false, place: 'right', printOn: 'none' },
-  teams: { show: false, place: 'left', printOn: 'none' },
+  teams: { show: false, place: 'right', printOn: 'none' },
 }
 
 /** What a size may be: a hand-edited file holding more or less is reported

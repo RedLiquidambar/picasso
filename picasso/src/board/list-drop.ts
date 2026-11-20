@@ -9,7 +9,7 @@
 // Pure and DOM-free. Rectangles are whatever space the caller measured in.
 
 /** How long the pointer rests centred on a row before the drop is a merge. */
-export const MERGE_DWELL_MS = 300
+export const MERGE_DWELL_MS = 500
 
 /** The share of a row's height, from its middle outwards, that counts as
  *  « centred on it »; the rest, top and bottom, belongs to the gaps. */

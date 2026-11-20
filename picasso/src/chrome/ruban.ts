@@ -81,7 +81,11 @@ export function createRuban(host: RubanHost): Ruban {
       title.type = 'button'
       title.addEventListener('click', () => {
         // either way: a folded group opens where it stands, an open one folds
-        forced[group.id] = root.classList.contains('picasso-group-folded') ? 'open' : 'folded'
+        const opening = root.classList.contains('picasso-group-folded')
+        forced[group.id] = opening ? 'open' : 'folded'
+        // a group just opened is the most recently used: when the row is short
+        // of room it must be another that gives way, never this one again
+        if (opening) use = recordUse(use, group.id, clock += 1)
         fit()
       })
       root.append(title, body)

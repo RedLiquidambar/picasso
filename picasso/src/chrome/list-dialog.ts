@@ -388,7 +388,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
       ticker = window.setInterval(() => { show(dropAt(press!.id, lastY)) }, REST_TICK_MS)
     }
     lastY = event.clientY
-    if (ghost !== null) { ghost.style.left = `${event.clientX + 12}px`; ghost.style.top = `${event.clientY + 8}px` }
+    if (ghost !== null) { ghost.style.left = `${event.clientX}px`; ghost.style.top = `${event.clientY + 6}px` }
     show(dropAt(press.id, lastY))
   }
 

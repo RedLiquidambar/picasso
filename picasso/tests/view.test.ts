@@ -32,7 +32,7 @@ test('a new planning carries no view block, and reads with the defaults', () => 
       responsibles: { show: true, place: 'right', printOn: 'first-page', order: 1 },
       metadata: { show: true, place: 'top', printOn: 'first-page', order: 2 },
       notes: { show: false, place: 'right', printOn: 'none', order: 3 },
-      teams: { show: false, place: 'left', printOn: 'none', order: 4 },
+      teams: { show: false, place: 'right', printOn: 'none', order: 4 },
     },
     panels: { top: null, bottom: null, left: null, right: null },
   })

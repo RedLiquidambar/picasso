@@ -406,7 +406,7 @@ sa liste) et le temps que le pointeur a passé immobile y entrent ; en sortent
 ou *rien* — trois gestes de sens dans une seule fonction, comme
 `board/landing.ts` pour le plateau et `bloc-landing.ts` pour les blocs.
 
-Le délai (`MERGE_DWELL_MS`, 0,3 s) et la règle « un glisser rapide réordonne »
+Le délai (`MERGE_DWELL_MS`, 0,5 s) et la règle « un glisser rapide réordonne »
 **vivent dans la fonction**, non dans une minuterie du DOM : le DOM mesure et dit
 depuis combien de temps le pointeur repose sur une ligne qui *serait* une
 fusion (la fonction, appelée avec un délai infini, dit si la position seule le

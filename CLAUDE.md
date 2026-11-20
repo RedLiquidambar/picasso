@@ -189,7 +189,7 @@ cell a field, a blank row at the end of each section to create, a ✕ and arrows
 under the pointer, a small « a ⇄ z » to sort the document itself, a ghost with
 the row's name flying with the pointer. One generic dialog (`chrome/list-dialog.ts`,
 a `ListKind` per list in `list-kinds.ts`), one undo entry per visit, one repaint
-at closure. **A drag that rests 0.3 s on another row of its list merges into
+at closure. **A drag that rests 0.5 s on another row of its list merges into
 it**, with no confirmation — a transient message is the whole mitigation; a
 person dropped on a team of responsibles joins it; the pure arithmetic is
 `board/list-drop.ts`. The Responsables are a table, people above and teams

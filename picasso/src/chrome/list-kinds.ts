@@ -214,7 +214,7 @@ const called = (r: Responsible): string => (r.name !== '' ? r.name : r.abbrev)
  *  its name field (editors notes 345): the app mints those, and this is where
  *  they are mended. */
 function responsibleCell(
-  value: string, placeholder: string, write: (value: string) => boolean, className = '',
+  value: string, placeholder: string, write: (value: string) => boolean, className = '', floor?: string,
 ): HTMLInputElement {
   const input = document.createElement('input')
   input.type = 'text'
@@ -223,16 +223,26 @@ function responsibleCell(
   input.value = value
   input.placeholder = placeholder
   let held = value
+  // a field that fits what it holds: no narrower than `floor`, no wider than
+  // its column (the stylesheet's max-width) — the column keeps its own width
+  const size = (): void => {
+    if (floor === undefined) return
+    const chars = [...input.value].length + 1
+    input.style.width = `max(${floor}, calc(${chars}ch + 0.7rem))`
+  }
+  if (floor !== undefined) input.style.justifySelf = 'start'
+  size()
   input.addEventListener('keydown', (event) => {
     event.stopPropagation()
     if (event.key === 'Enter') { event.preventDefault(); input.blur() }
-    else if (event.key === 'Escape') { event.preventDefault(); input.value = held; input.blur() }
+    else if (event.key === 'Escape') { event.preventDefault(); input.value = held; input.blur(); size() }
   })
-  input.addEventListener('input', () => { input.classList.remove('activity-card-refused') })
+  input.addEventListener('input', () => { input.classList.remove('activity-card-refused'); size() })
   input.addEventListener('change', () => {
     const next = input.value.trim()
     if (next === held) return
     if (write(next)) { held = next; input.value = next } else { shake(input); input.value = held }
+    size()
   })
   return input
 }
@@ -243,9 +253,9 @@ function responsibleCell(
 /** A column's floor and ceiling, in characters of the fields' own font. The
  *  abbreviation is never cut for any real one: its ceiling is only a guard
  *  against a pasted paragraph. */
-const ABBREV_COLUMN = { min: 5, max: 40 }
-const NAME_COLUMN = { min: 16, max: 26 }
-const ROLE_COLUMN = { min: 8, max: 30 }
+const ABBREV_COLUMN = { min: 10, max: 42 }
+const NAME_COLUMN = { min: 18, max: 28 }
+const ROLE_COLUMN = { min: 4, max: 26 }
 
 function responsibleColumns(all: readonly Responsible[]): string[] {
   const fit = (texts: string[], { min, max }: { min: number; max: number }): string => {
@@ -323,14 +333,14 @@ export function openResponsiblesDialog(host: ListHost): void {
     },
     columns: () => responsibleColumns(store.doc.responsibles),
     nameCol: 1,
-    heads: [t('Abbr.'), t('Name'), t('Role')],
+    heads: [t('Abbreviation'), t('Name'), t('Role')],
     cells: (item) => {
       const r = find(item.id)
       if (r === undefined) return []
       const missing = r.name === ''
       return [
-        responsibleCell(r.abbrev, '', (v) => store.editResponsible(r.id, { abbrev: v })),
-        responsibleCell(r.name, t('name missing'), (v) => store.editResponsible(r.id, { name: v }), missing ? 'pl-missing' : ''),
+        responsibleCell(r.abbrev, '', (v) => store.editResponsible(r.id, { abbrev: v }), '', 'calc(5ch + 0.7rem)'),
+        responsibleCell(r.name, t('name missing'), (v) => store.editResponsible(r.id, { name: v }), missing ? 'pl-missing' : '', '60%'),
         responsibleCell(r.role ?? '', '', (v) => store.editResponsible(r.id, { role: v })),
       ]
     },

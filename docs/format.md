@@ -371,7 +371,7 @@ défaut à la lecture.
   (0,5 à 8) — relative à la police pour que le zoom l'emporte avec lui ;
   un chef la lit en points. Absents = les valeurs par défaut de la feuille
   de style ; jamais écrits dans un planning neuf.
-- `blocks.legend`, `blocks.responsibles`, `blocks.metadata`, `blocks.notes`,
+- `blocks.legend`, `blocks.responsibles`, `blocks.metadata`, `blocks.notes`, `blocks.teams`,
   chacun `{ show?, place?, printOn?, order? }` : `place` ∈ `top` | `bottom` |
   `left` | `right` (la place *est* l'orientation : liste verticale sur le
   côté, bande horizontale en haut ou en bas) et `printOn` ∈ `first-page` |
@@ -379,7 +379,7 @@ défaut à la lecture.
   panneau, le plus petit d'abord ; absent = le rang du bloc dans la liste
   ci-dessus, qui départage aussi les égalités. Par défaut : À propos
   (`metadata`) en haut, Responsables à droite, Légende en bas, Notes masquées
-  (à droite, jamais imprimées) ; la légende imprimée sur chaque page, le reste
+  (à droite, jamais imprimées), la légende des équipes (`teams`) masquée à droite ; la légende imprimée sur chaque page, le reste
   sur la première.
 - `panels` : la taille de chacun des quatre panneaux autour du Board —
   `left` et `right` en largeur (`ch`, 8 à 120), `top` et `bottom` en hauteur

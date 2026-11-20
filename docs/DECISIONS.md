@@ -3064,3 +3064,25 @@ L'annulation (une seule entrée) est le filet.
   hauteur.
 - Les listes s'éditent là où elles sont (ligne vide pour créer, ✕ et flèches sous
   le pointeur) ; les Responsables sont un tableau à deux régions défilantes.
+
+## 2026-11-15 — Un cinquième bloc : la légende des Teams ; les groupes du ruban glissent
+
+- **`teams`** rejoint `VIEW_BLOCKS` (en dernier : l'ordre des blocs existants ne
+  bouge pas). Par défaut **masqué**, à **droite**, jamais imprimé ; on
+  l'allume dans la liste Blocs du ruban. Il liste les Teams dans l'ordre du
+  document, avec le compteur quand `view.responsibleCounts` est actif, et son
+  crayon (en Édition) ouvre l'éditeur de Teams. Comme la légende et les
+  Responsables il se remplit seul : sans Team, il n'est pas dessiné. Aucun
+  changement de version : le champ est additif et optionnel.
+- Un groupe du ruban qui s'ouvre ou se replie **glisse** (largeur animée 180 ms,
+  contenu rogné, sans reflux du texte pendant le glissé ; ouvrir un groupe à la main
+  le marque comme le plus récemment utilisé, pour que ce soit un autre qui cède) ; pas à la construction, pas avec `prefers-reduced-motion`.
+  Purement visuel : l'arithmétique de repli utilise déjà les largeurs finales.
+
+## 2026-11-15 — Éditeur de Responsables : quatrième retouche à la main
+
+- Le délai de fusion revient à **0,5 s** (`MERGE_DWELL_MS`) : 0,3 s était trop court.
+  Renverse la « troisième passe » ci-dessus.
+- Le fantôme du glisser est centré sous le curseur.
+- Colonnes : Abréviation et Nom gagnent 2 caractères, Rôle en perd 4 (l'éditeur garde sa largeur).
+- Les membres d'une équipe s'alignent à 1,5 rem (une tabulation), non plus à 6,4 rem.
