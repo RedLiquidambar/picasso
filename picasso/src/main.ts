@@ -154,6 +154,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   let boardScroll = { left: 0, top: 0 }
   let chWidth = 0
   let previewObserver: ResizeObserver | null = null
+  /** The aperçu's screen zoom in percent of real size, or null for « fit the
+   *  height of the view ». A reader's choice for this session, never the file's. */
+  let sheetZoom: number | null = null
   /** The document's identity for this session: the file's own, until a copy's
    *  first save mints another. Every save stamps it, so undoing back past that
    *  save cannot send the copy's file the original's id. */
@@ -2382,17 +2385,57 @@ function planningView(doc: PlanningDoc): HTMLElement {
     frame.append(main, stripNode)
     // the right-click: what is under the pointer decides the menu (notes 372)
     scroll.addEventListener('contextmenu', (event) => { sheetMenu(event, plan.scale * 100) })
-    // shrunk to fit the window, on screen only: the print ignores it
+    // The screen zoom — what the leader SEES, never what prints: by default the
+    // sheets take the whole height of the view and the camp scrolls sideways;
+    // the strip's zoom replaces that until « Fit » gives it back. On screen
+    // only: the print ignores it.
     const grid = sheets.querySelector<HTMLElement>('.sheets-grid')!
-    const fit = (): void => {
-      grid.style.zoom = '1'
-      const wide = grid.getBoundingClientRect().width
-      const room = scroll.clientWidth
-      grid.style.zoom = String(wide > 0 && room > 0 ? Math.min(1, room / wide) : 1)
+    const zoomOutBtn = el('button', 'picasso-zoom-step', '−') as HTMLButtonElement
+    const zoomInBtn = el('button', 'picasso-zoom-step', '+') as HTMLButtonElement
+    const fitBtn = el('button', 'picasso-zoom-step', t('Fit')) as HTMLButtonElement
+    const range = document.createElement('input')
+    range.type = 'range'
+    range.min = String(ZOOM_MIN)
+    range.max = String(ZOOM_MAX)
+    range.step = '5'
+    range.className = 'picasso-zoom-range'
+    const value = el('span', 'picasso-zoom-value')
+    for (const [node, label] of [[zoomOutBtn, 'Zoom out'], [zoomInBtn, 'Zoom in'], [fitBtn, 'Fit the sheets to the height of the view']] as const) {
+      node.type = 'button'
+      node.title = node.ariaLabel = t(label)
     }
+    range.ariaLabel = t('Zoom')
+    stripNode.append(zoomOutBtn, range, zoomInBtn, value, fitBtn)
+    /** The zoom the grid has now, as a multiplier of its real size. */
+    let shown = 1
+    const apply = (): void => {
+      grid.style.zoom = '1'
+      const natural = grid.getBoundingClientRect()
+      // a scrollbar across the bottom takes room the height must leave
+      const room = scroll.clientHeight - 20
+      const next = sheetZoom === null
+        ? (natural.height > 0 && room > 0 ? Math.min(Math.max(room / natural.height, ZOOM_MIN / 100), 2) : 1)
+        : sheetZoom / 100
+      const ratio = next / shown
+      const left = scroll.scrollLeft
+      const top = scroll.scrollTop
+      shown = next
+      grid.style.zoom = String(next)
+      // the view keeps its top-left, as the board's does (notes 243)
+      scroll.scrollLeft = left * ratio
+      scroll.scrollTop = top * ratio
+      range.value = String(Math.round(next * 100))
+      value.textContent = `${Math.round(next * 100)} %`
+      fitBtn.classList.toggle('picasso-cmd-on', sheetZoom === null)
+    }
+    const zoomTo = (percent: number): void => { sheetZoom = Math.min(Math.max(Math.round(percent), ZOOM_MIN), ZOOM_MAX); apply() }
+    zoomOutBtn.addEventListener('click', () => { zoomTo(shown * 100 - 10) })
+    zoomInBtn.addEventListener('click', () => { zoomTo(shown * 100 + 10) })
+    range.addEventListener('input', () => { zoomTo(Number(range.value)) })
+    fitBtn.addEventListener('click', () => { sheetZoom = null; apply() })
     // one observer per painted preview, released with the node it watches
     previewObserver?.disconnect()
-    previewObserver = new ResizeObserver(fit)
+    previewObserver = new ResizeObserver(apply)
     previewObserver.observe(scroll)
     return frame
   }
