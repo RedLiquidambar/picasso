@@ -181,3 +181,47 @@ test('where a bloc prints is one undo entry, and inert in Lecture', () => {
   assert.equal(resolveView(store.doc).blocks.legend.printOn, 'every-page')
   assert.equal(createStore(doc(), 'show').setBlockPrint('legend', 'none'), false)
 })
+
+// ── the blocs on paper (ticket 05) ──
+
+import { placeOnPaper, setBlockView, unusedBlocs } from '../src/model.ts'
+
+test('the unused area lists exactly the blocs that do not print, whatever the screen shows', () => {
+  const base = doc()
+  assert.deepEqual(unusedBlocs(base), ['notes', 'teams'])
+  const hidden = setBlockView(base, 'legend', { show: false })
+  assert.deepEqual(unusedBlocs(hidden), ['notes', 'teams'], 'hidden on screen but printed: not unused')
+  const shown = setBlockView(base, 'notes', { show: true })
+  assert.deepEqual(unusedBlocs(shown), ['notes', 'teams'], 'shown on screen but not printed: still unused')
+  assert.deepEqual(unusedBlocs(setBlockView(base, 'legend', { printOn: 'none' })), ['legend', 'notes', 'teams'])
+})
+
+test('putting a bloc on paper gives it that panel, on the first sheet only if it did not print', () => {
+  const placed = placeOnPaper(doc(), 'notes', 'left')
+  const notes = resolveView(placed).blocks.notes
+  assert.equal(notes.paperPlace, 'left')
+  assert.equal(notes.printOn, 'first-page')
+  assert.equal(notes.place, 'right', 'its place on screen is untouched')
+  const moved = placeOnPaper(doc(), 'legend', 'top')
+  assert.equal(resolveView(moved).blocks.legend.printOn, 'every-page', 'one that already prints keeps its sheets')
+  assert.equal(resolveView(moved).blocks.legend.paperPlace, 'top')
+  assert.deepEqual(unusedBlocs(placed), ['teams'])
+})
+
+test('removing from the paper and dragging to the tray are the one store action, undone in one step', () => {
+  const store = createStore(doc(), 'edit')
+  assert.equal(store.setBlockPrint('legend', 'none'), true)
+  assert.ok(unusedBlocs(store.doc).includes('legend'))
+  assert.equal(store.placeBlocOnPaper('legend', 'right'), true)
+  assert.equal(resolveView(store.doc).blocks.legend.printOn, 'first-page')
+  assert.equal(resolveView(store.doc).blocks.legend.paperPlace, 'right')
+  assert.equal(store.undo(), true)
+  assert.ok(unusedBlocs(store.doc).includes('legend'))
+  assert.equal(createStore(doc(), 'show').placeBlocOnPaper('legend', 'right'), false)
+})
+
+test('a paper place outside the four is refused, and a hand-edited one is reported', () => {
+  assert.throws(() => setBlockView(doc(), 'legend', { paperPlace: 'middle' as never }), /paper place/)
+  const bad = { ...doc(), view: { blocks: { legend: { paperPlace: 'middle' } } } }
+  assert.deepEqual(validatePlanning(bad).problems.map((p) => p.path), ['view.blocks.legend.paperPlace'])
+})

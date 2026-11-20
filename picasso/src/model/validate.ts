@@ -218,6 +218,7 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
     if (!checkShape(block, path, { show: 'boolean?', order: 'number?' }, fail)) continue
     checkOneOf(block.place, `${path}.place`, BLOCK_PLACES, fail)
     checkOneOf(block.printOn, `${path}.printOn`, PRINT_ON, fail)
+    checkOneOf(block.paperPlace, `${path}.paperPlace`, BLOCK_PLACES, fail)
   }
 }
 

@@ -80,7 +80,10 @@ export type Surface = 'screen' | 'paper'
 export function boardBlocks(doc: PlanningDoc, find: Lookup, surface: Surface = 'screen'): BoardBlock[] {
   const resolved = resolveView(doc)
   const { blocks: view } = resolved
-  const placed = (kind: keyof typeof view): Placed => ({ place: view[kind].place, printOn: view[kind].printOn })
+  // where it sits depends on the surface: the screen's place, or the paper's own
+  const placed = (kind: keyof typeof view): Placed => ({
+    place: surface === 'paper' ? view[kind].paperPlace : view[kind].place, printOn: view[kind].printOn,
+  })
 
   // every activity counts, including one on a Track its Day hides: it is
   // still in the camp, and its colour may yet be on screen again

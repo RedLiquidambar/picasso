@@ -17,7 +17,7 @@ import { computeActivityPrefix, isWidth, resolveView, visibleTracks } from '../m
 import type { BlockPlace, PlanningDoc, TimeOfDay } from '../model.ts'
 import { boardBlocks } from './blocks.ts'
 import { minutesOf, timeOf } from './clock.ts'
-import type { BoardBlock } from './blocks.ts'
+import type { BoardBlock, Surface } from './blocks.ts'
 import { ENGLISH_NAMES, headerRows } from './header.ts'
 import type { DateNames, HeaderRow } from './header.ts'
 import { inkOn } from './ink.ts'
@@ -58,6 +58,9 @@ export interface ViewOptions {
   mode: BoardMode
   /** The reader's words for dates. Absent = English. */
   names?: DateNames
+  /** Whose blocs are wanted: the screen's (`show`, where they sit) or the
+   *  paper's (`printOn`, its own panels, no empty one). Absent = the screen. */
+  surface?: Surface
 }
 
 /** One column of the grid: one Track, on one Day. */
@@ -364,7 +367,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     gridlines: gridlines(start, end, stepOf(doc.grid.slotMinutes)),
     headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
     boxes,
-    blocks: boardBlocks(doc, find),
+    blocks: boardBlocks(doc, find, options.surface),
     panels: resolved.panels,
     outOfBounds,
     ...(options.mode === 'edit' ? { hiddenMarkers: hiddenMarkers(doc, days), phantomDays: [{ place: 'before' }, { place: 'after' }] satisfies PhantomDay[] } : {}),

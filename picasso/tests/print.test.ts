@@ -13,10 +13,11 @@ import type { PlanningDoc } from '../src/model.ts'
 import { SHOW, camp, place } from './board-fixtures.ts'
 
 const CH = 0.6
+const PAPER = { mode: 'show', surface: 'paper' } as const
 // the page grid's tests set the scale by hand: both fits off, the field is the cause
 const settings = (change: Partial<typeof DEFAULT_PRINT> = {}) => ({ ...DEFAULT_PRINT, fitHours: false, fitDays: false, ...change })
 const plan = (doc: PlanningDoc, change: Partial<typeof DEFAULT_PRINT> = {}, paper = DEFAULT_PAPER): PrintPlan =>
-  planSheets(layoutBoard(doc, SHOW), paper, CH, settings(change))
+  planSheets(layoutBoard(doc, PAPER), paper, CH, settings(change))
 
 // A4 landscape at 10 mm: 277 × 190 mm printable, which at 100 % is about
 // 81.8 × 56.1 board units. A day of one default track is about 8.8 units wide;
@@ -91,7 +92,7 @@ test('a Day wider than a sheet still gets one, rather than none', () => {
 
 test('an activity crossing a row cut is on both sheets, clipped', () => {
   let doc = camp(1, ['A'], '2026-07-06')
-  const layout0 = layoutBoard(doc, SHOW)
+  const layout0 = layoutBoard(doc, PAPER)
   const p0 = plan(doc)
   const cut = p0.sheets[0].minutes[1]
   const start = layout0.startTime
@@ -100,7 +101,7 @@ test('an activity crossing a row cut is on both sheets, clipped', () => {
   const base = 7 * 60
   let id: string
   ;[doc, id] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: hhmm(base + cut - 30), end: hhmm(base + cut + 45), label: 'Straddle' })
-  const layout = layoutBoard(doc, SHOW)
+  const layout = layoutBoard(doc, PAPER)
   const p = planSheets(layout, DEFAULT_PAPER, CH, settings())
   const upper = sliceLayout(layout, p.sheets[0]).boxes.find((b) => b.activityId === id)!
   const lower = sliceLayout(layout, p.sheets[1]).boxes.find((b) => b.activityId === id)!
@@ -328,4 +329,121 @@ test('a band switched off is null, and the other is untouched', () => {
   assert.equal(got.header, null)
   assert.notEqual(got.footer, null)
   assert.equal(furnitureOf({ index: 0 }, 1, { ...context, print: { ...context.print, footer: false } }).footer, null)
+})
+
+// ── the blocs on paper (ticket 05) ──
+
+import { carriedOn, panelReserve, DEFAULT_SIDE_PANEL_U } from '../src/board/print.ts'
+import { addCategory, setBlockView } from '../src/model.ts'
+
+/** A camp with a used Category, so that the legend has something to say. */
+function withLegend(days: number) {
+  let doc = camp(days, ['A'], '2026-07-06')
+  doc = addCategory(doc, { id: 'cat-sport', name: 'Sport', color: '#cc3333' })
+  const category = doc.categories[0]
+  let id: string
+  ;[doc, id] = place(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', label: 'Foot', categoryId: category.id })
+  void id
+  return doc
+}
+const layoutPaper = (doc: PlanningDoc) => layoutBoard(doc, PAPER)
+
+test('a bloc prints on every sheet, or on the first only', () => {
+  assert.equal(carriedOn({ printOn: 'every-page' }, 0), true)
+  assert.equal(carriedOn({ printOn: 'every-page' }, 5), true)
+  assert.equal(carriedOn({ printOn: 'first-page' }, 0), true)
+  assert.equal(carriedOn({ printOn: 'first-page' }, 1), false)
+  assert.equal(carriedOn({ printOn: 'none' }, 0), false)
+})
+
+test('a slice carries the legend on every sheet and a first-page bloc on the first only', () => {
+  let doc = withLegend(14)
+  doc = setBlockView(doc, 'legend', { printOn: 'every-page', paperPlace: 'left' })
+  doc = setBlockView(doc, 'notes', { printOn: 'first-page' })
+  doc = { ...doc, notes: 'Bring boots' }
+  const layout = layoutPaper(doc)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings({ scale: 100 }))
+  assert.ok(p.sheets.length > 1)
+  const kinds = (i: number) => sliceLayout(layout, p.sheets[i]).blocks.map((b) => b.kind)
+  assert.ok(kinds(0).includes('legend') && kinds(0).includes('notes'))
+  assert.ok(kinds(p.sheets.length - 1).includes('legend'))
+  assert.ok(!kinds(p.sheets.length - 1).includes('notes'))
+})
+
+test('an empty bloc is dropped from the paper though the screen would show it', () => {
+  const doc = setBlockView(camp(1, ['A'], '2026-07-06'), 'notes', { show: true, printOn: 'every-page' })
+  assert.ok(layoutBoard(doc, { mode: 'show' }).blocks.some((b) => b.kind === 'notes'), 'the screen shows an empty notes bloc')
+  assert.ok(!layoutPaper(doc).blocks.some((b) => b.kind === 'notes'))
+  const legendless = setBlockView(camp(1, ['A'], '2026-07-06'), 'legend', { printOn: 'every-page' })
+  assert.ok(!layoutPaper(legendless).blocks.some((b) => b.kind === 'legend'))
+})
+
+test('a bloc prints where the paper says, not where the screen puts it', () => {
+  let doc = withLegend(1)
+  doc = setBlockView(doc, 'legend', { place: 'bottom', paperPlace: 'right', printOn: 'every-page' })
+  assert.equal(layoutBoard(doc, { mode: 'show' }).blocks.find((b) => b.kind === 'legend')!.place, 'bottom')
+  assert.equal(layoutPaper(doc).blocks.find((b) => b.kind === 'legend')!.place, 'right')
+  // and with no paper place, it follows the screen
+  const followed = setBlockView(withLegend(1), 'legend', { place: 'left', printOn: 'every-page' })
+  assert.equal(layoutPaper(followed).blocks.find((b) => b.kind === 'legend')!.place, 'left')
+})
+
+test('a bloc hidden on screen but printed is on the paper, and one shown but not printed is not', () => {
+  let doc = withLegend(1)
+  doc = setBlockView(doc, 'legend', { show: false, printOn: 'every-page' })
+  assert.ok(layoutPaper(doc).blocks.some((b) => b.kind === 'legend'))
+  doc = setBlockView(doc, 'legend', { show: true, printOn: 'none' })
+  assert.ok(!layoutPaper(doc).blocks.some((b) => b.kind === 'legend'))
+})
+
+test('a side panel on every sheet takes width, so the sheets hold fewer Days', () => {
+  const bare = withLegend(20)
+  const side = setBlockView(bare, 'legend', { paperPlace: 'left', printOn: 'every-page' })
+  const days = (doc: PlanningDoc) => planSheets(layoutPaper(doc), DEFAULT_PAPER, CH, settings({ scale: 100 })).sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0])
+  const without = days(setBlockView(bare, 'legend', { printOn: 'none' }))
+  const with_ = days(side)
+  assert.ok(with_[0] < without[0], `${with_} vs ${without}`)
+  assert.ok(with_.length > without.length)
+})
+
+test('a bloc on the first sheet only takes width from the first group alone', () => {
+  const first = setBlockView(withLegend(20), 'legend', { paperPlace: 'left', printOn: 'first-page' })
+  const days = planSheets(layoutPaper(first), DEFAULT_PAPER, CH, settings({ scale: 100 })).sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0])
+  assert.ok(days[0] < days[1], `${days}`)
+})
+
+test('a strip on every sheet takes height: rows of sheets run onto more of them', () => {
+  const bare = setBlockView(withLegend(1), 'legend', { printOn: 'none' })
+  const strip = setBlockView(withLegend(1), 'legend', { paperPlace: 'top', printOn: 'every-page' })
+  const rowsOf = (doc: PlanningDoc) => planSheets(layoutPaper(doc), DEFAULT_PAPER, CH, settings({ scale: 100 })).sheets[0].minutes[1]
+  assert.ok(rowsOf(strip) < rowsOf(bare))
+})
+
+test('the fits count the panels: fitting the hours leaves room for a strip', () => {
+  const strip = setBlockView(withLegend(2), 'legend', { paperPlace: 'bottom', printOn: 'every-page' })
+  const none = setBlockView(withLegend(2), 'legend', { printOn: 'none' })
+  const scale = (doc: PlanningDoc) => planSheets(layoutPaper(doc), DEFAULT_PAPER, CH, settings({ fitHours: true })).scale
+  assert.ok(scale(strip) < scale(none))
+})
+
+test('a panel the document sizes takes its size, in the unit it was written in', () => {
+  const sized = { ...setBlockView(withLegend(1), 'legend', { paperPlace: 'left', printOn: 'every-page' }), view: { panels: { left: 20 }, blocks: { legend: { paperPlace: 'left', printOn: 'every-page' } } } } as PlanningDoc
+  const wide = panelReserve(layoutPaper(sized), CH).sideEvery
+  assert.ok(Math.abs(wide - 20 * CH) < 1e-9)
+  assert.ok(Math.abs(panelReserve(layoutPaper(setBlockView(withLegend(1), 'legend', { paperPlace: 'left', printOn: 'every-page' })), CH).sideEvery - DEFAULT_SIDE_PANEL_U) < 1e-9)
+})
+
+test('no placement refers to a sheet number', () => {
+  const doc = setBlockView(withLegend(1), 'legend', { paperPlace: 'right', printOn: 'first-page' })
+  assert.ok(!/sheet|page\d|index/i.test(JSON.stringify(doc.view)))
+})
+
+import { edgeDrop } from '../src/board/print.ts'
+
+test('a drop on a sheet takes the panel of the nearest edge', () => {
+  assert.equal(edgeDrop(5, 100, 297, 210), 'left')
+  assert.equal(edgeDrop(290, 100, 297, 210), 'right')
+  assert.equal(edgeDrop(150, 4, 297, 210), 'top')
+  assert.equal(edgeDrop(150, 205, 297, 210), 'bottom')
+  assert.equal(edgeDrop(100, 100, 297, 210), 'left', 'the middle goes to the nearest, not nowhere')
 })

@@ -335,6 +335,8 @@ export const FR: Record<string, string> = {
   'If the printer has no {size} paper, the browser will scale the sheet to what is loaded':
     'Si l’imprimante n’a pas de papier {size}, le navigateur mettra la feuille à l’échelle de celui qui est chargé',
   'Scale of the days': 'Échelle des jours',
+  'Not printed': 'Non imprimé',
+  'Everything prints': 'Tout s’imprime',
   'Fit': 'Ajuster',
   'Print…': 'Imprimer…',
   'Fit the sheets to the height of the view': 'Ajuster les feuilles à la hauteur de la vue',

@@ -12,9 +12,10 @@
 // tooltip: those settings travel in the file so a co-leader prints the picasso
 // as it was designed (notes 356, 357).
 
-import type { MarginSide, Orientation, PaperSize, ResolvedPaper, ResolvedPrint } from '../model.ts'
+import type { MarginSide, Orientation, PaperSize, ResolvedPaper, ResolvedPrint, ViewBlock } from '../model.ts'
 import { MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, SCALE_RANGE } from '../model.ts'
 import { t } from '../i18n.ts'
+import { BLOCK_NAMES } from '../menu.ts'
 import { el } from './dom.ts'
 
 /** Below this a printer may cut the edge of the grid: said, never refused,
@@ -29,6 +30,11 @@ export interface PrintPanelHost {
   /** True when « échelle des jours » is the cause: neither fit is on. */
   scaleTyped: boolean
   editing: boolean
+  /** The blocs that do not print, in a panel's order, and what the tray does. */
+  unused: readonly ViewBlock[]
+  /** A bloc is being taken from the tray (to the paper) or has been dropped on it. */
+  dragBloc(block: ViewBlock | null): void
+  dropOnTray(block: ViewBlock): void
   /** Open the browser's print dialog — which is also where a PDF is made. */
   printNow(): void
   setPaper(change: { size?: PaperSize; orientation?: Orientation; margins?: Partial<Record<MarginSide, number>> }): void
@@ -151,6 +157,34 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
     text('Right', host.print.headerTexts.right, 'right'),
     check('Footer', host.print.footer, (on) => { host.setPrint({ footer: on ? null : false }) }),
     el('p', 'print-note', t('The browser also prints its own header and footer, with the file’s path, unless you turn them off in the print dialog. To make a PDF, choose « Save as PDF » there.')))
+  // the blocs that do not print — paper only: what the screen shows is no concern
+  // of this list. Taken from here to a sheet, or dropped here from one
+  const tray = el('div', 'print-tray')
+  if (host.unused.length === 0) tray.append(el('span', 'print-tray-empty', t('Everything prints')))
+  for (const block of host.unused) {
+    const chip = el('span', 'print-chip', t(BLOCK_NAMES[block]))
+    chip.draggable = host.editing
+    if (host.editing) {
+      chip.addEventListener('dragstart', (event) => {
+        event.dataTransfer?.setData('text/x-picasso-bloc', block)
+        host.dragBloc(block)
+      })
+      chip.addEventListener('dragend', () => { host.dragBloc(null) })
+    } else chip.title = reason
+    tray.append(chip)
+  }
+  if (host.editing) {
+    tray.addEventListener('dragover', (event) => { event.preventDefault(); tray.classList.add('print-tray-over') })
+    tray.addEventListener('dragleave', () => { tray.classList.remove('print-tray-over') })
+    tray.addEventListener('drop', (event) => {
+      event.preventDefault()
+      tray.classList.remove('print-tray-over')
+      const block = event.dataTransfer?.getData('text/x-picasso-bloc')
+      if (block !== undefined && block in BLOCK_NAMES) host.dropOnTray(block as ViewBlock)
+    })
+  }
+  section('Not printed', tray)
+
   // the end of the panel is the end of the task: print — open to Lecture too,
   // since a co-leader's whole job may be this one button
   const print = el('button', 'print-go', t('Print…')) as HTMLButtonElement

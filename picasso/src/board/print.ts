@@ -11,7 +11,7 @@
 // (`chInU`, the width of one `ch` in board font-size units), so nothing here
 // guesses what the page will draw.
 
-import type { ResolvedPaper, ResolvedPrint } from '../model.ts'
+import type { BlockPlace, ResolvedPaper, ResolvedPrint } from '../model.ts'
 import { SCALE_RANGE, paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 
@@ -32,6 +32,17 @@ const RULE_U = 1 / PX_PER_U
 /** A fit divides the sheet exactly by what it holds; floating point must not
  *  then send the last Day or row to a sheet of its own. */
 const EPSILON = 1e-6
+
+/** What a panel takes on paper, in `u`. A panel is laid out in the board's own
+ *  font (0.8rem, which is 1 `u`), so the document's `ch` and `em` are measured
+ *  in it: a side panel's width is its `ch` or the stylesheet's 15rem — 15 × 16px,
+ *  which is 18.75 `u` — and a strip's height its `em`, or six. */
+export const DEFAULT_SIDE_PANEL_U = (15 * 16) / PX_PER_U
+export const DEFAULT_STRIP_PANEL_U = 6
+
+/** Whether the bloc prints on the sheet at `index`: every sheet, or the first only. */
+export const carriedOn = (block: { printOn: string }, sheetIndex: number): boolean =>
+  block.printOn === 'every-page' || (block.printOn === 'first-page' && sheetIndex === 0)
 
 /** One sheet of the plan: which Days, columns and minutes of the board it
  *  carries — half-open ranges, columns by index, minutes from the grid's top —
@@ -84,6 +95,41 @@ export function extentOf(layout: BoardLayout, chInU: number) {
   const rowU = layout.rowHeight ?? DEFAULT_ROW_U
   const header = Math.max(layout.headerRows.length, 1) * HEADER_ROW_U + RULE_U
   return { axis, days, rowU, header }
+}
+
+/**
+ * What the paper's panels take from the grid, in `u`. A repeated bloc eats
+ * width (or height) on the sheets it appears on, so the fill must know: the
+ * sheets carrying it hold fewer Days (print notes 365). `every` counts what is
+ * on every sheet, `first` what the first sheet adds. Group 0 and band 0 are
+ * where the first sheet is, and they are charged the worst case — the cuts are
+ * uniform down a group and across a band, so a sheet beside the first may be
+ * left with room it does not use.
+ */
+export function panelReserve(layout: BoardLayout, chInU: number) {
+  const size = (place: BlockPlace): number => {
+    const set = layout.panels[place]
+    const side = place === 'left' || place === 'right'
+    return set === null ? (side ? DEFAULT_SIDE_PANEL_U : DEFAULT_STRIP_PANEL_U)
+      : set * (side ? chInU : 1)
+  }
+  const out = {
+    every: { left: 0, right: 0, top: 0, bottom: 0 } as Record<BlockPlace, number>,
+    first: { left: 0, right: 0, top: 0, bottom: 0 } as Record<BlockPlace, number>,
+  }
+  for (const block of layout.blocks) {
+    if (block.printOn === 'every-page') out.every[block.place] = size(block.place)
+    else if (block.printOn === 'first-page') out.first[block.place] = size(block.place)
+  }
+  // a panel on every sheet is not charged twice on the first
+  for (const place of ['left', 'right', 'top', 'bottom'] as const) if (out.every[place] > 0) out.first[place] = 0
+  const sum = (r: Record<BlockPlace, number>, places: readonly BlockPlace[]) => places.reduce((a, p) => a + r[p], 0)
+  return {
+    /** Width taken on every sheet, and what the first sheet's group adds. */
+    sideEvery: sum(out.every, ['left', 'right']), sideFirst: sum(out.first, ['left', 'right']),
+    /** Height taken on every sheet, and what the first row of sheets adds. */
+    stripEvery: sum(out.every, ['top', 'bottom']), stripFirst: sum(out.first, ['top', 'bottom']),
+  }
 }
 
 /** The height of one running band — the header or the footer — inside the
@@ -159,8 +205,9 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
   // one sheet, which wears its axes like any first sheet does.
   const source: ScaleSource = settings.fitHours && settings.fitDays ? 'both'
     : settings.fitHours ? 'hours' : settings.fitDays ? 'days' : 'manual'
-  const fitHeight = area.height / MM_PER_U / (e.header + rows * e.rowU + 2 * RULE_U)
-  const fitWidth = area.width / MM_PER_U / (axesOf(settings.axis, 0) * e.axis + e.days.reduce((sum, d) => sum + d, 0))
+  const reserve = panelReserve(layout, chInU)
+  const fitHeight = area.height / MM_PER_U / (e.header + rows * e.rowU + 2 * RULE_U + reserve.stripEvery + reserve.stripFirst)
+  const fitWidth = area.width / MM_PER_U / (axesOf(settings.axis, 0) * e.axis + e.days.reduce((sum, d) => sum + d, 0) + reserve.sideEvery + reserve.sideFirst)
   const wanted = source === 'both' ? Math.min(fitHeight, fitWidth)
     : source === 'hours' ? fitHeight : source === 'days' ? fitWidth : settings.scale / 100
   // the same range a typed scale has: a fit that asks for more or less is held to it
@@ -173,7 +220,7 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
   let day = 0
   while (day < layout.days.length) {
     const group = groups.length
-    let used = e.axis * axesOf(settings.axis, group)
+    let used = e.axis * axesOf(settings.axis, group) + reserve.sideEvery + (group === 0 ? reserve.sideFirst : 0)
     const first = day
     while (day < layout.days.length && (day === first || used + e.days[day] <= widthU)) used += e.days[day++]
     const last = layout.days[day - 1]
@@ -189,7 +236,8 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
   const bands: { minutes: [number, number]; header: boolean }[] = []
   for (let row = 0; row < rows; ) {
     const header = bands.length === 0 || settings.band === 'every-row'
-    const room = Math.max(1, Math.floor((heightU - (header ? e.header : 0) - 2 * RULE_U) / e.rowU))
+    const taken = reserve.stripEvery + (bands.length === 0 ? reserve.stripFirst : 0)
+    const room = Math.max(1, Math.floor((heightU - (header ? e.header : 0) - 2 * RULE_U - taken) / e.rowU))
     const end = Math.min(rows, row + room)
     bands.push({
       minutes: [row * layout.slotMinutes, Math.min(layout.spanMinutes, end * layout.slotMinutes)],
@@ -211,10 +259,10 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
 /**
  * The board's layout restricted to one sheet: its columns and Days rebased to
  * start at 0, its header cells cut to those columns, its gridlines and boxes cut
- * to the sheet's minutes. A box straddling a row cut is in both slices, clipped
+ * to the sheet's minutes, and its blocs to those the sheet carries. A box straddling a row cut is in both slices, clipped
  * — its label, which a box draws from its top, is therefore repeated on the
- * lower part (print notes 359). Pure; the blocs and edit mode's additions are
- * left behind, as they have no place on a sheet.
+ * lower part (print notes 359). Pure; edit mode's additions are left behind,
+ * as they have no place on a sheet.
  */
 export function sliceLayout(layout: BoardLayout, sheet: Sheet): BoardLayout {
   const [c0, c1] = sheet.columns
@@ -241,5 +289,19 @@ export function sliceLayout(layout: BoardLayout, sheet: Sheet): BoardLayout {
     .map((line) => ({ ...line, offset: line.offset - m0 }))
   const { hiddenMarkers: _markers, phantomDays: _phantoms, ...kept } = layout
   void _markers; void _phantoms
-  return { ...kept, spanMinutes: m1 - m0, days, columns, gridlines, headerRows, boxes, blocks: [], outOfBounds: [] }
+  // the blocs this sheet carries: on every sheet, or on the first only
+  const blocks = layout.blocks.filter((b) => carriedOn(b, sheet.index))
+  return { ...kept, spanMinutes: m1 - m0, days, columns, gridlines, headerRows, boxes, blocks, outOfBounds: [] }
+}
+
+/**
+ * Which panel a bloc dropped at (`x`, `y`) on a sheet of `width` × `height`
+ * takes: the panel of the nearest edge. Any point of the sheet lands somewhere —
+ * the sheet is the target, not a thin rim of it, which is what a hand aiming at
+ * « the left of the grid » actually does. Coordinates are the sheet's own, in
+ * any one unit (print notes 379).
+ */
+export function edgeDrop(x: number, y: number, width: number, height: number): BlockPlace {
+  const distances: [BlockPlace, number][] = [['left', x], ['right', width - x], ['top', y], ['bottom', height - y]]
+  return distances.reduce((best, d) => (d[1] < best[1] ? d : best))[0]
 }

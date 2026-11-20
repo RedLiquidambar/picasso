@@ -52,7 +52,7 @@ import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat, setResponsibleCounts } from './model.ts'
 import type { DateFormat } from './model.ts'
-import { hoursProblem, placeBloc, setBackground, setPaper, setPrint, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
+import { hoursProblem, placeBloc, placeOnPaper, setBackground, setPaper, setPrint, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
 import type { BlockPlace, HoursProblem, PrintOn, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
@@ -168,6 +168,9 @@ export interface EditorStore {
   setBackground(color: string | null): boolean
   /** Where a bloc prints (« retirer du papier » is `none`), as one undo entry. */
   setBlockPrint(block: ViewBlock, printOn: PrintOn): boolean
+  /** Put a bloc on paper in a panel — from the tray or from another panel — as
+   *  one undo entry; one that did not print starts on the first sheet only. */
+  placeBlocOnPaper(block: ViewBlock, place: BlockPlace): boolean
   /** The paper — size, orientation, margins — as one undo entry; null gives it
    *  all back to the default. In Lecture nothing changes (print notes 357). */
   setPaper(change: Parameters<typeof setPaper>[1]): boolean
@@ -840,6 +843,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     setBackground(color) {
       if (!canEdit()) return false
       return commitChange(() => setBackground(current, color)) === 'changed'
+    },
+    placeBlocOnPaper(block, place) {
+      if (!canEdit()) return false
+      return commitChange(() => placeOnPaper(current, block, place)) === 'changed'
     },
     setBlockPrint(block, printOn) {
       if (!canEdit()) return false

@@ -1939,11 +1939,20 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 /* the board laid out for paper: no scrolling, nothing sticky, the zoom of the
    screen irrelevant — the unit is the sheet's own, in pixels, so the geometry
    in millimetres that print.ts computed is the one drawn */
-.sheet .board-frame { display: block; }
+.sheet .board-frame { display: grid; height: 100%; }
+/* the blocs on a sheet lie in their panels as on the board, at the sheet's scale:
+   `zoom` scales what is written in rem as well, which the board's `--u` does not
+   reach; the panel is cut where the plan said it takes room, never scrolled */
+.sheet .board-blocks { zoom: var(--sheet-scale, 1); overflow: hidden; max-height: none; }
+.sheet .board-blocks-top,
+.sheet .board-blocks-bottom { height: var(--panel-h, 6em); }
+.sheet .board-blocks-left,
+.sheet .board-blocks-right { max-height: none; }
+.sheet .board-block[draggable="true"] { cursor: grab; }
 .sheet .board {
   --u: calc(12.8px * var(--sheet-scale, 1));
   --px: calc(1px * var(--sheet-scale, 1));
-  overflow: visible;
+  overflow: hidden;
 }
 .sheet .board-head,
 .sheet .board-corner { position: static; }
@@ -2055,3 +2064,12 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   .sheet { box-shadow: none; break-after: page; margin: 0; }
   .sheet:last-child { break-after: auto; }
 }
+
+
+/* the tray of blocs that do not print, and a sheet or the tray taking a drop */
+.print-tray { display: flex; flex-wrap: wrap; gap: 0.3rem; min-height: 2rem; padding: 0.3rem; border: 1px dashed var(--day-edge); border-radius: 6px; }
+.print-tray-empty { color: var(--muted); font-size: var(--fs-sm); }
+.print-chip { padding: 0.1rem 0.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome); cursor: grab; user-select: none; }
+.print-chip[draggable="false"] { cursor: default; opacity: 0.6; }
+.print-tray-over { background: color-mix(in srgb, var(--selected) 12%, var(--bg)); border-style: solid; }
+.sheet-over { outline: 3px solid var(--selected); outline-offset: -3px; }

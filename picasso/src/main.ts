@@ -33,12 +33,12 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { panelRange, resolveView, setActivityCategory } from './model.ts'
+import { panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import { paintSheets } from './board/paint-sheets.ts'
-import { furnitureOf, planSheets } from './board/print.ts'
+import { edgeDrop, furnitureOf, planSheets } from './board/print.ts'
 import { paintPrintPanel } from './chrome/print-panel.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { CellTarget } from './board/header.ts'
@@ -160,6 +160,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** Which corner of the sheets the leader is looking at, in real-size pixels:
    *  kept across repaints, which replace the node the scroll lives on. */
   let sheetView = { x: 0, y: 0 }
+  /** The bloc in the hand, from a sheet or from the tray. */
+  let draggedBloc: ViewBlock | null = null
   /** The document's identity for this session: the file's own, until a copy's
    *  first save mints another. Every save stamps it, so undoing back past that
    *  save cannot send the copy's file the original's id. */
@@ -2359,7 +2361,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
    *  the sheets fitted to its width, the panel of print settings beside it, and
    *  the strip that says what the sheets are underneath. */
   function paintPreview(): HTMLElement {
-    const sheetLayout = layoutBoard(store.doc, { ...viewOptions(), mode: 'show' })
+    const sheetLayout = layoutBoard(store.doc, { ...viewOptions(), mode: 'show', surface: 'paper' })
     const { paper, print } = resolveView(store.doc)
     const plan = planSheets(sheetLayout, paper, chInU(), print)
     const frame = el('div', 'picasso-sheets-view')
@@ -2369,7 +2371,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const sheets = paintSheets(sheetLayout, plan, paper, (sheet) => furnitureOf(sheet, plan.sheets.length, {
       title: store.doc.title, print, date,
       sheetLabel: (x, y) => t('sheet {x} / {y}', { x: String(x), y: String(y) }),
-    }))
+    }), store.mode === 'edit')
     scroll.append(sheets)
     // « Échelle des jours » is in the panel, with the page controls; the screen's
     // zoom stays at the bottom right, where this app says « my screen, not my
@@ -2379,6 +2381,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       setPaper: (change) => { store.setPaper(change) },
       setPrint: (change) => { store.setPrint(change) },
       printNow: () => { window.print() },
+      unused: unusedBlocs(store.doc),
+      dragBloc: (block) => { draggedBloc = block },
+      dropOnTray: (block) => { store.setBlockPrint(block, 'none') },
     })
     const left = el('div', 'sheets-left')
     left.append(scroll)
@@ -2390,6 +2395,33 @@ function planningView(doc: PlanningDoc): HTMLElement {
     stripNode.append(el('span', 'picasso-readout', summary))
     left.append(stripNode)
     frame.append(main)
+    // A bloc is taken by its title on a sheet and put down on another sheet — the
+    // panel of the edge nearest the drop — or in the tray, which removes it from
+    // the paper: the same store action as « Retirer du papier » (notes 379)
+    scroll.addEventListener('dragstart', (event) => {
+      const bloc = (event.target instanceof Element ? event.target.closest<HTMLElement>('.board-block') : null)?.dataset.bloc
+      if (bloc === undefined) return
+      event.dataTransfer?.setData('text/x-picasso-bloc', bloc)
+      draggedBloc = bloc as ViewBlock
+    })
+    scroll.addEventListener('dragend', () => { draggedBloc = null })
+    scroll.addEventListener('dragover', (event) => {
+      if (draggedBloc === null) return
+      const sheet = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet') : null
+      for (const other of scroll.querySelectorAll('.sheet-over')) if (other !== sheet) other.classList.remove('sheet-over')
+      if (sheet === null) return
+      event.preventDefault()
+      sheet.classList.add('sheet-over')
+    })
+    scroll.addEventListener('drop', (event) => {
+      const sheet = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet') : null
+      const block = draggedBloc
+      draggedBloc = null
+      if (sheet === null || block === null) return
+      event.preventDefault()
+      const box = sheet.getBoundingClientRect()
+      store.placeBlocOnPaper(block, edgeDrop(event.clientX - box.left, event.clientY - box.top, box.width, box.height))
+    })
     // the right-click: what is under the pointer decides the menu (notes 372)
     scroll.addEventListener('contextmenu', (event) => { sheetMenu(event, plan.scale * 100) })
     // The screen zoom — what the leader SEES, never what prints: by default the

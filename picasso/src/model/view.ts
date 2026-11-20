@@ -41,6 +41,10 @@ export interface BlockView {
   show?: boolean
   place?: BlockPlace
   printOn?: PrintOn
+  /** The panel it prints in, which is NOT where it sits on screen: a leader's
+   *  working view and their printout are two documents. Absent = the screen's
+   *  place, until the bloc is placed on paper (print notes 376). */
+  paperPlace?: BlockPlace
   /** Its place among the blocs of one panel, smaller first. Absent = its
    *  index in `VIEW_BLOCKS`, which is also the tie-break between two blocs
    *  holding the same number (notes 303). */
@@ -98,7 +102,7 @@ export interface ResolvedView {
  *  responsibles beside it, the legend below it (notes 300); the notes stay
  *  hidden until asked for, and never print unless told to; so does the teams'
  *  legend, which waits in the right panel. */
-const DEFAULT_BLOCKS: Record<ViewBlock, Omit<Required<BlockView>, 'order'>> = {
+const DEFAULT_BLOCKS: Record<ViewBlock, Omit<Required<BlockView>, 'order' | 'paperPlace'>> = {
   legend: { show: true, place: 'bottom', printOn: 'every-page' },
   responsibles: { show: true, place: 'right', printOn: 'first-page' },
   metadata: { show: true, place: 'top', printOn: 'first-page' },
@@ -153,6 +157,7 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
       show: own.show ?? fallback.show,
       place: own.place ?? fallback.place,
       printOn: own.printOn ?? fallback.printOn,
+      paperPlace: own.paperPlace ?? own.place ?? fallback.place,
       order: typeof own.order === 'number' && Number.isFinite(own.order) ? own.order : index,
     }
   })
@@ -223,7 +228,7 @@ export function setResponsibleCounts(doc: PlanningDoc, on: boolean): PlanningDoc
 }
 
 /**
- * Change any of one block's `show`, `place`, `printOn` and `order`. Only what is
+ * Change any of one block's `show`, `place`, `printOn`, `paperPlace` and `order`. Only what is
  * given is written; the rest keeps whatever the file held (or its default),
  * and fields this build doesn't know survive untouched.
  */
@@ -232,6 +237,7 @@ export function setBlockView(doc: PlanningDoc, block: ViewBlock, change: BlockVi
   if (change.show !== undefined) assertOneOf(change.show, [true, false], 'show')
   if (change.place !== undefined) assertOneOf(change.place, BLOCK_PLACES, 'block place')
   if (change.printOn !== undefined) assertOneOf(change.printOn, PRINT_ON, 'printOn')
+  if (change.paperPlace !== undefined) assertOneOf(change.paperPlace, BLOCK_PLACES, 'paper place')
   if (change.order !== undefined && !(typeof change.order === 'number' && Number.isFinite(change.order))) {
     throw new Error(`picasso model: order ${JSON.stringify(change.order)} is not a finite number`)
   }
@@ -243,8 +249,25 @@ export function setBlockView(doc: PlanningDoc, block: ViewBlock, change: BlockVi
   if (change.show !== undefined) defined.show = change.show
   if (change.place !== undefined) defined.place = change.place
   if (change.printOn !== undefined) defined.printOn = change.printOn
+  if (change.paperPlace !== undefined) defined.paperPlace = change.paperPlace
   if (change.order !== undefined) defined.order = change.order
   return withView(doc, { ...view, blocks: { ...blocks, [block]: { ...(blocks[block] ?? {}), ...defined } } })
+}
+
+/** The blocs that do not print — `printOn: 'none'` and nothing else — in a
+ *  panel's order. Paper only: a bloc hidden on screen but printed is not here,
+ *  because screen and paper are independent axes (print notes 379). */
+export function unusedBlocs(doc: PlanningDoc): ViewBlock[] {
+  const view = resolveView(doc)
+  return blocksInOrder(view).filter((b) => view.blocks[b].printOn === 'none')
+}
+
+/** Put a bloc on paper in panel `place`. One that did not print starts on the
+ *  first sheet only — the safer default — and one that already prints keeps the
+ *  sheets it was on. One change, so one undo entry. */
+export function placeOnPaper(doc: PlanningDoc, block: ViewBlock, place: BlockPlace): PlanningDoc {
+  const held = resolveView(doc).blocks[block].printOn
+  return setBlockView(doc, block, { paperPlace: place, printOn: held === 'none' ? 'first-page' : held })
 }
 
 /** How many blocs one panel holds: with four blocs in all, a fourth in one

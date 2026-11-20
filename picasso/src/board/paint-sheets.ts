@@ -27,6 +27,8 @@ function el(tag: string, className: string): HTMLElement {
  *  with the margins as its padding. */
 export function paintSheets(
   layout: BoardLayout, plan: PrintPlan, paper: ResolvedPaper, furniture: (sheet: Sheet) => Furniture,
+  /** In Édition a bloc can be taken by its title and dropped on another sheet's edge or in the tray. */
+  movable = false,
 ): HTMLElement {
   const root = el('div', 'sheets')
   const style = document.createElement('style')
@@ -38,7 +40,7 @@ export function paintSheets(
   grid.style.setProperty('--sheet-h', `${height}mm`)
   grid.style.setProperty('--sheet-scale', String(plan.scale))
   grid.style.setProperty('--sheets-across', String(plan.across))
-  for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper, furniture(sheet)))
+  for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper, furniture(sheet), movable))
   root.append(grid)
   return root
 }
@@ -59,7 +61,7 @@ function band(kind: 'head' | 'foot', slots: readonly [string, string, string]): 
   return node
 }
 
-function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, furniture: Furniture): HTMLElement {
+function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, furniture: Furniture, movable: boolean): HTMLElement {
   const node = el('section', 'sheet')
   node.dataset.sheet = String(sheet.index)
   // on screen the sheets lie in the grid they form: group across, band down.
@@ -76,6 +78,7 @@ function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, fur
   const slice = sliceLayout(layout, sheet)
   const frame = paintBoard(sheet.axes === 0 ? { ...slice, axisWidth: 0 } : slice, { mode: 'show' })
   dress(frame, sheet)
+  if (movable) for (const bloc of frame.querySelectorAll<HTMLElement>('.board-block')) bloc.draggable = true
   content.append(frame)
   if (furniture.header !== null) node.append(band('head', furniture.header))
   node.append(content)
