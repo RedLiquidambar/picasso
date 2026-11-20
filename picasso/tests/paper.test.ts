@@ -138,3 +138,9 @@ test('in Lecture the paper and the print settings cannot be changed', () => {
   assert.equal(store.setPrint({ scale: 60 }), false)
   assert.equal(store.dirty, false)
 })
+
+test('a paper change that gives nothing writes no empty object', () => {
+  const base = doc()
+  assert.deepEqual(setPaper(base, {}), base)
+  assert.deepEqual(setPaper(base, { margins: {} }), base)
+})

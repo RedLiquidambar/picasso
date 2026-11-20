@@ -2330,6 +2330,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The board's own scroll, put back when the sheets are left. */
   let boardScroll = { left: 0, top: 0 }
   let chWidth = 0
+  let previewObserver: ResizeObserver | null = null
 
   /** How wide one `ch` is in the board's font, in board font-size units — the
    *  one fact the print geometry cannot know, measured here once and handed in. */
@@ -2393,7 +2394,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const room = scroll.clientWidth
       grid.style.zoom = String(wide > 0 && room > 0 ? Math.min(1, room / wide) : 1)
     }
-    new ResizeObserver(fit).observe(scroll)
+    // one observer per painted preview, released with the node it watches
+    previewObserver?.disconnect()
+    previewObserver = new ResizeObserver(fit)
+    previewObserver.observe(scroll)
     return frame
   }
 
@@ -2427,6 +2431,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const shown = sheetsNode
     sheetsNode = null
     sheetsOf = null
+    previewObserver?.disconnect()
+    previewObserver = null
     shown.replaceWith(board)
     render()
     const back = scroller()

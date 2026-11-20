@@ -107,7 +107,9 @@ export function setPaper(doc: PlanningDoc, change: Paper | null): PlanningDoc {
       for (const side of MARGIN_SIDES) if (change.margins[side] !== undefined) margins[side] = change.margins[side]
       paper.margins = margins
     }
-    view.paper = paper
+    if (paper.margins !== undefined && Object.keys(paper.margins).length === 0) delete paper.margins
+    if (Object.keys(paper).length === 0) delete view.paper
+    else view.paper = paper
   }
   const next = { ...doc }
   if (Object.keys(view).length === 0) delete next.view

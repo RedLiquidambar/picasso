@@ -142,7 +142,7 @@ export function printReadout(plan: PrintPlan, paper: Pick<ResolvedPaper, 'size'>
     ? say('1 sheet · scale {percent} %', { percent })
     : say('{n} sheets: {days} days · scale {percent} %', { n: String(plan.sheets.length), days, percent })
   const warnings: string[] = []
-  if (plan.low) warnings.push(say('Below 50 % the text prints very small', { percent }))
+  if (plan.low) warnings.push(say('Below 50 % the text prints very small'))
   if (paper.size === 'A1' || paper.size === 'A2') {
     warnings.push(say('If the printer has no {size} paper, the browser will scale the sheet to what is loaded', { size: paper.size }))
   }
