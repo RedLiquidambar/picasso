@@ -203,6 +203,31 @@ rule; no format version moved. The decisions are the 2026-11-15 entries of
 the accepted risk; the log is `.scratch/picasso-editors/notes.md` (decisions
 326–351).
 
+**The tenth slice is in** (on `main`, 2026-11-20): print and PDF. A leader opens
+« Aperçu et impression… » (or the Print button of the first row) and the board and its
+panels give way to **sheets**, the ruban and the first row staying: **the aperçu *is* the print surface** — one
+painter (`board/paint-sheets.ts`) fed by `layoutBoard`'s data and by **one new pure
+module, `board/print.ts`** (scale, `planSheets`, `sliceLayout`; columns, minutes and
+millimetres, never pixels), shown on screen and printed in place with `@media print`.
+`architecture.md` §6 was **rewritten**: Bento's hidden iframe is not built and is only
+the reserve plan. The paper travels in the file — `view.paper`, `view.print`,
+`blocks.<bloc>.paperPlace`, no format version moved. Two fit icons make four scale
+states; a sheet is filled with as many whole Days as its width takes; cuts fall only
+between Days and at row boundaries, an activity on a cut is on both sheets; the band
+repeats down and the axis across, as chosen. The blocs print in **paper panels of their own**
+(placed, sized by a pulled edge, on every sheet or the first — a panel kept for the first
+sheet keeps its room on all, so nothing is shifted); a *Non imprimé* tray; one **annexe**
+sheet where blocs stand in whole millimetres on a 5 mm grid. The running header and
+footer are six fields, each with its own type, edited where they stand. **One accepted risk,
+named as such:** a paper change removes the annexe blocs it orphans — one mutation, one
+undo entry, pinned by a test. The decisions are the 2026-11-20 entry of `docs/DECISIONS.md`
+(read its « Écarts »); the log is `.scratch/picasso-print/notes.md` (decisions 352–383).
+**The whole-slice print pass has not been run**: no agent could reach a browser, and for this
+slice reading the sheets on screen is not trying it — a real printout at each paper size,
+the four fit states, a 4 × 2 camp assembled by hand, the annexe under a paper change,
+colours with « background graphics » off, a dark theme printing light, the responsibles
+counts and the four prefix/numbering combinations on paper are Julien's.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -211,14 +236,14 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps.** The editors slice is closed; what remains, roughly in order:
-**the activity library** (and its own Categories — its entries are only *deleted*
-with a Category today), **past-midnight limits** (its own model and geometry
-slice, a format bump), **cross-document paste** — and after those, **print** when
-Julien calls for it (the paper's `place` and `order`, the counts and the prefix
-table on paper), phone mode, PDF export, live collaboration, a « start a new
-planning from this one » flow, and « Mettre à jour » the day the Picasso keypair
-exists. The trees under `.scratch/` have the decision logs and
+**The next steps.** The print slice is closed but for its hand pass; what remains,
+roughly in order: **the activity library** (and its own Categories — its entries are only
+*deleted* with a Category today), **past-midnight limits** (its own model and geometry
+slice, a format bump), **cross-document paste** — and after those, phone mode,
+live collaboration, a « start a new planning from this one » flow, and « Mettre à jour »
+the day the Picasso keypair exists. A durable answer to the colourless print (the 1 px box
+border is provisional by Julien's own words) belongs to whoever next prints on a
+black-and-white machine. The trees under `.scratch/` have the decision logs and
 their "Decided now, built later" tables: most of the above is already *designed*
 there, which is what a slice should read before re-deciding it.
 
@@ -367,7 +392,9 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
    Breaking one doesn't break the build, it bricks files already on
    someone's disk.
 3. [docs/DECISIONS.md](docs/DECISIONS.md) — append-only log, most
-   recently the 2026-11-04 entry of the header slice (cells typed in place, the
+   recently the 2026-11-20 entry of the print slice (the aperçu as the print
+   surface, §6 rewritten, the annexe and its accepted risk), before it the
+   2026-11-04 entry of the header slice (cells typed in place, the
    Tracks dialog, hiding per Day, the phantom Day's hazard, Days at the ends),
    before it the 2026-10-18 entries of the third slice (one timeline instead
    of a backup beside versions, the kernel exception, the content-hash rule,

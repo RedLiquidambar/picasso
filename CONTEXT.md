@@ -163,6 +163,16 @@ other way round for three rounds; the words below are the ones that were
 adopted.
 _Avoid_: block (for the area), zone, sidebar
 
+**Sheet** (« feuille ») and **Annexe**:
+One piece of paper in a printout — the *sheets* of the page grid a camp falls onto,
+cut only between Days, and one optional **annexe** sheet at the end where blocs are
+placed by hand. **Careful:** a *sheet* is paper, a *panel* is an area of the screen
+(or, on paper, the invisible area around the grid a bloc is placed in) and a *bloc*
+is content — three words, three things. The annexe holds blocs at a place in whole
+millimetres from the margin; a bloc is on the annexe or on the grid sheets, never
+both.
+_Avoid_: page (for a sheet), second sheet / extra page (for the annexe)
+
 **Bloc**:
 What sits in a panel: Légende, Responsables, À propos (the planning fields) or
 Notes. It has a place (which panel), an order within it, whether it shows on

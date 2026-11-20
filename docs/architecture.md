@@ -480,39 +480,68 @@ Ces points **ne sont pas câblés** :
   glisser-déposer HTML5 classique, ou un second geste de `drag.ts` dont la
   prise n'est pas une boîte du board.
 
-## 6. Export impression / PDF
+## 6. Impression et PDF : l'aperçu *est* la surface d'impression
 
-Technique reprise de `type/src/paginate.ts` et `type/src/print.ts` (Bento,
-l'app traitement de texte — supprimée de ce dépôt, documentée ici). C'est
-un bien meilleur point de départ que le mode présentation de `slides/`
-(basé sur Reveal.js, pas pertinent pour une grille) :
+*Réécrit à la tranche impression (2026-11-20, décision 352). Cette section a
+décrit pendant tout le début du projet le dessin d'impression de Bento — une
+iframe cachée de même origine et un `buildPrintDocument(doc)` séparé. **Rien de
+cela n'a été construit**, et c'est volontaire : voir plus bas pourquoi, et ce qu'il
+reste de ce dessin comme plan de réserve.*
 
-- **Une iframe cachée, même origine**, plutôt qu'une popup (bloquée sans
-  geste utilisateur) ou l'impression du DOM courant (qui porte l'UI de
-  l'éditeur, pas le document propre) :
+**Ce qui est construit.** Le bouton « Aperçu et impression… » remplace le Board et
+ses panneaux par des **feuilles**, rangées dans la grille qu'elles forment et
+réduites à la hauteur de la vue (le zoom d'écran du pied de page décide du reste) ;
+le ruban et la première rangée restent, de sorte que « non enregistré » ne cesse pas
+d'être vrai. **Imprimer imprime ces mêmes nœuds** : `@media print` cache le chrome
+(`style.css`, fin du fichier) et fait de chaque feuille une page. Il n'y a donc ni
+second document, ni iframe, ni second peintre.
 
-  ```ts
-  const frame = document.createElement('iframe')
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0;border:0'
-  document.body.appendChild(frame)
-  frame.contentWindow!.document.write(buildPrintDocument(doc))
-  // puis, une fois chargé : frame.contentWindow!.print()
-  ```
-
-- **`@page` dimensionné depuis les données du document**, pas depuis une
-  question posée à l'impression : si le planning déclare son format papier
-  (A4 paysage, par exemple — une grille horaire est souvent plus large que
-  haute), l'impression le respecte sans redemander.
-- **La pagination est calculée, pas laissée au navigateur** : pour un
-  planning qui dépasse une page (plusieurs jours, plage horaire large), il
-  faut décider *où* couper — probablement par journée plutôt qu'au milieu
-  d'une grille, ce qui est plus simple que la pagination au pixel près de
-  `type/src/paginate.ts` (pas de texte qui coule, pas de notes de bas de
-  page à recaser). Un découpage par journée/section logique suffira
-  probablement, sans reprendre l'algorithme de point fixe de Bento.
+- **Un seul peintre**, `board/paint-sheets.ts`, alimenté par les données de
+  `layoutBoard` (le même appel que pour l'écran, avec `surface: 'paper'` : les blocs
+  de papier et jamais les ajouts de l'Édition, de sorte que `show ≡ print` reste
+  strict) et par la géométrie d'impression.
+- **Un seul module pur**, `board/print.ts` : *quelle échelle* (les quatre états des
+  deux icônes d'ajustement, le plancher de lisibilité), *quelles feuilles*
+  (`planSheets` : plages de colonnes et de minutes, répétitions, panneaux gardés,
+  l'annexe) et `sliceLayout`, qui découpe un `BoardLayout` pour une feuille. Il
+  répond en **colonnes, minutes et millimètres, jamais en pixels**, pour la raison
+  qui vaut pour `layoutBoard` : le DOM des feuilles multiplie par un seul
+  multiplicateur de taille de police, celui du Board (`--u`). La seule mesure qui
+  lui manque — la largeur d'un `ch` dans la police du navigateur — lui est donnée
+  par l'adaptateur (`chInU`), jamais devinée.
+- **Le papier voyage dans le fichier** (`view.paper`, `view.print`, voir
+  [format.md](format.md)) : un co-chef imprime le picasso tel qu'il a été conçu, et
+  un PDF ne dépend pas de qui l'a exporté. Les marges sont le remplissage de la
+  feuille et `@page` n'en a aucune, de sorte que l'aperçu et le papier s'accordent au
+  millimètre. **A1 et A2 ne sont pas des mots-clés CSS** (Paged Media ne leur donne
+  pas de nom) : ils sortent en dimensions explicites, et si l'imprimante n'a pas ce
+  papier le navigateur met la feuille à l'échelle sans le dire — l'aperçu le dit.
+- **Le papier est toujours clair**, quel que soit le thème du lecteur
+  (`print-color-adjust: exact`, une bordure d'1 px sur chaque boîte pour qu'une
+  impression sans couleur reste lisible — *provisoire*, de l'aveu de Julien).
+- **La pagination est calculée** : une coupure entre les Jours seulement (un Jour est
+  toujours une colonne), au bord d'une ligne vers le bas autant que la hauteur
+  l'exige ; une activité à cheval sur une coupure est dessinée sur les deux feuilles,
+  son libellé répété ; la bande d'en-tête se répète vers le bas, l'axe des heures
+  vers la droite, chacun au choix. Les feuilles sortent *vers le bas puis vers la
+  droite* : la pile arrive en groupes d'assemblage, et c'est ce que « feuille 2/8 »
+  veut dire. Une feuille se remplit d'autant de Jours que la largeur en prend — les
+  Jours n'ont pas la même largeur, et un bloc répété mange de la place —, donc
+  « N jours par page » n'est jamais un réglage.
 - **Le PDF s'obtient via la boîte de dialogue d'impression du navigateur**
-  (« Enregistrer en PDF ») — pas de bibliothèque de génération PDF côté
-  client à ajouter.
+  (« Enregistrer en PDF »), sans bibliothèque ni second bouton.
+
+**Pourquoi ni le DOM vivant ni l'iframe.** Imprimer le Board vivant ne marche pas :
+son corps défile, son axe et sa bande sont `position: sticky`, et il ne sait pas
+montrer des feuilles. L'iframe de Bento aurait été un second peintre — avec l'aperçu
+un troisième — et un aperçu qui n'est pas octet pour octet l'impression est le mode
+de défaillance de toutes les boîtes d'impression. Ici l'aperçu *est* le papier.
+
+**Le plan de réserve.** Si un moteur de rendu traite mal l'impression des feuilles
+dans la page, l'iframe cachée de même origine reste la solution — la même
+`paintSheets`, dans un document propre — mais **elle n'est pas construite** et ne doit
+l'être qu'à ce moment-là. Le premier lecteur qui trouverait ici l'ancien texte aurait
+construit l'iframe d'emblée ; c'est pourquoi il est réécrit, non annoté.
 
 ## 7. Collaboration en direct
 

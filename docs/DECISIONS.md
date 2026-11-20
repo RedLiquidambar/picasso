@@ -3086,3 +3086,94 @@ L'annulation (une seule entrée) est le filet.
 - Le fantôme du glisser est centré sous le curseur.
 - Colonnes : Abréviation et Nom gagnent 2 caractères, Rôle en perd 4 (l'éditeur garde sa largeur).
 - Les membres d'une équipe s'alignent à 1,5 rem (une tabulation), non plus à 6,4 rem.
+
+## 2026-11-20 — Impression et PDF : l'aperçu est la surface d'impression
+
+Décisions **352 à 383**, journal : `.scratch/picasso-print/notes.md` ; spécification et
+tickets : `.scratch/picasso-print/`. Tranche réservée par Julien au 2026-11-08, appelée
+le 2026-11-15 avant la bibliothèque d'activités.
+
+- **Un aperçu qui est le papier** (352–354). Un mode — le Board et ses panneaux cèdent
+  la place à des *feuilles*, le ruban et la première rangée restent — et **le même
+  peintre sert l'écran et l'imprimante** (`board/paint-sheets.ts`, alimenté par
+  `layoutBoard` et par `board/print.ts`). Pas de second document, pas d'iframe.
+- **Le papier dans le fichier** (367–369) : `view.paper` (A1–A5, orientation, quatre
+  marges en mm), `view.print` (répétitions, ajustements, échelle, en-tête et pied de
+  page, panneaux de papier, annexe). Rien ne bouge de version.
+- **Deux icônes, quatre états** (363–366) ; « échelle des jours » est une cause dans un
+  état et un effet dans trois, grisée quand elle est calculée ; un avertissement sous
+  50 %, jamais un refus. Les Jours par feuille sont **remplis**, jamais choisis.
+- **Une page grille** (358–362) ; jamais de coupure dans un Jour ; une activité à
+  cheval est sur les deux feuilles ; la bande se répète vers le bas, l'axe vers la
+  droite ; feuilles vers le bas puis vers la droite.
+- **Les blocs sur le papier** (376–379) : un panneau de papier propre (`paperPlace`,
+  taille propre) et `printOn`, ou l'annexe — exclusifs ; un bloc vide est écarté du
+  papier ; la zone « Non imprimé » liste `printOn: 'none'` ; un glissé vers elle et
+  « Retirer du papier » sont **une seule action du store**.
+- **Le PDF est la boîte du navigateur** (382).
+
+### Écarts
+
+- **Retrait de `architecture.md` §6.** Les deux dessins que ce dépôt avait écrits —
+  l'iframe cachée de Bento et le DOM vivant — sont écartés ; §6 est **réécrit**, non
+  annoté, pour qu'un lecteur ne construise pas l'iframe, qui reste le **plan de
+  réserve** non construit.
+- **Les décisions 356 et 357 ont été suivies à la lettre, mais l'état de l'aperçu vit
+  dans le shell** (`main.ts`), non dans `store.ts` comme la spécification le disait :
+  c'est un état de lecteur, jamais d'historique. Le store ne porte que les actes
+  (`setPaper`, `setPrint`, `setBlockPrint`, `placeBlocOnPaper`, `addAnnexe`,
+  `removeAnnexe`, `placeBlocOnAnnexe`), chacun une entrée d'annulation.
+- **`view.paper` / `view.print`** : la spécification disait « `view.paper` porte aussi
+  les ajustements » ; la construction les a mis dans `view.print`, à côté, pour que
+  `paper` ne soit que du papier.
+- **L'en-tête et le pied de page** ont d'abord été trois champs fixes (le titre, deux
+  textes libres ; la date, rien, « feuille x/y »), puis — à la demande de Julien, lors de
+  la reprise à la main — **six champs libres**, chacun avec ses jetons, sa police, sa
+  taille, son gras/italique/souligné et sa couleur, édités **à l'endroit où ils sont** (une
+  fenêtre contextuelle au clic) et non dans le panneau. Aucun fichier n'ayant été
+  distribué, l'ancienne forme (`headerTexts`) n'a pas de couche de compatibilité.
+- **Glisser des blocs** : le DnD natif du navigateur, non les gestes à la main du
+  Board — beaucoup moins de code pour un geste rare ; le fantôme et le surlignage sont
+  ceux du navigateur, complétés par une zone en pointillés qui dit où le bloc tomberait.
+- **L'origine de l'annexe est la boîte des marges**, l'en-tête et le pied de page
+  s'y superposent : changer l'en-tête ne retire jamais un bloc en silence.
+- **Retirer l'annexe ne perd rien** : ses blocs gardent leur `printOn` et reviennent sur
+  les feuilles de la grille.
+- **La zone « Non imprimé » liste aussi un bloc réglé pour s'imprimer mais vide**
+  (une note sans texte), grisé et en pointillés : sinon il n'est ni sur le papier ni dans
+  la liste, et se perd de vue. `unusedBlocs` reste exactement `printOn: 'none'`.
+- Le fond de l'aperçu et du ruban tournent très lentement dans le spectre (un tour en
+  vingt minutes) ; un détail d'ambiance sans effet sur le papier.
+
+### Un risque accepté, nommé comme tel
+
+**Changer le format du papier retire les blocs de l'annexe qu'il laisse hors de la
+feuille** (378). Les millimètres ne se remettent pas à l'échelle, et un bloc dont le coin
+haut-gauche n'est plus sur la feuille est retiré du papier — déclenché par une liste
+déroulante. Soulevé comme une perte de données silencieuse et **réaffirmé** par Julien (« si
+le bloc quitte la feuille, c'est le problème de l'utilisateur »). L'atténuation est
+**porteuse**, non décorative : le changement de papier **et** les retraits qu'il cause sont
+**une seule mutation** (`setPaperKeepingAnnexe`), donc **une seule entrée d'annulation** — un
+`Ctrl+Z` rend le papier et tout l'agencement. Un test l'épingle
+(`tests/annexe.test.ts`, « A PAPER CHANGE AND THE REMOVALS IT CAUSES ARE ONE UNDO ENTRY »).
+
+### Conçu, puis écarté
+
+- **Un mode « feuilles à assembler »** qui supprimerait le mobilier et réduirait les marges
+  intérieures au plancher (362) : « la feuille peut être découpée ».
+- **Des fractions plutôt que des millimètres, et des repères d'alignement plutôt que la
+  grille de 5 mm** (377) : les millimètres entiers sur une grille de 5 font que toute
+  coordonnée stockée est un entier.
+- **« N jours par page » comme réglage** (365) : deux nombres pour une échelle, dont l'un
+  perdrait en silence.
+- **Une bibliothèque PDF côté client** (382) : 200 à 500 Ko dans un fichier qui promet d'en
+  être un, pour un PDF moins bon que celui du navigateur.
+
+### Non fait (tranche suivante, ou jamais)
+
+La passe d'impression à la main de toute la tranche — un vrai tirage à chaque format et
+orientation, les quatre états d'ajustement, un picasso 4 × 2 assemblé, les marges au
+plancher, l'annexe sous un changement de format, les couleurs sans « graphismes d'arrière-plan »,
+un thème sombre qui imprime clair, les compteurs des Responsables et les quatre combinaisons
+préfixe/numérotation lus sur le papier — **n'a pas été faite par l'agent** : aucun navigateur ne
+lui était accessible. Elle est à Julien.

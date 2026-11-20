@@ -385,6 +385,27 @@ défaut à la lecture.
   `left` et `right` en largeur (`ch`, 8 à 120), `top` et `bottom` en hauteur
   (`em`, 2 à 40). Absente = celle de la feuille de style.
 
+- `blocks.<bloc>.paperPlace` ∈ `top` | `bottom` | `left` | `right` : le panneau où le
+  bloc s'imprime, **indépendant** de `place` (l'écran). Absent = la place de l'écran.
+  Jamais un numéro de feuille.
+- `paper` : `{ size?, orientation?, margins? }` — `size` ∈ `A1` … `A5`, `orientation` ∈
+  `landscape` | `portrait`, `margins` = `{ top?, right?, bottom?, left? }` en
+  millimètres (0 à 100). Absent = A4 paysage, 10 mm.
+- `print` : comment le picasso tombe sur le papier, tout optionnel — `band` ∈
+  `every-row` | `first-row` (la bande d'en-tête vers le bas) ; `axis` ∈ `every-sheet` |
+  `first-sheet` | `both-edges` (l'axe des heures vers la droite) ; `fitHours`,
+  `fitDays` (les deux icônes d'ajustement ; absents = heures ajustées, jours libres) ;
+  `scale` (« échelle des jours », 10 à 400 %, lue seulement quand aucun ajustement
+  n'est actif) ; `header`, `footer` (deux interrupteurs, allumés par défaut) ;
+  `headerGap`, `footerGap` (l'air entre la bande et le planning, en mm) ;
+  `headerSlots`, `footerSlots` (trois champs chacun, **creux** : seulement ce qui
+  diffère du défaut — un texte à jetons `{title}` `{date}` `{page}` `{pages}`
+  `{sheet}` `{summary}`, une famille, une taille en points, gras, italique, souligné,
+  une couleur) ; `panels` (la taille des quatre panneaux **de papier**, en unités du
+  Board, distincte de `panels` à l'écran) ; `annexe` (présente = la feuille d'annexe
+  existe ; `blocs` : pour chaque bloc posé dessus, `{ x, y }` en **millimètres entiers**
+  depuis la marge, sur une grille de 5 mm).
+
 `notes` (à la racine du planning, optionnel) est l'unique note libre du
 planning, en texte brut — le bloc Notes la rend en sous-ensemble de markdown
 (`board/markdown.ts` : titres, gras, italique, code, listes, cases, liens
@@ -396,6 +417,13 @@ additifs ; un fichier qui n'en dit rien se lit comme avant, et un fichier
 écrit par cette version s'ouvre dans la précédente en ignorant ce qu'elle ne
 connaît pas. Seul le *rendu* d'un fichier sans `view.blocks` change (nouvelles
 places par défaut).
+
+**Aucune version de format n'a changé non plus pour la tranche impression** : `paper`,
+`print`, `paperPlace` sont tous optionnels et additifs, et les valeurs par défaut
+(A4 paysage, 10 mm, bande et axe répétés) sont appliquées à la lecture, jamais
+écrites dans un picasso neuf. Un fichier qui n'en dit rien s'ouvre comme avant ; un
+fichier écrit par cette version s'ouvre dans la précédente en ignorant ce qu'elle ne
+connaît pas.
 
 Le confort du lecteur — zoom, défilement, thème clair/sombre, panneaux
 repliés — n'entre **jamais** dans le format : il vit en `localStorage`
