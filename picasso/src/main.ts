@@ -141,6 +141,17 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // A file always opens in Lecture, whatever this machine did with it last:
   // Édition is entered deliberately, through the gate (notes 281).
   const store = createStore(doc, 'show')
+  // The aperçu's state is declared here, before anything can ask for it: the
+  // ruban reads `previewing` on its first update, long before the aperçu's code.
+  let previewing = false
+  /** The sheets on screen, and the document they were painted from. */
+  let sheetsNode: HTMLElement | null = null
+  let sheetsOf: PlanningDoc | null = null
+  let sheetsMode = store.mode
+  /** The board's own scroll, put back when the sheets are left. */
+  let boardScroll = { left: 0, top: 0 }
+  let chWidth = 0
+  let previewObserver: ResizeObserver | null = null
   /** The document's identity for this session: the file's own, until a copy's
    *  first save mints another. Every save stamps it, so undoing back past that
    *  save cannot send the copy's file the original's id. */
@@ -2322,15 +2333,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
   // A mode, not a dialog (print notes 354): the board and its panels give way,
   // the bar and the ruban stay, so « non enregistré » stays true and the mode
   // can be left from where it was entered.
-  let previewing = false
-  /** The sheets on screen, and the document they were painted from. */
-  let sheetsNode: HTMLElement | null = null
-  let sheetsOf: PlanningDoc | null = null
-  let sheetsMode = store.mode
-  /** The board's own scroll, put back when the sheets are left. */
-  let boardScroll = { left: 0, top: 0 }
-  let chWidth = 0
-  let previewObserver: ResizeObserver | null = null
 
   /** How wide one `ch` is in the board's font, in board font-size units — the
    *  one fact the print geometry cannot know, measured here once and handed in. */
