@@ -9,7 +9,8 @@
 // `print.ts`, and what is left is markup. Nothing of edit mode reaches the
 // paper (`show ≡ print`): the layout it is handed is the Lecture one.
 
-import type { BlockPlace, ResolvedPaper, ResolvedPrint } from '../model.ts'
+import type { BlockPlace, FontFamily, ResolvedPaper, ResolvedPrint, Slots } from '../model.ts'
+import { t } from '../i18n.ts'
 import { paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 import { paintBoard } from './paint.ts'
@@ -49,22 +50,46 @@ export function paintSheets(
 
 /** What the running bands say on one sheet, or null for a band switched off. */
 export interface Furniture {
-  header: readonly [string, string, string] | null
-  footer: readonly [string, string, string] | null
+  header: Slots | null
+  footer: Slots | null
 }
 
-const FAMILIES = { sans: 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'ui-monospace, Menlo, Consolas, monospace' }
+/** The CSS stack of each family the model offers. */
+export const FAMILIES: Record<FontFamily, string> = {
+  sans: 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: 'ui-monospace, Menlo, Consolas, monospace',
+  arial: 'Arial, Helvetica, sans-serif',
+  georgia: 'Georgia, serif',
+  times: '"Times New Roman", Times, serif',
+  verdana: 'Verdana, Geneva, sans-serif',
+  courier: '"Courier New", Courier, monospace',
+}
 
-function band(kind: 'head' | 'foot', slots: readonly [string, string, string], print: ResolvedPrint): HTMLElement {
+/** One band: three slots, each drawn in its own type. In Édition a slot can be
+ *  clicked to be edited where it stands, and shows it is editable on hover. */
+function band(kind: 'head' | 'foot', slots: Slots, print: ResolvedPrint, movable: boolean): HTMLElement {
   const node = el('div', `sheet-band sheet-band-${kind}`)
-  const size = kind === 'head' ? print.headerSize : print.footerSize
-  node.style.fontSize = `${size}pt`
-  node.style.fontFamily = FAMILIES[kind === 'head' ? print.headerFamily : print.footerFamily]
-  node.style.height = `${bandMm(size)}mm`
-  slots.forEach((text, i) => {
-    const slot = el('span', `sheet-slot sheet-slot-${i}`)
-    slot.textContent = text
-    node.append(slot)
+  const real = kind === 'head' ? 'header' : 'footer'
+  node.style.height = `${bandMm(slots)}mm`
+  // the air between the band and the planning
+  node.style[kind === 'head' ? 'marginBottom' : 'marginTop'] = `${print[`${real}Gap`]}mm`
+  slots.forEach((slot, i) => {
+    const node2 = el('span', `sheet-slot sheet-slot-${i}`)
+    node2.textContent = slot.text
+    node2.style.fontFamily = FAMILIES[slot.family]
+    node2.style.fontSize = `${slot.size}pt`
+    node2.style.fontWeight = slot.bold ? '700' : '400'
+    node2.style.fontStyle = slot.italic ? 'italic' : 'normal'
+    node2.style.textDecoration = slot.underline ? 'underline' : 'none'
+    node2.style.color = slot.color
+    if (movable) {
+      node2.classList.add('sheet-slot-editable')
+      node2.dataset.band = real
+      node2.dataset.slot = String(i)
+      node2.title = t('Click to edit')
+    }
+    node.append(node2)
   })
   return node
 }
@@ -91,9 +116,9 @@ function paintSheet(
   panels(frame, sheet, print, movable)
   if (movable) for (const head of frame.querySelectorAll<HTMLElement>('.board-block-head')) head.draggable = true
   content.append(frame)
-  if (furniture.header !== null) node.append(band('head', furniture.header, print))
+  if (furniture.header !== null) node.append(band('head', furniture.header, print, movable))
   node.append(content)
-  if (furniture.footer !== null) node.append(band('foot', furniture.footer, print))
+  if (furniture.footer !== null) node.append(band('foot', furniture.footer, print, movable))
   return node
 }
 

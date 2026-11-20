@@ -168,7 +168,8 @@ export function commandGroups(state: CommandState): CommandGroup[] {
         live('print-now', 'Print…', 'print', 'small'),
         toggle(live('fit-hours', 'All hours on one sheet', 'fit-hours', 'small', edit), state.fitHours),
         toggle(live('fit-days', 'All days on one sheet', 'fit-days', 'small', edit), state.fitDays),
-        toggle(live('orientation', 'Orientation', 'orientation', 'small', edit), state.landscape),
+        // says the orientation it IS, and a click turns the sheet
+        live('orientation', state.landscape === false ? 'Portrait' : 'Landscape', 'orientation', 'small', edit),
         toggle(live('header', 'Header', 'header', 'small', edit), state.header),
         toggle(live('footer', 'Footer', 'footer', 'small', edit), state.footer),
       ],

@@ -40,6 +40,7 @@ import { markSelection, paintBoard } from './board/paint.ts'
 import { paintSheets } from './board/paint-sheets.ts'
 import { PX_PER_U, edgeDrop, furnitureOf, planSheets, panelSizeU } from './board/print.ts'
 import { paintPrintPanel } from './chrome/print-panel.ts'
+import { createSlotEditor } from './chrome/slot-editor.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { CellTarget } from './board/header.ts'
 import type { CellSession } from './cell.ts'
@@ -161,6 +162,18 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** Which corner of the sheets the leader is looking at, in real-size pixels:
    *  kept across repaints, which replace the node the scroll lives on. */
   let sheetView = { x: 0, y: 0 }
+  /** The header or footer slot being edited, and the popup that edits it. */
+  let slotEdit: { band: 'header' | 'footer'; index: number } | null = null
+  const slotEditor = createSlotEditor({
+    change: (patch) => {
+      if (slotEdit === null) return
+      const key = `${slotEdit.band}Slots` as const
+      const slots = structuredClone(resolveView(store.doc).print[key])
+      slots[slotEdit.index] = { ...slots[slotEdit.index], ...patch }
+      store.setPrint({ [key]: slots })
+    },
+    closed: () => { slotEdit = null; syncSlotEditor() },
+  })
   /** The bloc in the hand, from a sheet or from the tray. */
   let draggedBloc: ViewBlock | null = null
   /** The document's identity for this session: the file's own, until a copy's
@@ -2427,6 +2440,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const box = sheet.getBoundingClientRect()
       store.placeBlocOnPaper(block, edgeDrop(event.clientX - box.left, event.clientY - box.top, box.width, box.height))
     })
+    // a header or footer field is edited where it stands: a click opens its popup
+    scroll.addEventListener('click', (event) => {
+      const slot = event.target instanceof Element ? event.target.closest<HTMLElement>('.sheet-slot-editable') : null
+      if (slot === null || store.mode !== 'edit') return
+      slotEdit = { band: slot.dataset.band as 'header' | 'footer', index: Number(slot.dataset.slot) }
+      syncSlotEditor()
+      slotEditor.node.querySelector<HTMLInputElement>('.slot-text')?.focus()
+    })
     // A panel is pulled by its inner edge, on any sheet: every sheet's panel of that
     // place follows the hand, and the size is written once, on the drop (notes 305)
     scroll.addEventListener('pointerdown', (event) => {
@@ -2587,7 +2608,27 @@ function planningView(doc: PlanningDoc): HTMLElement {
     sheetsNode = next
     sheetsOf = store.doc
     sheetsMode = store.mode
+    syncSlotEditor()
   }
+
+  /** Put the slot popup under the slot being edited — after every repaint, which
+   *  replaced the slot — or take it away when there is nothing to edit. */
+  function syncSlotEditor(): void {
+    const anchor = slotEdit === null || !previewing || store.mode !== 'edit' || sheetsNode === null ? null
+      : sheetsNode.querySelector<HTMLElement>(`.sheet-slot[data-band="${slotEdit.band}"][data-slot="${slotEdit.index}"]`)
+    if (slotEdit === null || anchor === null) { slotEditor.close(); return }
+    anchor.classList.add('sheet-slot-open')
+    if (!slotEditor.node.isConnected) view.append(slotEditor.node)
+    slotEditor.update(resolveView(store.doc).print[`${slotEdit.band}Slots`][slotEdit.index], anchor)
+  }
+  // a press away from the slot and its popup puts the popup away
+  document.addEventListener('pointerdown', (event) => {
+    if (slotEdit === null) return
+    const at = event.target instanceof Element ? event.target : null
+    if (at?.closest('.slot-editor') || at?.closest('.sheet-slot-editable')) return
+    slotEdit = null
+    syncSlotEditor()
+  })
 
   function enterPreview(): void {
     if (previewing) return
@@ -2605,6 +2646,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function leavePreview(): void {
     if (!previewing || sheetsNode === null) return
     previewing = false
+    slotEdit = null
+    slotEditor.close()
     // the board may be a document behind (an undo from the first row): it is
     // repainted, then put back where the leader left it
     painted = { doc: null as never, mode: store.mode }

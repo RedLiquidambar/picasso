@@ -147,34 +147,54 @@ test('a paper change that gives nothing writes no empty object', () => {
 
 // ── the furniture (ticket 04) ──
 
-test('the header and the footer are both on by default, with slots and a type of their own', () => {
+test('the header and the footer are both on by default, with a gap, and three slots of their own', () => {
   const base = doc()
   const print = resolveView(base).print
   assert.equal(print.header, true)
   assert.equal(print.footer, true)
-  assert.deepEqual(print.headerSlots, ['{title}', '', ''])
-  assert.deepEqual(print.footerSlots, ['{date}', '{summary}', '{sheet}'])
-  assert.equal(print.headerSize, 7)
-  assert.equal(print.footerFamily, 'sans')
+  assert.deepEqual(print.headerSlots.map((s) => s.text), ['{title}', '', ''])
+  assert.deepEqual(print.footerSlots.map((s) => s.text), ['{date}', '{summary}', '{sheet}'])
+  assert.ok(print.headerSlots[0].size > print.headerSlots[1].size, 'the title is bigger')
+  assert.equal(print.headerGap, 2)
   const off = setPrint(base, { header: false, footer: false })
   assert.equal(resolveView(off).print.header, false)
   assert.deepEqual(setPrint(setPrint(off, { header: null }), { footer: null }), base)
 })
 
-test('a slot is kept as typed, and a band that says what the default says leaves no trace', () => {
+test('a gap is millimetres within a range, and the default leaves no trace', () => {
   const base = doc()
-  const typed = setPrint(base, { headerSlots: ['{title}', 'Édition du 12 mai', 'Patrouille des loups'], headerSize: 10, headerFamily: 'serif' })
+  const gapped = setPrint(base, { headerGap: 8 })
+  assert.equal(resolveView(gapped).print.headerGap, 8)
+  assert.deepEqual(setPrint(gapped, { headerGap: 2 }), base)
+  assert.throws(() => setPrint(base, { footerGap: -1 }), /footerGap/)
+  assert.deepEqual(validatePlanning({ ...base, view: { print: { headerGap: 99 } } }).problems.map((p) => p.path), ['view.print.headerGap'])
+})
+
+test('a slot keeps its own text and type, and is stored as what differs from the default', () => {
+  const base = doc()
+  const slots = structuredClone(resolveView(base).print.headerSlots)
+  slots[1] = { ...slots[1], text: 'Édition du 12 mai', family: 'serif', italic: true, size: 9, color: '#cc3333' }
+  const typed = setPrint(base, { headerSlots: slots })
   const print = resolveView(typed).print
-  assert.deepEqual(print.headerSlots, ['{title}', 'Édition du 12 mai', 'Patrouille des loups'])
-  assert.equal(print.headerSize, 10)
-  assert.equal(print.headerFamily, 'serif')
-  assert.deepEqual(setPrint(typed, { headerSlots: ['{title}', '', ''], headerSize: 7, headerFamily: 'sans' }), base)
+  assert.deepEqual(print.headerSlots[1], slots[1])
+  assert.deepEqual(print.headerSlots[0], resolveView(base).print.headerSlots[0], 'the others are untouched')
+  assert.deepEqual(typed.view?.print?.headerSlots, [{}, { text: 'Édition du 12 mai', family: 'serif', italic: true, size: 9, color: '#cc3333' }, {}])
   assert.deepEqual(validatePlanning(JSON.parse(JSON.stringify(typed))).problems, [])
-  assert.throws(() => setPrint(base, { headerSlots: ['only one'] as never }), /headerSlots/)
-  assert.throws(() => setPrint(base, { headerSize: 2 }), /headerSize/)
-  const bad = { ...base, view: { print: { header: 'yes', footerSlots: ['a'], headerSize: 99, footerFamily: 'comic' } } }
-  assert.deepEqual(validatePlanning(bad).problems.map((p) => p.path).sort(),
-    ['view.print.footerFamily', 'view.print.footerSlots', 'view.print.header', 'view.print.headerSize'])
+  // set back to what the default says: no trace
+  assert.deepEqual(setPrint(typed, { headerSlots: resolveView(base).print.headerSlots }), base)
+  assert.deepEqual(setPrint(typed, { headerSlots: null }), base)
+})
+
+test('a slot with a type the model cannot hold is refused, and a hand-edited one reported', () => {
+  const base = doc()
+  const slots = structuredClone(resolveView(base).print.headerSlots)
+  assert.throws(() => setPrint(base, { headerSlots: [slots[0], slots[1]] as never }), /headerSlots/)
+  assert.throws(() => setPrint(base, { headerSlots: [{ ...slots[0], size: 2 }, slots[1], slots[2]] }), /headerSlots/)
+  assert.throws(() => setPrint(base, { headerSlots: [{ ...slots[0], color: 'red' }, slots[1], slots[2]] }), /headerSlots/)
+  const bad = { ...base, view: { print: { header: 'yes', footerSlots: [{ size: 99 }, {}, {}], headerSlots: [{}] } } }
+  assert.deepEqual(validatePlanning(bad).problems.map((p) => p.path).sort(), ['view.print.footerSlots', 'view.print.header', 'view.print.headerSlots'])
+  // and what cannot be read reads as the default
+  assert.deepEqual(resolveView(bad as never).print.footerSlots[0], resolveView(base).print.footerSlots[0])
 })
 
 test('the paper panels have their own sizes, apart from the screen\'s, and give back to the default', () => {

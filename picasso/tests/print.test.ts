@@ -293,22 +293,28 @@ test('a fit never asks for a scale outside the typed range', () => {
 
 // ── the furniture (ticket 04) ──
 
-import { bandMm, furnitureOf, printableMm } from '../src/board/print.ts'
+import { bandMm, bandTakesMm, furnitureOf, printableMm } from '../src/board/print.ts'
 
-const bands = (header: boolean, footer: boolean) => ({ header, footer, headerSize: 7, footerSize: 7 })
+const slot = (size: number) => ({ size })
 
-test('a running band takes its height from the printable area, only while it is drawn', () => {
-  const none = printableMm(DEFAULT_PAPER)
-  assert.equal(printableMm(DEFAULT_PAPER, bands(true, false)).height, none.height - bandMm(7))
-  assert.equal(printableMm(DEFAULT_PAPER, bands(true, true)).height, none.height - 2 * bandMm(7))
-  assert.equal(printableMm(DEFAULT_PAPER, bands(true, true)).width, none.width)
+test('a band is as tall as its tallest slot needs, never less than four millimetres', () => {
+  assert.ok(bandMm([slot(14), slot(7), slot(7)]) > bandMm([slot(7), slot(7), slot(7)]))
+  assert.equal(bandMm([slot(5), slot(5), slot(5)]), 4)
 })
 
-test('a band is as tall as its type needs, never less than four millimetres', () => {
-  assert.ok(bandMm(14) > bandMm(7))
-  assert.equal(bandMm(5), 4)
-  const big = { ...bands(true, false), headerSize: 20 }
-  assert.ok(printableMm(DEFAULT_PAPER, big).height < printableMm(DEFAULT_PAPER, bands(true, false)).height)
+test('a band takes its text and its gap from the printable area, only while it is drawn', () => {
+  const none = printableMm(DEFAULT_PAPER)
+  const header = bandTakesMm(DEFAULT_PRINT, 'header')
+  assert.equal(header, bandMm(DEFAULT_PRINT.headerSlots) + 2)
+  assert.equal(printableMm(DEFAULT_PAPER, { ...DEFAULT_PRINT, footer: false }).height, none.height - header)
+  assert.equal(bandTakesMm({ ...DEFAULT_PRINT, header: false }, 'header'), 0)
+  assert.equal(printableMm(DEFAULT_PAPER, DEFAULT_PRINT).width, none.width)
+})
+
+test('a wider gap leaves less for the planning', () => {
+  const tight = printableMm(DEFAULT_PAPER, { ...DEFAULT_PRINT, headerGap: 0 }).height
+  const airy = printableMm(DEFAULT_PAPER, { ...DEFAULT_PRINT, headerGap: 10 }).height
+  assert.ok(Math.abs(tight - airy - 10) < 1e-9)
 })
 
 test('the furniture lowers the scale a hours-fit finds, and switching it off gives it back', () => {
@@ -322,17 +328,28 @@ const FURNITURE = {
   title: 'Camp des loups', date: '12/05/2027', summary: '3 sheets showing 2, 2, 1 days of the picasso',
   sheetLabel: (x: number, y: number) => `sheet ${x} / ${y}`,
 }
+const texts = (slots: readonly { text: string }[] | null) => slots?.map((s) => s.text)
 
 test('by default the header names the camp, and the footer the date, what the sheets show, and the sheet', () => {
-  assert.deepEqual(furnitureOf({ index: 1 }, 8, { ...FURNITURE, print: DEFAULT_PRINT }), {
-    header: ['Camp des loups', '', ''],
-    footer: ['12/05/2027', '3 sheets showing 2, 2, 1 days of the picasso', 'sheet 2 / 8'],
-  })
+  const got = furnitureOf({ index: 1 }, 8, { ...FURNITURE, print: DEFAULT_PRINT })
+  assert.deepEqual(texts(got.header), ['Camp des loups', '', ''])
+  assert.deepEqual(texts(got.footer), ['12/05/2027', '3 sheets showing 2, 2, 1 days of the picasso', 'sheet 2 / 8'])
 })
 
-test('a slot is free text with tokens, so a leader mixes their own words with the camp\'s', () => {
-  const print = { ...DEFAULT_PRINT, headerSlots: ['{title} — Édition 2', 'Patrouille des loups', '{date}'] as [string, string, string] }
-  assert.deepEqual(furnitureOf({ index: 0 }, 1, { ...FURNITURE, print }).header, ['Camp des loups — Édition 2', 'Patrouille des loups', '12/05/2027'])
+test('the title is bigger than the rest by default, and each slot keeps its own type', () => {
+  const got = furnitureOf({ index: 0 }, 1, { ...FURNITURE, print: DEFAULT_PRINT })
+  assert.ok(got.header![0].size > got.header![1].size)
+  assert.equal(got.header![0].bold, true)
+})
+
+test('a slot is free text with tokens, among them the page and the number of pages', () => {
+  const headerSlots = [
+    { ...DEFAULT_PRINT.headerSlots[0], text: '{title} — Édition 2' },
+    { ...DEFAULT_PRINT.headerSlots[1], text: 'Patrouille des loups' },
+    { ...DEFAULT_PRINT.headerSlots[2], text: 'page {page} sur {pages}' },
+  ] as typeof DEFAULT_PRINT.headerSlots
+  const got = furnitureOf({ index: 2 }, 7, { ...FURNITURE, print: { ...DEFAULT_PRINT, headerSlots } })
+  assert.deepEqual(texts(got.header), ['Camp des loups — Édition 2', 'Patrouille des loups', 'page 3 sur 7'])
 })
 
 test('a band switched off is null, and the other is untouched', () => {

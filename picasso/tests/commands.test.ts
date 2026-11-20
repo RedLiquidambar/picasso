@@ -212,3 +212,10 @@ test('while the sheets are on screen, only the file, the theme, the print settin
   assert.deepEqual(live, ['about', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'save-as', 'shortcuts', 'theme'].sort())
   assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })
+
+test('the orientation button says the orientation the paper has, and a click turns it', () => {
+  const label = (landscape: boolean) =>
+    commandGroups({ mode: 'edit', selected: 0, landscape }).flatMap((g) => g.commands).find((c) => c.id === 'orientation')!.label
+  assert.equal(label(true), 'Landscape')
+  assert.equal(label(false), 'Portrait')
+})

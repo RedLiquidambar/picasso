@@ -6,7 +6,7 @@ import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
 import { MARGIN_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, isMargin } from './paper.ts'
-import { AXIS_REPEATS, BAND_REPEATS, FONT_FAMILIES, FONT_SIZE_RANGE, PAPER_PANEL_RANGE, SCALE_RANGE, isFontSize, isPaperPanel, isScale } from './print.ts'
+import { AXIS_REPEATS, BAND_REPEATS, GAP_RANGE, PAPER_PANEL_RANGE, SCALE_RANGE, isGap, isPaperPanel, isScale, isSlotPatches } from './print.ts'
 import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isColor, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
@@ -195,15 +195,11 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
       }
       for (const slots of ['headerSlots', 'footerSlots']) {
         const v = print[slots]
-        if (v !== undefined && v !== null && !(Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'string'))) {
-          fail(`view.print.${slots}`, 'expected three texts')
-        }
+        if (v !== undefined && v !== null && !isSlotPatches(v)) fail(`view.print.${slots}`, 'expected three slots, each holding only a text and a valid type')
       }
-      for (const size of ['headerSize', 'footerSize']) {
-        checkSize(print[size], `view.print.${size}`, isFontSize, `a size from ${FONT_SIZE_RANGE.min} to ${FONT_SIZE_RANGE.max} pt`, fail)
+      for (const gap of ['headerGap', 'footerGap']) {
+        checkSize(print[gap], `view.print.${gap}`, isGap, `a gap from ${GAP_RANGE.min} to ${GAP_RANGE.max} mm`, fail)
       }
-      checkOneOf(print.headerFamily, 'view.print.headerFamily', FONT_FAMILIES, fail)
-      checkOneOf(print.footerFamily, 'view.print.footerFamily', FONT_FAMILIES, fail)
       const panels = print.panels
       if (panels !== undefined && panels !== null) {
         if (!isObject(panels)) fail('view.print.panels', 'expected an object')

@@ -35,9 +35,12 @@ export const GLYPHS: Record<GlyphName, readonly string[]> = {
   print: ['M4.5 6V2.5h7V6', 'M4.5 11.5h-2v-5h11v5h-2', 'M4.5 9.5h7v4h-7z'],
   header: ['M3 2.5h10v11H3z', 'M3 5.5h10', 'M5 4h3'],
   footer: ['M3 2.5h10v11H3z', 'M3 10.5h10', 'M5 12h3'],
-  'fit-hours': ['M3 2.5h10', 'M3 13.5h10', 'M8 4.5v7', 'M6 6.5l2-2 2 2', 'M6 9.5l2 2 2-2'],
-  'fit-days': ['M2.5 3v10', 'M13.5 3v10', 'M4.5 8h7', 'M6.5 6l-2 2 2 2', 'M9.5 6l2 2-2 2'],
-  orientation: ['M2.5 5h11v7h-11z', 'M5 2.5l-2 2 2 2'],
+  // a sheet with a small table on it that runs off its edge: past the bottom for
+  // the hours, past the right for the days
+  'fit-hours': ['M3.5 1.5h9v8h-9z', 'M5.5 5.5h5v8.5h-5z', 'M5.5 8.5h5', 'M5.5 11.3h5', 'M8 5.5v8.5'],
+  'fit-days': ['M1.5 3.5v9h8', 'M1.5 3.5h8', 'M4.5 5.5h10v5H4.5z', 'M7.8 5.5v5', 'M11.1 5.5v5', 'M4.5 8h10'],
+  // a sheet turned on its corner, and the arrow that turns it
+  orientation: ['M6 4.2l6.2-1.6 2.3 8.6-6.2 1.6z', 'M1.8 5.2a5.2 5.2 0 0 0 .6 6.6', 'M.9 10.1l1.6 1.9 1.9-1.4'],
   help: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.3-.8.7-.8 1.3', 'M8 11.3h.01'],
   palette: ['M8 1.8a6.2 6.2 0 1 0 0 12.4c1 0 1.4-.7 1-1.5-.4-.8 0-1.6.9-1.6h1.3a2.6 2.6 0 0 0 2.6-2.6C13.8 4.2 11.2 1.8 8 1.8z', 'M4.7 8h.01', 'M6 5.2h.01', 'M9.2 4.8h.01'],
   keyboard: ['M1.5 4.5h13v7h-13z', 'M4 7h.01', 'M6.5 7h.01', 'M9 7h.01', 'M11.5 7h.01', 'M4.5 9.5h7'],

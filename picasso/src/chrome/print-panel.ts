@@ -12,8 +12,8 @@
 // tooltip: those settings travel in the file so a co-leader prints the picasso
 // as it was designed (notes 356, 357).
 
-import type { FontFamily, MarginSide, Orientation, PaperSize, PrintChange, ResolvedPaper, ResolvedPrint, Slots, ViewBlock } from '../model.ts'
-import { FONT_FAMILIES, FONT_SIZE_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, SCALE_RANGE, SLOT_TOKENS, VIEW_BLOCKS } from '../model.ts'
+import type { MarginSide, Orientation, PaperSize, PrintChange, ResolvedPaper, ResolvedPrint, ViewBlock } from '../model.ts'
+import { GAP_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, SCALE_RANGE, SLOT_TOKENS, VIEW_BLOCKS } from '../model.ts'
 import { t } from '../i18n.ts'
 import { BLOCK_NAMES } from '../menu.ts'
 import { el } from './dom.ts'
@@ -131,71 +131,45 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
   section('Margins', grid,
     ...(tight ? [el('p', 'print-warning', t('Under {mm} mm a printer may cut the edge of the grid', { mm: String(MARGIN_FLOOR_MM) }))] : []))
 
-  // En-tête et pied de page: each its own switch, both on by default, and each
-  // with three slots — a list to pick from that is also a field to write in —
-  // and a type of its own
-  const TOKEN_NAMES: Record<string, string> = {
-    '{title}': 'Camp title', '{date}': 'Date of printing', '{sheet}': 'Sheet x / y', '{summary}': 'What the sheets show',
-  }
-  const tokens = document.createElement('datalist')
-  tokens.id = 'print-slot-tokens'
-  for (const token of SLOT_TOKENS) {
-    const option = document.createElement('option')
-    option.value = token
-    option.label = t(TOKEN_NAMES[token])
-    tokens.append(option)
-  }
-  const FAMILY_NAMES: Record<FontFamily, string> = { sans: 'Sans serif', serif: 'Serif', mono: 'Monospace' }
-  const bandRows = (kind: 'header' | 'footer'): HTMLElement[] => {
-    const on = host.print[kind]
-    const slots = host.print[`${kind}Slots`]
-    const size = host.print[`${kind}Size`]
-    const family = host.print[`${kind}Family`]
-    const switchRow = el('label', 'print-row print-check')
+  // En-tête et pied de page: a switch and a gap each. What they SAY is edited
+  // where it stands, on the sheet — click a field — and what it may say is in
+  // the list a hover on the « ? » shows
+  const bandRow = (kind: 'header' | 'footer'): HTMLElement => {
+    const holder = el('div', 'print-row print-check')
     const box = document.createElement('input')
     box.type = 'checkbox'
-    box.checked = on
+    box.checked = host.print[kind]
     locked(box)
     box.addEventListener('change', () => { host.setPrint({ [kind]: box.checked ? null : false }) })
-    switchRow.append(box, el('span', 'print-row-label', t(kind === 'header' ? 'Header' : 'Footer')))
-    // the type of the band: a size in points and a family, beside the name
-    const sizeInput = number(size, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max, '0.5',
-      (v) => { host.setPrint({ [`${kind}Size`]: v }) }, () => {})
-    sizeInput.title = t('Size in points')
-    sizeInput.className = 'print-number print-number-narrow'
-    const familyInput = document.createElement('select')
-    for (const f of FONT_FAMILIES) {
-      const o = document.createElement('option')
-      o.value = f
-      o.textContent = t(FAMILY_NAMES[f])
-      familyInput.append(o)
-    }
-    familyInput.value = family
-    familyInput.title = t('Typeface')
-    locked(familyInput)
-    familyInput.addEventListener('change', () => { host.setPrint({ [`${kind}Family`]: familyInput.value as FontFamily }) })
-    if (!on) { sizeInput.disabled = true; familyInput.disabled = true }
-    switchRow.append(sizeInput, 'pt', familyInput)
-    const slotRows = (['Left', 'Centre', 'Right'] as const).map((label, i) => {
-      const input = document.createElement('input')
-      input.type = 'text'
-      input.setAttribute('list', tokens.id)
-      input.value = slots[i]
-      input.className = 'print-text'
-      input.placeholder = '—'
-      locked(input)
-      if (!on) input.disabled = true
-      input.addEventListener('change', () => {
-        const next = [...slots] as Slots
-        next[i] = input.value
-        host.setPrint({ [`${kind}Slots`]: next })
-      })
-      return row(label, input)
-    })
-    return [switchRow, ...slotRows]
+    const gap = number(host.print[`${kind}Gap`], GAP_RANGE.min, GAP_RANGE.max, '0.5',
+      (v) => { host.setPrint({ [`${kind}Gap`]: v }) }, () => {})
+    gap.className = 'print-number print-number-narrow'
+    gap.title = t('Space between this band and the planning, in millimetres')
+    if (!host.print[kind]) gap.disabled = true
+    const name = el('label', 'print-row-label')
+    name.append(box, ' ', t(kind === 'header' ? 'Header' : 'Footer'))
+    holder.append(name, gap, 'mm')
+    return holder
   }
-  section('Header and footer', tokens, ...bandRows('header'), ...bandRows('footer'),
-    el('p', 'print-note', t('The browser also prints its own header and footer, with the file’s path, unless you turn them off in the print dialog. To make a PDF, choose « Save as PDF » there.')))
+  const help = el('span', 'print-help', '?')
+  help.tabIndex = 0
+  help.setAttribute('role', 'note')
+  const pop = el('div', 'print-help-pop')
+  pop.append(el('p', 'print-help-title', t('Fields you can write in a header or a footer')))
+  const FIELD_NAMES: Record<string, string> = {
+    '{title}': 'the picasso’s title', '{date}': 'the date of printing', '{page}': 'this sheet’s number',
+    '{pages}': 'how many sheets there are', '{sheet}': 'sheet x / y', '{summary}': 'what the sheets show of the picasso',
+  }
+  for (const token of SLOT_TOKENS) {
+    const line = el('p', 'print-help-line')
+    line.append(el('code', '', token), ` ${t(FIELD_NAMES[token])}`)
+    pop.append(line)
+  }
+  pop.append(el('p', 'print-help-line print-help-hint', t('Click a field on a sheet to write in it and set its type.')))
+  help.append(pop)
+  const titleRow = el('div', 'print-row')
+  titleRow.append(el('span', 'print-row-label', t('Fields')), help)
+  section('Header and footer', bandRow('header'), bandRow('footer'), titleRow)
 
   // the blocs that do not print — paper only: what the screen shows is no concern
   // of this list. Taken from here to a sheet, or dropped here from one

@@ -1960,10 +1960,10 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheet .board-blocks-left,
 .sheet .board-blocks-right { max-height: none; min-width: 0; }
 
-/* a bloc on paper is the screen's bloc a little quieter: a hairline instead of a
-   card, a smaller title, tighter lines. The planning itself is not touched. */
-.sheet .board-block { background: #ffffff; border: 1px solid #8a857c; border-radius: 2px; padding: 3px 6px 4px; }
-.sheet .board-block-head { margin: 0 0 2px; padding-bottom: 1px; border-bottom: 1px solid #c9c4ba; }
+/* a bloc on paper is the screen's bloc a little quieter: no rim at all, a rule
+   under its title instead of a card, a smaller title, tighter lines. The planning itself is not touched. */
+.sheet .board-block { background: #ffffff; border: 0; border-radius: 0; padding: 2px 4px 3px; }
+.sheet .board-block-head { margin: 0 0 7px; padding-bottom: 2px; border-bottom: 1px solid #c9c4ba; }
 .sheet .board-block-title { font-size: 0.85em; letter-spacing: 0.02em; }
 .sheet .board-block-entry { line-height: 1.2; }
 
@@ -1992,17 +1992,18 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
    FURNITURE_MM in print.ts is their height, taken from the printable area */
 .sheet-band {
   flex: none;
-  height: 6mm;
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   align-items: center;
   gap: 2mm;
-  font-size: 7pt;
-  color: #444;
+  line-height: 1.2;
 }
-.sheet-slot { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sheet-slot-1 { text-align: center; }
-.sheet-slot-2 { text-align: right; }
+.sheet-slot { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-height: 100%; display: flex; align-items: center; border-radius: 2px; }
+.sheet-slot-1 { justify-content: center; }
+.sheet-slot-2 { justify-content: flex-end; }
+/* in Édition a field shows it can be written in: a light gray box on hover */
+.sheet-slot-editable { cursor: text; }
+.sheet-slot-editable:hover, .sheet-slot-open { background: rgb(0 0 0 / 0.09); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12); }
 .sheet .board-frame, .sheet .board { background: var(--board-bg); }
 
 /* the repeats: a sheet may carry no band, no axis, or an axis at each edge */
@@ -2081,14 +2082,12 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheets-left { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* the desk the sheets lie on: plainly darker than the panel beside it, in both themes */
 .picasso-sheets-scroll {
-  --desk: #b4b0a6;
   flex: 1;
   min-height: 0;
   overflow: auto;
   background: var(--desk);
 }
-:root[data-theme="dark"] .picasso-sheets-scroll { --desk: #3a3733; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .picasso-sheets-scroll { --desk: #3a3733; } }
+
 
 @media print {
   html, body { background: #ffffff; }
@@ -2116,3 +2115,64 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .print-chip[draggable="false"] { cursor: default; opacity: 0.6; }
 .print-tray-over { background: color-mix(in srgb, var(--selected) 12%, var(--bg)); border-style: solid; }
 .sheet-over { outline: 3px solid var(--selected); outline-offset: -3px; }
+
+
+/* the popup of a header or footer field: its text, and the type it is set in */
+.slot-editor {
+  position: fixed; z-index: 60; width: 17rem; padding: 0.5rem; display: grid; gap: 0.4rem;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--day-edge); border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28); font-size: var(--fs-sm);
+}
+.slot-editor input[type="text"], .slot-editor input[type="number"], .slot-editor select {
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0.15rem 0.35rem; min-width: 0;
+}
+.slot-line { display: flex; align-items: center; gap: 0.35rem; }
+.slot-line select { flex: 1; }
+.slot-size { width: 3.6rem; }
+.slot-toggle { width: 1.8rem; padding: 0.1rem 0; font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.slot-toggle-bold { font-weight: 700; }
+.slot-toggle-italic { font-style: italic; }
+.slot-toggle-underline { text-decoration: underline; }
+.slot-toggle-on { background: color-mix(in srgb, var(--fg) 12%, transparent); border-color: var(--day-edge); }
+.slot-color { width: 2.2rem; height: 1.6rem; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+
+/* the « ? » beside the header and footer: what a field may say, on hover */
+.print-help {
+  position: relative; display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; margin-left: auto;
+  border: 1px solid var(--day-edge); border-radius: 50%; color: var(--muted); font-size: var(--fs-xs); cursor: help;
+}
+.print-help-pop {
+  display: none; position: absolute; right: 0; bottom: 1.5rem; z-index: 30; width: 16rem; padding: 0.5rem 0.6rem;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--day-edge); border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.28); font-size: var(--fs-sm); text-align: left; font-weight: 400;
+}
+.print-help:hover .print-help-pop, .print-help:focus .print-help-pop { display: block; }
+.print-help-title { margin: 0 0 0.3rem; font-weight: 600; }
+.print-help-line { margin: 0.1rem 0; }
+.print-help-line code { padding: 0 0.25rem; background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 3px; }
+.print-help-hint { margin-top: 0.4rem; color: var(--muted); }
+
+/* ── The colour of the ruban and of the desk the sheets lie on ──
+   A pale colour that goes round the spectrum so slowly it is never seen
+   moving: one turn in twenty minutes, in whole steps (a few hundred repaints of
+   the colour in all, not one per frame). The ruban starts at #aff3ff and has a
+   discreet diagonal in it; the desk starts at #b1e5b1 — a little darker — and
+   turns with it. The hue is a number, so that every length of the loop is one
+   `calc`; the saturation and the lightness are the theme's. */
+@property --loop { syntax: "<number>"; inherits: true; initial-value: 0; }
+@keyframes picasso-hue-loop { to { --loop: 360; } }
+.picasso-planning {
+  --ruban-s: 100%; --ruban-l: 84%; --desk-s: 50%; --desk-l: 80%;
+  animation: picasso-hue-loop 1200s steps(720) infinite;
+}
+:root[data-theme="dark"] .picasso-planning { --ruban-s: 38%; --ruban-l: 17%; --desk-s: 22%; --desk-l: 21%; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .picasso-planning { --ruban-s: 38%; --ruban-l: 17%; --desk-s: 22%; --desk-l: 21%; }
+}
+@media (prefers-reduced-motion: reduce) { .picasso-planning { animation: none; } }
+.picasso-ruban {
+  background: linear-gradient(135deg,
+    hsl(calc(189 + var(--loop)) var(--ruban-s) var(--ruban-l)) 0%,
+    hsl(calc(197 + var(--loop)) var(--ruban-s) calc(var(--ruban-l) - 4%)) 100%);
+}
+.picasso-sheets-scroll { --desk: hsl(calc(120 + var(--loop)) var(--desk-s) var(--desk-l)); }

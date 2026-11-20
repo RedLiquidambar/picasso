@@ -11,7 +11,7 @@
 // (`chInU`, the width of one `ch` in board font-size units), so nothing here
 // guesses what the page will draw.
 
-import type { BlockPlace, ResolvedPaper, ResolvedPrint, Slots } from '../model.ts'
+import type { BlockPlace, ResolvedPaper, ResolvedPrint, Slot, Slots } from '../model.ts'
 import { SCALE_RANGE, paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 
@@ -148,28 +148,33 @@ export function reservedPlaces(layout: BoardLayout, group: number): BlockPlace[]
   return [...places]
 }
 
-/** The height of one running band — the header or the footer — inside the
- *  margins, in millimetres: a line of its type, with a little air. */
-export const bandMm = (sizePt: number): number => Math.max(4, Math.round(sizePt * 0.3528 * 1.7 * 10) / 10)
+/** The height of one running band's text — the header or the footer — in
+ *  millimetres: its tallest slot, a line of that type with a little air. */
+export const bandMm = (slots: readonly Pick<Slot, 'size'>[]): number =>
+  Math.max(4, Math.round(Math.max(...slots.map((slot) => slot.size)) * 0.3528 * 1.4 * 10) / 10)
+
+type Furniture = Pick<ResolvedPrint, 'header' | 'footer' | 'headerSlots' | 'footerSlots' | 'headerGap' | 'footerGap'>
+/** What a band takes of the sheet's height: its text and the gap that keeps it
+ *  from the planning — nothing when it is switched off. */
+export const bandTakesMm = (print: Furniture, kind: 'header' | 'footer'): number =>
+  print[kind] ? bandMm(print[`${kind}Slots`]) + print[`${kind}Gap`] : 0
 
 /** The area a sheet prints the PICASSO on, in millimetres: the paper less its
- *  margins and less the header and the footer when they are drawn. */
-export function printableMm(
-  paper: ResolvedPaper, print: Pick<ResolvedPrint, 'header' | 'footer' | 'headerSize' | 'footerSize'> | null = null,
-): { width: number; height: number } {
+ *  margins and less the header and the footer, with their gaps, when drawn. */
+export function printableMm(paper: ResolvedPaper, print: Furniture | null = null): { width: number; height: number } {
   const { width, height } = paperMillimetres(paper)
-  const bands = print === null ? 0 : (print.header ? bandMm(print.headerSize) : 0) + (print.footer ? bandMm(print.footerSize) : 0)
+  const bands = print === null ? 0 : bandTakesMm(print, 'header') + bandTakesMm(print, 'footer')
   return {
     width: Math.max(1, width - paper.margins.left - paper.margins.right),
     height: Math.max(1, height - paper.margins.top - paper.margins.bottom - bands),
   }
 }
 
-/** What the running bands say on one sheet, left to right, each slot being free
- *  text with its tokens replaced: `{title}` the camp, `{date}` the day of
- *  printing, `{sheet}` « feuille x / y » and `{summary}` what the sheets show of
- *  the picasso. A band that is switched off is null. Pure: the date and the
- *  wording are handed in (print notes 374). */
+/** What the running bands say on one sheet, slot by slot, each slot's text with
+ *  its tokens replaced: `{title}` the camp, `{date}` the day of printing, `{page}`
+ *  and `{pages}` this sheet's number and how many there are, `{sheet}` the two
+ *  together, `{summary}` what the sheets show of the picasso. A band switched off
+ *  is null. Pure: the date and the wording are handed in (print notes 374). */
 export function furnitureOf(
   sheet: Pick<Sheet, 'index'>, total: number,
   context: {
@@ -182,9 +187,10 @@ export function furnitureOf(
 ): { header: Slots | null; footer: Slots | null } {
   const values: Record<string, string> = {
     '{title}': context.title, '{date}': context.date, '{summary}': context.summary,
+    '{page}': String(sheet.index + 1), '{pages}': String(total),
     '{sheet}': context.sheetLabel(sheet.index + 1, total),
   }
-  const fill = (slot: string): string => slot.replace(/\{(title|date|sheet|summary)\}/g, (token) => values[token])
+  const fill = (slot: Slot): Slot => ({ ...slot, text: slot.text.replace(/\{(title|date|page|pages|sheet|summary)\}/g, (token) => values[token]) })
   const say = (slots: Slots): Slots => [fill(slots[0]), fill(slots[1]), fill(slots[2])]
   return {
     header: context.print.header ? say(context.print.headerSlots) : null,
