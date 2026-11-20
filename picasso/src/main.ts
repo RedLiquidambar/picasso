@@ -157,6 +157,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   /** The aperçu's screen zoom in percent of real size, or null for « fit the
    *  height of the view ». A reader's choice for this session, never the file's. */
   let sheetZoom: number | null = null
+  /** Which corner of the sheets the leader is looking at, in real-size pixels:
+   *  kept across repaints, which replace the node the scroll lives on. */
+  let sheetView = { x: 0, y: 0 }
   /** The document's identity for this session: the file's own, until a copy's
    *  first save mints another. Every save stamps it, so undoing back past that
    *  save cannot send the copy's file the original's id. */
@@ -2375,14 +2378,18 @@ function planningView(doc: PlanningDoc): HTMLElement {
       paper, print, percent: plan.scale * 100, scaleTyped: plan.source === 'manual', editing: store.mode === 'edit',
       setPaper: (change) => { store.setPaper(change) },
       setPrint: (change) => { store.setPrint(change) },
+      printNow: () => { window.print() },
     })
-    main.append(scroll, panel)
+    const left = el('div', 'sheets-left')
+    left.append(scroll)
+    main.append(left, panel)
     // what the sheets cannot show at a glance, and what is worth a warning
     const { summary, warnings } = printReadout(plan, paper, t)
     const stripNode = el('div', 'sheets-strip')
     for (const warning of warnings) stripNode.append(el('span', 'sheets-warning', warning))
     stripNode.append(el('span', 'picasso-readout', summary))
-    frame.append(main, stripNode)
+    left.append(stripNode)
+    frame.append(main)
     // the right-click: what is under the pointer decides the menu (notes 372)
     scroll.addEventListener('contextmenu', (event) => { sheetMenu(event, plan.scale * 100) })
     // The screen zoom — what the leader SEES, never what prints: by default the
@@ -2408,7 +2415,22 @@ function planningView(doc: PlanningDoc): HTMLElement {
     stripNode.append(zoomOutBtn, range, zoomInBtn, value, fitBtn)
     /** The zoom the grid has now, as a multiplier of its real size. */
     let shown = 1
+    /** True while the view is being put back, so that its own scroll event is not taken for the leader's. */
+    let restoring = false
+    scroll.addEventListener('scroll', () => {
+      if (restoring) return
+      sheetView = { x: scroll.scrollLeft / shown, y: scroll.scrollTop / shown }
+    })
+    // Ctrl + wheel zooms the sheets, as it zooms a page: the screen's, not the paper's
+    scroll.addEventListener('wheel', (event) => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      zoomTo(shown * 100 + (event.deltaY < 0 ? 10 : -10))
+    }, { passive: false })
     const apply = (): void => {
+      // not on the page yet (the first call, before the node is attached): the
+      // observer calls again once it has a size, and the view is put back then
+      if (scroll.clientHeight === 0) return
       grid.style.zoom = '1'
       const natural = grid.getBoundingClientRect()
       // a scrollbar across the bottom takes room the height must leave
@@ -2416,14 +2438,16 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const next = sheetZoom === null
         ? (natural.height > 0 && room > 0 ? Math.min(Math.max(room / natural.height, ZOOM_MIN / 100), 2) : 1)
         : sheetZoom / 100
-      const ratio = next / shown
-      const left = scroll.scrollLeft
-      const top = scroll.scrollTop
       shown = next
       grid.style.zoom = String(next)
-      // the view keeps its top-left, as the board's does (notes 243)
-      scroll.scrollLeft = left * ratio
-      scroll.scrollTop = top * ratio
+      // the view keeps its top-left, as the board's does (notes 243): what was
+      // looked at is kept in real-size units, so a repaint — a margin typed in
+      // the panel — and a zoom both put the same corner back
+      scroll.scrollLeft = sheetView.x * next
+      scroll.scrollTop = sheetView.y * next
+      // the scroll event this very assignment may raise is not the leader's
+      restoring = true
+      requestAnimationFrame(() => { restoring = false })
       range.value = String(Math.round(next * 100))
       value.textContent = `${Math.round(next * 100)} %`
       fitBtn.classList.toggle('picasso-cmd-on', sheetZoom === null)
@@ -2482,15 +2506,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function showSheets(): void {
     const next = paintPreview()
     const was = sheetsNode ?? board
-    // a change made in the panel repaints the sheets: the leader stays where they were
-    const before = was.querySelector<HTMLElement>('.picasso-sheets-scroll')
     const panelBefore = was.querySelector<HTMLElement>('.print-panel')
     was.replaceWith(next)
-    if (before !== null) {
-      const after = next.querySelector<HTMLElement>('.picasso-sheets-scroll')!
-      after.scrollLeft = before.scrollLeft
-      after.scrollTop = before.scrollTop
-    }
     if (panelBefore !== null) next.querySelector<HTMLElement>('.print-panel')!.scrollTop = panelBefore.scrollTop
     sheetsNode = next
     sheetsOf = store.doc
@@ -2505,6 +2522,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const scrolling = scroller()
     boardScroll = { left: scrolling?.scrollLeft ?? 0, top: scrolling?.scrollTop ?? 0 }
     previewing = true
+    sheetView = { x: 0, y: 0 }
     showSheets()
     sayState()
   }
@@ -2550,6 +2568,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'print': if (previewing) leavePreview(); else enterPreview(); break
       case 'fit-hours': { const p = resolveView(store.doc).print; store.setPrint({ fitHours: p.fitHours ? false : null }); break }
       case 'fit-days': { const p = resolveView(store.doc).print; store.setPrint({ fitDays: p.fitDays ? null : true }); break }
+      case 'print-now': enterPreview(); requestAnimationFrame(() => { window.print() }); break
       case 'header': store.setPrint({ header: resolveView(store.doc).print.header ? false : null }); break
       case 'footer': store.setPrint({ footer: resolveView(store.doc).print.footer ? false : null }); break
       case 'orientation': store.setPaper({ orientation: resolveView(store.doc).paper.orientation === 'landscape' ? 'portrait' : 'landscape' }); break
@@ -2612,7 +2631,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

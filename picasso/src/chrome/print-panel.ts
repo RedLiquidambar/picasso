@@ -29,6 +29,8 @@ export interface PrintPanelHost {
   /** True when « échelle des jours » is the cause: neither fit is on. */
   scaleTyped: boolean
   editing: boolean
+  /** Open the browser's print dialog — which is also where a PDF is made. */
+  printNow(): void
   setPaper(change: { size?: PaperSize; orientation?: Orientation; margins?: Partial<Record<MarginSide, number>> }): void
   setPrint(change: {
     scale?: number | null; fitHours?: boolean | null; fitDays?: boolean | null
@@ -149,5 +151,11 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
     text('Right', host.print.headerTexts.right, 'right'),
     check('Footer', host.print.footer, (on) => { host.setPrint({ footer: on ? null : false }) }),
     el('p', 'print-note', t('The browser also prints its own header and footer, with the file’s path, unless you turn them off in the print dialog. To make a PDF, choose « Save as PDF » there.')))
+  // the end of the panel is the end of the task: print — open to Lecture too,
+  // since a co-leader's whole job may be this one button
+  const print = el('button', 'print-go', t('Print…')) as HTMLButtonElement
+  print.type = 'button'
+  print.addEventListener('click', () => { host.printNow() })
+  panel.append(print)
   return panel
 }

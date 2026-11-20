@@ -1946,8 +1946,10 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   overflow: visible;
 }
 .sheet .board-head,
-.sheet .board-corner,
-.sheet .board-axis { position: static; }
+.sheet .board-corner { position: static; }
+/* the axis stays POSITIONED, though no longer sticky: its hour labels are absolute
+   and measure from it — from the sheet instead, they land at its right edge */
+.sheet .board-axis { position: relative; }
 .sheet .board-head { z-index: auto; }
 .sheet { display: flex; flex-direction: column; }
 .sheet-content { flex: 1; min-height: 0; width: 100%; overflow: hidden; }
@@ -1986,10 +1988,12 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   width: 17rem;
   overflow-y: auto;
   padding: 0.5rem 0.75rem;
-  border-left: 1px solid var(--line);
-  background: var(--chrome);
+  border-left: 1px solid var(--day-edge);
+  background: var(--bg);
   font-size: var(--fs-md);
 }
+.print-go { display: block; width: 100%; margin: 0.8rem 0 0.3rem; padding: 0.4rem; font: inherit; font-weight: 600; border: 1px solid var(--day-edge); background: var(--chrome); color: var(--fg); border-radius: 4px; cursor: pointer; }
+.print-go:hover { background: var(--line); }
 .print-section { padding: 0.4rem 0 0.6rem; border-bottom: 1px solid var(--line); }
 .print-section-title { margin: 0 0 0.35rem; font-size: var(--fs-md); font-weight: 600; }
 .print-row { display: flex; align-items: center; gap: 0.4rem; margin: 0.2rem 0; }
@@ -2022,18 +2026,24 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   min-height: 0;
   min-width: 0;
 }
+.sheets-left { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* the desk the sheets lie on: plainly darker than the panel beside it, in both themes */
 .picasso-sheets-scroll {
+  --desk: #b4b0a6;
   flex: 1;
   min-height: 0;
   overflow: auto;
-  background: var(--chrome);
+  background: var(--desk);
 }
+:root[data-theme="dark"] .picasso-sheets-scroll { --desk: #3a3733; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .picasso-sheets-scroll { --desk: #3a3733; } }
 
 @media print {
   html, body { background: #ffffff; }
   .picasso-planning > :not(.picasso-body),
   .picasso-history,
   .sheets-strip, .print-panel { display: none; }
+  .sheets-left { display: block; }
   .picasso-planning, .picasso-body, .picasso-sheets-view, .sheets-main, .picasso-sheets-scroll {
     display: block;
     position: static;

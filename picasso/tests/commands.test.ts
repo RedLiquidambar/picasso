@@ -209,6 +209,6 @@ test('folding is pure: the inputs are never touched', () => {
 test('while the sheets are on screen, only the file, the theme, the print settings, the way out and the help stay live', () => {
   const groups = commandGroups({ mode: 'edit', selected: 1, previewing: true })
   const live = groups.flatMap((g) => g.commands).filter((c) => c.enabled).map((c) => c.id).sort()
-  assert.deepEqual(live, ['about', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'save', 'save-as', 'shortcuts', 'theme'].sort())
+  assert.deepEqual(live, ['about', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'save-as', 'shortcuts', 'theme'].sort())
   assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })

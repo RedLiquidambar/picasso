@@ -36,7 +36,7 @@ export type CommandAction =
   | { kind: 'tracks-dialog' } | { kind: 'header-fields' }
   | { kind: 'blocks' } | { kind: 'background' } | { kind: 'time-scale' } | { kind: 'row-height' }
   | { kind: 'axis-width' } | { kind: 'date-format' } | { kind: 'theme' }
-  | { kind: 'print' } | { kind: 'header' } | { kind: 'footer' }
+  | { kind: 'print' } | { kind: 'print-now' } | { kind: 'header' } | { kind: 'footer' }
   | { kind: 'fit-hours' } | { kind: 'fit-days' } | { kind: 'orientation' }
   | { kind: 'help' } | { kind: 'shortcuts' } | { kind: 'about' }
 
@@ -97,7 +97,7 @@ const LEAVE_PREVIEW = 'Leave the preview first'
 /** What stays live while the sheets are on screen: the file, the theme, the
  *  way out and the help. Everything else acts on the board that is not there. */
 const IN_PREVIEW: ReadonlySet<CommandId> = new Set<CommandId>([
-  'new-planning', 'save', 'save-as', 'theme', 'print', 'header', 'footer', 'help', 'shortcuts', 'about',
+  'new-planning', 'save', 'save-as', 'theme', 'print', 'print-now', 'header', 'footer', 'help', 'shortcuts', 'about',
   'fit-hours', 'fit-days', 'orientation',
 ])
 
@@ -165,6 +165,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     {
       id: 'print', label: 'Printing', commands: [
         live('print', 'Preview and print…', 'print', 'big'),
+        live('print-now', 'Print…', 'print', 'small'),
         toggle(live('fit-hours', 'All hours on one sheet', 'fit-hours', 'small', edit), state.fitHours),
         toggle(live('fit-days', 'All days on one sheet', 'fit-days', 'small', edit), state.fitDays),
         toggle(live('orientation', 'Orientation', 'orientation', 'small', edit), state.landscape),
