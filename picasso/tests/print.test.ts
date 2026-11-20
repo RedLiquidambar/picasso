@@ -398,12 +398,14 @@ test('a slice carries the legend on every sheet and a first-page bloc on the fir
   assert.ok(!kinds(p.sheets.length - 1).includes('notes'))
 })
 
-test('an empty bloc is dropped from the paper though the screen would show it', () => {
-  const doc = setBlockView(camp(1, ['A'], '2026-07-06'), 'notes', { show: true, printOn: 'every-page' })
-  assert.ok(layoutBoard(doc, { mode: 'show' }).blocks.some((b) => b.kind === 'notes'), 'the screen shows an empty notes bloc')
-  assert.ok(!layoutPaper(doc).blocks.some((b) => b.kind === 'notes'))
-  const legendless = setBlockView(camp(1, ['A'], '2026-07-06'), 'legend', { printOn: 'every-page' })
+test('an empty bloc is dropped from the paper, but the note lands with its title and nothing under it', () => {
+  const base = camp(1, ['A'], '2026-07-06')
+  const legendless = setBlockView(base, 'legend', { printOn: 'every-page' })
   assert.ok(!layoutPaper(legendless).blocks.some((b) => b.kind === 'legend'))
+  const noted = setBlockView(base, 'notes', { show: true, printOn: 'every-page' })
+  const note = layoutPaper(noted).blocks.find((b) => b.kind === 'notes')
+  assert.ok(note !== undefined, 'the empty note is on the paper')
+  assert.equal(note.kind === 'notes' && note.text, '')
 })
 
 test('a bloc prints where the paper says, not where the screen puts it', () => {

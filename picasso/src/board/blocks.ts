@@ -123,8 +123,12 @@ function buildBlocks(doc: PlanningDoc, find: Lookup, surface: Surface) {
   }
   const derived = (kind: BoardBlock['kind']) => kind === 'legend' || kind === 'responsibles' || kind === 'teams'
   const isEmpty = (b: BoardBlock) => b.kind === 'notes' ? b.text.trim() === '' : b.entries.length === 0
+  // An empty bloc is dropped from the paper — a blank box reads as a mistake — except
+  // the note: it lands with its title and nothing under it, so that a leader who
+  // puts it on a sheet sees it there, and writes it afterwards
   const wanted = (b: BoardBlock) =>
-    (surface === 'screen' ? view[b.kind].show : view[b.kind].printOn !== 'none') && (!isEmpty(b) || (surface === 'screen' && !derived(b.kind)))
+    (surface === 'screen' ? view[b.kind].show : view[b.kind].printOn !== 'none')
+    && (!isEmpty(b) || b.kind === 'notes' || (surface === 'screen' && !derived(b.kind)))
   return { resolved, all, wanted }
 }
 

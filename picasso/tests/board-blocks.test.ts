@@ -133,10 +133,14 @@ test('on screen a shown writing bloc is laid out empty; the derived two wait for
   assert.deepEqual(kinds(setBlockView(fresh(), 'metadata', { show: false })), [])
 })
 
-test('on paper every empty bloc is dropped, and a filled one stays', () => {
+test('on paper an empty bloc is dropped — except the note, which lands with its title and nothing under it', () => {
+  // the three that fill themselves have nothing to say until they have entries
+  const printed = setBlockView(fresh(), 'legend', { printOn: 'every-page' })
+  assert.deepEqual(kinds(printed, 'paper'), [])
+  // the note is what a leader writes after putting it on a sheet, so it is there to be seen
   const shown = setBlockView(fresh(), 'notes', { show: true, printOn: 'first-page' })
-  assert.deepEqual(kinds(shown, 'paper'), [])
-  assert.deepEqual(kinds(setNotes(shown, '   \n'), 'paper'), [])
+  assert.deepEqual(kinds(shown, 'paper'), ['notes'])
+  assert.deepEqual(kinds(setNotes(shown, '   \n'), 'paper'), ['notes'])
   assert.deepEqual(kinds(setNotes(shown, 'confirmer les aînés'), 'paper'), ['notes'])
   assert.deepEqual(kinds(furnished(), 'paper'), ['legend', 'responsibles', 'metadata'])
 })

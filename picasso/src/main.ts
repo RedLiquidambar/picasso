@@ -38,6 +38,7 @@ import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import { paintSheets } from './board/paint-sheets.ts'
+import { paperMillimetres } from './model.ts'
 import { PX_PER_U, edgeDrop, furnitureOf, planSheets, panelSizeU } from './board/print.ts'
 import { paintPrintPanel } from './chrome/print-panel.ts'
 import { createSlotEditor } from './chrome/slot-editor.ts'
@@ -2384,7 +2385,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const main = el('div', 'sheets-main')
     const scroll = el('div', 'picasso-sheets-scroll')
     const date = new Date().toLocaleDateString()
-    const { summary, footer: footerSummary, warnings } = printReadout(plan, paper, t)
+    const { footer: footerSummary, warnings } = printReadout(plan, paper, t)
     const sheets = paintSheets(sheetLayout, plan, paper, (sheet) => furnitureOf(sheet, plan.sheets.length, {
       title: store.doc.title, print, date, summary: footerSummary,
       sheetLabel: (x, y) => t('sheet {x} / {y}', { x: String(x), y: String(y) }),
@@ -2415,7 +2416,22 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // what the sheets cannot show at a glance, and what is worth a warning
     const stripNode = el('div', 'sheets-strip')
     for (const warning of warnings) stripNode.append(el('span', 'sheets-warning', warning))
-    stripNode.append(el('span', 'picasso-readout', summary))
+    // the pages as a row of small sheets, in the middle: a click goes to that sheet
+    const carousel = el('div', 'sheets-carousel')
+    const { width: pw, height: ph } = paperMillimetres(paper)
+    plan.sheets.forEach((sheet) => {
+      const label = sheet.annexe === true ? t('Annexe') : String(sheet.index + 1)
+      const thumb = el('button', 'sheets-thumb', label) as HTMLButtonElement
+      thumb.type = 'button'
+      thumb.style.aspectRatio = `${pw} / ${ph}`
+      thumb.title = t('sheet {x} / {y}', { x: String(sheet.index + 1), y: String(plan.sheets.length) })
+      thumb.addEventListener('click', () => {
+        // the sheets scroll to show it, wherever it is; the popup of a field goes with the move
+        scroll.querySelector<HTMLElement>(`.sheet[data-sheet="${sheet.index}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'center' })
+      })
+      carousel.append(thumb)
+    })
+    stripNode.append(carousel)
     left.append(stripNode)
     frame.append(main)
     // A bloc is taken by its title on a sheet and put down on another sheet — the
@@ -2571,7 +2587,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
       node.title = node.ariaLabel = t(label)
     }
     range.ariaLabel = t('Zoom')
-    stripNode.append(zoomOutBtn, range, zoomInBtn, value, fitBtn)
+    // two rows at the right: the controls over the value and the Fit button
+    const zoomBox = el('div', 'sheets-zoombox')
+    const controls = el('div', 'sheets-zoomrow')
+    controls.append(zoomOutBtn, range, zoomInBtn)
+    const readoutRow = el('div', 'sheets-zoomrow sheets-zoomrow-value')
+    readoutRow.append(value, fitBtn)
+    zoomBox.append(controls, readoutRow)
+    stripNode.append(zoomBox)
     /** The zoom the grid has now, as a multiplier of its real size. */
     let shown = 1
     /** True while the view is being put back, so that its own scroll event is not taken for the leader's. */

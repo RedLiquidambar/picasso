@@ -219,3 +219,17 @@ test('the orientation button says the orientation the paper has, and a click tur
   assert.equal(label(true), 'Landscape')
   assert.equal(label(false), 'Portrait')
 })
+
+test('the door to the preview says so while it is open, and stays enabled', () => {
+  const door = (previewing: boolean, mode: 'show' | 'edit') =>
+    commandGroups({ mode, selected: 0, previewing }).flatMap((g) => g.commands).find((c) => c.id === 'print')!
+  assert.equal(door(false, 'edit').label, 'Preview and print…')
+  assert.equal(door(true, 'edit').label, 'Close the preview')
+  assert.equal(door(true, 'edit').enabled, true)
+  assert.equal(door(true, 'show').enabled, true, 'in Lecture too')
+})
+
+test('the orientation button follows the print button, and the two small ones with it', () => {
+  const ids = commandGroups({ mode: 'edit', selected: 0 }).find((g) => g.id === 'print')!.commands.map((c) => c.id)
+  assert.deepEqual(ids.slice(0, 3), ['print', 'print-now', 'orientation'])
+})

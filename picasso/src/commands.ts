@@ -164,12 +164,13 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     },
     {
       id: 'print', label: 'Printing', commands: [
-        live('print', 'Preview and print…', 'print', 'big'),
+        // one door in and out: while the sheets are shown it says so, and stays enabled
+        live('print', state.previewing === true ? 'Close the preview' : 'Preview and print…', 'print', 'big'),
         live('print-now', 'Print…', 'print', 'small'),
+        // says the orientation the paper has, and a click turns the sheet
+        live('orientation', state.landscape === false ? 'Portrait' : 'Landscape', 'orientation', 'small', edit),
         toggle(live('fit-hours', 'All hours on one sheet', 'fit-hours', 'small', edit), state.fitHours),
         toggle(live('fit-days', 'All days on one sheet', 'fit-days', 'small', edit), state.fitDays),
-        // says the orientation it IS, and a click turns the sheet
-        live('orientation', state.landscape === false ? 'Portrait' : 'Landscape', 'orientation', 'small', edit),
         toggle(live('header', 'Header', 'header', 'small', edit), state.header),
         toggle(live('footer', 'Footer', 'footer', 'small', edit), state.footer),
       ],
