@@ -293,13 +293,22 @@ test('a fit never asks for a scale outside the typed range', () => {
 
 // ── the furniture (ticket 04) ──
 
-import { FURNITURE_MM, furnitureOf, printableMm } from '../src/board/print.ts'
+import { bandMm, furnitureOf, printableMm } from '../src/board/print.ts'
+
+const bands = (header: boolean, footer: boolean) => ({ header, footer, headerSize: 7, footerSize: 7 })
 
 test('a running band takes its height from the printable area, only while it is drawn', () => {
   const none = printableMm(DEFAULT_PAPER)
-  assert.equal(printableMm(DEFAULT_PAPER, { header: true, footer: false }).height, none.height - FURNITURE_MM)
-  assert.equal(printableMm(DEFAULT_PAPER, { header: true, footer: true }).height, none.height - 2 * FURNITURE_MM)
-  assert.equal(printableMm(DEFAULT_PAPER, { header: true, footer: true }).width, none.width)
+  assert.equal(printableMm(DEFAULT_PAPER, bands(true, false)).height, none.height - bandMm(7))
+  assert.equal(printableMm(DEFAULT_PAPER, bands(true, true)).height, none.height - 2 * bandMm(7))
+  assert.equal(printableMm(DEFAULT_PAPER, bands(true, true)).width, none.width)
+})
+
+test('a band is as tall as its type needs, never less than four millimetres', () => {
+  assert.ok(bandMm(14) > bandMm(7))
+  assert.equal(bandMm(5), 4)
+  const big = { ...bands(true, false), headerSize: 20 }
+  assert.ok(printableMm(DEFAULT_PAPER, big).height < printableMm(DEFAULT_PAPER, bands(true, false)).height)
 })
 
 test('the furniture lowers the scale a hours-fit finds, and switching it off gives it back', () => {
@@ -309,26 +318,28 @@ test('the furniture lowers the scale a hours-fit finds, and switching it off giv
   assert.ok(withBands.scale < without.scale)
 })
 
-test('the header says the camp, then two free texts; the footer the date, nothing, then the sheet', () => {
-  const context = {
-    title: 'Camp des loups', date: '12/05/2027', sheetLabel: (x: number, y: number) => `sheet ${x} / ${y}`,
-    print: { header: true, footer: true, headerTexts: { center: 'Édition 2', right: '' } },
-  }
-  assert.deepEqual(furnitureOf({ index: 1 }, 8, context), {
-    header: ['Camp des loups', 'Édition 2', ''],
-    footer: ['12/05/2027', '', 'sheet 2 / 8'],
+const FURNITURE = {
+  title: 'Camp des loups', date: '12/05/2027', summary: '3 sheets showing 2, 2, 1 days of the picasso',
+  sheetLabel: (x: number, y: number) => `sheet ${x} / ${y}`,
+}
+
+test('by default the header names the camp, and the footer the date, what the sheets show, and the sheet', () => {
+  assert.deepEqual(furnitureOf({ index: 1 }, 8, { ...FURNITURE, print: DEFAULT_PRINT }), {
+    header: ['Camp des loups', '', ''],
+    footer: ['12/05/2027', '3 sheets showing 2, 2, 1 days of the picasso', 'sheet 2 / 8'],
   })
 })
 
+test('a slot is free text with tokens, so a leader mixes their own words with the camp\'s', () => {
+  const print = { ...DEFAULT_PRINT, headerSlots: ['{title} — Édition 2', 'Patrouille des loups', '{date}'] as [string, string, string] }
+  assert.deepEqual(furnitureOf({ index: 0 }, 1, { ...FURNITURE, print }).header, ['Camp des loups — Édition 2', 'Patrouille des loups', '12/05/2027'])
+})
+
 test('a band switched off is null, and the other is untouched', () => {
-  const context = {
-    title: 'C', date: 'd', sheetLabel: () => 'x',
-    print: { header: false, footer: true, headerTexts: { center: '', right: '' } },
-  }
-  const got = furnitureOf({ index: 0 }, 1, context)
-  assert.equal(got.header, null)
-  assert.notEqual(got.footer, null)
-  assert.equal(furnitureOf({ index: 0 }, 1, { ...context, print: { ...context.print, footer: false } }).footer, null)
+  const off = furnitureOf({ index: 0 }, 1, { ...FURNITURE, print: { ...DEFAULT_PRINT, header: false } })
+  assert.equal(off.header, null)
+  assert.notEqual(off.footer, null)
+  assert.equal(furnitureOf({ index: 0 }, 1, { ...FURNITURE, print: { ...DEFAULT_PRINT, footer: false } }).footer, null)
 })
 
 // ── the blocs on paper (ticket 05) ──
@@ -426,11 +437,11 @@ test('the fits count the panels: fitting the hours leaves room for a strip', () 
   assert.ok(scale(strip) < scale(none))
 })
 
-test('a panel the document sizes takes its size, in the unit it was written in', () => {
-  const sized = { ...setBlockView(withLegend(1), 'legend', { paperPlace: 'left', printOn: 'every-page' }), view: { panels: { left: 20 }, blocks: { legend: { paperPlace: 'left', printOn: 'every-page' } } } } as PlanningDoc
-  const wide = panelReserve(layoutPaper(sized), CH).sideEvery
-  assert.ok(Math.abs(wide - 20 * CH) < 1e-9)
-  assert.ok(Math.abs(panelReserve(layoutPaper(setBlockView(withLegend(1), 'legend', { paperPlace: 'left', printOn: 'every-page' })), CH).sideEvery - DEFAULT_SIDE_PANEL_U) < 1e-9)
+test('a paper panel the document sizes takes its own size, in board units', () => {
+  const doc = setBlockView(withLegend(1), 'legend', { paperPlace: 'left', printOn: 'every-page' })
+  assert.ok(Math.abs(panelReserve(layoutPaper(doc), DEFAULT_PRINT).sideEvery - DEFAULT_SIDE_PANEL_U) < 1e-9)
+  const sized = { ...DEFAULT_PRINT, panels: { ...DEFAULT_PRINT.panels, left: 20 } }
+  assert.equal(panelReserve(layoutPaper(doc), sized).sideEvery, 20)
 })
 
 test('no placement refers to a sheet number', () => {
@@ -446,4 +457,27 @@ test('a drop on a sheet takes the panel of the nearest edge', () => {
   assert.equal(edgeDrop(150, 4, 297, 210), 'top')
   assert.equal(edgeDrop(150, 205, 297, 210), 'bottom')
   assert.equal(edgeDrop(100, 100, 297, 210), 'left', 'the middle goes to the nearest, not nowhere')
+})
+
+test('a strip on the first sheet only still takes its height on every sheet, so nothing is shifted', () => {
+  const doc = setBlockView(withLegend(14), 'legend', { paperPlace: 'top', printOn: 'first-page' })
+  const layout = layoutPaper(doc)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings({ scale: 100 }))
+  assert.ok(p.sheets.length > 2)
+  assert.ok(p.sheets.every((s) => s.panels.includes('top')), 'every sheet keeps the room')
+  const bare = planSheets(layoutPaper(setBlockView(doc, 'legend', { printOn: 'none' })), DEFAULT_PAPER, CH, settings({ scale: 100 }))
+  assert.ok(p.sheets[0].minutes[1] < bare.sheets[0].minutes[1], 'and the rows are fewer')
+})
+
+test('a side panel on the first sheet only keeps its room down the first group, and nowhere else', () => {
+  const doc = setBlockView(withLegend(20), 'legend', { paperPlace: 'left', printOn: 'first-page' })
+  const p = planSheets(layoutPaper(doc), DEFAULT_PAPER, CH, settings({ scale: 100 }))
+  assert.ok(p.down > 1)
+  assert.ok(p.sheets.filter((s) => s.group === 0).every((s) => s.panels.includes('left')))
+  assert.ok(p.sheets.filter((s) => s.group > 0).every((s) => !s.panels.includes('left')))
+})
+
+test('a panel is empty on a sheet that carries nothing, and a sheet with no bloc keeps no room', () => {
+  const none = layoutPaper(setBlockView(withLegend(1), 'legend', { printOn: 'none' }))
+  assert.deepEqual(planSheets(none, DEFAULT_PAPER, CH, settings()).sheets[0].panels, [])
 })

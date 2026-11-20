@@ -11,7 +11,7 @@
 // (`chInU`, the width of one `ch` in board font-size units), so nothing here
 // guesses what the page will draw.
 
-import type { BlockPlace, ResolvedPaper, ResolvedPrint } from '../model.ts'
+import type { BlockPlace, ResolvedPaper, ResolvedPrint, Slots } from '../model.ts'
 import { SCALE_RANGE, paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 
@@ -40,6 +40,10 @@ const EPSILON = 1e-6
 export const DEFAULT_SIDE_PANEL_U = (15 * 16) / PX_PER_U
 export const DEFAULT_STRIP_PANEL_U = 6
 
+/** A paper panel's size in `u`: the document's own, or the default of its kind. */
+export const panelSizeU = (print: Pick<ResolvedPrint, 'panels'>, place: BlockPlace): number =>
+  print.panels[place] ?? (place === 'left' || place === 'right' ? DEFAULT_SIDE_PANEL_U : DEFAULT_STRIP_PANEL_U)
+
 /** Whether the bloc prints on the sheet at `index`: every sheet, or the first only. */
 export const carriedOn = (block: { printOn: string }, sheetIndex: number): boolean =>
   block.printOn === 'every-page' || (block.printOn === 'first-page' && sheetIndex === 0)
@@ -58,6 +62,8 @@ export interface Sheet {
   minutes: [number, number]
   /** Whether the header band is drawn on this sheet. */
   header: boolean
+  /** The places that keep room for a panel on this sheet, carried or not. */
+  panels: BlockPlace[]
   /** How many time axes it carries: none, one at the left, or one at each edge. */
   axes: 0 | 1 | 2
 }
@@ -106,20 +112,15 @@ export function extentOf(layout: BoardLayout, chInU: number) {
  * uniform down a group and across a band, so a sheet beside the first may be
  * left with room it does not use.
  */
-export function panelReserve(layout: BoardLayout, chInU: number) {
-  const size = (place: BlockPlace): number => {
-    const set = layout.panels[place]
-    const side = place === 'left' || place === 'right'
-    return set === null ? (side ? DEFAULT_SIDE_PANEL_U : DEFAULT_STRIP_PANEL_U)
-      : set * (side ? chInU : 1)
-  }
+export function panelReserve(layout: BoardLayout, print: Pick<ResolvedPrint, 'panels'>) {
   const out = {
     every: { left: 0, right: 0, top: 0, bottom: 0 } as Record<BlockPlace, number>,
     first: { left: 0, right: 0, top: 0, bottom: 0 } as Record<BlockPlace, number>,
   }
   for (const block of layout.blocks) {
-    if (block.printOn === 'every-page') out.every[block.place] = size(block.place)
-    else if (block.printOn === 'first-page') out.first[block.place] = size(block.place)
+    const size = panelSizeU(print, block.place)
+    if (block.printOn === 'every-page') out.every[block.place] = size
+    else if (block.printOn === 'first-page') out.first[block.place] = size
   }
   // a panel on every sheet is not charged twice on the first
   for (const place of ['left', 'right', 'top', 'bottom'] as const) if (out.every[place] > 0) out.first[place] = 0
@@ -127,45 +128,67 @@ export function panelReserve(layout: BoardLayout, chInU: number) {
   return {
     /** Width taken on every sheet, and what the first sheet's group adds. */
     sideEvery: sum(out.every, ['left', 'right']), sideFirst: sum(out.first, ['left', 'right']),
-    /** Height taken on every sheet, and what the first row of sheets adds. */
+    /** Height taken on every sheet, and what a bloc on the first sheet only adds
+     *  — to EVERY sheet too, so that the planning stands at the same height on
+     *  all of them and is not shifted between the first and the second. */
     stripEvery: sum(out.every, ['top', 'bottom']), stripFirst: sum(out.first, ['top', 'bottom']),
   }
 }
 
+/** The places whose room the sheet at (`group`, `band`) keeps for blocs: a panel
+ *  with a bloc on every sheet everywhere; one with a bloc on the first sheet only
+ *  all down the first group if it is at a side, and everywhere if it is a strip —
+ *  empty on the sheets that do not carry it, so nothing is shifted. */
+export function reservedPlaces(layout: BoardLayout, group: number): BlockPlace[] {
+  const places = new Set<BlockPlace>()
+  for (const block of layout.blocks) {
+    const side = block.place === 'left' || block.place === 'right'
+    if (block.printOn === 'every-page' || (block.printOn === 'first-page' && (!side || group === 0))) places.add(block.place)
+  }
+  return [...places]
+}
+
 /** The height of one running band — the header or the footer — inside the
- *  margins, in millimetres. */
-export const FURNITURE_MM = 6
+ *  margins, in millimetres: a line of its type, with a little air. */
+export const bandMm = (sizePt: number): number => Math.max(4, Math.round(sizePt * 0.3528 * 1.7 * 10) / 10)
 
 /** The area a sheet prints the PICASSO on, in millimetres: the paper less its
  *  margins and less the header and the footer when they are drawn. */
 export function printableMm(
-  paper: ResolvedPaper, furniture: { header: boolean; footer: boolean } = { header: false, footer: false },
+  paper: ResolvedPaper, print: Pick<ResolvedPrint, 'header' | 'footer' | 'headerSize' | 'footerSize'> | null = null,
 ): { width: number; height: number } {
   const { width, height } = paperMillimetres(paper)
-  const bands = (furniture.header ? FURNITURE_MM : 0) + (furniture.footer ? FURNITURE_MM : 0)
+  const bands = print === null ? 0 : (print.header ? bandMm(print.headerSize) : 0) + (print.footer ? bandMm(print.footerSize) : 0)
   return {
     width: Math.max(1, width - paper.margins.left - paper.margins.right),
     height: Math.max(1, height - paper.margins.top - paper.margins.bottom - bands),
   }
 }
 
-/** What the running bands say on one sheet, left to right: the header's camp
- *  title and its two free texts, the footer's date of printing, nothing, and
- *  « feuille x / y ». A band that is switched off is null. Pure: the date and
- *  the wording of « feuille » are handed in (print notes 374). */
+/** What the running bands say on one sheet, left to right, each slot being free
+ *  text with its tokens replaced: `{title}` the camp, `{date}` the day of
+ *  printing, `{sheet}` « feuille x / y » and `{summary}` what the sheets show of
+ *  the picasso. A band that is switched off is null. Pure: the date and the
+ *  wording are handed in (print notes 374). */
 export function furnitureOf(
   sheet: Pick<Sheet, 'index'>, total: number,
   context: {
     title: string
-    print: Pick<ResolvedPrint, 'header' | 'footer' | 'headerTexts'>
+    print: Pick<ResolvedPrint, 'header' | 'footer' | 'headerSlots' | 'footerSlots'>
     date: string
+    summary: string
     sheetLabel: (x: number, y: number) => string
   },
-): { header: [string, string, string] | null; footer: [string, string, string] | null } {
-  const { print } = context
+): { header: Slots | null; footer: Slots | null } {
+  const values: Record<string, string> = {
+    '{title}': context.title, '{date}': context.date, '{summary}': context.summary,
+    '{sheet}': context.sheetLabel(sheet.index + 1, total),
+  }
+  const fill = (slot: string): string => slot.replace(/\{(title|date|sheet|summary)\}/g, (token) => values[token])
+  const say = (slots: Slots): Slots => [fill(slots[0]), fill(slots[1]), fill(slots[2])]
   return {
-    header: print.header ? [context.title, print.headerTexts.center, print.headerTexts.right] : null,
-    footer: print.footer ? [context.date, '', context.sheetLabel(sheet.index + 1, total)] : null,
+    header: context.print.header ? say(context.print.headerSlots) : null,
+    footer: context.print.footer ? say(context.print.footerSlots) : null,
   }
 }
 
@@ -205,7 +228,7 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
   // one sheet, which wears its axes like any first sheet does.
   const source: ScaleSource = settings.fitHours && settings.fitDays ? 'both'
     : settings.fitHours ? 'hours' : settings.fitDays ? 'days' : 'manual'
-  const reserve = panelReserve(layout, chInU)
+  const reserve = panelReserve(layout, settings)
   const fitHeight = area.height / MM_PER_U / (e.header + rows * e.rowU + 2 * RULE_U + reserve.stripEvery + reserve.stripFirst)
   const fitWidth = area.width / MM_PER_U / (axesOf(settings.axis, 0) * e.axis + e.days.reduce((sum, d) => sum + d, 0) + reserve.sideEvery + reserve.sideFirst)
   const wanted = source === 'both' ? Math.min(fitHeight, fitWidth)
@@ -236,7 +259,7 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
   const bands: { minutes: [number, number]; header: boolean }[] = []
   for (let row = 0; row < rows; ) {
     const header = bands.length === 0 || settings.band === 'every-row'
-    const taken = reserve.stripEvery + (bands.length === 0 ? reserve.stripFirst : 0)
+    const taken = reserve.stripEvery + reserve.stripFirst
     const room = Math.max(1, Math.floor((heightU - (header ? e.header : 0) - 2 * RULE_U - taken) / e.rowU))
     const end = Math.min(rows, row + room)
     bands.push({
@@ -250,7 +273,7 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
   groups.forEach((g, group) => bands.forEach((b, band) => {
     sheets.push({
       index: sheets.length, group, band, days: g.days, columns: g.columns, minutes: b.minutes,
-      header: b.header, axes: axesOf(settings.axis, group),
+      header: b.header, axes: axesOf(settings.axis, group), panels: reservedPlaces(layout, group),
     })
   }))
   return { scale, source, low: scale < LEGIBLE_SCALE, across: groups.length, down: bands.length, sheets }

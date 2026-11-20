@@ -134,17 +134,21 @@ export function usageKey(activities: number): string {
  * A1 or A2 sheet, which the browser silently scales when the printer lacks the
  * paper. It warns; it never refuses. Words are the shell's (`say`).
  */
-export function printReadout(plan: PrintPlan, paper: Pick<ResolvedPaper, 'size'>, say: Say): { summary: string; warnings: string[] } {
+export function printReadout(plan: PrintPlan, paper: Pick<ResolvedPaper, 'size'>, say: Say): { summary: string; footer: string; warnings: string[] } {
   const percent = String(Math.round(plan.scale * 100))
   const perGroup = plan.sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0])
   const days = perGroup.join(', ')
   const summary = plan.sheets.length === 1
     ? say('1 sheet · scale {percent} %', { percent })
     : say('{n} sheets: {days} days · scale {percent} %', { n: String(plan.sheets.length), days, percent })
+  // the same facts, worded for the paper itself: what these sheets show of the picasso
+  const footer = plan.sheets.length === 1
+    ? say('1 sheet showing {days} days of the picasso', { days })
+    : say('{n} sheets showing {days} days of the picasso', { n: String(plan.sheets.length), days })
   const warnings: string[] = []
   if (plan.low) warnings.push(say('Below 50 % the text prints very small'))
   if (paper.size === 'A1' || paper.size === 'A2') {
     warnings.push(say('If the printer has no {size} paper, the browser will scale the sheet to what is loaded', { size: paper.size }))
   }
-  return { summary, warnings }
+  return { summary, footer, warnings }
 }

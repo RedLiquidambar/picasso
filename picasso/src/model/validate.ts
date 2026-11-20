@@ -6,7 +6,7 @@ import { isCalendarDate } from './dates.ts'
 import { FIELD_TYPES } from './fields.ts'
 import { NUMBERING_SCOPES, NUMBERING_STRATEGIES } from './numbering.ts'
 import { MARGIN_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, isMargin } from './paper.ts'
-import { AXIS_REPEATS, BAND_REPEATS, SCALE_RANGE, isScale } from './print.ts'
+import { AXIS_REPEATS, BAND_REPEATS, FONT_FAMILIES, FONT_SIZE_RANGE, PAPER_PANEL_RANGE, SCALE_RANGE, isFontSize, isPaperPanel, isScale } from './print.ts'
 import { BLOCK_PLACES, DATE_FORMATS, PRINT_ON, ROW_HEIGHT_RANGE, VIEW_BLOCKS, WIDTH_RANGE, isColor, isPanelSize, isRowHeight, isWidth, panelRange } from './view.ts'
 
 /** One thing wrong with a document, located precisely enough to act on:
@@ -193,12 +193,23 @@ function checkView(view: unknown, fail: (path: string, message: string) => void)
         const v = print[flag]
         if (v !== undefined && v !== null && typeof v !== 'boolean') fail(`view.print.${flag}`, 'expected true or false')
       }
-      const texts = print.headerTexts
-      if (texts !== undefined && texts !== null) {
-        if (!isObject(texts)) fail('view.print.headerTexts', 'expected an object')
+      for (const slots of ['headerSlots', 'footerSlots']) {
+        const v = print[slots]
+        if (v !== undefined && v !== null && !(Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'string'))) {
+          fail(`view.print.${slots}`, 'expected three texts')
+        }
+      }
+      for (const size of ['headerSize', 'footerSize']) {
+        checkSize(print[size], `view.print.${size}`, isFontSize, `a size from ${FONT_SIZE_RANGE.min} to ${FONT_SIZE_RANGE.max} pt`, fail)
+      }
+      checkOneOf(print.headerFamily, 'view.print.headerFamily', FONT_FAMILIES, fail)
+      checkOneOf(print.footerFamily, 'view.print.footerFamily', FONT_FAMILIES, fail)
+      const panels = print.panels
+      if (panels !== undefined && panels !== null) {
+        if (!isObject(panels)) fail('view.print.panels', 'expected an object')
         else {
-          for (const slot of ['center', 'right']) {
-            if (texts[slot] !== undefined && texts[slot] !== null && typeof texts[slot] !== 'string') fail(`view.print.headerTexts.${slot}`, 'expected text')
+          for (const place of BLOCK_PLACES) {
+            checkSize(panels[place], `view.print.panels.${place}`, isPaperPanel, `a size from ${PAPER_PANEL_RANGE.min} to ${PAPER_PANEL_RANGE.max}`, fail)
           }
         }
       }

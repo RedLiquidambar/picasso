@@ -93,3 +93,11 @@ test('a scale under 50 % warns, and so does paper the browser may have to scale'
   assert.deepEqual(printReadout(fine, DEFAULT_PAPER, say).warnings, [])
   assert.deepEqual(printReadout(fine, { size: 'A1' }, say).warnings, ['If the printer has no A1 paper, the browser will scale the sheet to what is loaded'])
 })
+
+test('the footer says what the sheets show of the picasso, sheet by sheet', () => {
+  const plan = sheetsOf(20, 1, { fitHours: true, fitDays: false })
+  const days = plan.sheets.filter((s) => s.band === 0).map((s) => s.days[1] - s.days[0]).join(', ')
+  assert.equal(printReadout(plan, DEFAULT_PAPER, say).footer, `${plan.sheets.length} sheets showing ${days} days of the picasso`)
+  const one = sheetsOf(2, 1, { fitHours: true, fitDays: true })
+  assert.equal(printReadout(one, DEFAULT_PAPER, say).footer, '1 sheet showing 2 days of the picasso')
+})

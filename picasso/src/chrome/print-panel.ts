@@ -12,8 +12,8 @@
 // tooltip: those settings travel in the file so a co-leader prints the picasso
 // as it was designed (notes 356, 357).
 
-import type { MarginSide, Orientation, PaperSize, ResolvedPaper, ResolvedPrint, ViewBlock } from '../model.ts'
-import { MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, SCALE_RANGE, VIEW_BLOCKS } from '../model.ts'
+import type { FontFamily, MarginSide, Orientation, PaperSize, PrintChange, ResolvedPaper, ResolvedPrint, Slots, ViewBlock } from '../model.ts'
+import { FONT_FAMILIES, FONT_SIZE_RANGE, MARGIN_SIDES, ORIENTATIONS, PAPER_SIZES, SCALE_RANGE, SLOT_TOKENS, VIEW_BLOCKS } from '../model.ts'
 import { t } from '../i18n.ts'
 import { BLOCK_NAMES } from '../menu.ts'
 import { el } from './dom.ts'
@@ -38,10 +38,7 @@ export interface PrintPanelHost {
   /** Open the browser's print dialog — which is also where a PDF is made. */
   printNow(): void
   setPaper(change: { size?: PaperSize; orientation?: Orientation; margins?: Partial<Record<MarginSide, number>> }): void
-  setPrint(change: {
-    scale?: number | null; fitHours?: boolean | null; fitDays?: boolean | null
-    header?: boolean | null; footer?: boolean | null; headerTexts?: { center?: string; right?: string }
-  }): void
+  setPrint(change: PrintChange): void
 }
 
 const SIDE_NAMES: Record<MarginSide, string> = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' }
@@ -127,36 +124,79 @@ export function paintPrintPanel(host: PrintPanelHost): HTMLElement {
   // Marges, with the soft floor
   const margins = MARGIN_SIDES.map((side) => row(SIDE_NAMES[side], number(host.paper.margins[side], 0, 100, '1',
     (v) => { host.setPaper({ margins: { [side]: v } }) }, () => {}), 'mm'))
+  // two by two, as the sheet is: top and bottom, left and right
+  const grid = el('div', 'print-grid')
+  grid.append(margins[0], margins[2], margins[3], margins[1])
   const tight = MARGIN_SIDES.some((side) => host.paper.margins[side] < MARGIN_FLOOR_MM)
-  section('Margins', ...margins,
+  section('Margins', grid,
     ...(tight ? [el('p', 'print-warning', t('Under {mm} mm a printer may cut the edge of the grid', { mm: String(MARGIN_FLOOR_MM) }))] : []))
 
-  // En-tête et pied de page: each its own switch, both on by default
-  const check = (label: string, on: boolean, change: (on: boolean) => void): HTMLElement => {
-    const input = document.createElement('input')
-    input.type = 'checkbox'
-    input.checked = on
-    locked(input)
-    input.addEventListener('change', () => { change(input.checked) })
-    const holder = el('label', 'print-row print-check')
-    holder.append(input, el('span', 'print-row-label', t(label)))
-    return holder
+  // En-tête et pied de page: each its own switch, both on by default, and each
+  // with three slots — a list to pick from that is also a field to write in —
+  // and a type of its own
+  const TOKEN_NAMES: Record<string, string> = {
+    '{title}': 'Camp title', '{date}': 'Date of printing', '{sheet}': 'Sheet x / y', '{summary}': 'What the sheets show',
   }
-  const text = (label: string, value: string, slot: 'center' | 'right'): HTMLElement => {
-    const input = document.createElement('input')
-    input.type = 'text'
-    input.value = value
-    input.className = 'print-text'
-    locked(input)
-    input.addEventListener('change', () => { host.setPrint({ headerTexts: { [slot]: input.value } }) })
-    return row(label, input)
+  const tokens = document.createElement('datalist')
+  tokens.id = 'print-slot-tokens'
+  for (const token of SLOT_TOKENS) {
+    const option = document.createElement('option')
+    option.value = token
+    option.label = t(TOKEN_NAMES[token])
+    tokens.append(option)
   }
-  section('Header and footer',
-    check('Header', host.print.header, (on) => { host.setPrint({ header: on ? null : false }) }),
-    text('Centre', host.print.headerTexts.center, 'center'),
-    text('Right', host.print.headerTexts.right, 'right'),
-    check('Footer', host.print.footer, (on) => { host.setPrint({ footer: on ? null : false }) }),
+  const FAMILY_NAMES: Record<FontFamily, string> = { sans: 'Sans serif', serif: 'Serif', mono: 'Monospace' }
+  const bandRows = (kind: 'header' | 'footer'): HTMLElement[] => {
+    const on = host.print[kind]
+    const slots = host.print[`${kind}Slots`]
+    const size = host.print[`${kind}Size`]
+    const family = host.print[`${kind}Family`]
+    const switchRow = el('label', 'print-row print-check')
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.checked = on
+    locked(box)
+    box.addEventListener('change', () => { host.setPrint({ [kind]: box.checked ? null : false }) })
+    switchRow.append(box, el('span', 'print-row-label', t(kind === 'header' ? 'Header' : 'Footer')))
+    // the type of the band: a size in points and a family, beside the name
+    const sizeInput = number(size, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max, '0.5',
+      (v) => { host.setPrint({ [`${kind}Size`]: v }) }, () => {})
+    sizeInput.title = t('Size in points')
+    sizeInput.className = 'print-number print-number-narrow'
+    const familyInput = document.createElement('select')
+    for (const f of FONT_FAMILIES) {
+      const o = document.createElement('option')
+      o.value = f
+      o.textContent = t(FAMILY_NAMES[f])
+      familyInput.append(o)
+    }
+    familyInput.value = family
+    familyInput.title = t('Typeface')
+    locked(familyInput)
+    familyInput.addEventListener('change', () => { host.setPrint({ [`${kind}Family`]: familyInput.value as FontFamily }) })
+    if (!on) { sizeInput.disabled = true; familyInput.disabled = true }
+    switchRow.append(sizeInput, 'pt', familyInput)
+    const slotRows = (['Left', 'Centre', 'Right'] as const).map((label, i) => {
+      const input = document.createElement('input')
+      input.type = 'text'
+      input.setAttribute('list', tokens.id)
+      input.value = slots[i]
+      input.className = 'print-text'
+      input.placeholder = '—'
+      locked(input)
+      if (!on) input.disabled = true
+      input.addEventListener('change', () => {
+        const next = [...slots] as Slots
+        next[i] = input.value
+        host.setPrint({ [`${kind}Slots`]: next })
+      })
+      return row(label, input)
+    })
+    return [switchRow, ...slotRows]
+  }
+  section('Header and footer', tokens, ...bandRows('header'), ...bandRows('footer'),
     el('p', 'print-note', t('The browser also prints its own header and footer, with the file’s path, unless you turn them off in the print dialog. To make a PDF, choose « Save as PDF » there.')))
+
   // the blocs that do not print — paper only: what the screen shows is no concern
   // of this list. Taken from here to a sheet, or dropped here from one
   const tray = el('div', 'print-tray')

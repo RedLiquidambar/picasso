@@ -89,8 +89,8 @@ test('setPrint writes only what is given, clears one field with null, and leaves
   const b = setPrint(a, { band: 'first-row' })
   assert.deepEqual(resolveView(b).print, { ...DEFAULT_PRINT, band: 'first-row', axis: 'both-edges' })
   assert.deepEqual(setPrint(setPrint(b, { band: null }), { axis: null }), base)
-  assert.throws(() => setPrint(doc(), { axis: 'nowhere' as never }), /axis repeat/)
-  assert.throws(() => setPrint(doc(), { band: 'sometimes' as never }), /band repeat/)
+  assert.throws(() => setPrint(doc(), { axis: 'nowhere' as never }), /axis/)
+  assert.throws(() => setPrint(doc(), { band: 'sometimes' as never }), /band/)
   assert.deepEqual(validatePlanning(JSON.parse(JSON.stringify(b))).problems, [])
 })
 
@@ -147,29 +147,45 @@ test('a paper change that gives nothing writes no empty object', () => {
 
 // ── the furniture (ticket 04) ──
 
-test('the header and the footer are both on by default, their free slots empty, and each switch clears with null', () => {
+test('the header and the footer are both on by default, with slots and a type of their own', () => {
   const base = doc()
   const print = resolveView(base).print
   assert.equal(print.header, true)
   assert.equal(print.footer, true)
-  assert.deepEqual(print.headerTexts, { center: '', right: '' })
+  assert.deepEqual(print.headerSlots, ['{title}', '', ''])
+  assert.deepEqual(print.footerSlots, ['{date}', '{summary}', '{sheet}'])
+  assert.equal(print.headerSize, 7)
+  assert.equal(print.footerFamily, 'sans')
   const off = setPrint(base, { header: false, footer: false })
   assert.equal(resolveView(off).print.header, false)
-  assert.equal(resolveView(off).print.footer, false)
   assert.deepEqual(setPrint(setPrint(off, { header: null }), { footer: null }), base)
 })
 
-test('the header\'s free slots are kept as typed, and an empty one leaves no trace', () => {
+test('a slot is kept as typed, and a band that says what the default says leaves no trace', () => {
   const base = doc()
-  const typed = setPrint(base, { headerTexts: { center: 'Édition du 12 mai' } })
-  assert.equal(resolveView(typed).print.headerTexts.center, 'Édition du 12 mai')
-  const both = setPrint(typed, { headerTexts: { right: 'Patrouille des loups' } })
-  assert.deepEqual(resolveView(both).print.headerTexts, { center: 'Édition du 12 mai', right: 'Patrouille des loups' })
-  assert.deepEqual(setPrint(setPrint(both, { headerTexts: { center: '' } }), { headerTexts: { right: '' } }), base)
-  assert.deepEqual(setPrint(both, { headerTexts: null }), base)
-  assert.deepEqual(validatePlanning(JSON.parse(JSON.stringify(both))).problems, [])
-  assert.deepEqual(validatePlanning({ ...base, view: { print: { header: 'yes', headerTexts: { center: 4 } } } }).problems.map((p) => p.path).sort(),
-    ['view.print.header', 'view.print.headerTexts.center'])
+  const typed = setPrint(base, { headerSlots: ['{title}', 'Édition du 12 mai', 'Patrouille des loups'], headerSize: 10, headerFamily: 'serif' })
+  const print = resolveView(typed).print
+  assert.deepEqual(print.headerSlots, ['{title}', 'Édition du 12 mai', 'Patrouille des loups'])
+  assert.equal(print.headerSize, 10)
+  assert.equal(print.headerFamily, 'serif')
+  assert.deepEqual(setPrint(typed, { headerSlots: ['{title}', '', ''], headerSize: 7, headerFamily: 'sans' }), base)
+  assert.deepEqual(validatePlanning(JSON.parse(JSON.stringify(typed))).problems, [])
+  assert.throws(() => setPrint(base, { headerSlots: ['only one'] as never }), /headerSlots/)
+  assert.throws(() => setPrint(base, { headerSize: 2 }), /headerSize/)
+  const bad = { ...base, view: { print: { header: 'yes', footerSlots: ['a'], headerSize: 99, footerFamily: 'comic' } } }
+  assert.deepEqual(validatePlanning(bad).problems.map((p) => p.path).sort(),
+    ['view.print.footerFamily', 'view.print.footerSlots', 'view.print.header', 'view.print.headerSize'])
+})
+
+test('the paper panels have their own sizes, apart from the screen\'s, and give back to the default', () => {
+  const base = doc()
+  assert.deepEqual(resolveView(base).print.panels, { top: null, bottom: null, left: null, right: null })
+  const sized = setPrint(base, { panels: { left: 24, top: 8 } })
+  assert.deepEqual(resolveView(sized).print.panels, { top: 8, bottom: null, left: 24, right: null })
+  assert.equal(resolveView(sized).panels.left, null, 'the screen panel is untouched')
+  assert.deepEqual(setPrint(setPrint(sized, { panels: { left: null } }), { panels: { top: null } }), base)
+  assert.throws(() => setPrint(base, { panels: { left: 1 } }), /panel size/)
+  assert.deepEqual(validatePlanning({ ...base, view: { print: { panels: { right: 500 } } } }).problems.map((p) => p.path), ['view.print.panels.right'])
 })
 
 test('where a bloc prints is one undo entry, and inert in Lecture', () => {

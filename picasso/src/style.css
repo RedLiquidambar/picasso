@@ -1943,11 +1943,37 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 /* the blocs on a sheet lie in their panels as on the board, at the sheet's scale:
    `zoom` scales what is written in rem as well, which the board's `--u` does not
    reach; the panel is cut where the plan said it takes room, never scrolled */
-.sheet .board-blocks { zoom: var(--sheet-scale, 1); overflow: hidden; max-height: none; }
+.sheet .board-blocks {
+  zoom: var(--sheet-scale, 1);
+  position: relative;
+  overflow: hidden;
+  max-height: none;
+  /* the panel is invisible: white, no rim, no margin between it and its blocs —
+     the only gap is the one between two blocs of the same panel */
+  background: #ffffff;
+  border: 0;
+  padding: 0;
+  gap: 4px;
+}
 .sheet .board-blocks-top,
-.sheet .board-blocks-bottom { height: var(--panel-h, 6em); }
+.sheet .board-blocks-bottom { height: var(--panel-h, 76.8px); }
 .sheet .board-blocks-left,
-.sheet .board-blocks-right { max-height: none; }
+.sheet .board-blocks-right { max-height: none; min-width: 0; }
+
+/* a bloc on paper is the screen's bloc a little quieter: a hairline instead of a
+   card, a smaller title, tighter lines. The planning itself is not touched. */
+.sheet .board-block { background: #ffffff; border: 1px solid #8a857c; border-radius: 2px; padding: 3px 6px 4px; }
+.sheet .board-block-head { margin: 0 0 2px; padding-bottom: 1px; border-bottom: 1px solid #c9c4ba; }
+.sheet .board-block-title { font-size: 0.85em; letter-spacing: 0.02em; }
+.sheet .board-block-entry { line-height: 1.2; }
+
+/* the edge a panel is pulled by, in Édition: nothing until the pointer is over it */
+.print-panel-grip { position: absolute; z-index: 5; background: transparent; }
+.print-panel-grip:hover { background: color-mix(in srgb, var(--selected) 45%, transparent); }
+.print-panel-grip-left { top: 0; bottom: 0; right: 0; width: 6px; cursor: ew-resize; }
+.print-panel-grip-right { top: 0; bottom: 0; left: 0; width: 6px; cursor: ew-resize; }
+.print-panel-grip-top { left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
+.print-panel-grip-bottom { left: 0; right: 0; top: 0; height: 6px; cursor: ns-resize; }
 .sheet .board-block-head[draggable="true"] { cursor: grab; }
 .sheet .board {
   --u: calc(12.8px * var(--sheet-scale, 1));
@@ -1986,6 +2012,8 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .sheet-both-axes .board-head { grid-template-columns: var(--board-axis-width) auto var(--board-axis-width); }
 .sheet-both-axes .board-head-cols { grid-area: 1 / 2 / -1 / 3; }
 .sheet .board-corner-right { grid-area: 1 / 3 / -1 / -1; justify-self: end; border-right: 0; border-left: 1px solid var(--day-edge); }
+/* the labels of the second corner read from the left, as text does */
+.sheet .board-corner-right .board-row-label { text-align: left; }
 .sheet .board-axis-right { border-right: 0; border-left: 1px solid var(--day-edge); }
 /* a hairline round every box, so a print with no colour still parses
    (provisional, print notes 381) */
@@ -2001,17 +2029,32 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   background: var(--bg);
   font-size: var(--fs-md);
 }
-.print-go { display: block; width: 100%; margin: 0.8rem 0 0.3rem; padding: 0.4rem; font: inherit; font-weight: 600; border: 1px solid var(--day-edge); background: var(--chrome); color: var(--fg); border-radius: 4px; cursor: pointer; }
-.print-go:hover { background: var(--line); }
+.print-go { display: block; width: 100%; margin: 0.8rem 0 0.3rem; padding: 0.4rem; font-weight: 600; border-color: var(--day-edge); }
 .print-section { padding: 0.4rem 0 0.6rem; border-bottom: 1px solid var(--line); }
 .print-section-title { margin: 0 0 0.35rem; font-size: var(--fs-md); font-weight: 600; }
 .print-row { display: flex; align-items: center; gap: 0.4rem; margin: 0.2rem 0; }
 .print-row-label { flex: 1; }
 .print-check .print-row-label { flex: 1 }
-.print-number { width: 4.5rem; font: inherit; }
-.print-text { width: 9rem; font: inherit; }
-.print-fit { display: block; width: 100%; margin: 0.2rem 0; padding: 0.15rem 0.4rem; font: inherit; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 4px; cursor: pointer; }
-.print-fit-on { border-color: var(--day-edge); font-weight: 600; }
+.print-panel input[type="number"], .print-panel input[type="text"], .print-panel select {
+  font: inherit; font-size: var(--fs-sm); color: var(--fg);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0.15rem 0.35rem;
+}
+.print-panel select { max-width: 7.5rem; }
+.print-number { width: 4rem; }
+.print-number-narrow { width: 3.2rem; }
+.print-text { width: 100%; min-width: 0; flex: 1; }
+.print-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.1rem 0.8rem; }
+.print-grid .print-row { margin: 0.15rem 0; }
+.print-grid .print-number { width: 3.4rem; }
+.print-row .print-row-label { white-space: nowrap; }
+/* the app's own button: a hairline, rounded, nothing filled */
+.print-btn, .print-fit, .print-go {
+  font: inherit; font-size: var(--fs-sm); padding: 0.2rem 0.7rem; color: var(--fg); background: transparent;
+  border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+}
+.print-btn:hover:not(:disabled), .print-fit:hover:not(:disabled), .print-go:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.print-btn-on, .print-fit-on { border-color: var(--day-edge); background: color-mix(in srgb, var(--fg) 8%, transparent); font-weight: 600; }
+.print-fit { display: block; width: 100%; margin: 0.2rem 0; text-align: left; }
 .print-fit:disabled, .print-panel input:disabled, .print-panel select:disabled { opacity: 0.55; cursor: not-allowed; }
 /* the derived « échelle des jours »: the same box, plainly not the one to type into */
 .print-scale-derived { opacity: 0.55; background: transparent; border-style: dashed; cursor: not-allowed; }
@@ -2051,7 +2094,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   html, body { background: #ffffff; }
   .picasso-planning > :not(.picasso-body),
   .picasso-history,
-  .sheets-strip, .print-panel { display: none; }
+  .sheets-strip, .print-panel, .print-panel-grip { display: none; }
   .sheets-left { display: block; }
   .picasso-planning, .picasso-body, .picasso-sheets-view, .sheets-main, .picasso-sheets-scroll {
     display: block;

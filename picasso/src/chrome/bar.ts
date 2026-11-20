@@ -34,6 +34,8 @@ export interface BarHost {
   undo(): void
   redo(): void
   save(): void
+  /** Quick access: open the preview and the browser's print dialog. */
+  print(): void
 }
 
 export interface Bar {
@@ -122,7 +124,7 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   const undo = tool('undo', () => { host.undo() })
   const redo = tool('redo', () => { host.redo() })
 
-  // ── Enregistrer, and Imprimer which is not built ──
+  // ── Enregistrer, and Imprimer ──
   // The label tells the truth about what this browser can do. Rewriting the
   // open file needs the File System Access API, which Firefox and every
   // browser on iOS lack — promising "Save" there and quietly producing a copy
@@ -133,10 +135,10 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   save.title = save.ariaLabel = options.inPlace
     ? `${t('Save')} — ${t('Rewrites this file on disk')}`
     : `${t('Download a copy')} — ${t('This browser cannot rewrite the file, so saving downloads a copy')}`
-  const print = tool('print', () => { /* not built */ })
+  // open to Lecture too: a co-leader's whole job may be this one button
+  const print = tool('print', () => { host.print() })
   print.classList.add('picasso-print')
-  print.disabled = true
-  print.title = print.ariaLabel = `${t('Print')} — ${t('Not available yet')}`
+  print.title = print.ariaLabel = `${t('Print')} — ${t('Opens the preview and the print dialog')}`
 
   node.append(heading, mode, saved, undo, redo, save, print)
 

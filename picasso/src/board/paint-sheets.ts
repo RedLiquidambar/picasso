@@ -9,11 +9,11 @@
 // `print.ts`, and what is left is markup. Nothing of edit mode reaches the
 // paper (`show ≡ print`): the layout it is handed is the Lecture one.
 
-import type { ResolvedPaper } from '../model.ts'
+import type { BlockPlace, ResolvedPaper, ResolvedPrint } from '../model.ts'
 import { paperMillimetres } from '../model.ts'
 import type { BoardLayout } from './layout.ts'
 import { paintBoard } from './paint.ts'
-import { pageRule, sliceLayout } from './print.ts'
+import { PX_PER_U, bandMm, pageRule, panelSizeU, sliceLayout } from './print.ts'
 import type { PrintPlan, Sheet } from './print.ts'
 
 function el(tag: string, className: string): HTMLElement {
@@ -27,7 +27,9 @@ function el(tag: string, className: string): HTMLElement {
  *  with the margins as its padding. */
 export function paintSheets(
   layout: BoardLayout, plan: PrintPlan, paper: ResolvedPaper, furniture: (sheet: Sheet) => Furniture,
-  /** In Édition a bloc can be taken by its title and dropped on another sheet's edge or in the tray. */
+  print: ResolvedPrint,
+  /** In Édition a bloc can be taken by its title and dropped on another sheet's
+   *  edge or in the tray, and a panel pulled by its inner edge. */
   movable = false,
 ): HTMLElement {
   const root = el('div', 'sheets')
@@ -40,7 +42,7 @@ export function paintSheets(
   grid.style.setProperty('--sheet-h', `${height}mm`)
   grid.style.setProperty('--sheet-scale', String(plan.scale))
   grid.style.setProperty('--sheets-across', String(plan.across))
-  for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper, furniture(sheet), movable))
+  for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper, furniture(sheet), print, movable))
   root.append(grid)
   return root
 }
@@ -51,8 +53,14 @@ export interface Furniture {
   footer: readonly [string, string, string] | null
 }
 
-function band(kind: 'head' | 'foot', slots: readonly [string, string, string]): HTMLElement {
+const FAMILIES = { sans: 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'ui-monospace, Menlo, Consolas, monospace' }
+
+function band(kind: 'head' | 'foot', slots: readonly [string, string, string], print: ResolvedPrint): HTMLElement {
   const node = el('div', `sheet-band sheet-band-${kind}`)
+  const size = kind === 'head' ? print.headerSize : print.footerSize
+  node.style.fontSize = `${size}pt`
+  node.style.fontFamily = FAMILIES[kind === 'head' ? print.headerFamily : print.footerFamily]
+  node.style.height = `${bandMm(size)}mm`
   slots.forEach((text, i) => {
     const slot = el('span', `sheet-slot sheet-slot-${i}`)
     slot.textContent = text
@@ -61,7 +69,9 @@ function band(kind: 'head' | 'foot', slots: readonly [string, string, string]): 
   return node
 }
 
-function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, furniture: Furniture, movable: boolean): HTMLElement {
+function paintSheet(
+  layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, furniture: Furniture, print: ResolvedPrint, movable: boolean,
+): HTMLElement {
   const node = el('section', 'sheet')
   node.dataset.sheet = String(sheet.index)
   // on screen the sheets lie in the grid they form: group across, band down.
@@ -78,11 +88,12 @@ function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, fur
   const slice = sliceLayout(layout, sheet)
   const frame = paintBoard(sheet.axes === 0 ? { ...slice, axisWidth: 0 } : slice, { mode: 'show' })
   dress(frame, sheet)
+  panels(frame, sheet, print, movable)
   if (movable) for (const head of frame.querySelectorAll<HTMLElement>('.board-block-head')) head.draggable = true
   content.append(frame)
-  if (furniture.header !== null) node.append(band('head', furniture.header))
+  if (furniture.header !== null) node.append(band('head', furniture.header, print))
   node.append(content)
-  if (furniture.footer !== null) node.append(band('foot', furniture.footer))
+  if (furniture.footer !== null) node.append(band('foot', furniture.footer, print))
   return node
 }
 
@@ -108,6 +119,29 @@ function dress(frame: HTMLElement, sheet: Sheet): void {
       const twin = axis.cloneNode(true) as HTMLElement
       twin.classList.add('board-axis-right')
       body.append(twin)
+    }
+  }
+}
+
+/** A panel's room on this sheet, drawn whether or not it holds a bloc here: a
+ *  panel kept for a bloc on the first sheet is blank on the others, so the
+ *  planning stands at the same place on all of them. Sized by the document's own
+ *  paper panels, in `u`; in Édition each is pulled by its inner edge. */
+function panels(frame: HTMLElement, sheet: Sheet, print: ResolvedPrint, movable: boolean): void {
+  const places = new Set<BlockPlace>(sheet.panels)
+  for (const place of places) {
+    let area = frame.querySelector<HTMLElement>(`.board-blocks-${place}`)
+    if (area === null) {
+      area = el('div', `board-blocks board-blocks-${place} board-blocks-empty`)
+      area.dataset.place = place
+      frame.append(area)
+    }
+    const side = place === 'left' || place === 'right'
+    area.style.setProperty(side ? '--panel-w' : '--panel-h', `${panelSizeU(print, place) * PX_PER_U}px`)
+    if (movable) {
+      const grip = el('div', `print-panel-grip print-panel-grip-${place}`)
+      grip.dataset.place = place
+      area.append(grip)
     }
   }
 }

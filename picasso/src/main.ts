@@ -33,12 +33,12 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
+import { PAPER_PANEL_RANGE, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import { paintSheets } from './board/paint-sheets.ts'
-import { edgeDrop, furnitureOf, planSheets } from './board/print.ts'
+import { PX_PER_U, edgeDrop, furnitureOf, planSheets, panelSizeU } from './board/print.ts'
 import { paintPrintPanel } from './chrome/print-panel.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { CellTarget } from './board/header.ts'
@@ -123,6 +123,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     undo: () => { store.undo() },
     redo: () => { store.redo() },
     save: () => { void run() },
+    print: () => { runCommand({ kind: 'print-now' }, bar.node) },
   }, { inPlace: canWriteInPlace() })
   const messages = createMessages()
 
@@ -2368,10 +2369,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const main = el('div', 'sheets-main')
     const scroll = el('div', 'picasso-sheets-scroll')
     const date = new Date().toLocaleDateString()
+    const { summary, footer: footerSummary, warnings } = printReadout(plan, paper, t)
     const sheets = paintSheets(sheetLayout, plan, paper, (sheet) => furnitureOf(sheet, plan.sheets.length, {
-      title: store.doc.title, print, date,
+      title: store.doc.title, print, date, summary: footerSummary,
       sheetLabel: (x, y) => t('sheet {x} / {y}', { x: String(x), y: String(y) }),
-    }), store.mode === 'edit')
+    }), print, store.mode === 'edit')
     scroll.append(sheets)
     // « Échelle des jours » is in the panel, with the page controls; the screen's
     // zoom stays at the bottom right, where this app says « my screen, not my
@@ -2389,7 +2391,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
     left.append(scroll)
     main.append(left, panel)
     // what the sheets cannot show at a glance, and what is worth a warning
-    const { summary, warnings } = printReadout(plan, paper, t)
     const stripNode = el('div', 'sheets-strip')
     for (const warning of warnings) stripNode.append(el('span', 'sheets-warning', warning))
     stripNode.append(el('span', 'picasso-readout', summary))
@@ -2426,6 +2427,44 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const box = sheet.getBoundingClientRect()
       store.placeBlocOnPaper(block, edgeDrop(event.clientX - box.left, event.clientY - box.top, box.width, box.height))
     })
+    // A panel is pulled by its inner edge, on any sheet: every sheet's panel of that
+    // place follows the hand, and the size is written once, on the drop (notes 305)
+    scroll.addEventListener('pointerdown', (event) => {
+      const grip = event.target instanceof Element ? event.target.closest<HTMLElement>('.print-panel-grip') : null
+      if (grip === null || event.button !== 0 || store.mode !== 'edit') return
+      event.preventDefault()
+      const place = grip.dataset.place as BlockPlace
+      const area = grip.closest<HTMLElement>('.board-blocks')
+      if (area === null) return
+      const side = place === 'left' || place === 'right'
+      const was = panelSizeU(print, place)
+      const rect = area.getBoundingClientRect()
+      // what one board unit is on screen right now, zoom and scale included
+      const perU = (side ? rect.width : rect.height) / was
+      if (!(perU > 0)) return
+      const origin = side ? event.clientX : event.clientY
+      // growing is toward the planning: right of a left panel, left of a right one
+      const sign = place === 'left' || place === 'top' ? 1 : -1
+      let size = was
+      const areas = scroll.querySelectorAll<HTMLElement>(`.board-blocks[data-place="${place}"]`)
+      const move = (e: PointerEvent): void => {
+        const raw = was + (sign * ((side ? e.clientX : e.clientY) - origin)) / perU
+        size = Math.min(PAPER_PANEL_RANGE.max, Math.max(PAPER_PANEL_RANGE.min, Math.round(raw * 2) / 2))
+        for (const a of areas) a.style.setProperty(side ? '--panel-w' : '--panel-h', `${size * PX_PER_U}px`)
+      }
+      const stop = (commit: boolean): void => {
+        document.removeEventListener('pointermove', move)
+        document.removeEventListener('pointerup', up)
+        document.removeEventListener('pointercancel', cancel)
+        if (commit && size !== was) store.setPrint({ panels: { [place]: size } })
+        else for (const a of areas) a.style.setProperty(side ? '--panel-w' : '--panel-h', `${was * PX_PER_U}px`)
+      }
+      const up = (): void => { stop(true) }
+      const cancel = (): void => { stop(false) }
+      document.addEventListener('pointermove', move)
+      document.addEventListener('pointerup', up)
+      document.addEventListener('pointercancel', cancel)
+    })
     // the right-click: what is under the pointer decides the menu (notes 372)
     scroll.addEventListener('contextmenu', (event) => { sheetMenu(event, plan.scale * 100) })
     // The screen zoom — what the leader SEES, never what prints: by default the
@@ -2433,9 +2472,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the strip's zoom replaces that until « Fit » gives it back. On screen
     // only: the print ignores it.
     const grid = sheets.querySelector<HTMLElement>('.sheets-grid')!
-    const zoomOutBtn = el('button', 'picasso-zoom-step', '−') as HTMLButtonElement
-    const zoomInBtn = el('button', 'picasso-zoom-step', '+') as HTMLButtonElement
-    const fitBtn = el('button', 'picasso-zoom-step', t('Fit')) as HTMLButtonElement
+    const zoomOutBtn = el('button', 'print-btn', '−') as HTMLButtonElement
+    const zoomInBtn = el('button', 'print-btn', '+') as HTMLButtonElement
+    const fitBtn = el('button', 'print-btn', t('Fit')) as HTMLButtonElement
     const range = document.createElement('input')
     range.type = 'range'
     range.min = String(ZOOM_MIN)
@@ -2486,7 +2525,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       requestAnimationFrame(() => { restoring = false })
       range.value = String(Math.round(next * 100))
       value.textContent = `${Math.round(next * 100)} %`
-      fitBtn.classList.toggle('picasso-cmd-on', sheetZoom === null)
+      fitBtn.classList.toggle('print-btn-on', sheetZoom === null)
     }
     const zoomTo = (percent: number): void => { sheetZoom = Math.min(Math.max(Math.round(percent), ZOOM_MIN), ZOOM_MAX); apply() }
     zoomOutBtn.addEventListener('click', () => { zoomTo(shown * 100 - 10) })
