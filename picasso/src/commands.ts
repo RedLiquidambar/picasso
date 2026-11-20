@@ -25,7 +25,7 @@ export type GroupId = (typeof GROUP_IDS)[number]
 export type IconName =
   | 'new' | 'save' | 'save-as' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
   | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'blocks' | 'scale'
-  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'page' | 'fit-hours' | 'fit-days' | 'orientation' | 'help' | 'keyboard' | 'info' | 'palette'
+  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'header' | 'footer' | 'fit-hours' | 'fit-days' | 'orientation' | 'help' | 'keyboard' | 'info' | 'palette'
 
 /** What running a command asks of the shell. One kind per command, so the
  *  shell's dispatch is a switch the compiler checks for completeness. */
@@ -36,7 +36,7 @@ export type CommandAction =
   | { kind: 'tracks-dialog' } | { kind: 'header-fields' }
   | { kind: 'blocks' } | { kind: 'background' } | { kind: 'time-scale' } | { kind: 'row-height' }
   | { kind: 'axis-width' } | { kind: 'date-format' } | { kind: 'theme' }
-  | { kind: 'print' } | { kind: 'page-setup' }
+  | { kind: 'print' } | { kind: 'header' } | { kind: 'footer' }
   | { kind: 'fit-hours' } | { kind: 'fit-days' } | { kind: 'orientation' }
   | { kind: 'help' } | { kind: 'shortcuts' } | { kind: 'about' }
 
@@ -85,6 +85,8 @@ export interface CommandState {
   fitHours?: boolean
   fitDays?: boolean
   landscape?: boolean
+  header?: boolean
+  footer?: boolean
 }
 
 const NOT_YET = 'Not available yet'
@@ -95,7 +97,7 @@ const LEAVE_PREVIEW = 'Leave the preview first'
 /** What stays live while the sheets are on screen: the file, the theme, the
  *  way out and the help. Everything else acts on the board that is not there. */
 const IN_PREVIEW: ReadonlySet<CommandId> = new Set<CommandId>([
-  'new-planning', 'save', 'save-as', 'theme', 'print', 'page-setup', 'help', 'shortcuts', 'about',
+  'new-planning', 'save', 'save-as', 'theme', 'print', 'header', 'footer', 'help', 'shortcuts', 'about',
   'fit-hours', 'fit-days', 'orientation',
 ])
 
@@ -166,7 +168,8 @@ export function commandGroups(state: CommandState): CommandGroup[] {
         toggle(live('fit-hours', 'All hours on one sheet', 'fit-hours', 'small', edit), state.fitHours),
         toggle(live('fit-days', 'All days on one sheet', 'fit-days', 'small', edit), state.fitDays),
         toggle(live('orientation', 'Orientation', 'orientation', 'small', edit), state.landscape),
-        dead('page-setup', 'Page setup…', 'page', 'small'),
+        toggle(live('header', 'Header', 'header', 'small', edit), state.header),
+        toggle(live('footer', 'Footer', 'footer', 'small', edit), state.footer),
       ],
     },
     {

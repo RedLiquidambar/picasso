@@ -10,8 +10,8 @@
 // DOCUMENT's own words (a Category's name), marked `literal` because a
 // translation of a name someone typed would be a bug.
 
-import { DATE_FORMATS, ROW_HEIGHT_RANGE, SLOT_CHOICES, WIDTH_RANGE, blocksInOrder, resolveView } from './model.ts'
-import type { DateFormat, FieldType, PlanningDoc, ViewBlock } from './model.ts'
+import { AXIS_REPEATS, BAND_REPEATS, DATE_FORMATS, ORIENTATIONS, PAPER_SIZES, ROW_HEIGHT_RANGE, SCALE_RANGE, SLOT_CHOICES, WIDTH_RANGE, blocksInOrder, resolveView } from './model.ts'
+import type { AxisRepeat, BandRepeat, DateFormat, FieldType, Orientation, PaperSize, PlanningDoc, PrintOn, ViewBlock } from './model.ts'
 import { DEFAULT_ROW_HEIGHT_EM, pointsOfEm } from './board/units.ts'
 
 /** What choosing an item does. The shell turns each into a store call; the
@@ -51,7 +51,15 @@ export type MenuAction =
   /** A number the board's shape is set by, in the unit its menu row shows:
    *  minutes, points or characters. The component fills `value` in from what
    *  was typed; the template carries the current one. */
-  | { kind: 'setting'; setting: 'slot' | 'rowHeight' | 'trackWidth' | 'axisWidth'; trackId?: string; value: number }
+  | { kind: 'setting'; setting: 'slot' | 'rowHeight' | 'trackWidth' | 'axisWidth' | 'printScale'; trackId?: string; value: number }
+  /** The aperçu's menus (print notes 372): the paper, the fits, where a bloc
+   *  prints and what repeats. Each is a radio or a toggle, so the menu closes
+   *  on a pick. */
+  | { kind: 'paper'; orientation?: Orientation; size?: PaperSize }
+  | { kind: 'print-fit'; fit: 'hours' | 'days'; on: boolean }
+  | { kind: 'bloc-print'; block: ViewBlock; printOn: PrintOn }
+  | { kind: 'print-band'; band: BandRepeat }
+  | { kind: 'print-axis'; axis: AxisRepeat }
 
 export interface MenuLeaf {
   type: 'item'
@@ -118,6 +126,7 @@ export interface MenuTarget {
   /** An activity's box, a slot of empty grid, the time axis, or a Track's
    *  header cell (notes 245), or the header's corner over the time axis. */
   pointing: 'activity' | 'slot' | 'axis' | 'track' | 'corner' | 'camp'
+    | 'sheet' | 'sheet-grid' | 'sheet-bloc' | 'sheet-band' | 'sheet-axis'
   /** For `track`: which Track, and (with `corner`) its width as drawn now in characters —
    *  measured by the shell, since the default is the stylesheet's and the
    *  document does not know it. */
@@ -127,6 +136,12 @@ export interface MenuTarget {
   fieldId?: string
   /** For `track`: the Day the pointer is over, whose Tracks the menu lists. */
   dayId?: string
+  /** For `sheet-grid`: the scale the sheets print at now, in percent — which
+   *  only the shell knows (it measures the `ch`), and what a fit state's greyed
+   *  field shows. */
+  derivedScale?: number
+  /** For `sheet-bloc`: which bloc was pointed at. */
+  block?: ViewBlock
   /** Whether the clipboard holds anything. */
   canPaste: boolean
 }
@@ -145,6 +160,7 @@ const leaf = (label: string, action: MenuAction, disabled = false): MenuLeaf =>
  * day` for one on a Track. Everything else that can apply to many does.
  */
 export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
+  if (target.pointing.startsWith('sheet')) return sheetMenu(doc, target)
   if (target.pointing === 'axis') return axisMenu(doc)
   if (target.pointing === 'track') return trackMenu(doc, target)
   if (target.pointing === 'corner') return cornerMenu(doc, target)
@@ -370,4 +386,63 @@ export function blocksMenu(doc: PlanningDoc): MenuItem[] {
       mark: shown ? 'all' : 'none', keepOpen: true,
     }
   })
+}
+
+const ORIENTATION_NAMES: Record<Orientation, string> = { landscape: 'Landscape', portrait: 'Portrait' }
+const PRINT_ON_NAMES: Record<PrintOn, string> = {
+  'every-page': 'On every sheet', 'first-page': 'On the first sheet only', none: 'Remove from the paper',
+}
+const BAND_NAMES: Record<BandRepeat, string> = { 'every-row': 'On every row of sheets', 'first-row': 'At the top of the day only' }
+const AXIS_NAMES: Record<AxisRepeat, string> = {
+  'every-sheet': 'On every sheet', 'first-sheet': 'On the first sheet of a row only', 'both-edges': 'On both edges of every sheet',
+}
+
+/** The aperçu's menus, all from this one function (print notes 372): what a
+ *  right-click on a sheet offers is the paper's orientation and size anywhere,
+ *  and in front of them what the thing pointed at is about — the grid's scale
+ *  and fits, a bloc's place on paper, the band's repeat, the axis's. Every
+ *  choice is a radio or a toggle, so the menu closes on a pick. */
+function sheetMenu(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
+  const { paper, print } = resolveView(doc)
+  const sheet: MenuItem[] = [
+    {
+      type: 'submenu', label: 'Orientation', disabled: false,
+      items: ORIENTATIONS.map((o): MenuLeaf => ({ ...leaf(ORIENTATION_NAMES[o], { kind: 'paper', orientation: o }), checked: paper.orientation === o })),
+    },
+    {
+      type: 'submenu', label: 'Paper size', disabled: false,
+      items: PAPER_SIZES.map((size): MenuLeaf => ({ ...leaf(size, { kind: 'paper', size }), literal: true, checked: paper.size === size })),
+    },
+  ]
+  const radio = <T extends string>(values: readonly T[], names: Record<T, string>, current: T, action: (v: T) => MenuAction): MenuItem[] =>
+    values.map((v): MenuLeaf => ({ ...leaf(names[v], action(v)), checked: current === v }))
+  let own: MenuItem[] = []
+  switch (target.pointing) {
+    case 'sheet-grid': {
+      const manual = !print.fitHours && !print.fitDays
+      const value = Math.round(print.scale)
+      own = [
+        // typed only when neither fit is on: otherwise it is a readout, not a cause
+        {
+          type: 'field', label: 'Scale of the days', unit: '%', whole: true, disabled: !manual,
+          value: manual ? value : Math.round(target.derivedScale ?? print.scale), min: SCALE_RANGE.min, max: SCALE_RANGE.max,
+          action: { kind: 'setting', setting: 'printScale', value },
+        },
+        { ...leaf('All hours on one sheet', { kind: 'print-fit', fit: 'hours', on: !print.fitHours }), mark: print.fitHours ? 'all' : 'none' },
+        { ...leaf('All days on one sheet', { kind: 'print-fit', fit: 'days', on: !print.fitDays }), mark: print.fitDays ? 'all' : 'none' },
+      ]
+      break
+    }
+    case 'sheet-bloc': {
+      const block = target.block
+      if (block !== undefined && block in BLOCK_NAMES) {
+        own = radio(['every-page', 'first-page', 'none'] as const, PRINT_ON_NAMES, resolveView(doc).blocks[block].printOn, (printOn) => ({ kind: 'bloc-print', block, printOn }))
+      }
+      break
+    }
+    case 'sheet-band': own = radio(BAND_REPEATS, BAND_NAMES, print.band, (band) => ({ kind: 'print-band', band })); break
+    case 'sheet-axis': own = radio(AXIS_REPEATS, AXIS_NAMES, print.axis, (axis) => ({ kind: 'print-axis', axis })); break
+    default: break
+  }
+  return own.length === 0 ? sheet : [...own, rule(), ...sheet]
 }

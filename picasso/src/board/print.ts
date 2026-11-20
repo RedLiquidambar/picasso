@@ -86,12 +86,40 @@ export function extentOf(layout: BoardLayout, chInU: number) {
   return { axis, days, rowU, header }
 }
 
-/** The area a sheet prints on, in millimetres: the paper less its margins. */
-export function printableMm(paper: ResolvedPaper): { width: number; height: number } {
+/** The height of one running band — the header or the footer — inside the
+ *  margins, in millimetres. */
+export const FURNITURE_MM = 6
+
+/** The area a sheet prints the PICASSO on, in millimetres: the paper less its
+ *  margins and less the header and the footer when they are drawn. */
+export function printableMm(
+  paper: ResolvedPaper, furniture: { header: boolean; footer: boolean } = { header: false, footer: false },
+): { width: number; height: number } {
   const { width, height } = paperMillimetres(paper)
+  const bands = (furniture.header ? FURNITURE_MM : 0) + (furniture.footer ? FURNITURE_MM : 0)
   return {
     width: Math.max(1, width - paper.margins.left - paper.margins.right),
-    height: Math.max(1, height - paper.margins.top - paper.margins.bottom),
+    height: Math.max(1, height - paper.margins.top - paper.margins.bottom - bands),
+  }
+}
+
+/** What the running bands say on one sheet, left to right: the header's camp
+ *  title and its two free texts, the footer's date of printing, nothing, and
+ *  « feuille x / y ». A band that is switched off is null. Pure: the date and
+ *  the wording of « feuille » are handed in (print notes 374). */
+export function furnitureOf(
+  sheet: Pick<Sheet, 'index'>, total: number,
+  context: {
+    title: string
+    print: Pick<ResolvedPrint, 'header' | 'footer' | 'headerTexts'>
+    date: string
+    sheetLabel: (x: number, y: number) => string
+  },
+): { header: [string, string, string] | null; footer: [string, string, string] | null } {
+  const { print } = context
+  return {
+    header: print.header ? [context.title, print.headerTexts.center, print.headerTexts.right] : null,
+    footer: print.footer ? [context.date, '', context.sheetLabel(sheet.index + 1, total)] : null,
   }
 }
 
@@ -124,7 +152,7 @@ const axesOf = (axis: ResolvedPrint['axis'], group: number): 0 | 1 | 2 =>
  */
 export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: number, settings: ResolvedPrint): PrintPlan {
   const e = extentOf(layout, chInU)
-  const area = printableMm(paper)
+  const area = printableMm(paper, settings)
   const rows = Math.max(1, Math.ceil(layout.spanMinutes / layout.slotMinutes))
   // The four states of the two fit icons (print notes 363). « Hours » is the
   // camp's hours, the same on every Day; « days » is every Day of the camp, on

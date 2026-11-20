@@ -289,3 +289,43 @@ test('a fit never asks for a scale outside the typed range', () => {
   const tiny = plan(camp(1, ['A'], '2026-07-06'), fits(true, true))
   assert.ok(tiny.scale <= 4 && tiny.scale >= 0.1)
 })
+
+// ── the furniture (ticket 04) ──
+
+import { FURNITURE_MM, furnitureOf, printableMm } from '../src/board/print.ts'
+
+test('a running band takes its height from the printable area, only while it is drawn', () => {
+  const none = printableMm(DEFAULT_PAPER)
+  assert.equal(printableMm(DEFAULT_PAPER, { header: true, footer: false }).height, none.height - FURNITURE_MM)
+  assert.equal(printableMm(DEFAULT_PAPER, { header: true, footer: true }).height, none.height - 2 * FURNITURE_MM)
+  assert.equal(printableMm(DEFAULT_PAPER, { header: true, footer: true }).width, none.width)
+})
+
+test('the furniture lowers the scale a hours-fit finds, and switching it off gives it back', () => {
+  const doc = camp(3, names(3), '2026-07-06')
+  const withBands = plan(doc, { fitHours: true, header: true, footer: true })
+  const without = plan(doc, { fitHours: true, header: false, footer: false })
+  assert.ok(withBands.scale < without.scale)
+})
+
+test('the header says the camp, then two free texts; the footer the date, nothing, then the sheet', () => {
+  const context = {
+    title: 'Camp des loups', date: '12/05/2027', sheetLabel: (x: number, y: number) => `sheet ${x} / ${y}`,
+    print: { header: true, footer: true, headerTexts: { center: 'Édition 2', right: '' } },
+  }
+  assert.deepEqual(furnitureOf({ index: 1 }, 8, context), {
+    header: ['Camp des loups', 'Édition 2', ''],
+    footer: ['12/05/2027', '', 'sheet 2 / 8'],
+  })
+})
+
+test('a band switched off is null, and the other is untouched', () => {
+  const context = {
+    title: 'C', date: 'd', sheetLabel: () => 'x',
+    print: { header: false, footer: true, headerTexts: { center: '', right: '' } },
+  }
+  const got = furnitureOf({ index: 0 }, 1, context)
+  assert.equal(got.header, null)
+  assert.notEqual(got.footer, null)
+  assert.equal(furnitureOf({ index: 0 }, 1, { ...context, print: { ...context.print, footer: false } }).footer, null)
+})

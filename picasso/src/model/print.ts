@@ -31,6 +31,12 @@ export interface PrintSettings {
    *  width (the two fit icons). Absent = hours fit, days free. */
   fitHours?: boolean
   fitDays?: boolean
+  /** The running header and footer: each switchable, both on by default. The
+   *  header's first slot is the camp's title and the footer's are the date of
+   *  printing and « feuille x / y »; only the header's other two are free text. */
+  header?: boolean
+  footer?: boolean
+  headerTexts?: { center?: string; right?: string }
 }
 
 export interface ResolvedPrint {
@@ -40,9 +46,12 @@ export interface ResolvedPrint {
   scale: number
   fitHours: boolean
   fitDays: boolean
+  header: boolean
+  footer: boolean
+  headerTexts: { center: string; right: string }
 }
 
-export const DEFAULT_PRINT: ResolvedPrint = { band: 'every-row', axis: 'every-sheet', scale: 100, fitHours: true, fitDays: false }
+export const DEFAULT_PRINT: ResolvedPrint = { band: 'every-row', axis: 'every-sheet', scale: 100, fitHours: true, fitDays: false, header: true, footer: true, headerTexts: { center: '', right: '' } }
 
 /** The settings the document declares, field by field: a value out of its set
  *  (the validator reports it) reads as that field's default. */
@@ -54,13 +63,19 @@ export function resolvePrint(doc: PlanningDoc): ResolvedPrint {
     scale: isScale(own?.scale) ? own!.scale! : DEFAULT_PRINT.scale,
     fitHours: typeof own?.fitHours === 'boolean' ? own.fitHours : DEFAULT_PRINT.fitHours,
     fitDays: typeof own?.fitDays === 'boolean' ? own.fitDays : DEFAULT_PRINT.fitDays,
+    header: typeof own?.header === 'boolean' ? own.header : DEFAULT_PRINT.header,
+    footer: typeof own?.footer === 'boolean' ? own.footer : DEFAULT_PRINT.footer,
+    headerTexts: {
+      center: typeof own?.headerTexts?.center === 'string' ? own.headerTexts.center : '',
+      right: typeof own?.headerTexts?.right === 'string' ? own.headerTexts.right : '',
+    },
   }
 }
 
 /** Change any of the settings — or give them all back to the default with
  *  null, leaving no trace in the file. A field set to null is given back on its
  *  own. Pure. */
-export function setPrint(doc: PlanningDoc, change: { [K in keyof PrintSettings]?: PrintSettings[K] | null } | null): PlanningDoc {
+export function setPrint(doc: PlanningDoc, change: { [K in Exclude<keyof PrintSettings, 'headerTexts'>]?: PrintSettings[K] | null } & { headerTexts?: { center?: string; right?: string } | null } | null): PlanningDoc {
   const view: Record<string, unknown> = { ...(doc.view ?? {}) }
   if (change === null) delete view.print
   else {
@@ -73,15 +88,30 @@ export function setPrint(doc: PlanningDoc, change: { [K in keyof PrintSettings]?
     if (change.scale != null && !isScale(change.scale)) {
       throw new Error(`picasso model: scale ${JSON.stringify(change.scale)} is not a percentage from ${SCALE_RANGE.min} to ${SCALE_RANGE.max}`)
     }
-    for (const key of ['fitHours', 'fitDays'] as const) {
+    for (const key of ['fitHours', 'fitDays', 'header', 'footer'] as const) {
       if (change[key] != null && typeof change[key] !== 'boolean') {
         throw new Error(`picasso model: ${key} ${JSON.stringify(change[key])} is not true or false`)
       }
     }
     const print: Record<string, unknown> = { ...((view.print ?? {}) as PrintSettings) }
-    for (const key of ['band', 'axis', 'scale', 'fitHours', 'fitDays'] as const) {
+    for (const key of ['band', 'axis', 'scale', 'fitHours', 'fitDays', 'header', 'footer'] as const) {
       if (change[key] === null) delete print[key]
       else if (change[key] !== undefined) print[key] = change[key]
+    }
+    // the two free slots: a text is kept as typed, an empty one is the default
+    // and leaves no trace
+    if (change.headerTexts === null) delete print.headerTexts
+    else if (change.headerTexts !== undefined) {
+      const texts: Record<string, string> = { ...((print.headerTexts ?? {}) as Record<string, string>) }
+      for (const slot of ['center', 'right'] as const) {
+        const text = change.headerTexts[slot]
+        if (text === undefined) continue
+        if (typeof text !== 'string') throw new Error(`picasso model: header text ${slot} is not a string`)
+        if (text === '') delete texts[slot]
+        else texts[slot] = text
+      }
+      if (Object.keys(texts).length === 0) delete print.headerTexts
+      else print.headerTexts = texts
     }
     if (Object.keys(print).length === 0) delete view.print
     else view.print = print

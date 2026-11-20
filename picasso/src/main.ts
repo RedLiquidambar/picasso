@@ -33,12 +33,13 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { DEFAULT_PRINT, SCALE_RANGE, panelRange, resolveView, setActivityCategory } from './model.ts'
+import { panelRange, resolveView, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
 import { markSelection, paintBoard } from './board/paint.ts'
 import { paintSheets } from './board/paint-sheets.ts'
-import { planSheets } from './board/print.ts'
+import { furnitureOf, planSheets } from './board/print.ts'
+import { paintPrintPanel } from './chrome/print-panel.ts'
 import type { BoardLayout, BoardMetrics, BoardPoint } from './board/layout.ts'
 import type { CellTarget } from './board/header.ts'
 import type { CellSession } from './cell.ts'
@@ -132,6 +133,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       return {
         mode: store.mode, selected: store.selection.ids.length, previewing,
         fitHours: print.fitHours, fitDays: print.fitDays, landscape: paper.orientation === 'landscape',
+        header: print.header, footer: print.footer,
       }
     },
     wired: (action) => WIRED.has(action.kind),
@@ -870,7 +872,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       say: (item) => 'literal' in item && item.literal === true ? item.label : t(item.label),
       onClose: () => { store.endMenu() },
       onPick: (action) => {
-        if (action.kind === 'setting') store.setShape(action.setting, action.value, action.trackId)
+        if (action.kind === 'setting' && action.setting !== 'printScale') store.setShape(action.setting, action.value, action.trackId)
         else if (action.kind === 'track-visibility') {
           store.setTrackHidden(action.trackId, action.dayId, action.hidden)
           // a toggle keeps the menu open, its marks following
@@ -1158,6 +1160,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'delete': store.deleteSelection(); break
       case 'create': store.createHere(spot); break
       case 'help': case 'setting': break
+      default: break
     }
   }
 
@@ -2347,47 +2350,38 @@ function planningView(doc: PlanningDoc): HTMLElement {
   }
 
   /** The sheets for the document as it is now, in their frame: a scroller with
-   *  the sheets fitted to its width, over the strip that says what they are. */
+   *  the sheets fitted to its width, the panel of print settings beside it, and
+   *  the strip that says what the sheets are underneath. */
   function paintPreview(): HTMLElement {
     const sheetLayout = layoutBoard(store.doc, { ...viewOptions(), mode: 'show' })
     const { paper, print } = resolveView(store.doc)
     const plan = planSheets(sheetLayout, paper, chInU(), print)
     const frame = el('div', 'picasso-sheets-view')
+    const main = el('div', 'sheets-main')
     const scroll = el('div', 'picasso-sheets-scroll')
-    const sheets = paintSheets(sheetLayout, plan, paper)
+    const date = new Date().toLocaleDateString()
+    const sheets = paintSheets(sheetLayout, plan, paper, (sheet) => furnitureOf(sheet, plan.sheets.length, {
+      title: store.doc.title, print, date,
+      sheetLabel: (x, y) => t('sheet {x} / {y}', { x: String(x), y: String(y) }),
+    }))
     scroll.append(sheets)
-    // « Échelle des jours »: a cause in the one state where neither fit is on,
-    // an effect in the three others — greyed, showing the derived percentage —
-    // so nobody types into it and watches it snap back (print notes 364)
-    const controls = el('div', 'sheets-controls')
-    const field = document.createElement('input')
-    field.type = 'number'
-    field.min = String(SCALE_RANGE.min)
-    field.max = String(SCALE_RANGE.max)
-    field.step = '5'
-    field.className = 'sheets-scale'
-    field.value = String(Math.round(plan.scale * 100))
-    const typed = plan.source === 'manual'
-    const editing = store.mode === 'edit'
-    field.disabled = !typed || !editing
-    field.classList.toggle('sheets-scale-derived', !typed)
-    field.title = !typed ? t('Worked out from the sheet: turn off a fit to set it by hand')
-      : !editing ? t('Switch to edit mode to change this planning') : ''
-    field.addEventListener('change', () => {
-      const percent = Number(field.value)
-      if (Number.isFinite(percent) && percent >= SCALE_RANGE.min && percent <= SCALE_RANGE.max) store.setPrint({ scale: percent === DEFAULT_PRINT.scale ? null : percent })
-      else field.value = String(Math.round(plan.scale * 100))
+    // « Échelle des jours » is in the panel, with the page controls; the screen's
+    // zoom stays at the bottom right, where this app says « my screen, not my
+    // document » (print notes 355)
+    const panel = paintPrintPanel({
+      paper, print, percent: plan.scale * 100, scaleTyped: plan.source === 'manual', editing: store.mode === 'edit',
+      setPaper: (change) => { store.setPaper(change) },
+      setPrint: (change) => { store.setPrint(change) },
     })
-    const label = el('label', 'sheets-scale-label', t('Scale of the days'))
-    label.append(field, ' %')
-    controls.append(label)
-    // what the sheets cannot show at a glance, in the strip where this app says
-    // « my screen, not my document » — and what is worth a warning
+    main.append(scroll, panel)
+    // what the sheets cannot show at a glance, and what is worth a warning
     const { summary, warnings } = printReadout(plan, paper, t)
     const stripNode = el('div', 'sheets-strip')
     for (const warning of warnings) stripNode.append(el('span', 'sheets-warning', warning))
     stripNode.append(el('span', 'picasso-readout', summary))
-    frame.append(controls, scroll, stripNode)
+    frame.append(main, stripNode)
+    // the right-click: what is under the pointer decides the menu (notes 372)
+    scroll.addEventListener('contextmenu', (event) => { sheetMenu(event, plan.scale * 100) })
     // shrunk to fit the window, on screen only: the print ignores it
     const grid = sheets.querySelector<HTMLElement>('.sheets-grid')!
     const fit = (): void => {
@@ -2403,10 +2397,58 @@ function planningView(doc: PlanningDoc): HTMLElement {
     return frame
   }
 
+  /** The menu of a right-click on the sheets, from the one `menuFor`: what was
+   *  pointed at says which. In Lecture there is none — the settings are the
+   *  author's — and the browser's own menu stays. */
+  function sheetMenu(event: MouseEvent, derivedScale: number): void {
+    if (store.mode !== 'edit') return
+    const at = event.target instanceof Element ? event.target : null
+    if (at === null || at.closest('.sheet') === null) return
+    event.preventDefault()
+    menu?.close()
+    const block = at.closest<HTMLElement>('.board-block')?.dataset.bloc as ViewBlock | undefined
+    const pointing = block !== undefined ? 'sheet-bloc'
+      : at.closest('.board-axis') !== null ? 'sheet-axis'
+      : at.closest('.board-head') !== null ? 'sheet-band'
+      : at.closest('.board-cols') !== null ? 'sheet-grid' : 'sheet'
+    const items = menuFor(store.doc, {
+      selected: [], pointing, canPaste: false, derivedScale, ...(block === undefined ? {} : { block }),
+    })
+    // each pick is its own undo entry, and none keeps the menu open
+    menu = showMenu(items, { x: event.clientX, y: event.clientY }, {
+      say: (item) => 'literal' in item && item.literal === true ? item.label : t(item.label),
+      onPick: doPrintAction,
+    })
+  }
+
+  function doPrintAction(action: MenuAction): void {
+    switch (action.kind) {
+      case 'paper': store.setPaper({ ...(action.orientation === undefined ? {} : { orientation: action.orientation }), ...(action.size === undefined ? {} : { size: action.size }) }); break
+      case 'print-fit':
+        if (action.fit === 'hours') store.setPrint({ fitHours: action.on ? null : false })
+        else store.setPrint({ fitDays: action.on ? true : null })
+        break
+      case 'bloc-print': store.setBlockPrint(action.block, action.printOn); break
+      case 'print-band': store.setPrint({ band: action.band === 'every-row' ? null : action.band }); break
+      case 'print-axis': store.setPrint({ axis: action.axis === 'every-sheet' ? null : action.axis }); break
+      case 'setting': if (action.setting === 'printScale') store.setPrint({ scale: action.value === 100 ? null : action.value }); break
+      default: break
+    }
+  }
+
   function showSheets(): void {
     const next = paintPreview()
     const was = sheetsNode ?? board
+    // a change made in the panel repaints the sheets: the leader stays where they were
+    const before = was.querySelector<HTMLElement>('.picasso-sheets-scroll')
+    const panelBefore = was.querySelector<HTMLElement>('.print-panel')
     was.replaceWith(next)
+    if (before !== null) {
+      const after = next.querySelector<HTMLElement>('.picasso-sheets-scroll')!
+      after.scrollLeft = before.scrollLeft
+      after.scrollTop = before.scrollTop
+    }
+    if (panelBefore !== null) next.querySelector<HTMLElement>('.print-panel')!.scrollTop = panelBefore.scrollTop
     sheetsNode = next
     sheetsOf = store.doc
     sheetsMode = store.mode
@@ -2465,6 +2507,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'print': if (previewing) leavePreview(); else enterPreview(); break
       case 'fit-hours': { const p = resolveView(store.doc).print; store.setPrint({ fitHours: p.fitHours ? false : null }); break }
       case 'fit-days': { const p = resolveView(store.doc).print; store.setPrint({ fitDays: p.fitDays ? null : true }); break }
+      case 'header': store.setPrint({ header: resolveView(store.doc).print.header ? false : null }); break
+      case 'footer': store.setPrint({ footer: resolveView(store.doc).print.footer ? false : null }); break
       case 'orientation': store.setPaper({ orientation: resolveView(store.doc).paper.orientation === 'landscape' ? 'portrait' : 'landscape' }); break
       default: break
     }
@@ -2525,7 +2569,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

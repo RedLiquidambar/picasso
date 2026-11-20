@@ -53,7 +53,7 @@ import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat, setResponsibleCounts } from './model.ts'
 import type { DateFormat } from './model.ts'
 import { hoursProblem, placeBloc, setBackground, setPaper, setPrint, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
-import type { BlockPlace, HoursProblem, ViewBlock } from './model.ts'
+import type { BlockPlace, HoursProblem, PrintOn, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
 import { describeStep } from './steps.ts'
@@ -166,6 +166,8 @@ export interface EditorStore {
   setPanelSize(place: BlockPlace, size: number | null): boolean
   /** The planning's background colour (`#rrggbb`, null = white), one undo entry. */
   setBackground(color: string | null): boolean
+  /** Where a bloc prints (« retirer du papier » is `none`), as one undo entry. */
+  setBlockPrint(block: ViewBlock, printOn: PrintOn): boolean
   /** The paper — size, orientation, margins — as one undo entry; null gives it
    *  all back to the default. In Lecture nothing changes (print notes 357). */
   setPaper(change: Parameters<typeof setPaper>[1]): boolean
@@ -838,6 +840,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     setBackground(color) {
       if (!canEdit()) return false
       return commitChange(() => setBackground(current, color)) === 'changed'
+    },
+    setBlockPrint(block, printOn) {
+      if (!canEdit()) return false
+      return commitChange(() => setBlockView(current, block, { printOn })) === 'changed'
     },
     setPaper(change) {
       if (!canEdit()) return false

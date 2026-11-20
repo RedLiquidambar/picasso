@@ -144,3 +144,40 @@ test('a paper change that gives nothing writes no empty object', () => {
   assert.deepEqual(setPaper(base, {}), base)
   assert.deepEqual(setPaper(base, { margins: {} }), base)
 })
+
+// ── the furniture (ticket 04) ──
+
+test('the header and the footer are both on by default, their free slots empty, and each switch clears with null', () => {
+  const base = doc()
+  const print = resolveView(base).print
+  assert.equal(print.header, true)
+  assert.equal(print.footer, true)
+  assert.deepEqual(print.headerTexts, { center: '', right: '' })
+  const off = setPrint(base, { header: false, footer: false })
+  assert.equal(resolveView(off).print.header, false)
+  assert.equal(resolveView(off).print.footer, false)
+  assert.deepEqual(setPrint(setPrint(off, { header: null }), { footer: null }), base)
+})
+
+test('the header\'s free slots are kept as typed, and an empty one leaves no trace', () => {
+  const base = doc()
+  const typed = setPrint(base, { headerTexts: { center: 'Édition du 12 mai' } })
+  assert.equal(resolveView(typed).print.headerTexts.center, 'Édition du 12 mai')
+  const both = setPrint(typed, { headerTexts: { right: 'Patrouille des loups' } })
+  assert.deepEqual(resolveView(both).print.headerTexts, { center: 'Édition du 12 mai', right: 'Patrouille des loups' })
+  assert.deepEqual(setPrint(setPrint(both, { headerTexts: { center: '' } }), { headerTexts: { right: '' } }), base)
+  assert.deepEqual(setPrint(both, { headerTexts: null }), base)
+  assert.deepEqual(validatePlanning(JSON.parse(JSON.stringify(both))).problems, [])
+  assert.deepEqual(validatePlanning({ ...base, view: { print: { header: 'yes', headerTexts: { center: 4 } } } }).problems.map((p) => p.path).sort(),
+    ['view.print.header', 'view.print.headerTexts.center'])
+})
+
+test('where a bloc prints is one undo entry, and inert in Lecture', () => {
+  const store = createStore(doc(), 'edit')
+  assert.equal(store.setBlockPrint('legend', 'none'), true)
+  assert.equal(resolveView(store.doc).blocks.legend.printOn, 'none')
+  assert.equal(store.setBlockPrint('legend', 'none'), false)
+  assert.equal(store.undo(), true)
+  assert.equal(resolveView(store.doc).blocks.legend.printOn, 'every-page')
+  assert.equal(createStore(doc(), 'show').setBlockPrint('legend', 'none'), false)
+})

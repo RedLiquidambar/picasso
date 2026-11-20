@@ -36,7 +36,7 @@ test('a new planning carries no view block, and reads with the defaults', () => 
     },
     panels: { top: null, bottom: null, left: null, right: null },
     paper: { size: 'A4', orientation: 'landscape', margins: { top: 10, right: 10, bottom: 10, left: 10 } },
-    print: { band: 'every-row', axis: 'every-sheet', scale: 100, fitHours: true, fitDays: false },
+    print: { band: 'every-row', axis: 'every-sheet', scale: 100, fitHours: true, fitDays: false, header: true, footer: true, headerTexts: { center: '', right: '' } },
   })
 })
 

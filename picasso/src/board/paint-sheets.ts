@@ -25,7 +25,9 @@ function el(tag: string, className: string): HTMLElement {
 /** The sheets, in printing order, with the `@page` rule that makes the browser
  *  cut the paper where they end. Each sheet is its paper's size in millimetres
  *  with the margins as its padding. */
-export function paintSheets(layout: BoardLayout, plan: PrintPlan, paper: ResolvedPaper): HTMLElement {
+export function paintSheets(
+  layout: BoardLayout, plan: PrintPlan, paper: ResolvedPaper, furniture: (sheet: Sheet) => Furniture,
+): HTMLElement {
   const root = el('div', 'sheets')
   const style = document.createElement('style')
   style.textContent = pageRule(paper)
@@ -36,12 +38,28 @@ export function paintSheets(layout: BoardLayout, plan: PrintPlan, paper: Resolve
   grid.style.setProperty('--sheet-h', `${height}mm`)
   grid.style.setProperty('--sheet-scale', String(plan.scale))
   grid.style.setProperty('--sheets-across', String(plan.across))
-  for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper))
+  for (const sheet of plan.sheets) grid.append(paintSheet(layout, sheet, paper, furniture(sheet)))
   root.append(grid)
   return root
 }
 
-function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper): HTMLElement {
+/** What the running bands say on one sheet, or null for a band switched off. */
+export interface Furniture {
+  header: readonly [string, string, string] | null
+  footer: readonly [string, string, string] | null
+}
+
+function band(kind: 'head' | 'foot', slots: readonly [string, string, string]): HTMLElement {
+  const node = el('div', `sheet-band sheet-band-${kind}`)
+  slots.forEach((text, i) => {
+    const slot = el('span', `sheet-slot sheet-slot-${i}`)
+    slot.textContent = text
+    node.append(slot)
+  })
+  return node
+}
+
+function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper, furniture: Furniture): HTMLElement {
   const node = el('section', 'sheet')
   node.dataset.sheet = String(sheet.index)
   // on screen the sheets lie in the grid they form: group across, band down.
@@ -59,7 +77,9 @@ function paintSheet(layout: BoardLayout, sheet: Sheet, paper: ResolvedPaper): HT
   const frame = paintBoard(sheet.axes === 0 ? { ...slice, axisWidth: 0 } : slice, { mode: 'show' })
   dress(frame, sheet)
   content.append(frame)
+  if (furniture.header !== null) node.append(band('head', furniture.header))
   node.append(content)
+  if (furniture.footer !== null) node.append(band('foot', furniture.footer))
   return node
 }
 
