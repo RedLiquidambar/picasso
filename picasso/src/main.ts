@@ -1938,32 +1938,32 @@ function planningView(doc: PlanningDoc): HTMLElement {
     text.value = session.text
     text.setAttribute('aria-label', t('Annotation'))
     text.addEventListener('input', () => { store.notePress({ kind: 'text', value: text.value }) })
-    const bar = el('div', 'note-card-bar')
+    const bar = el('div', 'note-card-aligns')
+    bar.setAttribute('role', 'group')
     const aligns = {} as Record<Alignment, HTMLButtonElement>
     for (const [align, label] of [['left', t('Left')], ['center', t('Centre')], ['right', t('Right')]] as const) {
-      const button = el('button', 'note-card-align', label) as HTMLButtonElement
+      const button = el('button', 'note-card-align') as HTMLButtonElement
       button.type = 'button'
+      button.title = label
+      button.setAttribute('aria-label', label)
       button.setAttribute('aria-pressed', String(align === session.align))
+      button.append(alignIcon(align))
       // choosing an alignment must not take the focus from the text
       button.addEventListener('mousedown', (event) => { event.preventDefault() })
       button.addEventListener('click', () => { store.notePress({ kind: 'align', value: align }) })
       aligns[align] = button
       bar.append(button)
     }
-    const close = el('button', 'activity-card-close', '✕')
+    const close = el('button', 'note-card-close', '✕')
     close.setAttribute('type', 'button')
     close.setAttribute('aria-label', t('Close'))
     close.addEventListener('click', () => { commitCards() })
-    bar.append(close)
-    node.append(text, bar)
+    // the ✕ at the top left, the text beside it, the alignments under the text
+    const column = el('div', 'note-card-column')
+    column.append(text, bar)
+    node.append(close, column)
     // the card's keys, and only the card's: a letter typed here is a letter
     node.addEventListener('keydown', (event) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
-        event.preventDefault()
-        event.stopPropagation()
-        if (!event.repeat) { commitCards(); void mounted?.save() }
-        return
-      }
       event.stopPropagation()
       if (event.key === 'Escape') { event.preventDefault(); store.notePress({ kind: 'escape' }) }
       // Enter validates; Shift+Enter is the line break of the text field
@@ -3097,6 +3097,28 @@ interface Grab {
  *  its one owner (notes 1-4). What is left is the pair of things a window
  *  listener needs to reach — the state the keyboard acts on, and the save
  *  the ⌘S reflex calls. */
+/** An alignment's icon: three lines of different lengths, set to the side it names. */
+function alignIcon(align: Alignment): SVGElement {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  svg.setAttribute('viewBox', '0 0 16 12')
+  svg.setAttribute('width', '16')
+  svg.setAttribute('height', '12')
+  svg.setAttribute('aria-hidden', 'true')
+  for (const [y, width] of [[1, 14], [5.5, 9], [10, 12]] as const) {
+    const x = align === 'left' ? 1 : align === 'right' ? 15 - width : (16 - width) / 2
+    const line = document.createElementNS(ns, 'rect')
+    line.setAttribute('x', String(x))
+    line.setAttribute('y', String(y))
+    line.setAttribute('width', String(width))
+    line.setAttribute('height', '1.6')
+    line.setAttribute('rx', '0.8')
+    line.setAttribute('fill', 'currentColor')
+    svg.append(line)
+  }
+  return svg
+}
+
 interface Mounted {
   store: EditorStore
   save: () => Promise<void>
