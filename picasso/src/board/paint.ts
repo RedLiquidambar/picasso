@@ -189,7 +189,7 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   const selected = new Set(view.selected ?? [])
   for (const box of layout.boxes) cols.append(paintBox(box, layout.slotMinutes, selected, view.mode === 'edit'))
   // after the boxes: document order alone puts an annotation on top of them
-  for (const note of layout.annotations) cols.append(paintAnnotation(note, layout.slotMinutes, selected))
+  for (const note of layout.annotations) cols.append(paintAnnotation(note, layout.slotMinutes, selected, view.mode === 'edit'))
   body.append(axis)
   if (phantoms.some((p) => p.place === 'before')) body.append(stub('before', true))
   body.append(cols)
@@ -235,13 +235,16 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
 /** One annotation: its words, over its column or its Day's columns, and
  *  nothing else — no box, no fill, no handles. `data-activity-id` carries its
  *  id as an activity's box does, so that the selection treats both alike. */
-function paintAnnotation(note: BoardAnnotation, slotMinutes: number, selected: ReadonlySet<string>): HTMLElement {
+function paintAnnotation(note: BoardAnnotation, slotMinutes: number, selected: ReadonlySet<string>, editing: boolean): HTMLElement {
   const node = el('div', `board-note board-note-${note.align}`, note.text)
   node.dataset.activityId = note.annotationId
   if (selected.has(note.annotationId)) node.classList.add(SELECTED)
   node.style.gridColumn = `${note.column + 1} / span ${note.span}`
   node.style.setProperty('--offset-rows', rows(note.offset / slotMinutes))
   node.style.setProperty('--height-rows', rows(note.height / slotMinutes))
+  // the same four edges an activity's box has: top and bottom resize, a side
+  // flips between a Track and the whole Day
+  if (editing) paintHandles(node)
   return node
 }
 

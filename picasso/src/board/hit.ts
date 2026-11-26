@@ -20,7 +20,8 @@
 // and is never read off an element.
 
 import { minutesOf } from './clock.ts'
-import type { BoardBox, BoardLayout } from './layout.ts'
+import { footprintOf } from './layout.ts'
+import type { BoardBox, BoardLayout, Footprint } from './layout.ts'
 
 /**
  * One activity box's rectangle, in the space every surface's grid gives it:
@@ -60,7 +61,7 @@ export interface BoxRect {
  * minutes become pixels for an activity: a surface that wants its boxes
  * elsewhere changes the scale, never the arithmetic.
  */
-export function boxRect(box: BoardBox, pxPerMinute: number): BoxRect {
+export function boxRect(box: Footprint, pxPerMinute: number): BoxRect {
   return {
     column: box.column,
     span: box.span,
@@ -209,7 +210,7 @@ export interface BoardRect {
  * off every side, which no hand can aim at), so that what a lasso touches and
  * what is on screen agree by construction.
  */
-function boundsOf(box: BoardBox, metrics: BoardMetrics): BoardRect {
+function boundsOf(box: Footprint, metrics: BoardMetrics): BoardRect {
   const rect = boxRect(box, metrics.pxPerMinute)
   const first = rect.column + (rect.span * rect.lane) / rect.lanes
   const left = edgeOf(metrics, first)
@@ -234,12 +235,15 @@ function boundsOf(box: BoardBox, metrics: BoardMetrics): BoardRect {
  * does not draw: an activity on a Track its Day hides cannot be lassoed.
  */
 export function hitRect(layout: BoardLayout, metrics: BoardMetrics, rect: BoardRect): string[] {
-  return layout.boxes
-    .filter((box) => {
-      const at = boundsOf(box, metrics)
-      return at.left <= rect.right && at.right >= rect.left && at.top <= rect.bottom && at.bottom >= rect.top
-    })
-    .map((box) => box.activityId)
+  const touched = (box: Footprint): boolean => {
+    const at = boundsOf(box, metrics)
+    return at.left <= rect.right && at.right >= rect.left && at.top <= rect.bottom && at.bottom >= rect.top
+  }
+  // the annotations after the activities: they are drawn above them
+  return [
+    ...layout.boxes.filter(touched).map((box) => box.activityId),
+    ...layout.annotations.flatMap((note) => (touched(footprintOf(layout, note.annotationId)!) ? [note.annotationId] : [])),
+  ]
 }
 
 /**

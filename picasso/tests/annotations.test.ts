@@ -7,8 +7,9 @@ import assert from 'node:assert/strict'
 
 import { createStore } from '../src/store.ts'
 import { menuFor } from '../src/menu.ts'
+import { minutesOf } from '../src/board/clock.ts'
 import { layoutBoard } from '../src/board/layout.ts'
-import { activitiesToAnnotations, addResponsible, annotationsToActivities, removeAnnotations, setActivityResponsible, setAnnotation, addAnnotation, addTrack, createPlanning, hideTrack, removeDay, removeTrack, upgradePlanning, validatePlanning } from '../src/model.ts'
+import { activitiesToAnnotations, copyActivity, moveActivity, resizeActivity, removeActivity, addResponsible, annotationsToActivities, removeAnnotations, setActivityResponsible, setAnnotation, addAnnotation, addTrack, createPlanning, hideTrack, removeDay, removeTrack, upgradePlanning, validatePlanning } from '../src/model.ts'
 import { SHOW, boxOf, camp, evenMetrics, place } from './board-fixtures.ts'
 
 /** A version-2 file as an older build wrote it: a « Texte » Category, a
@@ -387,7 +388,7 @@ test('the context menu offers a new annotation on a slot, the alias under Catego
   const withNote = addAnnotation(doc, { dayId: day.id, trackId: lynx.id, start: '12:00', end: '12:15', text: 'n', align: 'center' })
   const onNote = menuFor(withNote, { selected: [withNote.annotations[0].id], pointing: 'activity', canPaste: false })
   assert.deepEqual(onNote.flatMap((i) => (i.type === 'item' || i.type === 'submenu' ? [i.label] : [])),
-    ['Edit…', 'Alignment', 'Turn into an activity', 'New activity here', 'New annotation here', 'Help'])
+    ['Edit…', 'Alignment', 'Turn into an activity', 'Cut', 'Copy selection', 'Paste', 'Extend to whole day', 'Delete', 'New activity here', 'New annotation here', 'Help'])
   const align = onNote.find((i) => i.type === 'submenu' && i.label === 'Alignment')
   assert.ok(align && align.type === 'submenu')
   assert.deepEqual(align.items.map((i) => i.type === 'item' ? [i.label, i.checked === true] : null),
@@ -402,4 +403,156 @@ test('abandoning a created annotation leaves the document exactly as clean as it
   store.notePress({ kind: 'escape' })
   assert.equal(store.dirty, false, 'the create went with it')
   assert.equal(store.canRedo, false)
+})
+
+// ── ticket 03: an annotation moves like an activity ─────────────────────
+
+test('the model moves, resizes, copies and removes an annotation by its id, as it does an activity', () => {
+  const { doc, day, lynx, grizzlis } = twoTracks()
+  const made = addAnnotation(doc, { dayId: day.id, trackId: lynx.id, start: '12:00', end: '12:30', text: 'Mot', align: 'right' })
+  const id = made.annotations[0].id
+
+  const moved = moveActivity(made, id, { trackId: grizzlis.id, start: '13:00', end: '13:30' })
+  assert.deepEqual(moved.annotations[0], { ...made.annotations[0], trackId: grizzlis.id, start: '13:00', end: '13:30' })
+  assert.equal(moved.activities.length, 1, 'an annotation stays an annotation')
+
+  assert.equal(moveActivity(made, id, { trackId: null }).annotations[0].trackId, undefined, 'null = the whole Day')
+  assert.deepEqual([resizeActivity(made, id, { end: '13:00' }).annotations[0].end], ['13:00'])
+  assert.throws(() => resizeActivity(made, id, { end: '11:00' }), /not after/)
+
+  const copied = copyActivity(made, id, { dayId: day.id, trackId: grizzlis.id, start: '14:00', end: '14:30' })
+  assert.equal(copied.annotations.length, 2)
+  assert.notEqual(copied.annotations[1].id, id, 'a fresh id')
+  assert.deepEqual([copied.annotations[1].text, copied.annotations[1].align, copied.annotations[1].start], ['Mot', 'right', '14:00'])
+
+  assert.equal(removeActivity(copied, [id]).annotations.length, 1)
+  assert.equal(removeActivity(copied, [id, 'nope']).annotations.length, 1)
+})
+
+/** `twoTracks()` plus one annotation on Lynx at 12:00–12:30, an editing store with it selected. */
+function selectedNote() {
+  const camped = twoTracks()
+  const doc = addAnnotation(camped.doc, { dayId: camped.day.id, trackId: camped.lynx.id, start: '12:00', end: '12:30', text: 'Mot', align: 'right' })
+  const note = doc.annotations[0]
+  const store = createStore(doc, 'edit')
+  store.clickBoard({ activityId: note.id, column: 0 })
+  return { ...camped, doc, note, store }
+}
+
+/** The pixel point of column `column` (its middle) at `time`. */
+const pointAt = (column: number, time: string) =>
+  ({ x: (column + 0.5) * METRICS.colWidth, y: (minutesOf(time) - 7 * 60) * METRICS.pxPerMinute })
+
+/** Drag whatever `subject` is from `from` to `to` in three points, and let go. */
+function drag(store: ReturnType<typeof createStore>, subject: Parameters<ReturnType<typeof createStore>['beginGesture']>[0],
+  from: { x: number; y: number }, to: { x: number; y: number }, mods = NO_MODS) {
+  assert.equal(store.beginGesture(subject, METRICS, from), true, 'the gesture did not start')
+  for (const part of [1 / 3, 2 / 3, 1]) store.pointerAt({ x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }, mods)
+  store.commitGesture()
+}
+
+test('dragging an annotation moves it in time and across Tracks, and it stays an annotation with its id and text', () => {
+  const { store, note, grizzlis } = selectedNote()
+  drag(store, { kind: 'move', ids: [note.id] }, pointAt(0, '12:15'), pointAt(1, '14:15'))
+  const [moved] = store.doc.annotations
+  assert.deepEqual([moved.id, moved.text, moved.align], [note.id, 'Mot', 'right'])
+  assert.deepEqual([moved.trackId, moved.start, moved.end], [grizzlis.id, '14:00', '14:30'])
+  assert.deepEqual(store.selection.ids, [note.id])
+  assert.equal(store.undo(), true, 'one gesture, one undo entry')
+  assert.equal(store.doc.annotations[0].start, '12:00')
+})
+
+test('D + arrow steps a selected annotation, and a mixed block moves as one', () => {
+  const { store, note, id, doc } = selectedNote()
+  assert.equal(store.moveSelection('down'), true)
+  assert.equal(store.doc.annotations[0].start, '12:15')
+  store.clickBoard({ activityId: id, column: 0, add: true })
+  assert.deepEqual([...store.selection.ids].sort(), [id, note.id].sort())
+  store.moveSelection('down')
+  assert.deepEqual([store.doc.annotations[0].start, store.doc.activities[0].start], ['12:30', '10:15'], 'both moved by one row')
+  assert.equal(doc.activities[0].start, '10:00')
+})
+
+test('Ctrl-dragging or C + arrow copies an annotation, leaving the original', () => {
+  const { store, note } = selectedNote()
+  drag(store, { kind: 'move', ids: [note.id] }, pointAt(0, '12:15'), pointAt(1, '12:15'), { copy: true })
+  assert.equal(store.doc.annotations.length, 2)
+  assert.equal(store.doc.annotations[0].trackId, note.trackId, 'the original stays')
+  const copy = store.doc.annotations[1]
+  assert.notEqual(copy.id, note.id)
+  assert.deepEqual([copy.text, copy.align], ['Mot', 'right'])
+  assert.deepEqual(store.selection.ids, [copy.id], 'the copy is what is selected')
+
+  const keyed = selectedNote()
+  assert.equal(keyed.store.copyStep('down'), true)
+  assert.equal(keyed.store.doc.annotations.length, 2)
+  assert.equal(keyed.store.doc.annotations[1].start, '12:15')
+})
+
+test('the top and bottom edges resize an annotation, by the pointer and by E + arrow', () => {
+  const { store, note } = selectedNote()
+  drag(store, { kind: 'resize-end', id: note.id }, pointAt(0, '12:30'), pointAt(0, '13:00'))
+  assert.deepEqual([store.doc.annotations[0].start, store.doc.annotations[0].end], ['12:00', '13:00'])
+  drag(store, { kind: 'resize-start', id: note.id }, pointAt(0, '12:00'), pointAt(0, '11:30'))
+  assert.equal(store.doc.annotations[0].start, '11:30')
+  assert.equal(store.resizeSelection('end', 'up'), true)
+  assert.equal(store.doc.annotations[0].end, '12:45')
+})
+
+test('a side edge flips an annotation between its Track and the whole Day, by the pointer and by E + arrow', () => {
+  const { store, note, lynx } = selectedNote()
+  drag(store, { kind: 'span', id: note.id, side: 'right' }, pointAt(0, '12:15'), { x: pointAt(0, '12:15').x + 60, y: pointAt(0, '12:15').y })
+  assert.equal(store.doc.annotations[0].trackId, undefined, 'across the whole Day')
+  assert.equal(store.spanSelection('left'), true)
+  assert.equal(store.doc.annotations[0].trackId, lynx.id, 'back onto the cursor’s Track')
+  assert.equal(store.spanSelection('right'), true)
+  assert.equal(store.doc.annotations[0].trackId, undefined)
+})
+
+test('Delete removes a selected annotation in one undoable step and leaves the keyboard where it was', () => {
+  const { store, doc } = selectedNote()
+  const cursor = store.selection.cursor
+  assert.equal(store.deleteSelection(), true)
+  assert.equal(store.doc.annotations.length, 0)
+  assert.deepEqual(store.selection.ids, [])
+  assert.deepEqual(store.selection.cursor, cursor)
+  store.undo()
+  assert.equal(store.doc, doc)
+})
+
+test('the lasso takes annotations as well as activities, and Ctrl-click builds a mixed selection', () => {
+  const { store, note, id } = selectedNote()
+  store.clickBoard({ activityId: null, column: 0 })
+  const from = pointAt(0, '09:00')
+  assert.equal(store.beginGesture({ kind: 'lasso' }, METRICS, { x: from.x, y: from.y }), true)
+  store.pointerAt({ x: from.x + 20, y: pointAt(0, '12:45').y }, NO_MODS)
+  store.commitGesture()
+  assert.deepEqual([...store.selection.ids].sort(), [id, note.id].sort(), 'the activity at 10:00 and the note at 12:00')
+})
+
+test('copy, cut and paste carry both kinds, and delete takes both', () => {
+  const { store, note, id } = selectedNote()
+  store.clickBoard({ activityId: id, column: 0, add: true })
+  assert.equal(store.copySelection(), true)
+  assert.equal(store.pasteClipboard(), true)
+  assert.equal(store.doc.activities.length, 2)
+  assert.equal(store.doc.annotations.length, 2)
+  assert.equal(store.doc.annotations.every((a) => a.text === 'Mot'), true)
+  assert.equal(store.selection.ids.length, 2, 'the pasted pair is selected')
+  assert.equal(store.undo(), true, 'one paste, one undo entry')
+  assert.equal(store.doc.annotations.length, 1)
+
+  store.clickBoard({ activityId: note.id, column: 0 })
+  store.clickBoard({ activityId: id, column: 0, add: true })
+  assert.equal(store.cutSelection(), true)
+  assert.deepEqual([store.doc.activities.length, store.doc.annotations.length], [0, 0])
+  assert.equal(store.canPaste, true)
+})
+
+test('the alias and the activity-only edits touch only the activities of a mixed selection', () => {
+  const { store, note, id } = selectedNote()
+  store.clickBoard({ activityId: id, column: 0, add: true })
+  assert.equal(store.turnIntoAnnotation(), true)
+  assert.deepEqual([store.doc.activities.length, store.doc.annotations.length], [0, 2], 'the activity became one; the note stayed')
+  assert.equal(store.doc.annotations.some((a) => a.id === note.id && a.text === 'Mot'), true)
 })

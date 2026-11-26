@@ -65,6 +65,9 @@ import { addResponsibleMember, mergeResponsible, moveResponsible, removeResponsi
 import { PREFIX_MAX } from './model.ts'
 import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
+import { placedItem } from './model.ts'
+import type { Placed } from './model.ts'
+import { footprintOf } from './board/layout.ts'
 import { addActivity, addAnnotation, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, activitiesToAnnotations, annotationsToActivities, setActivityTeam, setAnnotation, removeAnnotations, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -597,7 +600,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  and not on the system clipboard — the cross-file slice changes the
    *  transport, not this shape (notes 61, 168). Activities as they were, ids
    *  included; a paste mints new ones. */
-  let clipboard: readonly Activity[] = []
+  let clipboard: readonly Placed[] = []
   /** The member of a multi-selection a drag was pressed on, until it is known
    *  whether the press was a drag at all: a press that never travels is a
    *  plain click, and a plain click on a member collapses to it (notes 94). */
@@ -711,7 +714,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
   function copySelection(): boolean {
     if (!canEdit()) return false
-    const taken = current.activities.filter((a) => selection.ids.includes(a.id))
+    const taken = [...current.activities, ...current.annotations].filter((a) => selection.ids.includes(a.id))
     if (taken.length === 0) return false
     clipboard = taken
     return true
@@ -804,7 +807,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  the document does not know: that is no activity at all, rather than one
    *  without a Track. */
   function common(id: string): boolean {
-    const activity = current.activities.find((a) => a.id === id)
+    const activity = placedItem(current, id)
     return activity !== undefined && activity.trackId === undefined
   }
 
@@ -1112,12 +1115,12 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // a run goes on moving its copy for as long as the copy is exactly what
       // is selected; anything else — an undo, a click elsewhere — ends it
       const running = copyRun !== null && copyRun.length === selection.ids.length
-        && copyRun.every((id) => selection.ids.includes(id) && current.activities.some((a) => a.id === id))
+        && copyRun.every((id) => selection.ids.includes(id) && placedItem(current, id) !== undefined)
       if (running) return moveSelected(direction)
       copyRun = null
-      const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
+      const ids = selection.ids.filter((id) => placedItem(current, id) !== undefined)
       const headId = within(selection.headId, ids) ?? ids[0]
-      const lead = current.activities.find((a) => a.id === headId)
+      const lead = headId === undefined ? undefined : placedItem(current, headId)
       if (headId === undefined || lead === undefined) return false
       const made = copied(stepLandings(ids, lead, direction))
       if (made.length > 0) copyRun = made
@@ -1132,7 +1135,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // longer has — a hand-edited file, a document replaced under the
       // selection — is not an activity to delete, and a selection holding
       // nothing else is not a key the editor took
-      const doomed = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
+      const doomed = selection.ids.filter((id) => placedItem(current, id) !== undefined)
       if (doomed.length === 0) return false
       // Read from the board the reader is LOOKING at, before the removal:
       // the activities about to go are still drawn there and still on the
@@ -1146,8 +1149,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // there is no survivor anywhere to the left, the cursor goes too:
       // keeping it would leave the keyboard pointing at a column it cannot
       // start from (notes 99).
+      // annotations are on no column's path, so deleting only them leaves the
+      // keyboard where it was
+      const onlyNotes = doomed.every((id) => current.annotations.some((a) => a.id === id))
       commit(next, neighbour === null
-        ? { ids: [], cursor: null, anchorId: null, headId: null }
+        ? { ids: [], cursor: onlyNotes ? selection.cursor : null, anchorId: null, headId: null }
         : {
             ids: [neighbour.activityId],
             cursor: neighbour.cursor,
@@ -1165,7 +1171,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (selection.ids.length > 1) return false
       const id = selection.headId ?? selection.ids[0]
       if (id === undefined) return false
-      const activity = current.activities.find((a) => a.id === id)
+      const activity = placedItem(current, id)
       if (activity === undefined) return false
       const was = minutesOf(edge === 'start' ? activity.start : activity.end)
       // The key STEPS where a pointer rounds, which is why the stepping is
@@ -1187,7 +1193,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (selection.ids.length > 1) return false
       const id = selection.headId ?? selection.ids[0]
       if (id === undefined) return false
-      const activity = current.activities.find((a) => a.id === id)
+      const activity = placedItem(current, id)
       if (activity === undefined) return false
       const landing = direction === 'right'
         ? landWholeDay(current, id)
@@ -1923,7 +1929,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // head is taken from what MOVED, never from what happened to be
       // selected before the grab.
       const headId = within(selection.headId, ids) ?? ids[0] ?? null
-      const head = headId === null ? undefined : next.activities.find((a) => a.id === headId)
+      const head = headId === null ? undefined : placedItem(next, headId)
       // one gesture, one undo entry — however many points it took and
       // however many activities it carried (notes 6)
       commit(next, {
@@ -1960,7 +1966,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * — so the cursor stays where the press or the walk left it.
    */
   function resize(activityId: string, landing: Landing): void {
-    const activity = current.activities.find((a) => a.id === activityId)
+    const activity = placedItem(current, activityId)
     if (activity === undefined || samePlace(activity, landing)) return
     commit(resizeActivity(current, activityId, { start: landing.start, end: landing.end }), {
       ids: [activityId],
@@ -1974,9 +1980,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     if (!canEdit()) return false
     // what is selected AND still in the planning moves, as a block — the
     // document is the authority on what exists
-    const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
+    const ids = selection.ids.filter((id) => placedItem(current, id) !== undefined)
     const headId = within(selection.headId, ids) ?? ids[0]
-    const lead = current.activities.find((a) => a.id === headId)
+    const lead = headId === undefined ? undefined : placedItem(current, headId)
     if (headId === undefined || lead === undefined) return false
     const landings = stepLandings(ids, lead, direction)
     // picking something up and putting it back is not an edit: at the
@@ -1988,7 +1994,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     // block stays selected, and the head and the anchor stay on what they
     // named. Through `within`, as `commitGesture` reads it, so neither can
     // name something no longer selected.
-    const head = next.activities.find((a) => a.id === headId)
+    const head = placedItem(next, headId)
     commit(next, {
       ids,
       cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
@@ -2001,7 +2007,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** Where each of `ids` lands when the block is carried one step by `lead`,
    *  the head: the key steps where a pointer rounds, from the head's own
    *  start (notes 91). */
-  function stepLandings(ids: readonly string[], lead: Activity, direction: WalkDirection) {
+  function stepLandings(ids: readonly string[], lead: Placed, direction: WalkDirection) {
     const layout = board()
     const step = direction === 'right' || direction === 'down' ? 1 : -1
     return landGroup(current, layout, ids, direction === 'up' || direction === 'down'
@@ -2025,15 +2031,17 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     let next = current
     const made: { from: string; id: string }[] = []
     for (const { activityId, landing } of landings) {
-      const original = current.activities.find((a) => a.id === activityId)
+      const original = placedItem(current, activityId)
       if (original === undefined || samePlace(original, landing)) continue
       next = copyActivity(next, activityId, landing)
-      made.push({ from: activityId, id: next.activities[next.activities.length - 1].id })
+      // the copy is appended to the list its original lives in
+      const tail = 'text' in original ? next.annotations : next.activities
+      made.push({ from: activityId, id: tail[tail.length - 1].id })
     }
     if (made.length === 0) return []
     const ids = made.map((m) => m.id)
     const headId = made.find((m) => m.from === selection.headId)?.id ?? ids[0]
-    const head = next.activities.find((a) => a.id === headId)
+    const head = headId === undefined ? undefined : placedItem(next, headId)
     commit(next, {
       ids,
       cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
@@ -2078,10 +2086,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * promote keeps the reader's own Track, so `E`+← puts it back.
    */
   function span(activityId: string, landing: Landing): void {
-    const activity = current.activities.find((a) => a.id === activityId)
+    const activity = placedItem(current, activityId)
     if (activity === undefined || samePlace(activity, landing)) return
     const next = moveActivity(current, activityId, { trackId: landing.trackId })
-    const moved = next.activities.find((a) => a.id === activityId)
+    const moved = placedItem(next, activityId)
     commit(next, {
       ids: [activityId],
       cursor: moved === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), moved),
@@ -2180,6 +2188,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     let next = current
     const made: string[] = []
     for (const a of members) {
+      if ('text' in a) {
+        next = addAnnotation(next, {
+          dayId: a.dayId, ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
+          start: a.start, end: a.end, text: a.text, ...(a.align === undefined ? {} : { align: a.align }),
+        })
+        made.push(next.annotations[next.annotations.length - 1].id)
+        continue
+      }
       next = addActivity(next, {
         dayId: a.dayId,
         ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
@@ -2197,10 +2213,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     // a selection then carries them, so the paste keeps a block's shape by
     // the same arithmetic a drag does.
     const layout = layoutBoard(next, { mode: currentMode })
-    const boxColumn = (id: string): number | undefined => layout.boxes.find((b) => b.activityId === id)?.column
-    const placed = made.map((id) => next.activities.find((a) => a.id === id) as Activity)
+    const boxColumn = (id: string): number | undefined => footprintOf(layout, id)?.column
+    const placed = made.map((id) => placedItem(next, id) as Placed)
     // earliest, then leftmost; a common activity is leftmost of its Day
-    const rank = (a: Activity): number => a.trackId === undefined ? -1 : boxColumn(a.id) ?? 0
+    const rank = (a: Placed): number => a.trackId === undefined ? -1 : boxColumn(a.id) ?? 0
     const lead = placed.reduce((best, a) => {
       const dm = minutesOf(a.start) - minutesOf(best.start)
       return dm < 0 || (dm === 0 && rank(a) < rank(best)) ? a : best
@@ -2217,7 +2233,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         dayIndex(id) - dayIndex(lead.dayId) + dayIndex(dayId)))].id,
     })
     next = moved(next, landings)
-    const head = next.activities.find((a) => a.id === lead.id)
+    const head = placedItem(next, lead.id)
     commit(next, {
       ids: made,
       cursor: head === undefined ? selection.cursor : cursorAfter(layoutBoard(next, { mode: currentMode }), head),
@@ -2231,9 +2247,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  follows: with one selected it is that one, and with several the key
    *  still means one thing (notes 104). Ties go to the one the document
    *  lists first — arbitrary, but the same answer every time. */
-  function lastEnding(ids: readonly string[]): Activity | undefined {
-    let latest: Activity | undefined
-    for (const activity of current.activities) {
+  function lastEnding(ids: readonly string[]): Placed | undefined {
+    let latest: Placed | undefined
+    for (const activity of [...current.activities, ...current.annotations]) {
       if (!ids.includes(activity.id)) continue
       if (latest === undefined || minutesOf(activity.end) > minutesOf(latest.end)) latest = activity
     }
@@ -2279,7 +2295,7 @@ function neighbourCell(layout: BoardLayout, target: CellTarget, step: 1 | -1): C
 function moved(doc: PlanningDoc, landings: readonly { activityId: string; landing: Landing }[]): PlanningDoc {
   let next = doc
   for (const { activityId, landing } of landings) {
-    const activity = next.activities.find((a) => a.id === activityId)
+    const activity = placedItem(next, activityId)
     if (activity === undefined || samePlace(activity, landing)) continue
     next = moveActivity(next, activityId, landing)
   }
@@ -2290,7 +2306,7 @@ function moved(doc: PlanningDoc, landings: readonly { activityId: string; landin
  *  test for "this move moved nothing". A common activity has NO `trackId`
  *  key where a placement spells the same thing `null`, so the two are read
  *  through one shape rather than compared as they are written. */
-const samePlace = (a: Activity, b: Activity | Landing): boolean =>
+const samePlace = (a: Placed, b: Placed | Landing): boolean =>
   a.dayId === b.dayId
   && (a.trackId ?? null) === (b.trackId ?? null)
   && a.start === b.start && a.end === b.end

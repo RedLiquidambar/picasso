@@ -42,8 +42,9 @@ import { columnPosition, edgeOf, hitRect } from './board/hit.ts'
 import type { BoardRect } from './board/hit.ts'
 import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, snapToStep } from './board/landing.ts'
 import type { Landing } from './board/landing.ts'
+import { footprintOf } from './board/layout.ts'
 import type { BoardDay, BoardLayout, BoardMetrics, BoardPoint, BoardSpot } from './board/layout.ts'
-import { WIDTH_RANGE } from './model.ts'
+import { WIDTH_RANGE, placedItem } from './model.ts'
 import type { PlanningDoc } from './model.ts'
 
 /**
@@ -244,9 +245,9 @@ function holdOf(doc: PlanningDoc, layout: BoardLayout, subject: GestureSubject):
 const isHeld = (held: Held | null): held is Held => held !== null
 
 function holdOne(doc: PlanningDoc, layout: BoardLayout, activityId: string): Held | null {
-  const activity = doc.activities.find((a) => a.id === activityId)
+  const activity = placedItem(doc, activityId)
   // nothing that cannot be seen can be grabbed
-  if (activity === undefined || !layout.boxes.some((b) => b.activityId === activityId)) return null
+  if (activity === undefined || footprintOf(layout, activityId) === undefined) return null
   return {
     activityId,
     before: {
@@ -521,7 +522,7 @@ function movePreview(
  * its Day does is `dayAcross`'s business.
  */
 function columnsOf(layout: BoardLayout, metrics: BoardMetrics, lead: Held, dx: number): number {
-  const box = layout.boxes.find((b) => b.activityId === lead.activityId)
+  const box = footprintOf(layout, lead.activityId)
   if (box === undefined) return 0
   if (box.common) {
     const centre = edgeOf(metrics, box.column + box.span / 2)

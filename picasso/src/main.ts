@@ -33,6 +33,7 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
+import { placedItem } from './model.ts'
 import { PAPER_PANEL_RANGE, VIEW_BLOCKS, annexeBounds, landOnAnnexe, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
@@ -364,11 +365,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // under a still hand cannot invalidate it (notes 70).
     const metrics = measure(cols)
     const where = hitBoard(layout, metrics, pointIn(metrics, event))
-    const box = at.closest<HTMLElement>('.board-box')
-    // an annotation lies over the boxes and takes the press where it is: it
-    // selects, and nothing more yet (it neither moves nor resizes)
-    const note = box === null ? at.closest<HTMLElement>('.board-note') : null
-    const activityId = (box ?? note)?.dataset.activityId ?? null
+    // an annotation lies over the boxes and takes the press where it is; once
+    // pressed it is what an activity's box is: it moves, resizes and flips
+    const box = at.closest<HTMLElement>('.board-box, .board-note')
+    const activityId = box?.dataset.activityId ?? null
     const picking = selectingWith(event)
     // A click away from an open card commits it and is only a click: it
     // selects the box it landed on, opens no card, and starts no gesture —
@@ -418,7 +418,6 @@ function planningView(doc: PlanningDoc): HTMLElement {
       finish(started)
       return
     }
-    if (note !== null) return
     if (box === null || activityId === null || subject === null) {
       // Empty grid: a drag here PULLS A NEW ACTIVITY out of it, on the
       // column pressed on and nowhere else (notes 100). A press that never
@@ -818,7 +817,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // a Ctrl-click (a right-click on a Mac) pressed as a left button first:
     // whatever that started is not what the hand meant
     abandon()
-    const activityId = at.closest<HTMLElement>('.board-box')?.dataset.activityId ?? null
+    const activityId = at.closest<HTMLElement>('.board-box, .board-note')?.dataset.activityId ?? null
     // a click away from an open card writes what was typed (notes 153), and
     // may repaint: the grid is found again afterwards
     commitCards()
@@ -828,7 +827,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the column UNDER the pointer, through the box when there is one (notes 194)
     const spot = hitBoard(layout, metrics, pointIn(metrics, event))
     if (spot === null) return
-    const known = activityId !== null && store.doc.activities.some((a) => a.id === activityId)
+    const known = activityId !== null && placedItem(store.doc, activityId) !== undefined
     // Inside a selection of several, the selection is kept; anywhere else the
     // activity pointed at is selected first, and nothing is, on a slot (notes 57)
     if (!(known && store.selection.ids.length > 1 && store.selection.ids.includes(activityId))) {
@@ -1295,7 +1294,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 
   /** The box the board draws for an activity, or null when it draws none. */
   function boxOf(activityId: string): HTMLElement | null {
-    const node = board.querySelector(`.board-box[data-activity-id="${CSS.escape(activityId)}"]`)
+    const node = board.querySelector(`.board-box[data-activity-id="${CSS.escape(activityId)}"], .board-note[data-activity-id="${CSS.escape(activityId)}"]`)
     return node instanceof HTMLElement ? node : null
   }
 
@@ -1590,7 +1589,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (grab !== null) return
     const id = store.selection.ids[0]
     if (id === undefined) return
-    const box = board.querySelector(`.board-box[data-activity-id="${CSS.escape(id)}"]`)
+    const box = board.querySelector(`.board-box[data-activity-id="${CSS.escape(id)}"], .board-note[data-activity-id="${CSS.escape(id)}"]`)
     if (!(box instanceof HTMLElement)) return
     // The time axis and the header are STICKY: they sit over the scroller's
     // own top and left edges, so a box brought flush against those edges

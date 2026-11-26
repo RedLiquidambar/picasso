@@ -184,6 +184,12 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
       leaf('Edit…', { kind: 'edit' }),
       { type: 'submenu', label: 'Alignment', disabled: false, items: [align('left', 'Left'), align('center', 'Centre'), align('right', 'Right')] },
       leaf('Turn into an activity', { kind: 'to-activity' }), rule(),
+      leaf('Cut', { kind: 'cut' }), leaf('Copy selection', { kind: 'copy' }), paste, rule(),
+      ...(notes.length !== 1 ? []
+        : notes[0].trackId === undefined
+          ? [leaf('Contract in track', { kind: 'contract' })]
+          : doc.tracks.length > 1 ? [leaf('Extend to whole day', { kind: 'extend' })] : []),
+      leaf('Delete', { kind: 'delete' }), rule(),
       here, hereNote, help,
     ]
   }

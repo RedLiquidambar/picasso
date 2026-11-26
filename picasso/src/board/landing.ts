@@ -22,7 +22,9 @@
 // space `minutesOf` speaks, so a caller never has to remember an origin.
 
 import { minutesOf, timeOf } from './clock.ts'
+import { footprintOf } from './layout.ts'
 import type { BoardLayout } from './layout.ts'
+import { placedItem } from '../model.ts'
 import type { PlanningDoc, TimeOfDay } from '../model.ts'
 
 /** A placement an activity could be given: what `moveActivity` takes, and
@@ -112,8 +114,8 @@ export function landGroup(
   want: { minutes?: number; columns?: number; dayOf?: (dayId: string) => string | null },
 ): GroupLanding[] {
   const members = ids.flatMap((id) => {
-    const activity = doc.activities.find((a) => a.id === id)
-    return activity === undefined ? [] : [activity]
+    const item = placedItem(doc, id)
+    return item === undefined ? [] : [item]
   })
   if (members.length === 0) return []
 
@@ -124,7 +126,7 @@ export function landGroup(
   const delta = Math.min(Math.max(want.minutes ?? 0, floor), Math.max(floor, bottom - highest))
 
   const columnOf = (id: string, trackId: string | undefined) =>
-    trackId === undefined ? undefined : layout.boxes.find((b) => b.activityId === id)?.column
+    trackId === undefined ? undefined : footprintOf(layout, id)?.column
   const own = members.flatMap((a) => columnOf(a.id, a.trackId) ?? [])
   const across = own.length === 0
     ? 0
@@ -175,7 +177,7 @@ export function landEdge(
   edge: 'start' | 'end',
   minutes: number,
 ): Landing | null {
-  const activity = doc.activities.find((a) => a.id === activityId)
+  const activity = placedItem(doc, activityId)
   if (activity === undefined) return null
   const slot = stepOf(doc)
   const { top, bottom } = boundsOf(doc)
@@ -203,7 +205,7 @@ export function landEdge(
  * (notes 28).
  */
 export function landWholeDay(doc: PlanningDoc, activityId: string): Landing | null {
-  const activity = doc.activities.find((a) => a.id === activityId)
+  const activity = placedItem(doc, activityId)
   if (activity === undefined) return null
   return { dayId: activity.dayId, trackId: null, start: activity.start, end: activity.end }
 }
@@ -227,7 +229,7 @@ export function landOnTrack(
   activityId: string,
   want: { column?: number; trackId?: string | null },
 ): Landing | null {
-  const activity = doc.activities.find((a) => a.id === activityId)
+  const activity = placedItem(doc, activityId)
   if (activity === undefined) return null
   const columns = layout.columns.filter((c) => c.dayId === activity.dayId)
   const first = columns[0]

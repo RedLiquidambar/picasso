@@ -8,6 +8,8 @@ import { fieldsWithRefReplaced, fieldsWithoutDay, fieldsWithoutRef, fieldsWithou
 import { checkResponsible, checkTeam, checkTrack, findDay } from './refs.ts'
 import { FORMAT_VERSION } from './types.ts'
 import { WIDTH_RANGE, isWidth } from './view.ts'
+import { placedItem } from './placed.ts'
+import type { Placed } from './placed.ts'
 import type { Activity, Alignment, Annotation, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
 /** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
@@ -589,6 +591,16 @@ function withActivity(doc: PlanningDoc, activityId: string, change: (a: Activity
   }
 }
 
+/** The same for an item that has a place and nothing else to say about it: an
+ *  Activity or an Annotation, whichever holds `id`. What a move, a resize or a
+ *  copy changes is only that place, so one change serves both. */
+function withPlaced(doc: PlanningDoc, id: string, change: <T extends Placed>(item: T) => T): PlanningDoc {
+  if (doc.annotations.some((a) => a.id === id)) {
+    return { ...doc, annotations: doc.annotations.map((a) => (a.id === id ? change(a) : a)) }
+  }
+  return withActivity(doc, id, change)
+}
+
 /** New document with every listed Activity replaced, in one pass. Throws on
  *  any unknown id before changing anything; an empty list is the same
  *  document. */
@@ -616,8 +628,8 @@ export function moveActivity(
   activityId: string,
   to: { dayId?: string; trackId?: string | null; start?: TimeOfDay; end?: TimeOfDay },
 ): PlanningDoc {
-  return withActivity(doc, activityId, (a) => {
-    const next: Activity = {
+  return withPlaced(doc, activityId, (a) => {
+    const next = {
       ...a,
       dayId: to.dayId ?? a.dayId,
       start: to.start ?? a.start,
@@ -644,14 +656,17 @@ export function copyActivity(
   activityId: string,
   to: { dayId: string; trackId: string | null; start: TimeOfDay; end: TimeOfDay },
 ): PlanningDoc {
-  const source = doc.activities.find((a) => a.id === activityId)
+  const source = placedItem(doc, activityId)
   if (!source) throw new Error(`picasso model: no Activity with id ${activityId}`)
   checkPlacement(doc, to.dayId, to.trackId ?? undefined)
   checkSpan(to.start, to.end)
-  const copy: Activity = { ...source, id: crypto.randomUUID(), dayId: to.dayId, start: to.start, end: to.end }
+  const copy = { ...source, id: crypto.randomUUID(), dayId: to.dayId, start: to.start, end: to.end }
   if (to.trackId === null) delete copy.trackId
   else copy.trackId = to.trackId
-  return { ...doc, activities: [...doc.activities, copy] }
+  // an annotation's copy is an annotation: it goes where its original lives
+  return 'text' in copy
+    ? { ...doc, annotations: [...doc.annotations, copy] }
+    : { ...doc, activities: [...doc.activities, copy] }
 }
 
 /** Resize an Activity: new start and/or end, everything else untouched.
@@ -661,7 +676,7 @@ export function resizeActivity(
   activityId: string,
   to: { start?: TimeOfDay; end?: TimeOfDay },
 ): PlanningDoc {
-  return withActivity(doc, activityId, (a) => {
+  return withPlaced(doc, activityId, (a) => {
     const next = { ...a, start: to.start ?? a.start, end: to.end ?? a.end }
     checkSpan(next.start, next.end)
     return next
@@ -684,7 +699,11 @@ export function resizeActivity(
  */
 export function removeActivity(doc: PlanningDoc, activityIds: readonly string[]): PlanningDoc {
   const removed = new Set(activityIds)
-  return { ...doc, activities: doc.activities.filter((a) => !removed.has(a.id)) }
+  return {
+    ...doc,
+    activities: doc.activities.filter((a) => !removed.has(a.id)),
+    annotations: doc.annotations.filter((a) => !removed.has(a.id)),
+  }
 }
 
 /** Add a reusable preset to the document's embedded Library. */

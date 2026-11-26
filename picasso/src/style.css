@@ -1097,7 +1097,8 @@ body {
    the outline was chosen by hand at the prototype against a box that jumped
    from slot to slot — that felt sticky, and the outline says the truth the
    snapping was meant to say. */
-.board-editing .board-box { cursor: grab; }
+.board-editing .board-box,
+.board-editing .board-note { cursor: grab; }
 .board-box-dragging { cursor: grabbing; }
 .board-box-carried { opacity: 0.3; }
 /* a resize keeps its own cursor while the pointer is captured: the box is
@@ -1323,6 +1324,8 @@ body {
 /* the generic ring of a selected box is the whole rectangle's: not wanted here,
    or the frame below would sit inside a second one */
 .board-note.board-box-sel { z-index: 5; box-shadow: none; filter: none; }
+/* its picture in the hand has no lit rim or shadow either: it is words, not a box */
+.board-note.board-box-float { box-shadow: none; background: none; }
 .board-note.board-box-sel::after {
   content: '';
   position: absolute;

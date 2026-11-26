@@ -161,6 +161,21 @@ export interface BoardAnnotation {
   align: Alignment
 }
 
+/** What a gesture needs of any item drawn on the grid — an activity's box or
+ *  an annotation: where it is, across how many columns, in which lane. An
+ *  annotation takes no lane. */
+export type Footprint = Pick<BoardBox, 'column' | 'span' | 'common' | 'lane' | 'lanes' | 'offset' | 'height' | 'labelColumn'>
+
+/** The footprint of the item `id` names, activity or annotation, or undefined
+ *  when the board draws none for it (a Track its Day hides). */
+export function footprintOf(layout: BoardLayout, id: string): Footprint | undefined {
+  const box = layout.boxes.find((b) => b.activityId === id)
+  if (box !== undefined) return box
+  const note = layout.annotations.find((a) => a.annotationId === id)
+  return note === undefined ? undefined
+    : { column: note.column, span: note.span, common: note.common, lane: 0, lanes: 1, offset: note.offset, height: note.height, labelColumn: 0 }
+}
+
 export interface BoardLayout {
   startTime: TimeOfDay
   endTime: TimeOfDay
