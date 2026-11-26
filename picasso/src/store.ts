@@ -65,9 +65,9 @@ import { addResponsibleMember, mergeResponsible, moveResponsible, removeResponsi
 import { PREFIX_MAX } from './model.ts'
 import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
-import { placedItem } from './model.ts'
+import { isAnnotation, placedItem } from './model.ts'
 import type { Placed } from './model.ts'
-import { footprintOf } from './board/layout.ts'
+import { footprintOf } from './board/hit.ts'
 import { addActivity, addAnnotation, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, activitiesToAnnotations, annotationsToActivities, setActivityTeam, setAnnotation, removeAnnotations, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -2035,7 +2035,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (original === undefined || samePlace(original, landing)) continue
       next = copyActivity(next, activityId, landing)
       // the copy is appended to the list its original lives in
-      const tail = 'text' in original ? next.annotations : next.activities
+      const tail = isAnnotation(original) ? next.annotations : next.activities
       made.push({ from: activityId, id: tail[tail.length - 1].id })
     }
     if (made.length === 0) return []
@@ -2188,7 +2188,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     let next = current
     const made: string[] = []
     for (const a of members) {
-      if ('text' in a) {
+      if (isAnnotation(a)) {
         next = addAnnotation(next, {
           dayId: a.dayId, ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
           start: a.start, end: a.end, text: a.text, ...(a.align === undefined ? {} : { align: a.align }),

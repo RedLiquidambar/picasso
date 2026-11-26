@@ -22,7 +22,7 @@
 // space `minutesOf` speaks, so a caller never has to remember an origin.
 
 import { minutesOf, timeOf } from './clock.ts'
-import { footprintOf } from './layout.ts'
+import { footprintOf } from './hit.ts'
 import type { BoardLayout } from './layout.ts'
 import { placedItem } from '../model.ts'
 import type { PlanningDoc, TimeOfDay } from '../model.ts'

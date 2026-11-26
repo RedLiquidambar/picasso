@@ -31,8 +31,8 @@ export { ENGLISH_NAMES } from './header.ts'
 export type { DateNames, HeaderCell, HeaderRow } from './header.ts'
 // the forward half of the board's geometry: where a box is drawn, at a
 // scale its surface owns. Its inverse joins it here when the drag needs it.
-export { boxRect, boxRows, hitBoard } from './hit.ts'
-export type { BoardMetrics, BoardPoint, BoardSpot, BoxRect } from './hit.ts'
+export { boxRect, boxRows, footprintOf, hitBoard } from './hit.ts'
+export type { BoardMetrics, BoardPoint, BoardSpot, BoxRect, Footprint } from './hit.ts'
 export type { Ink } from './ink.ts'
 
 /**
@@ -159,21 +159,6 @@ export interface BoardAnnotation {
   height: number
   text: string
   align: Alignment
-}
-
-/** What a gesture needs of any item drawn on the grid — an activity's box or
- *  an annotation: where it is, across how many columns, in which lane. An
- *  annotation takes no lane. */
-export type Footprint = Pick<BoardBox, 'column' | 'span' | 'common' | 'lane' | 'lanes' | 'offset' | 'height' | 'labelColumn'>
-
-/** The footprint of the item `id` names, activity or annotation, or undefined
- *  when the board draws none for it (a Track its Day hides). */
-export function footprintOf(layout: BoardLayout, id: string): Footprint | undefined {
-  const box = layout.boxes.find((b) => b.activityId === id)
-  if (box !== undefined) return box
-  const note = layout.annotations.find((a) => a.annotationId === id)
-  return note === undefined ? undefined
-    : { column: note.column, span: note.span, common: note.common, lane: 0, lanes: 1, offset: note.offset, height: note.height, labelColumn: 0 }
 }
 
 export interface BoardLayout {

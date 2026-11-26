@@ -556,3 +556,12 @@ test('the alias and the activity-only edits touch only the activities of a mixed
   assert.deepEqual([store.doc.activities.length, store.doc.annotations.length], [0, 2], 'the activity became one; the note stayed')
   assert.equal(store.doc.annotations.some((a) => a.id === note.id && a.text === 'Mot'), true)
 })
+
+test('the whole-Day entry is offered for one item only: not for an activity selected with a note', () => {
+  const { doc, id, day, lynx } = twoTracks()
+  const withNote = addAnnotation(doc, { dayId: day.id, trackId: lynx.id, start: '12:00', end: '12:15', text: 'n' })
+  const labelsOf = (selected: string[]) =>
+    menuFor(withNote, { selected, pointing: 'activity', canPaste: false }).flatMap((i) => (i.type === 'item' ? [i.label] : []))
+  assert.equal(labelsOf([id]).includes('Extend to whole day'), true)
+  assert.equal(labelsOf([id, withNote.annotations[0].id]).includes('Extend to whole day'), false)
+})

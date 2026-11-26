@@ -11,7 +11,7 @@
 
 export * from './model/types.ts'
 export * from './model/mutations.ts'
-export { placedItem } from './model/placed.ts'
+export { isAnnotation, placedItem } from './model/placed.ts'
 export type { Placed } from './model/placed.ts'
 export {
   FIELD_TYPES, addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField,

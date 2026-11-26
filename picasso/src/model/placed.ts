@@ -14,3 +14,9 @@ export type Placed = Activity | Annotation
 export function placedItem(doc: PlanningDoc, id: string): Placed | undefined {
   return doc.activities.find((a) => a.id === id) ?? doc.annotations.find((a) => a.id === id)
 }
+
+/** Which of the two `item` is: an Annotation is the one that holds `text`
+ *  (an Activity holds a `label`). The one place that says so. */
+export function isAnnotation(item: Placed): item is Annotation {
+  return 'text' in item
+}

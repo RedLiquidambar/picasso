@@ -8,7 +8,7 @@ import { fieldsWithRefReplaced, fieldsWithoutDay, fieldsWithoutRef, fieldsWithou
 import { checkResponsible, checkTeam, checkTrack, findDay } from './refs.ts'
 import { FORMAT_VERSION } from './types.ts'
 import { WIDTH_RANGE, isWidth } from './view.ts'
-import { placedItem } from './placed.ts'
+import { isAnnotation, placedItem } from './placed.ts'
 import type { Placed } from './placed.ts'
 import type { Activity, Alignment, Annotation, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
@@ -664,7 +664,7 @@ export function copyActivity(
   if (to.trackId === null) delete copy.trackId
   else copy.trackId = to.trackId
   // an annotation's copy is an annotation: it goes where its original lives
-  return 'text' in copy
+  return isAnnotation(copy)
     ? { ...doc, annotations: [...doc.annotations, copy] }
     : { ...doc, activities: [...doc.activities, copy] }
 }

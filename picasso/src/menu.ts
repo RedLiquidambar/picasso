@@ -197,7 +197,8 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
     return [paste, rule(), here, hereNote, help]
   }
 
-  const sole = chosen.length === 1 ? chosen[0] : null
+  // the whole-Day flip is for ONE item: an activity selected with a note is two
+  const sole = chosen.length === 1 && target.selected.length === 1 ? chosen[0] : null
   const all = <T>(read: (a: (typeof chosen)[number]) => T | undefined, value: T | null) =>
     chosen.every((a) => (read(a) ?? null) === value)
 
