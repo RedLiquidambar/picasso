@@ -45,11 +45,11 @@ export function pressNote(session: NoteSession, key: NotePress): { session: Note
 }
 
 /** The end an annotation needs once its text takes `neededMinutes` of height:
- *  the next row line at or after it, never above what it already has and never
- *  below the grid's end — a height chosen is a height kept, and the text may
- *  grow but is never cut by the wall. `from` and `to` are the annotation's
- *  minutes, `step` the grid's row, `floor` the grid's last minute. */
-export function grownEnd(from: number, to: number, neededMinutes: number, step: number, floor: number): number {
+ *  the next row line at or after it, never above what it already has — a
+ *  height chosen is a height kept — and capped at the grid's last minute,
+ *  which is a wall: text past it is cut, as an activity's is. `from` and `to`
+ *  are the annotation's minutes, `step` the grid's row, `gridEnd` its last. */
+export function grownEnd(from: number, to: number, neededMinutes: number, step: number, gridEnd: number): number {
   const wanted = from + Math.ceil(neededMinutes / step) * step
-  return Math.min(Math.max(to, wanted), Math.max(to, floor))
+  return Math.min(Math.max(to, wanted), Math.max(to, gridEnd))
 }

@@ -393,3 +393,13 @@ test('the context menu offers a new annotation on a slot, the alias under Catego
   assert.deepEqual(align.items.map((i) => i.type === 'item' ? [i.label, i.checked === true] : null),
     [['Left', false], ['Centre', true], ['Right', false]])
 })
+
+test('abandoning a created annotation leaves the document exactly as clean as it was', () => {
+  const { store } = selectedActivity()
+  assert.equal(store.dirty, false)
+  store.createNoteAfterSelection()
+  assert.equal(store.dirty, true)
+  store.notePress({ kind: 'escape' })
+  assert.equal(store.dirty, false, 'the create went with it')
+  assert.equal(store.canRedo, false)
+})

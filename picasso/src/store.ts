@@ -2090,6 +2090,24 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     })
   }
 
+  /** One new annotation, selected, with its card open on it. */
+  function createNote(landing: Landing): void {
+    const next = addAnnotation(current, {
+      dayId: landing.dayId,
+      ...(landing.trackId === null ? {} : { trackId: landing.trackId }),
+      start: landing.start, end: landing.end, text: '',
+    })
+    const added = next.annotations[next.annotations.length - 1]
+    commit(next, {
+      ids: [added.id],
+      cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), added),
+      anchorId: added.id,
+      headId: added.id,
+    })
+    noteSession = openNote(added, true)
+    announce()
+  }
+
   /**
    * One new activity at `landing`, selected, with the cursor on its column —
    * as one undo entry, from both the drag and `N`.
@@ -2109,24 +2127,6 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * the id, and it validates the placement rather than trusting a gesture
    * (spec, story 62).
    */
-  /** One new annotation, selected, with its card open on it. */
-  function createNote(landing: Landing): void {
-    const next = addAnnotation(current, {
-      dayId: landing.dayId,
-      ...(landing.trackId === null ? {} : { trackId: landing.trackId }),
-      start: landing.start, end: landing.end, text: '',
-    })
-    const added = next.annotations[next.annotations.length - 1]
-    commit(next, {
-      ids: [added.id],
-      cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), added),
-      anchorId: added.id,
-      headId: added.id,
-    })
-    noteSession = openNote(added, true)
-    announce()
-  }
-
   function createAt(landing: Landing): void {
     const next = addActivity(current, {
       dayId: landing.dayId,

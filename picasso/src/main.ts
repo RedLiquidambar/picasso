@@ -1899,7 +1899,18 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (noteCard !== null && !board.contains(noteCard.node)) noteCard = null
     const session = store.note
     if (session === null) {
-      if (noteCard !== null) closeNoteCard()
+      if (noteCard !== null) {
+        // the board showed what was being typed: a card abandoned must give the
+        // document's own words back, since nothing else repaints for it
+        const gone = noteCard.id
+        const written = store.doc.annotations.find((a) => a.id === gone)
+        const shown = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(gone)}"]`)
+        if (written !== undefined && shown !== null) {
+          shown.textContent = written.text
+          shown.className = shown.className.replace(/board-note-(left|center|right)/, `board-note-${written.align ?? 'left'}`)
+        }
+        closeNoteCard()
+      }
       return
     }
     // the board shows what is being typed, as it will read once written
