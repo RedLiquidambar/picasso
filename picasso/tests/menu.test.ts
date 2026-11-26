@@ -53,7 +53,7 @@ test('one activity: the whole list, in the order the notes gave', () => {
     'Edit…', 'Category', 'Responsible', 'Team', '—',
     'Cut', 'Copy selection', 'Paste', '—',
     'Extend to whole day', 'Delete', '—',
-    'New activity here', 'Help',
+    'New activity here', 'New annotation here', 'Help',
   ])
 })
 
@@ -75,14 +75,14 @@ test('several activities: what cannot apply to many is left out, Edit stays', ()
     'Edit…', 'Category', 'Responsible', 'Team', '—',
     'Cut', 'Copy selection', 'Paste', '—',
     'Delete', '—',
-    'New activity here', 'Help',
+    'New activity here', 'New annotation here', 'Help',
   ])
 })
 
 test('an empty slot gets the short menu', () => {
   const { doc } = fixture()
   const items = menuFor(doc, { selected: [], pointing: 'slot', canPaste: true })
-  assert.deepEqual(labels(items), ['Paste', '—', 'New activity here', 'Help'])
+  assert.deepEqual(labels(items), ['Paste', '—', 'New activity here', 'New annotation here', 'Help'])
 })
 
 test('Paste is greyed with an empty clipboard, and Help is inert', () => {
@@ -98,8 +98,8 @@ test('Paste is greyed with an empty clipboard, and Help is inert', () => {
 test('the Category submenu carries a colour on every Category, and a way to clear', () => {
   const { doc, id } = fixture()
   const sub = submenu(menuFor(doc, { selected: [id.un], pointing: 'activity', canPaste: false }), 'Category')
-  assert.deepEqual(labels(sub), ['No category', 'Jeu', 'Repas'])
-  assert.deepEqual(sub.map((i) => (i.type === 'item' ? i.swatch : undefined)), [null, '#cc3333', '#33cc33'])
+  assert.deepEqual(labels(sub), ['No category', 'Jeu', 'Repas', '—', 'Text → annotation'], 'the alias closes the list, after a rule')
+  assert.deepEqual(sub.map((i) => (i.type === 'item' ? i.swatch : undefined)).slice(0, 3), [null, '#cc3333', '#33cc33'])
   const jeu = find(sub, 'Jeu')
   assert.deepEqual(jeu.type === 'item' && jeu.action, { kind: 'set', field: 'category', id: 'jeu' })
   assert.equal(jeu.type === 'item' && jeu.checked, true)
@@ -154,7 +154,7 @@ test('a planning without any Team keeps the submenu but greys it', () => {
 test('an id the document does not hold is no activity: the short menu', () => {
   const { doc } = fixture()
   const items = menuFor(doc, { selected: ['ghost'], pointing: 'activity', canPaste: false })
-  assert.deepEqual(labels(items), ['Paste', '—', 'New activity here', 'Help'])
+  assert.deepEqual(labels(items), ['Paste', '—', 'New activity here', 'New annotation here', 'Help'])
 })
 
 test('Responsible and Team entries carry a three-state mark and keep the menu open; Category does neither', () => {

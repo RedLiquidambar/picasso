@@ -377,6 +377,75 @@ export function addAnnotation(
   return { ...doc, annotations: [...doc.annotations, placed] }
 }
 
+/** New document with every listed Annotation replaced, in one pass. Throws
+ *  on any unknown id before changing anything. */
+function withAnnotations(doc: PlanningDoc, ids: readonly string[], change: (a: Annotation) => Annotation): PlanningDoc {
+  if (ids.length === 0) return doc
+  const known = new Set(doc.annotations.map((a) => a.id))
+  for (const id of ids) {
+    if (!known.has(id)) throw new Error(`picasso model: no Annotation with id ${id}`)
+  }
+  const wanted = new Set(ids)
+  return { ...doc, annotations: doc.annotations.map((a) => (wanted.has(a.id) ? change(a) : a)) }
+}
+
+/** Write `text`, `align` and `end` on every listed Annotation — only the
+ *  ones given: the others are left as each has them. The end must stay after
+ *  each start. */
+export function setAnnotation(
+  doc: PlanningDoc,
+  ids: readonly string[],
+  change: { text?: string; align?: Alignment; end?: TimeOfDay },
+): PlanningDoc {
+  return withAnnotations(doc, ids, (a) => {
+    if (change.end !== undefined) checkSpan(a.start, change.end)
+    return {
+      ...a,
+      ...(change.text === undefined ? {} : { text: change.text }),
+      ...(change.align === undefined ? {} : { align: change.align }),
+      ...(change.end === undefined ? {} : { end: change.end }),
+    }
+  })
+}
+
+/** The listed Annotations leave the planning; an id it does not know is
+ *  ignored, as `removeActivity` ignores one. */
+export function removeAnnotations(doc: PlanningDoc, ids: readonly string[]): PlanningDoc {
+  const removed = new Set(ids)
+  return { ...doc, annotations: doc.annotations.filter((a) => !removed.has(a.id)) }
+}
+
+/** Turn the listed Activities into Annotations, in place: same id, same
+ *  place, the label as the text. The Category, Responsibles and Teams are
+ *  dropped — an Annotation holds none. */
+export function activitiesToAnnotations(doc: PlanningDoc, ids: readonly string[]): PlanningDoc {
+  const wanted = new Set(ids)
+  const moved = doc.activities.filter((a) => wanted.has(a.id))
+  return {
+    ...doc,
+    activities: doc.activities.filter((a) => !wanted.has(a.id)),
+    annotations: [...doc.annotations, ...moved.map((a): Annotation => ({
+      id: a.id, dayId: a.dayId, ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
+      start: a.start, end: a.end, text: a.label,
+    }))],
+  }
+}
+
+/** The other way: the text becomes the name, with no Category, Responsible
+ *  or Team. */
+export function annotationsToActivities(doc: PlanningDoc, ids: readonly string[]): PlanningDoc {
+  const wanted = new Set(ids)
+  const moved = doc.annotations.filter((a) => wanted.has(a.id))
+  return {
+    ...doc,
+    annotations: doc.annotations.filter((a) => !wanted.has(a.id)),
+    activities: [...doc.activities, ...moved.map((a): Activity => ({
+      id: a.id, dayId: a.dayId, ...(a.trackId === undefined ? {} : { trackId: a.trackId }),
+      start: a.start, end: a.end, label: a.text,
+    }))],
+  }
+}
+
 function checkCategory(doc: PlanningDoc, categoryId: string): void {
   if (!doc.categories.some((c) => c.id === categoryId)) {
     throw new Error(`picasso model: no Category with id ${categoryId}`)

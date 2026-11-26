@@ -155,3 +155,13 @@ test('Tab along a header row is on the sheet, and asks the board for nothing', (
   // outside a field Tab stays the browser's
   assert.equal(matchKey(keyPress({ key: 'Tab' }), new Set()), null)
 })
+
+test('T asks for a new annotation, and only as a plain press', () => {
+  assert.deepEqual(ask({ key: 't' }), [{ kind: 'create-note' }])
+  assert.deepEqual(ask({ key: 'T' }), [{ kind: 'create-note' }])
+  assert.deepEqual(ask({ key: 't', ctrl: true }), [])
+  assert.deepEqual(ask({ key: 't', shift: true }), [])
+  assert.deepEqual(ask({ key: 't', repeat: true }), [], 'autorepeat would pile up notes')
+  assert.deepEqual(ask({ key: 't', inText: true }), [], 'a letter typed into a field')
+  assert.equal(keyboardLines().some((l) => l.label === 'New annotation' && l.binding === 'T'), true, 'and it is on the sheet')
+})

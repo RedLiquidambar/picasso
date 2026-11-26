@@ -194,6 +194,13 @@ export const FR: Record<string, string> = {
   'Contract in track': 'Contracter dans la piste',
   'Delete': 'Supprimer',
   'New activity here': 'Nouvelle activité ici',
+  'New annotation here': 'Nouvelle annotation ici',
+  'New annotation': 'Nouvelle annotation',
+  'Text → annotation': 'Texte → annotation',
+  'Alignment': 'Alignement',
+  'Turn into an activity': 'Transformer en activité',
+  'Annotation': 'Annotation',
+  'Select one activity or annotation, then press T.': 'Sélectionnez une seule activité ou annotation, puis appuyez sur T.',
   'Help': 'Aide',
 
   'Save': 'Enregistrer',

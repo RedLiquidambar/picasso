@@ -11,7 +11,7 @@
 // translation of a name someone typed would be a bug.
 
 import { AXIS_REPEATS, BAND_REPEATS, DATE_FORMATS, ORIENTATIONS, PAPER_SIZES, ROW_HEIGHT_RANGE, SCALE_RANGE, SLOT_CHOICES, WIDTH_RANGE, blocksInOrder, resolveView } from './model.ts'
-import type { AxisRepeat, BandRepeat, DateFormat, FieldType, Orientation, PaperSize, PlanningDoc, PrintOn, ViewBlock } from './model.ts'
+import type { Alignment, AxisRepeat, BandRepeat, DateFormat, FieldType, Orientation, PaperSize, PlanningDoc, PrintOn, ViewBlock } from './model.ts'
 import { DEFAULT_ROW_HEIGHT_EM, pointsOfEm } from './board/units.ts'
 
 /** What choosing an item does. The shell turns each into a store call; the
@@ -30,6 +30,12 @@ export type MenuAction =
   | { kind: 'contract' }
   | { kind: 'delete' }
   | { kind: 'create' }
+  /** Annotations: a new one on the slot, the alias on the selected activities,
+   *  its reverse on the selected annotations, and an alignment for them. */
+  | { kind: 'create-note' }
+  | { kind: 'to-annotation' }
+  | { kind: 'to-activity' }
+  | { kind: 'align'; align: Alignment }
   | { kind: 'help' }
   /** The corner's verbs on the band's rows (notes 260–266). */
   /** Hide (or show) a Track on one Day. */
@@ -168,9 +174,21 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const chosen = doc.activities.filter((a) => target.selected.includes(a.id))
   const paste = leaf('Paste', { kind: 'paste' }, !target.canPaste)
   const here = leaf('New activity here', { kind: 'create' })
+  const hereNote = leaf('New annotation here', { kind: 'create-note' })
   const help = leaf('Help', { kind: 'help' }, true)
+  const notes = doc.annotations.filter((n) => target.selected.includes(n.id))
+  if (target.pointing === 'activity' && chosen.length === 0 && notes.length > 0) {
+    const align = (value: Alignment, label: string): MenuLeaf =>
+      ({ ...leaf(label, { kind: 'align', align: value }), checked: notes.every((n) => (n.align ?? 'left') === value) })
+    return [
+      leaf('Edit…', { kind: 'edit' }),
+      { type: 'submenu', label: 'Alignment', disabled: false, items: [align('left', 'Left'), align('center', 'Centre'), align('right', 'Right')] },
+      leaf('Turn into an activity', { kind: 'to-activity' }), rule(),
+      here, hereNote, help,
+    ]
+  }
   if (target.pointing === 'slot' || chosen.length === 0) {
-    return [paste, rule(), here, help]
+    return [paste, rule(), here, hereNote, help]
   }
 
   const sole = chosen.length === 1 ? chosen[0] : null
@@ -180,13 +198,16 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
   const category: MenuSub = {
     type: 'submenu',
     label: 'Category',
-    disabled: doc.categories.length === 0,
+    disabled: false,
     items: [
       { ...leaf('No category', { kind: 'set', field: 'category', id: null }), swatch: null, checked: all((a) => a.categoryId, null) },
       ...doc.categories.map((c): MenuLeaf => ({
         ...leaf(c.name, { kind: 'set', field: 'category', id: c.id }),
         literal: true, swatch: c.color, checked: all((a) => a.categoryId, c.id),
       })),
+      // not a Category: the old « Texte » is now what turns an activity into a note
+      rule(),
+      leaf('Text → annotation', { kind: 'to-annotation' }),
     ],
   }
   /** A submenu of a field that holds several: « none » clears the list, and
@@ -229,7 +250,7 @@ export function menuFor(doc: PlanningDoc, target: MenuTarget): MenuItem[] {
         // with a single Track the whole day IS the Track: nothing to extend to
         : doc.tracks.length > 1 ? [leaf('Extend to whole day', { kind: 'extend' })] : []),
     leaf('Delete', { kind: 'delete' }), rule(),
-    here, help,
+    here, hereNote, help,
   ]
 }
 

@@ -6,9 +6,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { createStore } from '../src/store.ts'
+import { menuFor } from '../src/menu.ts'
 import { layoutBoard } from '../src/board/layout.ts'
-import { addAnnotation, addTrack, createPlanning, hideTrack, removeDay, removeTrack, upgradePlanning, validatePlanning } from '../src/model.ts'
-import { SHOW, boxOf, camp, place } from './board-fixtures.ts'
+import { activitiesToAnnotations, addResponsible, annotationsToActivities, removeAnnotations, setActivityResponsible, setAnnotation, addAnnotation, addTrack, createPlanning, hideTrack, removeDay, removeTrack, upgradePlanning, validatePlanning } from '../src/model.ts'
+import { SHOW, boxOf, camp, evenMetrics, place } from './board-fixtures.ts'
 
 /** A version-2 file as an older build wrote it: a « Texte » Category, a
  *  coloured one, and an activity in each. */
@@ -148,4 +149,247 @@ test('a library entry that pointed at the old « Texte » Category goes with it,
   const up = upgradePlanning(old) as typeof doc
   assert.deepEqual(up.library.map((l) => l.id), ['l2'])
   assert.deepEqual(validatePlanning(up), { ok: true, problems: [] })
+})
+
+test('setAnnotation writes only what it is given, and refuses an end that is not after the start', () => {
+  const { doc, day, lynx } = twoTracks()
+  const made = addAnnotation(doc, { dayId: day.id, trackId: lynx.id, start: '10:00', end: '10:30', text: 'Avant' })
+  const [id] = made.annotations.map((a) => a.id)
+  const texted = setAnnotation(made, [id], { text: 'Après' })
+  assert.deepEqual(texted.annotations[0], { ...made.annotations[0], text: 'Après' })
+  const aligned = setAnnotation(texted, [id], { align: 'center', end: '11:00' })
+  assert.deepEqual(aligned.annotations[0], { ...made.annotations[0], text: 'Après', align: 'center', end: '11:00' })
+  assert.throws(() => setAnnotation(made, [id], { end: '09:00' }), /not after/)
+  assert.throws(() => setAnnotation(made, ['nope'], { text: 'x' }), /no Annotation/)
+  assert.equal(removeAnnotations(made, [id]).annotations.length, 0)
+})
+
+test('an activity becomes an annotation and back, losing what an annotation cannot hold', () => {
+  const { doc, id, day, lynx } = twoTracks()
+  const staffed = addResponsible(doc, { abbrev: 'JG', name: 'Jeanne' })
+  const full = setActivityResponsible(staffed, [id], [staffed.responsibles[0].id])
+  const noted = activitiesToAnnotations(full, [id])
+  assert.equal(noted.activities.length, 0)
+  assert.deepEqual(noted.annotations.map(({ id: _, ...rest }) => rest), [
+    { dayId: day.id, trackId: lynx.id, start: '10:00', end: '11:00', text: 'Grand jeu' },
+  ])
+  const back = annotationsToActivities(noted, [noted.annotations[0].id])
+  assert.equal(back.annotations.length, 0)
+  assert.deepEqual(back.activities.map(({ id: _, ...rest }) => rest), [
+    { dayId: day.id, trackId: lynx.id, start: '10:00', end: '11:00', label: 'Grand jeu' },
+  ])
+})
+
+// ── creating, and the card ────────────────────────────────────────────────
+
+/** An editing store on `twoTracks()`, the activity (10:00–11:00 on Lynx) selected. */
+function selectedActivity() {
+  const camped = twoTracks()
+  const store = createStore(camped.doc, 'edit')
+  store.clickBoard({ activityId: camped.id, column: 0 })
+  return { ...camped, store }
+}
+
+test('T makes a one-row annotation on the row holding the middle of the selected activity, and opens its card', () => {
+  const { store, id, lynx, day } = selectedActivity()
+  assert.equal(store.createNoteAfterSelection(), true)
+  assert.equal(store.doc.annotations.length, 1)
+  const [note] = store.doc.annotations
+  assert.deepEqual({ dayId: note.dayId, trackId: note.trackId, start: note.start, end: note.end, text: note.text },
+    { dayId: day.id, trackId: lynx.id, start: '10:30', end: '10:45', text: '' })
+  assert.deepEqual(store.selection.ids, [note.id], 'the new annotation is the selection')
+  assert.equal(store.note?.id, note.id, 'its card is open')
+  assert.equal(store.doc.activities[0].id, id, 'the activity is untouched')
+})
+
+test('T does nothing with no selection or several, and from an annotation it places the next one a row lower', () => {
+  const { doc, id, day, lynx, grizzlis } = twoTracks()
+  const store = createStore(doc, 'edit')
+  assert.equal(store.createNoteAfterSelection(), false, 'nothing selected is not a place')
+  let both = addAnnotation(doc, { dayId: day.id, trackId: grizzlis.id, start: '09:00', end: '09:30', text: 'b' })
+  const many = createStore(both, 'edit')
+  many.clickBoard({ activityId: id, column: 0 })
+  many.clickBoard({ activityId: both.annotations[0].id, column: 1, add: true })
+  assert.equal(many.createNoteAfterSelection(), false, 'several items: refused')
+  assert.equal(many.doc.annotations.length, 1)
+
+  both = addAnnotation(doc, { dayId: day.id, trackId: lynx.id, start: '12:00', end: '12:15', text: 'a' })
+  const one = createStore(both, 'edit')
+  one.clickBoard({ activityId: both.annotations[0].id, column: 0 })
+  assert.equal(one.createNoteAfterSelection(), true)
+  const made = one.doc.annotations[1]
+  assert.deepEqual([made.trackId, made.start, made.end], [lynx.id, '12:15', '12:30'])
+})
+
+test('typing in the card and pressing Enter writes the annotation, and the create joins that one undo entry', () => {
+  const { store } = selectedActivity()
+  const untouched = store.doc
+  store.createNoteAfterSelection()
+  store.notePress({ kind: 'text', value: 'Penser aux gourdes' })
+  store.notePress({ kind: 'align', value: 'right' })
+  assert.equal(store.doc.annotations[0].text, '', 'nothing is written while the card is open')
+  assert.equal(store.notePress({ kind: 'enter' }), true)
+  assert.equal(store.note, null, 'Enter closes the card')
+  assert.deepEqual([store.doc.annotations[0].text, store.doc.annotations[0].align], ['Penser aux gourdes', 'right'])
+  assert.equal(store.undo(), true)
+  assert.equal(store.doc, untouched, 'a single Ctrl+Z takes the whole note back, create included')
+  assert.equal(store.undo(), false, 'and there was no second entry')
+})
+
+test('Escape on a card a create opened takes the create back; an empty text on Enter does too', () => {
+  const { store } = selectedActivity()
+  const untouched = store.doc
+  store.createNoteAfterSelection()
+  store.notePress({ kind: 'text', value: 'oublié' })
+  store.notePress({ kind: 'escape' })
+  assert.equal(store.doc, untouched)
+  assert.equal(store.canUndo, false)
+
+  store.createNoteAfterSelection()
+  store.notePress({ kind: 'enter' })
+  assert.equal(store.doc, untouched, 'an annotation left empty is not kept')
+  assert.equal(store.canUndo, false, 'and leaves nothing to undo')
+})
+
+test('the card of an existing annotation: Enter writes one undo entry, an emptied text deletes it, nothing changed writes nothing', () => {
+  const { doc, day, lynx } = twoTracks()
+  const withNote = addAnnotation(doc, { dayId: day.id, trackId: lynx.id, start: '12:00', end: '12:15', text: 'Avant', align: 'center' })
+  const [note] = withNote.annotations
+  const store = createStore(withNote, 'edit')
+  store.clickBoard({ activityId: note.id, column: 0 })
+  assert.equal(store.openEditor(store.selection.ids), true, 'Enter or a double-click opens the annotation card')
+  assert.equal(store.note?.text, 'Avant')
+  assert.equal(store.note?.align, 'center')
+  store.notePress({ kind: 'enter' })
+  assert.equal(store.canUndo, false, 'closing it untouched is no edit')
+
+  store.openEditor([note.id])
+  store.notePress({ kind: 'text', value: 'Après' })
+  store.notePress({ kind: 'enter' })
+  assert.equal(store.doc.annotations[0].text, 'Après')
+  store.undo()
+  assert.equal(store.doc.annotations[0].text, 'Avant')
+
+  store.openEditor([note.id])
+  store.notePress({ kind: 'text', value: '  ' })
+  store.notePress({ kind: 'enter' })
+  assert.equal(store.doc.annotations.length, 0, 'emptied: gone')
+  store.undo()
+  assert.equal(store.doc.annotations.length, 1, 'one Ctrl+Z brings it back')
+})
+
+test('on close the annotation grows to the height its text took, rounded up to a row, and never shrinks', () => {
+  const { store } = selectedActivity()
+  store.createNoteAfterSelection()          // 10:30–10:45, rows of 15 minutes
+  store.notePress({ kind: 'text', value: 'un texte long\nsur plusieurs lignes' })
+  store.commitNote(50)                        // 50 minutes of text: four rows
+  assert.equal(store.doc.annotations[0].end, '11:30')
+
+  store.openEditor(store.selection.ids)
+  store.notePress({ kind: 'text', value: 'court' })
+  store.commitNote(5)
+  assert.equal(store.doc.annotations[0].end, '11:30', 'a shorter text does not shrink what was grown')
+})
+
+// ── the drag: right to left makes an annotation ──────────────────────────
+
+const METRICS = evenMetrics(112, 1.2)
+const NO_MODS = { copy: false }
+
+/** A press on empty grid in column 0 at 14:00 on `twoTracks()`, the gesture begun. */
+function pressingEmptyGrid() {
+  const camped = twoTracks()
+  const store = createStore(camped.doc, 'edit')
+  const layout = layoutBoard(camped.doc, SHOW)
+  const minutes = 14 * 60
+  const at = { x: 0.5 * METRICS.colWidth, y: (minutes - 7 * 60) * METRICS.pxPerMinute }
+  store.clickBoard({ activityId: null, column: 0 })
+  assert.equal(store.beginGesture({ kind: 'create', spot: { column: 0, dayId: layout.columns[0].dayId, trackId: layout.columns[0].trackId, minutes }, }, METRICS, at), true)
+  return { ...camped, store, at }
+}
+
+test('a drag that goes right to left makes an annotation, and one that goes left to right an activity', () => {
+  const left = pressingEmptyGrid()
+  left.store.pointerAt({ x: left.at.x - 40, y: left.at.y + 60 }, NO_MODS)
+  const shown = left.store.preview
+  assert.equal(shown?.kind === 'create' && shown.note, true, 'the outline says it is an annotation as soon as the pointer passes left')
+  left.store.pointerAt({ x: left.at.x - 40, y: left.at.y + 4 * 15 * METRICS.pxPerMinute }, NO_MODS)
+  left.store.commitGesture()
+  assert.equal(left.store.doc.annotations.length, 1)
+  assert.equal(left.store.doc.activities.length, 1, 'no activity was made')
+  const [note] = left.store.doc.annotations
+  assert.deepEqual([note.trackId, note.start, note.end], [left.lynx.id, '14:00', '15:00'])
+  assert.equal(left.store.note?.id, note.id, 'its card opens on release')
+
+  const right = pressingEmptyGrid()
+  right.store.pointerAt({ x: right.at.x + 40, y: right.at.y + 4 * 15 * METRICS.pxPerMinute }, NO_MODS)
+  assert.equal((right.store.preview as { note?: boolean }).note, false)
+  right.store.commitGesture()
+  assert.equal(right.store.doc.annotations.length, 0)
+  assert.equal(right.store.doc.activities.length, 2)
+})
+
+test('crossing back to the right before letting go makes an activity after all', () => {
+  const { store, at } = pressingEmptyGrid()
+  store.pointerAt({ x: at.x - 40, y: at.y + 60 }, NO_MODS)
+  store.pointerAt({ x: at.x + 10, y: at.y + 60 }, NO_MODS)
+  const shown = store.preview
+  assert.equal(shown?.kind === 'create' && shown.note, false)
+  store.commitGesture()
+  assert.equal(store.doc.annotations.length, 0)
+})
+
+// ── the alias, the conversions and the menus ────────────────────────────
+
+test('the card of an activity offers « Text → annotation » in its Category list, and picking it turns the activity into an annotation', () => {
+  const { store, id } = selectedActivity()
+  const untouched = store.doc
+  assert.equal(store.openEditor([id]), true)
+  store.editorPress({ kind: 'focus', field: 'category', open: true })
+  const rows = store.editor?.suggestions ?? []
+  const alias = rows.findIndex((r) => 'kind' in r && r.kind === 'alias')
+  assert.ok(alias >= 0, 'the list offers the alias')
+  assert.equal(alias, rows.length - 1, 'last, after the real Categories')
+  store.editorPress({ kind: 'pick', index: alias })
+  store.editorPress({ kind: 'enter' })
+  assert.equal(store.doc.activities.length, 0)
+  assert.deepEqual(store.doc.annotations.map((a) => [a.id, a.text]), [[id, 'Grand jeu']], 'same id, the name as the text')
+  assert.deepEqual(store.selection.ids, [id], 'still selected')
+  store.undo()
+  assert.equal(store.doc, untouched, 'one Ctrl+Z puts the activity back')
+})
+
+test('the store turns the selected activities into annotations and back, as one undo entry each', () => {
+  const { store, id, doc } = selectedActivity()
+  assert.equal(store.turnIntoAnnotation(), true)
+  assert.equal(store.doc.annotations.length, 1)
+  assert.deepEqual(store.selection.ids, [id])
+  assert.equal(store.turnIntoActivity(), true)
+  assert.equal(store.doc.annotations.length, 0)
+  assert.deepEqual(store.doc.activities.map((a) => [a.id, a.label]), [[id, 'Grand jeu']])
+  assert.equal(store.undo(), true)
+  assert.equal(store.undo(), true)
+  assert.equal(store.doc, doc)
+  assert.equal(store.turnIntoActivity(), false, 'no annotation selected: nothing to turn')
+})
+
+test('the context menu offers a new annotation on a slot, the alias under Category, and an annotation its own entries', () => {
+  const { doc, id, day, lynx } = twoTracks()
+  const labels = (items: ReturnType<typeof menuFor>) => items.flatMap((i) => (i.type === 'item' || i.type === 'submenu' ? [i.label] : []))
+  assert.ok(labels(menuFor(doc, { selected: [], pointing: 'slot', canPaste: false })).includes('New annotation here'))
+
+  const onActivity = menuFor(doc, { selected: [id], pointing: 'activity', canPaste: false })
+  const category = onActivity.find((i) => i.type === 'submenu' && i.label === 'Category')
+  assert.ok(category && category.type === 'submenu')
+  const alias = category.items.find((i) => i.type === 'item' && i.action.kind === 'to-annotation')
+  assert.ok(alias && alias.type === 'item' && alias.label === 'Text → annotation')
+
+  const withNote = addAnnotation(doc, { dayId: day.id, trackId: lynx.id, start: '12:00', end: '12:15', text: 'n', align: 'center' })
+  const onNote = menuFor(withNote, { selected: [withNote.annotations[0].id], pointing: 'activity', canPaste: false })
+  assert.deepEqual(onNote.flatMap((i) => (i.type === 'item' || i.type === 'submenu' ? [i.label] : [])),
+    ['Edit…', 'Alignment', 'Turn into an activity', 'New activity here', 'New annotation here', 'Help'])
+  const align = onNote.find((i) => i.type === 'submenu' && i.label === 'Alignment')
+  assert.ok(align && align.type === 'submenu')
+  assert.deepEqual(align.items.map((i) => i.type === 'item' ? [i.label, i.checked === true] : null),
+    [['Left', false], ['Centre', true], ['Right', false]])
 })

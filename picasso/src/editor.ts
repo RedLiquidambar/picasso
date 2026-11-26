@@ -81,7 +81,7 @@ export interface Suggestion {
  *  query only and never for a list field (notes 211); `create` mints what was
  *  typed, for a Responsible or a Team. */
 export interface Entry {
-  readonly kind: 'entry' | 'clear' | 'create'
+  readonly kind: 'entry' | 'clear' | 'create' | 'alias'
   readonly id: string | null
   readonly label: string
   /** A Category's colour; nothing else has one (notes 193). */
@@ -91,6 +91,13 @@ export interface Entry {
 }
 
 export type Row = Suggestion | Entry
+
+/** The Category list's one fixed row that is not a Category: « Text →
+ *  annotation ». Choosing it turns the activity into an Annotation when the
+ *  card is written; its id is a sentinel no Category can have. */
+export const TEXT_ALIAS = '\u0000text-alias'
+export const TEXT_ALIAS_LABEL = 'Text → annotation'
+const ALIAS_ROW: Entry = { kind: 'alias', id: TEXT_ALIAS, label: TEXT_ALIAS_LABEL, color: null }
 
 const isEntry = (row: Row): row is Entry => 'kind' in row
 
@@ -171,9 +178,11 @@ export function suggestReferences(doc: PlanningDoc, field: ReferenceField, query
 function referenceRows(doc: PlanningDoc, session: EditorSession, field: ReferenceField, text: string): Entry[] {
   const found = suggestReferences(doc, field, text)
   if (!isList(field)) {
-    if (text.trim() === '') return [{ kind: 'clear', id: null, label: '', color: null }, ...found]
+    // the alias closes a Category list, where « Texte » used to be one of its rows
+    const alias = field === 'category' && [TEXT_ALIAS_LABEL, 'Texte'].some((name) => rank(name, text) !== null) ? [ALIAS_ROW] : []
+    if (text.trim() === '') return [{ kind: 'clear', id: null, label: '', color: null }, ...found, ...alias]
     if (found.length === 0 && field !== 'category') return [{ kind: 'create', id: null, label: text.trim(), color: null }]
-    return found
+    return [...found, ...alias]
   }
   // what the Activity already has is on screen in the rows: not offered again
   // (notes 209). The row being edited does not count against itself.
@@ -233,6 +242,7 @@ function textOf(doc: PlanningDoc, session: EditorSession, field: ReferenceField)
   const choice = session.categoryId
   if (choice === undefined) return session.initial[field]
   if (choice === null) return ''
+  if (choice === TEXT_ALIAS) return TEXT_ALIAS_LABEL
   return entriesOf(doc, field).find((x) => x.entry.id === choice)?.entry.label ?? ''
 }
 

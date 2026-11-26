@@ -15,3 +15,5 @@
 - [ ] Store tests: `T` in each selection state, drag direction incl. live switch and no-travel press, grow-on-close rounding, empty deletion, both conversions, one undo entry per card
 - [ ] The card and menus work in a browser (`npm run dev`)
 - [ ] Typecheck, tests and build pass
+
+**Done in this ticket, and what moved on:** `T`, the right-to-left drag, « Nouvelle annotation ici », the card, both conversions and the alias in the card's Category list and in the Category submenu. The annotation's context menu carries Edit…, Alignment, « Turn into an activity » and the two « new here » entries; its Cut, Copy, Paste, whole-Day extend and Delete moved to ticket 03, whose verbs they need. Chaining (`Ctrl+Enter`) stays in ticket 04, as written.

@@ -167,6 +167,10 @@ export type GesturePreview =
        *  offset: nothing exists yet to follow the hand. */
       landing: Landing
       outline: Outline
+      /** The pointer is LEFT of where it was pressed: the release makes an
+       *  annotation, and the adapter outlines it dotted. Live — crossing back
+       *  to the right makes an activity again. */
+      note: boolean
     }
   | {
       kind: 'width'
@@ -596,7 +600,7 @@ function createPreview(
     trackId: across ? null : spot?.trackId ?? null,
     ...span,
   }
-  return { kind: 'create', crossedThreshold: gesture.moved, landing, outline: outlineOf(layout, landing) }
+  return { kind: 'create', crossedThreshold: gesture.moved, landing, outline: outlineOf(layout, landing), note: delta.dx < 0 }
 }
 
 /**

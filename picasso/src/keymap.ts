@@ -41,7 +41,7 @@ export interface KeyPress {
 export type KeyIntent =
   | { kind: 'save' } | { kind: 'undo' } | { kind: 'redo' }
   | { kind: 'cut' } | { kind: 'copy' } | { kind: 'paste' }
-  | { kind: 'edit' } | { kind: 'delete' } | { kind: 'create' } | { kind: 'abandon' }
+  | { kind: 'edit' } | { kind: 'delete' } | { kind: 'create' } | { kind: 'create-note' } | { kind: 'abandon' }
   /** A held letter went down: remembered, until its keyup (notes 42). */
   | { kind: 'hold'; letter: HeldLetter }
   | { kind: 'resize'; edge: 'start' | 'end'; direction: 'up' | 'down' }
@@ -164,6 +164,12 @@ export const KEYMAP: readonly KeyRow[] = [
     id: 'create', command: 'create',
     lines: [line('New activity', 'N', { key: 'n' })],
     match: (p) => letter(p) === 'n' && plain(p) && !p.shift && !p.repeat ? [{ kind: 'create' }] : null,
+  },
+  {
+    // the same, for an annotation: one row high, from the selected activity
+    id: 'create-note',
+    lines: [line('New annotation', 'T', { key: 't' })],
+    match: (p) => letter(p) === 't' && plain(p) && !p.shift && !p.repeat ? [{ kind: 'create-note' }] : null,
   },
   {
     // `C`, `D`, `E` are remembered on the way down and forgotten on the way

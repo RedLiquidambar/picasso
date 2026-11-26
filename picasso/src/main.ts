@@ -52,6 +52,7 @@ import type { MenuAction } from './menu.ts'
 import { showMenu } from './menu-ui.ts'
 import type { MenuHandle } from './menu-ui.ts'
 import type { Landing } from './board/landing.ts'
+import { TEXT_ALIAS, TEXT_ALIAS_LABEL } from './editor.ts'
 import type { EditorField, EditorSession, Entry, Item, ListField } from './editor.ts'
 import type { BoardHit, EditorStore, GestureSubject, Modifiers } from './store.ts'
 import { resolveKey } from './keymap.ts'
@@ -59,7 +60,8 @@ import type { KeyIntent, KeyPress } from './keymap.ts'
 // never kernel/src/i18n.ts directly — the facade is what guarantees the
 // catalogs are registered before the first t() (that module says so itself)
 import { dateNames, t } from './i18n.ts'
-import type { BlockPlace, FieldType, PlanningDoc, ValidationProblem, ViewBlock } from './model.ts'
+import type { Alignment, BlockPlace, FieldType, PlanningDoc, ValidationProblem, ViewBlock } from './model.ts'
+import type { NoteSession } from './note.ts'
 
 // 1. Identity first: appConfig() throws if a kernel module is used before
 //    this, and a loud failure at boot beats checking updates against the
@@ -263,7 +265,12 @@ function planningView(doc: PlanningDoc): HTMLElement {
   setZoom(zoom)
   sayState()
 
-  mounted = { store, save: run, abandon: escape, keyed, previewing: () => previewing, leave: leavePreview }
+  const createNote = (): boolean => {
+    const made = store.createNoteAfterSelection()
+    if (!made && store.mode === 'edit') messages.say({ key: 'Select one activity or annotation, then press T.', persistent: false })
+    return made
+  }
+  mounted = { store, save: run, abandon: escape, keyed, previewing: () => previewing, leave: leavePreview, createNote }
   // What the history was last told, so that a selection click — which the
   // store announces too — does not push the pause back and rewrite nothing.
   let told = { doc: store.doc, dirty: store.dirty }
@@ -349,7 +356,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the header band, the time axis, the blocks, the bar: not the grid
     if (!cols || !at) {
       // a click away from the card writes what was typed (notes 153)
-      if (store.editor !== null) store.commitEditor()
+      commitCards()
       return
     }
     // Measured ONCE, here, and carried for the life of the gesture: every
@@ -367,8 +374,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // selects the box it landed on, opens no card, and starts no gesture —
     // the commit may repaint the board, and a gesture's pointer capture
     // cannot survive that (notes 153, 200).
-    if (store.editor !== null) {
-      store.commitEditor()
+    if (store.editor !== null || store.note !== null) {
+      commitCards()
       store.clickBoard({ activityId, column: where?.column ?? null, ...picking })
       return
     }
@@ -451,7 +458,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
    * A press that never travels writes nothing.
    */
   function grabEdge(grip: HTMLElement, event: PointerEvent): void {
-    if (store.editor !== null) store.commitEditor()
+    commitCards()
     const cols = board.querySelector<HTMLElement>('.board-cols')
     const head = grip.closest<HTMLElement>('.board-head')
     if (cols === null || head === null) return
@@ -527,9 +534,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   window.addEventListener('pointerdown', (event) => {
     const at = event.target instanceof Element ? event.target : null
     if (store.cell !== null && !at?.closest('.cell-input, .cell-list')) store.commitCell()
-    if (store.editor === null) return
+    if (store.editor === null && store.note === null) return
     if (at?.closest('.activity-card, .board-cols')) return
-    store.commitEditor()
+    commitCards()
   }, true)
 
   // pressing a cell must not take the focus the editor is about to ask for
@@ -776,7 +783,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       requestEdit()
       return
     }
-    const box = event.target instanceof Element ? event.target.closest<HTMLElement>('.board-box') : null
+    const box = event.target instanceof Element ? event.target.closest<HTMLElement>('.board-box, .board-note') : null
     const id = box?.dataset.activityId
     if (id === undefined || !store.selection.ids.includes(id)) return
     event.preventDefault()
@@ -814,7 +821,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const activityId = at.closest<HTMLElement>('.board-box')?.dataset.activityId ?? null
     // a click away from an open card writes what was typed (notes 153), and
     // may repaint: the grid is found again afterwards
-    if (store.editor !== null) store.commitEditor()
+    commitCards()
     const cols = board.querySelector<HTMLElement>('.board-cols')
     if (cols === null) return
     const metrics = measure(cols)
@@ -852,7 +859,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function shapeMenu(event: MouseEvent, header: HTMLElement | null, fieldId?: string, overPhantom = false): void {
     menu?.close()
     abandon()
-    if (store.editor !== null) store.commitEditor()
+    commitCards()
     let trackId: string | null = null
     let measuredWidth: number | undefined
     let overCorner = false
@@ -1189,6 +1196,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'contract': store.spanSelection('left'); break
       case 'delete': store.deleteSelection(); break
       case 'create': store.createHere(spot); break
+      case 'create-note': store.createNoteHere(spot); break
+      case 'to-annotation': store.turnIntoAnnotation(); break
+      case 'to-activity': store.turnIntoActivity(); break
+      case 'align': store.alignSelection(action.align); break
       case 'help': case 'setting': break
       default: break
     }
@@ -1250,7 +1261,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     }
     // a create has no box to clone either: what it shows is the outline of
     // the activity it would make, which is the whole of it
-    if (shown.kind === 'create') { showCreating(grab, shown.outline, shown.landing); return }
+    if (shown.kind === 'create') { showCreating(grab, shown.outline, shown.landing, shown.note); return }
     if (shown.kind === 'lasso') { showSweeping(grab, shown.rect, shown.ids); return }
     if (shown.kind === 'width') { showGuide(grab, shown.guideX, shown.width); return }
     // the only kind left is a move, and it carries a BLOCK: a clone of every
@@ -1311,9 +1322,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
    * no box going faint, because nothing exists yet to follow the hand or to
    * be left behind.
    */
-  function showCreating(held: Grab, outline: Outline, landing: Landing): void {
+  function showCreating(held: Grab, outline: Outline, landing: Landing, note: boolean): void {
     const { pxPerMinute } = held.metrics
     const edge = outlining(held)
+    // dotted while the hand is left of where it pressed: it will make an annotation
+    edge.classList.toggle('board-outline-note', note)
     const left = edgeOf(held.metrics, outline.column)
     edge.style.left = `${left}px`
     edge.style.width = `${edgeOf(held.metrics, outline.column + outline.span) - left}px`
@@ -1618,6 +1631,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       markSelection(board, store.selection.ids)
       reveal()
       syncCard()
+      syncNote()
       syncCell()
       return
     }
@@ -1670,6 +1684,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // at is the starting point and only a selection off-screen moves it
     reveal()
     syncCard()
+    syncNote()
     syncCell()
   }
 
@@ -1839,6 +1854,127 @@ function planningView(doc: PlanningDoc): HTMLElement {
     list.querySelector('.activity-card-row-on')?.scrollIntoView({ block: 'nearest' })
   }
 
+  /** Write whatever card is open: the click away from either. */
+  function commitCards(): void {
+    if (store.editor !== null) store.commitEditor()
+    if (store.note !== null) store.commitNote(neededMinutes())
+  }
+
+  /** The annotation's card on screen: its node and the session's id it was
+   *  built for. Built when a session opens, let go when it closes. */
+  let noteCard: { node: HTMLElement; id: string; text: HTMLTextAreaElement; aligns: Record<Alignment, HTMLButtonElement> } | null = null
+
+  /** How many minutes of the grid the draft text takes at the annotation's
+   *  own width: measured off the board with a copy of the annotation, since
+   *  only the page knows where a line breaks. 0 when it cannot be measured. */
+  function neededMinutes(): number {
+    const session = store.note
+    if (session === null) return 0
+    const cols = board.querySelector<HTMLElement>('.board-cols')
+    const node = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(session.id)}"]`)
+    if (cols === null || node === null) return 0
+    const probe = node.cloneNode(false) as HTMLElement
+    probe.textContent = session.text
+    probe.className = `board-note board-note-${session.align}`
+    probe.style.height = 'auto'
+    probe.style.visibility = 'hidden'
+    probe.style.width = `${node.offsetWidth}px`
+    probe.style.gridRow = '1'
+    node.after(probe)
+    const pixels = probe.offsetHeight
+    probe.remove()
+    return pixels / measure(cols).pxPerMinute
+  }
+
+  function closeNoteCard(): void {
+    if (noteCard === null) return
+    const node = noteCard.node
+    noteCard = null
+    node.classList.add('activity-card-closing')
+    setTimeout(() => { node.remove() }, CARD_CLOSING_MS)
+  }
+
+  /** Bring the annotation's card in line with the store's session. */
+  function syncNote(): void {
+    if (noteCard !== null && !board.contains(noteCard.node)) noteCard = null
+    const session = store.note
+    if (session === null) {
+      if (noteCard !== null) closeNoteCard()
+      return
+    }
+    // the board shows what is being typed, as it will read once written
+    const shown = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(session.id)}"]`)
+    if (shown !== null) {
+      if (shown.textContent !== session.text) shown.textContent = session.text
+      shown.className = shown.className.replace(/board-note-(left|center|right)/, `board-note-${session.align}`)
+    }
+    if (noteCard !== null && noteCard.id === session.id) {
+      for (const [align, button] of Object.entries(noteCard.aligns)) button.setAttribute('aria-pressed', String(align === session.align))
+      return
+    }
+    if (noteCard !== null) closeNoteCard()
+    openNoteCard(session, shown)
+  }
+
+  function openNoteCard(session: NoteSession, anchor: HTMLElement | null): void {
+    const cols = board.querySelector<HTMLElement>('.board-cols')
+    if (cols === null) return
+    const node = el('div', 'activity-card note-card')
+    node.setAttribute('role', 'dialog')
+    const text = document.createElement('textarea')
+    text.className = 'note-card-text'
+    text.rows = 4
+    text.value = session.text
+    text.setAttribute('aria-label', t('Annotation'))
+    text.addEventListener('input', () => { store.notePress({ kind: 'text', value: text.value }) })
+    const bar = el('div', 'note-card-bar')
+    const aligns = {} as Record<Alignment, HTMLButtonElement>
+    for (const [align, label] of [['left', t('Left')], ['center', t('Centre')], ['right', t('Right')]] as const) {
+      const button = el('button', 'note-card-align', label) as HTMLButtonElement
+      button.type = 'button'
+      button.setAttribute('aria-pressed', String(align === session.align))
+      // choosing an alignment must not take the focus from the text
+      button.addEventListener('mousedown', (event) => { event.preventDefault() })
+      button.addEventListener('click', () => { store.notePress({ kind: 'align', value: align }) })
+      aligns[align] = button
+      bar.append(button)
+    }
+    const close = el('button', 'activity-card-close', '✕')
+    close.setAttribute('type', 'button')
+    close.setAttribute('aria-label', t('Close'))
+    close.addEventListener('click', () => { commitCards() })
+    bar.append(close)
+    node.append(text, bar)
+    // the card's keys, and only the card's: a letter typed here is a letter
+    node.addEventListener('keydown', (event) => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) { commitCards(); void mounted?.save() }
+        return
+      }
+      event.stopPropagation()
+      if (event.key === 'Escape') { event.preventDefault(); store.notePress({ kind: 'escape' }) }
+      // Enter validates; Shift+Enter is the line break of the text field
+      else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.isComposing) {
+        event.preventDefault()
+        commitCards()
+      }
+    })
+    if (anchor !== null) {
+      const head = board.querySelector('.board-head')
+      const axis = board.querySelector('.board-axis')
+      anchor.style.scrollMarginTop = `${head === null ? 0 : head.getBoundingClientRect().height}px`
+      anchor.style.scrollMarginLeft = `${axis === null ? 0 : axis.getBoundingClientRect().width}px`
+      anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    cols.append(node)
+    noteCard = { node, id: session.id, text, aligns }
+    place(node, anchor, cols)
+    text.focus({ preventScroll: true })
+    text.select()
+  }
+
   /** Bring the card in line with the store's session: build it when one has
    *  opened, let it go when it has closed. The text being typed is the
    *  input's own — nothing here writes into it while a session lasts. */
@@ -1887,7 +2023,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       const input = document.createElement('input')
       input.className = className
       input.type = 'text'
-      input.value = session.draft[name]
+      input.value = draftText(session, name)
       input.placeholder = session.mixed[name] ? '—' : ''
       input.setAttribute('aria-label', aria)
       input.autocomplete = 'off'
@@ -2070,8 +2206,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     for (const name of FIELDS) {
       if (isList(name)) { paintRows(name, session); continue }
       const input = card.inputs[name]
-      if (input.value !== session.draft[name] && !(session.mixed[name] && !session.touched.has(name))) {
-        input.value = session.draft[name]
+      if (input.value !== draftText(session, name) && !(session.mixed[name] && !session.touched.has(name))) {
+        input.value = draftText(session, name)
       }
       input.classList.toggle('activity-card-refused', session.refused && name === session.field)
     }
@@ -2089,6 +2225,11 @@ function planningView(doc: PlanningDoc): HTMLElement {
       card.height = card.node.offsetHeight
       place(card.node, card.box, card.cols)
     }
+  }
+
+  /** What a field shows: its draft, except that the alias row says its name in the reader's language. */
+  function draftText(session: EditorSession, name: EditorField): string {
+    return name === 'category' && session.categoryId === TEXT_ALIAS ? t(TEXT_ALIAS_LABEL) : session.draft[name]
   }
 
   /** The input the session is in: a field's own, or the row of a list field. */
@@ -2142,6 +2283,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   function entryText(entry: Entry, field: EditorField): string {
     if (entry.kind === 'create') return t('create “{name}”', { name: entry.label })
     if (entry.kind === 'clear') return field === 'category' ? t('no category') : field === 'team' ? t('no team') : t('no responsible')
+    if (entry.kind === 'alias') return t(entry.label)
     return entry.label
   }
 
@@ -2955,6 +3097,8 @@ interface Mounted {
   /** Whether the sheets stand where the board was, and the way out of them. */
   previewing: () => boolean
   leave: () => void
+  /** `T`: a note after the selection, or a word on why not. */
+  createNote: () => boolean
 }
 let mounted: Mounted | null = null
 /** True while a save is in flight. */
@@ -3048,6 +3192,7 @@ function runKey(app: NonNullable<typeof mounted>, intent: KeyIntent): boolean {
     case 'edit': return store.openEditor(store.selection.ids)
     case 'delete': return store.deleteSelection()
     case 'create': return store.createAfterSelection()
+    case 'create-note': return app.createNote()
     case 'resize': return store.resizeSelection(intent.edge, intent.direction)
     case 'span': return store.spanSelection(intent.direction)
     case 'move': return store.moveSelection(intent.direction)
@@ -3083,7 +3228,7 @@ if (!app) throw new Error('picasso: this file has no #app to mount into')
     // While a card is open the board's keymap is suspended wholesale: the
     // card handles its own keys and every letter types (notes 154). The card
     // stops its keys here already; this is the belt beside that brace.
-    if (mounted.store.editor !== null || mounted.store.cell !== null) return
+    if (mounted.store.editor !== null || mounted.store.note !== null || mounted.store.cell !== null) return
     // Every key the board answers to is a row of `keymap.ts`: it says what
     // the press means, and this only runs it. A held letter is remembered
     // BEFORE the drag in flight is told, so the drag reads the key it was

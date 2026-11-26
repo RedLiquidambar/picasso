@@ -32,7 +32,7 @@
 // identity either, since `savePlanning` stamps `modified` and the saved
 // document is therefore never the one on screen.
 
-import { minutesOf } from './board/clock.ts'
+import { minutesOf, timeOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
 import type { Gesture, GesturePreview, GestureSubject, Modifiers } from './drag.ts'
 import { landBetween, landEdge, landGroup, landOnTrack, landWholeDay, snapToStep, stepFrom } from './board/landing.ts'
@@ -46,12 +46,14 @@ import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { openCellSession, pressCell, writeCell } from './cell.ts'
 import type { CellPress, CellSession } from './cell.ts'
 import type { CellTarget } from './board/header.ts'
-import { labelToWrite, newResponsible, openSession, press } from './editor.ts'
+import { TEXT_ALIAS, labelToWrite, newResponsible, openSession, press } from './editor.ts'
+import { grownEnd, openNote, pressNote } from './note.ts'
+import type { NotePress, NoteSession } from './note.ts'
 import type { Item } from './editor.ts'
 import type { EditorPress, EditorSession } from './editor.ts'
 import { emOfPoints } from './board/units.ts'
 import { insertDay, insertDayAtStart, removeDay, removeDayAtStart, hideTrack, showTrack, visibleTracks, addTrack, moveTrack, removeTrack, renameTrack, setDateFormat, setResponsibleCounts } from './model.ts'
-import type { DateFormat } from './model.ts'
+import type { Alignment, DateFormat } from './model.ts'
 import { addAnnexe, hoursProblem, placeBloc, placeOnAnnexe, placeOnPaper, removeAnnexe, removeFromPaper, setBackground, setPaperKeepingAnnexe, setPrint, setBlockView, setGridHours, setNotes, setPanelSize, setStartDate } from './model.ts'
 import type { BlockPlace, HoursProblem, PrintOn, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
@@ -63,7 +65,7 @@ import { addResponsibleMember, mergeResponsible, moveResponsible, removeResponsi
 import { PREFIX_MAX } from './model.ts'
 import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
-import { addActivity, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, setActivityTeam, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
+import { addActivity, addAnnotation, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, activitiesToAnnotations, annotationsToActivities, setActivityTeam, setAnnotation, removeAnnotations, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
 export type { BoardCursor, WalkDirection } from './board/navigate.ts'
@@ -439,6 +441,33 @@ export interface EditorStore {
   commitEditor(): void
   /** Escape: close the card and put everything back. */
   cancelEditor(): void
+  /** The annotation's card, or null. Like the activity's, one at a time, and
+   *  while it is open the board's own verbs are inert. */
+  readonly note: NoteSession | null
+  /** `T`: an annotation one row high, on the row holding the middle of the
+   *  ONE selected activity — or one row below the one selected annotation —
+   *  and its card open on it. False with nothing selected, with several
+   *  items, or where the grid has no row left (notes in the spec: a place
+   *  guessed from nothing would put notes where nobody asked). */
+  createNoteAfterSelection(): boolean
+  /** « Text → annotation »: the selected activities become annotations, as
+   *  one undo entry. False when none of the selection is an activity. */
+  turnIntoAnnotation(): boolean
+  /** The other way: the selected annotations become activities. */
+  turnIntoActivity(): boolean
+  /** Set the alignment of every selected annotation, as one undo entry. */
+  alignSelection(align: Alignment): boolean
+  /** The menu's « new annotation here »: one row, on the slot pointed at. */
+  createNoteHere(spot: BoardSpot): boolean
+  /** One key of the annotation's card. True when a card was open to take it. */
+  notePress(key: NotePress): boolean
+  /** Write the card: one undo entry (a create folded in), none when nothing
+   *  changed — and an empty text takes the annotation away. `neededMinutes`
+   *  is the height the text took on screen, which only the shell can measure:
+   *  the annotation grows to hold it, rounded up to a row, and never shrinks. */
+  commitNote(neededMinutes?: number): void
+  /** Escape: close the card and put everything back. */
+  cancelNote(): void
   /** The header cell being edited in place, or null. Like the card, one at a
    *  time, and while it is open the board's own verbs are inert. */
   readonly cell: CellSession | null
@@ -546,6 +575,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** The card's session while one is open. Held as a value, replaced as a
    *  whole; the document is not touched until it commits. */
   let session: EditorSession | null = null
+  let noteSession: NoteSession | null = null
   /** The header cell's session while one is open, held the same way. */
   let cell: CellSession | null = null
   const listeners = new Set<() => void>()
@@ -624,7 +654,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 
   /** Whether the editor may change the planning now. */
-  const canEdit = (): boolean => currentMode === 'edit' && gesture === null && session === null && cell === null
+  const canEdit = (): boolean => currentMode === 'edit' && gesture === null && session === null && noteSession === null && cell === null
 
   /** The Day at one end of the camp. */
   const dayAt = (at: 'start' | 'end') => (at === 'start' ? current.days[0] : current.days[current.days.length - 1])
@@ -692,7 +722,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  reader's own Track on its new Day, falling back to that Day's first.
    *  The alternative is a cursor left on a column the selected activity is
    *  no longer in, where the next ↑ or ↓ would find nothing. */
-  function cursorAfter(layout: BoardLayout, activity: Activity): BoardCursor | null {
+  function cursorAfter(layout: BoardLayout, activity: Pick<Activity, 'dayId' | 'trackId'>): BoardCursor | null {
     const inColumns = (dayId: string, trackId: string | undefined) =>
       layout.columns.find((c) => c.dayId === dayId && (trackId === undefined || c.trackId === trackId))
     const column = activity.trackId === undefined
@@ -1536,9 +1566,17 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     get editor() { return session },
+    get note() { return noteSession },
 
     openEditor(activityIds) {
       if (!canEdit()) return false
+      // annotations have a card of their own — one is the whole selection
+      const notes = current.annotations.filter((a) => activityIds.includes(a.id))
+      if (notes.length === 1 && activityIds.length === 1) {
+        noteSession = openNote(notes[0])
+        announce()
+        return true
+      }
       const activities = current.activities.filter((a) => activityIds.includes(a.id))
       if (activities.length === 0) return false
       session = openSession(current, activities)
@@ -1559,6 +1597,118 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return true
     },
 
+    createNoteAfterSelection() {
+      if (!canEdit()) return false
+      const items = [
+        ...current.activities.filter((a) => selection.ids.includes(a.id)),
+        ...current.annotations.filter((a) => selection.ids.includes(a.id)),
+      ]
+      if (items.length !== 1) return false
+      const [item] = items
+      const step = layoutBoard(current, { mode: currentMode }).slotMinutes
+      // an activity: the row its middle falls in; an annotation: the row below it
+      const row = 'label' in item
+        ? Math.floor((minutesOf(item.start) + minutesOf(item.end)) / 2 / step) * step
+        : minutesOf(item.start) + step
+      const span = landBetween(current, row, row + step)
+      // at the grid's last line there is no row left to put it in: the wall
+      // would stack it on what it follows
+      if (minutesOf(span.start) < row) return false
+      createNote({ dayId: item.dayId, trackId: item.trackId ?? null, ...span })
+      return true
+    },
+
+    turnIntoAnnotation() {
+      if (!canEdit()) return false
+      const ids = selection.ids.filter((id) => current.activities.some((a) => a.id === id))
+      if (ids.length === 0) return false
+      commit(activitiesToAnnotations(current, ids), selection)
+      return true
+    },
+
+    turnIntoActivity() {
+      if (!canEdit()) return false
+      const ids = selection.ids.filter((id) => current.annotations.some((a) => a.id === id))
+      if (ids.length === 0) return false
+      commit(annotationsToActivities(current, ids), selection)
+      return true
+    },
+
+    alignSelection(align) {
+      if (!canEdit()) return false
+      const ids = selection.ids.filter((id) => current.annotations.some((a) => a.id === id))
+      if (ids.length === 0) return false
+      const next = setAnnotation(current, ids, { align })
+      if (JSON.stringify(next) !== JSON.stringify(current)) commit(next, selection)
+      return true
+    },
+
+    createNoteHere(spot) {
+      if (!canEdit()) return false
+      const step = layoutBoard(current, { mode: currentMode }).slotMinutes
+      const row = Math.floor(spot.minutes / step) * step
+      createNote({ dayId: spot.dayId, trackId: spot.trackId, ...landBetween(current, row, row + step) })
+      return true
+    },
+
+    notePress(key) {
+      if (noteSession === null) return false
+      const result = pressNote(noteSession, key)
+      noteSession = result.session
+      if (result.outcome === 'commit') store.commitNote()
+      else if (result.outcome === 'cancel') store.cancelNote()
+      else announce()
+      return true
+    },
+
+    commitNote(neededMinutes = 0) {
+      if (noteSession === null) return
+      const closing = noteSession
+      noteSession = null
+      const found = current.annotations.find((a) => a.id === closing.id)
+      if (found === undefined) { announce(); return }
+      const beforeCreate = closing.created ? past.pop() : undefined
+      const put = (next: PlanningDoc) => {
+        commit(next, selection)
+        if (beforeCreate !== undefined) past[past.length - 1] = beforeCreate
+      }
+      // an empty note is not kept: it would be an invisible item. A created
+      // one never existed — its create entry goes with it
+      if (closing.text.trim() === '') {
+        if (beforeCreate !== undefined) {
+          current = beforeCreate.doc
+          selection = beforeCreate.selection
+          announce()
+        } else commit(removeAnnotations(current, [found.id]), { ids: [], cursor: selection.cursor, anchorId: null, headId: null })
+        return
+      }
+      const layout = layoutBoard(current, { mode: currentMode })
+      const end = timeOf(grownEnd(minutesOf(found.start), minutesOf(found.end), neededMinutes, layout.slotMinutes, minutesOf(current.grid.endTime)))
+      const next = setAnnotation(current, [found.id], {
+        ...(found.text !== closing.text ? { text: closing.text } : {}),
+        ...((found.align ?? 'left') !== closing.align ? { align: closing.align } : {}),
+        ...(end !== found.end ? { end } : {}),
+      })
+      if (next !== current && JSON.stringify(next) !== JSON.stringify(current)) put(next)
+      else {
+        // a created note that changed nothing still stands: it keeps its create entry
+        if (beforeCreate !== undefined) past.push(beforeCreate)
+        announce()
+      }
+    },
+
+    cancelNote() {
+      if (noteSession === null) return
+      const closing = noteSession
+      noteSession = null
+      const beforeCreate = closing.created ? past.pop() : undefined
+      if (beforeCreate !== undefined) {
+        current = beforeCreate.doc
+        selection = beforeCreate.selection
+      }
+      announce()
+    },
+
     commitEditor() {
       if (session === null) return
       const closing = session
@@ -1567,8 +1717,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const alive = closing.activityIds.filter((id) => current.activities.some((a) => a.id === id))
       // a Category chosen earlier may be gone by now (a restore): drop it
       // rather than lose the name to the model's throw
-      const category = closing.categoryId === undefined || closing.categoryId === null
-        || current.categories.some((c) => c.id === closing.categoryId) ? closing.categoryId : undefined
+      // « Text → annotation » is no Category: it turns the activities into
+      // annotations once everything else is written (they keep their ids)
+      const turning = closing.categoryId === TEXT_ALIAS
+      const category = turning || closing.categoryId === undefined || closing.categoryId === null
+        || current.categories.some((c) => c.id === closing.categoryId) ? (turning ? undefined : closing.categoryId) : undefined
       const find = (id: string) => current.activities.find((a) => a.id === id)
       const labelChanged = label !== null && alive.some((id) => find(id)?.label !== label)
       const categoryChanged = category !== undefined && alive.some((id) => (find(id)?.categoryId ?? null) !== category)
@@ -1584,7 +1737,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const responsible = listed(closing.touched.has('responsible'), closing.lists.responsible, current.responsibles, (a) => a.responsibleIds)
       const team = listed(closing.touched.has('team'), closing.lists.team, current.teams, (a) => a.teamIds)
       // the selection stays as it was: closing a card moves nothing
-      if (labelChanged || categoryChanged || responsible !== null || team !== null) {
+      if (labelChanged || categoryChanged || turning || responsible !== null || team !== null) {
         let next = current
         if (label !== null) next = setActivityLabel(next, alive, label)
         if (category !== undefined) next = setActivityCategory(next, alive, category)
@@ -1606,6 +1759,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
           })
           next = setActivityTeam(next, alive, ids)
         }
+        if (turning) next = activitiesToAnnotations(next, alive)
         // a created activity's name joins the create's entry rather than
         // adding a second one (notes 151)
         const beforeCreate = closing.created ? past.pop() : undefined
@@ -1750,7 +1904,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       }
       // a drag pulled out of empty grid: one new activity, where the
       // gesture says, and nothing else to put back
-      if (shown.kind === 'create') { createAt(shown.landing); return }
+      if (shown.kind === 'create') { if (shown.note) createNote(shown.landing); else createAt(shown.landing); return }
       // The other kinds arrive with their own tickets. Nothing reaches here
       // for one of them today, because the machine refuses them at the grab
       // rather than letting a gesture half-start.
@@ -1955,6 +2109,24 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * the id, and it validates the placement rather than trusting a gesture
    * (spec, story 62).
    */
+  /** One new annotation, selected, with its card open on it. */
+  function createNote(landing: Landing): void {
+    const next = addAnnotation(current, {
+      dayId: landing.dayId,
+      ...(landing.trackId === null ? {} : { trackId: landing.trackId }),
+      start: landing.start, end: landing.end, text: '',
+    })
+    const added = next.annotations[next.annotations.length - 1]
+    commit(next, {
+      ids: [added.id],
+      cursor: cursorAfter(layoutBoard(next, { mode: currentMode }), added),
+      anchorId: added.id,
+      headId: added.id,
+    })
+    noteSession = openNote(added, true)
+    announce()
+  }
+
   function createAt(landing: Landing): void {
     const next = addActivity(current, {
       dayId: landing.dayId,

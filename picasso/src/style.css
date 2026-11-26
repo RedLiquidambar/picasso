@@ -1212,6 +1212,26 @@ body {
   background: rgb(127 127 127 / 0.12);
 }
 
+/* dotted while the hand is left of where it pressed: the release makes an
+   annotation, not an activity */
+.board-outline-note { border-style: dotted; background: none; }
+
+/* The annotation's card: the activity card's frame around a text field and
+   the three alignments */
+.note-card { width: 18rem; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.note-card-text {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: var(--fs-lg);
+  resize: vertical;
+  min-height: 4.5em;
+}
+.note-card-bar { display: flex; align-items: center; gap: 0.3rem; }
+.note-card-align { font: inherit; padding: 0.15rem 0.5rem; cursor: pointer; }
+.note-card-align[aria-pressed='true'] { background: var(--selected); color: #fff; }
+.note-card .activity-card-close { margin-left: auto; }
+
 /* The lasso: a shift-drag across empty grid takes what it touches. Dashed
    like the landing outline but solid in its tint, so the two are never read
    as one thing — this one decides nothing about where anything goes. */
