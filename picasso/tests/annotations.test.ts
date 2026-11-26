@@ -509,16 +509,6 @@ test('a side edge flips an annotation between its Track and the whole Day, by th
   assert.equal(store.doc.annotations[0].trackId, undefined)
 })
 
-test('Delete removes a selected annotation in one undoable step and leaves the keyboard where it was', () => {
-  const { store, doc } = selectedNote()
-  const cursor = store.selection.cursor
-  assert.equal(store.deleteSelection(), true)
-  assert.equal(store.doc.annotations.length, 0)
-  assert.deepEqual(store.selection.ids, [])
-  assert.deepEqual(store.selection.cursor, cursor)
-  store.undo()
-  assert.equal(store.doc, doc)
-})
 
 test('the lasso takes annotations as well as activities, and Ctrl-click builds a mixed selection', () => {
   const { store, note, id } = selectedNote()
@@ -564,4 +554,163 @@ test('the whole-Day entry is offered for one item only: not for an activity sele
     menuFor(withNote, { selected, pointing: 'activity', canPaste: false }).flatMap((i) => (i.type === 'item' ? [i.label] : []))
   assert.equal(labelsOf([id]).includes('Extend to whole day'), true)
   assert.equal(labelsOf([id, withNote.annotations[0].id]).includes('Extend to whole day'), false)
+})
+
+// ── ticket 04: the arrows reach annotations ──────────────────────────────
+
+/** Two Tracks. Lynx: an activity 10:00–11:00, a note 10:00–10:15 (same start),
+ *  a note 12:00–12:15. Grizzlis: a note 10:30–10:45. A whole-Day note at 14:00. */
+function walking() {
+  const camped = twoTracks()
+  const { day, lynx, grizzlis } = camped
+  let doc = camped.doc
+  const note = (trackId: string | undefined, start: string, end: string, text: string) => {
+    doc = addAnnotation(doc, { dayId: day.id, ...(trackId === undefined ? {} : { trackId }), start, end, text })
+    return doc.annotations[doc.annotations.length - 1].id
+  }
+  const same = note(lynx.id, '10:00', '10:15', 'même début')
+  const noon = note(lynx.id, '12:00', '12:15', 'midi')
+  const beside = note(grizzlis.id, '10:30', '10:45', 'à côté')
+  const band = note(undefined, '14:00', '14:15', 'toute la journée')
+  const store = createStore(doc, 'edit')
+  store.clickBoard({ activityId: camped.id, column: 0 })
+  return { ...camped, doc, store, same, noon, beside, band }
+}
+
+test('↓ walks a column through its activities and annotations by start, an activity before a note at the same start', () => {
+  const { store, id, same, noon, band } = walking()
+  const seen = [id]
+  for (let i = 0; i < 3; i += 1) { store.walk('down'); seen.push(store.selection.ids[0]) }
+  assert.deepEqual(seen, [id, same, noon, band], 'activity, the note starting with it, noon, then the whole-Day note')
+  store.walk('down')
+  assert.deepEqual(store.selection.ids, [band], 'the end of the column stays put')
+  store.walk('up')
+  assert.deepEqual(store.selection.ids, [noon])
+})
+
+test('→ lands on the annotation nearest in time, and a whole-Day annotation is on the path of every column', () => {
+  const { store, beside, band, id } = walking()
+  store.walk('right')
+  assert.deepEqual(store.selection.ids, [beside], 'Grizzlis holds only the note at 10:30')
+  store.walk('down')
+  assert.deepEqual(store.selection.ids, [band], 'the whole-Day note is below it in this column too')
+  store.walk('left')
+  assert.deepEqual(store.selection.ids, [band], 'back in the first column, the same whole-Day note is the nearest in time')
+  assert.notEqual(id, band)
+})
+
+test('an annotation on a Track its Day hides cannot be reached', () => {
+  const { doc, day, grizzlis, store, beside, id } = walking()
+  const hidden = createStore(hideTrack(doc, day.id, grizzlis.id), 'edit')
+  hidden.clickBoard({ activityId: id, column: 0 })
+  hidden.walk('right')
+  assert.equal(hidden.selection.ids.includes(beside), false)
+  assert.equal(store.doc.annotations.some((a) => a.id === beside), true, 'kept in the document, as everywhere')
+})
+
+test('Delete removes a selected annotation in one undoable step, and the ring goes to the item above it', () => {
+  const { store, note, id, doc } = selectedNote()
+  assert.equal(store.deleteSelection(), true)
+  assert.equal(store.doc.annotations.length, 0)
+  assert.deepEqual(store.selection.ids, [id], 'the activity above it on the same column, as for any item')
+  store.undo()
+  assert.equal(store.doc, doc)
+  assert.deepEqual(store.selection.ids, [note.id])
+})
+
+test('Ctrl+Enter in an annotation card writes it and opens the next item of the board, whatever its kind; Ctrl+Shift+Enter the previous one', () => {
+  const { store, id, same, noon, band } = walking()
+  // reading order of the first column: the activity, the note starting with it, noon, the whole-Day note
+  store.openEditor([same])
+  store.notePress({ kind: 'text', value: 'réécrit' })
+  store.notePress({ kind: 'enter', chain: 1 })
+  assert.equal(store.doc.annotations.find((a) => a.id === same)?.text, 'réécrit', 'the card was written')
+  assert.deepEqual(store.selection.ids, [noon])
+  assert.equal(store.note?.id, noon, 'the next annotation’s card is open')
+
+  store.notePress({ kind: 'enter', chain: -1 })
+  assert.equal(store.note?.id, same, 'and back')
+  store.notePress({ kind: 'enter', chain: -1 })
+  assert.equal(store.editor?.activityIds[0], id, 'before the note comes the activity: its own card opens')
+  const openNote = () => store.note?.id
+  assert.equal(openNote(), undefined)
+  store.editorPress({ kind: 'enter', chain: 1 })
+  assert.equal(openNote(), same, 'and from the activity forwards, the note')
+  assert.equal(band !== undefined, true)
+})
+
+test('chaining from the last item of the board closes the card and opens nothing', () => {
+  const { store, beside } = walking()
+  // Grizzlis comes after Lynx, and the whole-Day note was already read in Lynx
+  store.openEditor([beside])
+  store.notePress({ kind: 'enter', chain: 1 })
+  assert.equal(store.note, null)
+  assert.equal(store.editor, null)
+})
+
+// ── several annotations in one card ──────────────────────────────────────
+
+/** Three notes on Lynx: 'a' left, 'b' right, 'c' left; all selected. */
+function threeNotes() {
+  const camped = twoTracks()
+  let doc = camped.doc
+  for (const [start, text, align] of [['08:00', 'a', 'left'], ['09:00', 'b', 'right'], ['12:00', 'c', 'left']] as const) {
+    doc = addAnnotation(doc, { dayId: camped.day.id, trackId: camped.lynx.id, start, end: `${start.slice(0, 2)}:15`, text, align })
+  }
+  const ids = doc.annotations.map((a) => a.id)
+  const store = createStore(doc, 'edit')
+  store.clickBoard({ activityId: ids[0], column: 0 })
+  store.clickBoard({ activityId: ids[1], column: 0, add: true })
+  store.clickBoard({ activityId: ids[2], column: 0, add: true })
+  return { ...camped, doc, ids, store }
+}
+
+test('Enter on several annotations opens one card on all of them, its alignment lit only when they agree', () => {
+  const { store, ids } = threeNotes()
+  assert.equal(store.openEditor(store.selection.ids), true)
+  assert.deepEqual([...(store.note?.ids ?? [])].sort(), [...ids].sort())
+  assert.equal(store.note?.align, null, 'left, right, left: none is lit')
+  assert.equal(store.note?.textMixed, true, 'the texts differ: the field shows —')
+  store.notePress({ kind: 'escape' })
+
+  const agree = threeNotes()
+  agree.store.alignSelection('center')
+  agree.store.openEditor(agree.store.selection.ids)
+  assert.equal(agree.store.note?.align, 'center', 'all centred: that one is lit')
+})
+
+test('the card of several writes only what was touched, as one undo entry', () => {
+  const { store, ids, doc } = threeNotes()
+  store.openEditor(store.selection.ids)
+  store.notePress({ kind: 'align', value: 'right' })
+  store.notePress({ kind: 'enter' })
+  assert.deepEqual(store.doc.annotations.map((a) => a.align), ['right', 'right', 'right'])
+  assert.deepEqual(store.doc.annotations.map((a) => a.text), ['a', 'b', 'c'], 'the texts were not touched')
+  assert.deepEqual(store.selection.ids.length, 3, 'still selected')
+  store.undo()
+  assert.equal(store.doc, doc, 'one Ctrl+Z')
+  assert.equal(ids.length, 3)
+
+  store.openEditor(store.selection.ids)
+  store.notePress({ kind: 'text', value: 'Réveil chefs' })
+  store.notePress({ kind: 'enter' })
+  assert.deepEqual(store.doc.annotations.map((a) => a.text), ['Réveil chefs', 'Réveil chefs', 'Réveil chefs'], 'the same note at several places')
+  assert.deepEqual(store.doc.annotations.map((a) => a.align), ['left', 'right', 'left'], 'the alignments were not touched')
+})
+
+test('no chain from the card of several, and Enter on a mixed selection opens the activity card', () => {
+  const { store } = threeNotes()
+  store.openEditor(store.selection.ids)
+  store.notePress({ kind: 'enter', chain: 1 })
+  assert.equal(store.note, null)
+  assert.equal(store.editor, null, 'it closed and opened nothing')
+
+  const mixed = selectedActivity()
+  const note = addAnnotation(mixed.store.doc, { dayId: mixed.day.id, trackId: mixed.lynx.id, start: '12:00', end: '12:15', text: 'n' })
+  const both = createStore(note, 'edit')
+  both.clickBoard({ activityId: mixed.id, column: 0 })
+  both.clickBoard({ activityId: note.annotations[0].id, column: 0, add: true })
+  assert.equal(both.openEditor(both.selection.ids), true)
+  assert.deepEqual(both.editor?.activityIds, [mixed.id], 'the card of activities, for the activity')
+  assert.equal(both.note, null)
 })

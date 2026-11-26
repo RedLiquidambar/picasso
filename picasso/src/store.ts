@@ -1149,11 +1149,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // there is no survivor anywhere to the left, the cursor goes too:
       // keeping it would leave the keyboard pointing at a column it cannot
       // start from (notes 99).
-      // annotations are on no column's path, so deleting only them leaves the
-      // keyboard where it was
-      const onlyNotes = doomed.every((id) => current.annotations.some((a) => a.id === id))
       commit(next, neighbour === null
-        ? { ids: [], cursor: onlyNotes ? selection.cursor : null, anchorId: null, headId: null }
+        ? { ids: [], cursor: null, anchorId: null, headId: null }
         : {
             ids: [neighbour.activityId],
             cursor: neighbour.cursor,
@@ -1578,8 +1575,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (!canEdit()) return false
       // annotations have a card of their own — one is the whole selection
       const notes = current.annotations.filter((a) => activityIds.includes(a.id))
-      if (notes.length === 1 && activityIds.length === 1) {
-        noteSession = openNote(notes[0])
+      if (notes.length > 0 && notes.length === activityIds.length) {
+        noteSession = openNote(notes)
         announce()
         return true
       }
@@ -1661,8 +1658,11 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (noteSession === null) return false
       const result = pressNote(noteSession, key)
       noteSession = result.session
-      if (result.outcome === 'commit') store.commitNote()
-      else if (result.outcome === 'cancel') store.cancelNote()
+      if (result.outcome === 'commit') {
+        store.commitNote(key.kind === 'enter' ? key.needed : undefined)
+        // several notes in one card are one act on the selection: no chain
+        if (key.kind === 'enter' && key.chain !== undefined && result.session.ids.length === 1) chainFrom([result.session.id], key.chain)
+      } else if (result.outcome === 'cancel') store.cancelNote()
       else announce()
       return true
     },
@@ -1671,8 +1671,10 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (noteSession === null) return
       const closing = noteSession
       noteSession = null
-      const found = current.annotations.find((a) => a.id === closing.id)
-      if (found === undefined) { announce(); return }
+      const found = closing.ids.flatMap((id) => current.annotations.find((a) => a.id === id) ?? [])
+      if (found.length === 0) { announce(); return }
+      // one note is read whole; several only for what was touched
+      const only = found.length === 1 ? found[0] : null
       const beforeCreate = closing.created ? past.pop() : undefined
       const put = (next: PlanningDoc) => {
         commit(next, selection)
@@ -1680,22 +1682,31 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       }
       // an empty note is not kept: it would be an invisible item. A created
       // one never existed — its create entry goes with it
-      if (closing.text.trim() === '') {
+      if (only !== null && closing.text.trim() === '') {
         if (beforeCreate !== undefined) {
           current = beforeCreate.doc
           selection = beforeCreate.selection
           announce()
-        } else commit(removeAnnotations(current, [found.id]), { ids: [], cursor: selection.cursor, anchorId: null, headId: null })
+        } else commit(removeAnnotations(current, [only.id]), { ids: [], cursor: selection.cursor, anchorId: null, headId: null })
         return
       }
-      const layout = layoutBoard(current, { mode: currentMode })
-      const end = timeOf(grownEnd(minutesOf(found.start), minutesOf(found.end), neededMinutes, layout.slotMinutes, minutesOf(current.grid.endTime)))
-      const next = setAnnotation(current, [found.id], {
-        ...(found.text !== closing.text ? { text: closing.text } : {}),
-        ...((found.align ?? 'left') !== closing.align ? { align: closing.align } : {}),
-        ...(end !== found.end ? { end } : {}),
-      })
-      if (next !== current && JSON.stringify(next) !== JSON.stringify(current)) put(next)
+      const ids = found.map((a) => a.id)
+      let next = current
+      if (only !== null) {
+        const layout = layoutBoard(current, { mode: currentMode })
+        const end = timeOf(grownEnd(minutesOf(only.start), minutesOf(only.end), neededMinutes, layout.slotMinutes, minutesOf(current.grid.endTime)))
+        next = setAnnotation(current, ids, {
+          ...(only.text !== closing.text ? { text: closing.text } : {}),
+          ...(closing.align !== null && (only.align ?? 'left') !== closing.align ? { align: closing.align } : {}),
+          ...(end !== only.end ? { end } : {}),
+        })
+      } else {
+        // an emptied text field is no instruction to empty every note
+        const text = closing.touchedText && closing.text.trim() !== '' ? closing.text : undefined
+        const align = closing.touchedAlign && closing.align !== null ? closing.align : undefined
+        next = setAnnotation(current, ids, { ...(text === undefined ? {} : { text }), ...(align === undefined ? {} : { align }) })
+      }
+      if (JSON.stringify(next) !== JSON.stringify(current)) put(next)
       else {
         // a created note that changed nothing still stands: it keeps its create entry
         if (beforeCreate !== undefined) past.push(beforeCreate)
@@ -2112,7 +2123,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       anchorId: added.id,
       headId: added.id,
     })
-    noteSession = openNote(added, true)
+    noteSession = openNote([added], true)
     announce()
   }
 

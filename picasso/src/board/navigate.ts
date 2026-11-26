@@ -17,7 +17,9 @@
 //
 // Pure and DOM-free, like the rest of `board/`: boxes in, a step out.
 
-import type { BoardBox, BoardLayout } from './layout.ts'
+import { footprintOf } from './hit.ts'
+import type { Footprint } from './hit.ts'
+import type { BoardLayout } from './layout.ts'
 
 /** Which column the keyboard is in: one Track, on one Day. Distinct from
  *  what is selected, and the reason ↓ through a meal doesn't lose its
@@ -44,20 +46,30 @@ export interface WalkStep {
 const columnOf = (layout: BoardLayout, cursor: BoardCursor): number =>
   layout.columns.findIndex((c) => c.dayId === cursor.dayId && c.trackId === cursor.trackId)
 
+/** One stop on a column's path: an activity's box or an annotation, with the
+ *  geometry the walk reads off either. */
+type Stop = Footprint & { id: string; annotation: boolean }
+
 /**
  * What one column reads from top to bottom: the boxes on its Track AND the
- * bands of its Day, in time order. A band covers every column its Day
- * shows, so it is on the path of each of them (notes 44) — a meal would
- * otherwise be unreachable by keyboard, since it sits on no Track.
+ * bands of its Day, and the annotations on either, in time order. A band
+ * covers every column its Day shows, so it is on the path of each of them
+ * (notes 44) — a meal would otherwise be unreachable by keyboard, since it
+ * sits on no Track. A whole-Day annotation is read the same way.
  *
- * Ordered by start, then by duration, then by identifier: two activities
- * may legitimately share a start time (parallel options), and the walk has
- * to be the same walk every time it is made.
+ * Ordered by start, then an activity before an annotation, then by duration,
+ * then by identifier: two activities may legitimately share a start time
+ * (parallel options), and the walk has to be the same walk every time it is
+ * made.
  */
-function inColumn(layout: BoardLayout, column: number): BoardBox[] {
-  return layout.boxes
-    .filter((box) => box.column <= column && column < box.column + box.span)
-    .sort((a, b) => a.offset - b.offset || a.height - b.height || (a.activityId < b.activityId ? -1 : 1))
+function inColumn(layout: BoardLayout, column: number): Stop[] {
+  const stops: Stop[] = [
+    ...layout.boxes.map((box): Stop => ({ ...box, id: box.activityId, annotation: false })),
+    ...layout.annotations.map((note): Stop => ({ ...footprintOf(layout, note.annotationId)!, id: note.annotationId, annotation: true })),
+  ]
+  return stops
+    .filter((stop) => stop.column <= column && column < stop.column + stop.span)
+    .sort((a, b) => a.offset - b.offset || Number(a.annotation) - Number(b.annotation) || a.height - b.height || (a.id < b.id ? -1 : 1))
 }
 
 /**
@@ -74,7 +86,7 @@ function inColumn(layout: BoardLayout, column: number): BoardBox[] {
  */
 export function columnPath(layout: BoardLayout, cursor: BoardCursor): readonly string[] {
   const at = columnOf(layout, cursor)
-  return at < 0 ? [] : inColumn(layout, at).map((box) => box.activityId)
+  return at < 0 ? [] : inColumn(layout, at).map((stop) => stop.id)
 }
 
 /** How far `box` is, in minutes, from the moment `minutes`: 0 when it
@@ -84,7 +96,7 @@ export function columnPath(layout: BoardLayout, cursor: BoardCursor): readonly s
  *  at 15:30 does not occupy 15:30, so `>=`. With `>` it was read as covering
  *  that moment, which is how ← and → came to walk diagonally backwards
  *  through the afternoon — see `nearer` below. */
-const distanceTo = (box: BoardBox, minutes: number): number =>
+const distanceTo = (box: Footprint, minutes: number): number =>
   minutes < box.offset ? box.offset - minutes
     : minutes >= box.offset + box.height ? minutes - (box.offset + box.height)
       : 0
@@ -106,7 +118,7 @@ const distanceTo = (box: BoardBox, minutes: number): number =>
  * closeness of start that decides, and the earlier activity wins only when
  * it is genuinely no further away.
  */
-const nearer = (box: BoardBox, best: BoardBox, minutes: number): boolean => {
+const nearer = (box: Footprint, best: Footprint, minutes: number): boolean => {
   const gap = distanceTo(box, minutes) - distanceTo(best, minutes)
   if (gap !== 0) return gap < 0
   return Math.abs(box.offset - minutes) < Math.abs(best.offset - minutes)
@@ -124,19 +136,19 @@ const nearer = (box: BoardBox, best: BoardBox, minutes: number): boolean => {
  */
 export function walkBoard(layout: BoardLayout, from: WalkStep, direction: WalkDirection): WalkStep | null {
   const at = columnOf(layout, from.cursor)
-  const here = layout.boxes.find((box) => box.activityId === from.activityId)
+  const here = footprintOf(layout, from.activityId)
   // nothing drawn for what is selected (a Track hidden under it, a document
   // replaced): no path, rather than a walk from an imagined place
   if (at < 0 || here === undefined) return null
 
   if (direction === 'up' || direction === 'down') {
     const peers = inColumn(layout, at)
-    const i = peers.findIndex((box) => box.activityId === from.activityId)
+    const i = peers.findIndex((stop) => stop.id === from.activityId)
     // selected, but not on this column's path: the cursor is the authority
     // on where the walk happens, and it says nowhere
     if (i < 0) return null
     const next = peers[i + (direction === 'down' ? 1 : -1)]
-    return next === undefined ? null : { activityId: next.activityId, cursor: from.cursor }
+    return next === undefined ? null : { activityId: next.id, cursor: from.cursor }
   }
 
   const step = direction === 'right' ? 1 : -1
@@ -148,7 +160,7 @@ export function walkBoard(layout: BoardLayout, from: WalkStep, direction: WalkDi
     // no nearer by either key leaves the earlier one in place: the walk is
     // the same walk every time it is made
     const nearest = boxes.reduce((best, box) => (nearer(box, best, here.offset) ? box : best))
-    return { activityId: nearest.activityId, cursor: { dayId: column.dayId, trackId: column.trackId } }
+    return { activityId: nearest.id, cursor: { dayId: column.dayId, trackId: column.trackId } }
   }
   return null
 }

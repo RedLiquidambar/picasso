@@ -1859,22 +1859,34 @@ function planningView(doc: PlanningDoc): HTMLElement {
     if (store.note !== null) store.commitNote(neededMinutes())
   }
 
-  /** The annotation's card on screen: its node and the session's id it was
-   *  built for. Built when a session opens, let go when it closes. */
-  let noteCard: { node: HTMLElement; id: string; text: HTMLTextAreaElement; aligns: Record<Alignment, HTMLButtonElement> } | null = null
+  /** The annotation's card on screen: its node and the notes it was built for.
+   *  Built when a session opens, let go when it closes. */
+  let noteCard: { node: HTMLElement; ids: string; text: HTMLTextAreaElement; aligns: Record<Alignment, HTMLButtonElement> } | null = null
+
+  /** The board's node of annotation `id`, or null when it draws none. */
+  const noteNode = (id: string): HTMLElement | null =>
+    board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(id)}"]`)
+
+  /** `node` reading `text`, aligned `align` — or as the document has it. */
+  function showNote(node: HTMLElement, text: string | null, align: Alignment | null): void {
+    const words = node.querySelector('.board-note-content')
+    if (text !== null && words !== null && words.textContent !== text) words.textContent = text
+    if (align !== null) node.className = node.className.replace(/board-note-(left|center|right)/, `board-note-${align}`)
+  }
 
   /** How many minutes of the grid the draft text takes at the annotation's
    *  own width: measured off the board with a copy of the annotation, since
-   *  only the page knows where a line breaks. 0 when it cannot be measured. */
+   *  only the page knows where a line breaks. 0 when it cannot be measured —
+   *  and for several notes, whose heights are their own. */
   function neededMinutes(): number {
     const session = store.note
-    if (session === null) return 0
+    if (session === null || session.ids.length > 1) return 0
     const cols = board.querySelector<HTMLElement>('.board-cols')
-    const node = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(session.id)}"]`)
+    const node = noteNode(session.id)
     if (cols === null || node === null) return 0
     const probe = node.cloneNode(false) as HTMLElement
     probe.textContent = session.text
-    probe.className = `board-note board-note-${session.align}`
+    probe.className = `board-note board-note-${session.align ?? 'left'}`
     probe.style.height = 'auto'
     probe.style.visibility = 'hidden'
     probe.style.width = `${node.offsetWidth}px`
@@ -1901,31 +1913,28 @@ function planningView(doc: PlanningDoc): HTMLElement {
       if (noteCard !== null) {
         // the board showed what was being typed: a card abandoned must give the
         // document's own words back, since nothing else repaints for it
-        const gone = noteCard.id
-        const written = store.doc.annotations.find((a) => a.id === gone)
-        const shown = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(gone)}"]`)
-        if (written !== undefined && shown !== null) {
-          const words = shown.querySelector('.board-note-content')
-          if (words !== null) words.textContent = written.text
-          shown.className = shown.className.replace(/board-note-(left|center|right)/, `board-note-${written.align ?? 'left'}`)
+        for (const gone of noteCard.ids.split(' ')) {
+          const written = store.doc.annotations.find((a) => a.id === gone)
+          const shown = noteNode(gone)
+          if (written !== undefined && shown !== null) showNote(shown, written.text, written.align ?? 'left')
         }
         closeNoteCard()
       }
       return
     }
-    // the board shows what is being typed, as it will read once written
-    const shown = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(session.id)}"]`)
-    if (shown !== null) {
-      const words = shown.querySelector('.board-note-content')
-      if (words !== null && words.textContent !== session.text) words.textContent = session.text
-      shown.className = shown.className.replace(/board-note-(left|center|right)/, `board-note-${session.align}`)
+    // the board shows what is being typed, as it will read once written — on
+    // each note of the card, for what was touched
+    for (const id of session.ids) {
+      const shown = noteNode(id)
+      if (shown !== null) showNote(shown, session.touchedText ? session.text : null, session.touchedAlign ? session.align : null)
     }
-    if (noteCard !== null && noteCard.id === session.id) {
+    const key = session.ids.join(' ')
+    if (noteCard !== null && noteCard.ids === key) {
       for (const [align, button] of Object.entries(noteCard.aligns)) button.setAttribute('aria-pressed', String(align === session.align))
       return
     }
     if (noteCard !== null) closeNoteCard()
-    openNoteCard(session, shown)
+    openNoteCard(session, noteNode(session.id))
   }
 
   function openNoteCard(session: NoteSession, anchor: HTMLElement | null): void {
@@ -1937,6 +1946,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     text.className = 'note-card-text'
     text.rows = 4
     text.value = session.text
+    // several notes that read differently: the field says so until it is typed in
+    if (session.textMixed) text.placeholder = '—'
     text.setAttribute('aria-label', t('Annotation'))
     text.addEventListener('input', () => { store.notePress({ kind: 'text', value: text.value }) })
     const bar = el('div', 'note-card-aligns')
@@ -1967,10 +1978,13 @@ function planningView(doc: PlanningDoc): HTMLElement {
     node.addEventListener('keydown', (event) => {
       event.stopPropagation()
       if (event.key === 'Escape') { event.preventDefault(); store.notePress({ kind: 'escape' }) }
-      // Enter validates; Shift+Enter is the line break of the text field
-      else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.isComposing) {
+      // Enter validates, Ctrl+Enter validates and opens the next item of the
+      // board, Ctrl+Shift+Enter the previous one; Shift+Enter alone is the line
+      // break of the text field
+      else if (event.key === 'Enter' && !event.isComposing && (!event.shiftKey || event.ctrlKey || event.metaKey)) {
         event.preventDefault()
-        commitCards()
+        const chain = event.ctrlKey || event.metaKey ? (event.shiftKey ? -1 : 1) : undefined
+        store.notePress({ kind: 'enter', needed: neededMinutes(), ...(chain === undefined ? {} : { chain }) })
       }
     })
     if (anchor !== null) {
@@ -1981,7 +1995,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     cols.append(node)
-    noteCard = { node, id: session.id, text, aligns }
+    noteCard = { node, ids: session.ids.join(' '), text, aligns }
     place(node, anchor, cols)
     text.focus({ preventScroll: true })
     text.select()
@@ -2172,7 +2186,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
       else if (event.key === 'Tab') { event.preventDefault(); store.editorPress({ kind: 'field', step: event.shiftKey ? -1 : 1 }); replayRefusal() }
       else if (event.key === 'Enter' && !event.isComposing) {
         event.preventDefault()
-        const chain = event.ctrlKey || event.metaKey ? (event.shiftKey ? -1 : 1) : event.shiftKey ? -1 : undefined
+        // Ctrl+Enter chains to the next item, Ctrl+Shift+Enter to the previous
+        // one — in both cards, so that each key means one thing
+        const chain = event.ctrlKey || event.metaKey ? (event.shiftKey ? -1 : 1) : undefined
         store.editorPress(chain === undefined ? { kind: 'enter' } : { kind: 'enter', chain })
         replayRefusal()
       }
