@@ -403,7 +403,9 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
    Breaking one doesn't break the build, it bricks files already on
    someone's disk.
 3. [docs/DECISIONS.md](docs/DECISIONS.md) — append-only log, most
-   recently the 2026-11-20 entry of the print slice (the aperçu as the print
+   recently the 2026-11-26 entry of the annotations (a new object, format 3,
+   the « Texte » alias, the right-to-left drag, the card's keys and the
+   `Shift+Enter` reversal), before it the 2026-11-20 entry of the print slice (the aperçu as the print
    surface, §6 rewritten, the annexe and its accepted risk), before it the
    2026-11-04 entry of the header slice (cells typed in place, the
    Tracks dialog, hiding per Day, the phantom Day's hazard, Days at the ends),
