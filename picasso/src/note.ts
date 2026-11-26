@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The annotation's card, as data: what is typed and chosen in it, and what a
 // key does to that. Pure, like `editor.ts` beside it — the card's own DOM is
-// the shell's. Smaller than the activity's: a text, an alignment, and nothing
-// to search (.scratch/picasso-annotations/, tickets 02 and 04).
+// the shell's. Smaller than the activity's: a text and an alignment, over one
+// annotation or several, and nothing to search (.scratch/picasso-annotations/,
+// tickets 02 and 04).
 //
 // Nothing is written into the document until the card closes, as one undo
 // entry — and a create is folded into it, so Ctrl+Z undoes a whole note. The

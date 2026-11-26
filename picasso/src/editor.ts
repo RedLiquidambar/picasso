@@ -221,7 +221,7 @@ export type EditorPress =
   | { kind: 'focus'; field: EditorField; open?: boolean; row?: number | 'end' }  // a click into a field (a list field's row, or its blank 'end'); `open` shows its whole list
   | { kind: 'remove'; field?: ListField; row?: number }  // Delete on a row, or the ✕ of one
   | { kind: 'pick'; index: number }        // a click on a row of the list
-  | { kind: 'enter'; chain?: 1 | -1 }      // Enter / Ctrl+Enter / Shift+Enter
+  | { kind: 'enter'; chain?: 1 | -1 }      // Enter / Ctrl+Enter / Ctrl+Shift+Enter
   | { kind: 'escape' }
 
 /** What a press asks of the store: keep going, write the session and close
