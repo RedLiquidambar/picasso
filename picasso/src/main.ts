@@ -1958,10 +1958,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     close.setAttribute('type', 'button')
     close.setAttribute('aria-label', t('Close'))
     close.addEventListener('click', () => { commitCards() })
-    // the ✕ at the top left, the text beside it, the alignments under the text
+    // the text with the alignments under it, and the ✕ at the top right
     const column = el('div', 'note-card-column')
     column.append(text, bar)
-    node.append(close, column)
+    node.append(column, close)
     // the card's keys, and only the card's: a letter typed here is a letter
     node.addEventListener('keydown', (event) => {
       event.stopPropagation()

@@ -1216,8 +1216,8 @@ body {
    annotation, not an activity */
 .board-outline-note { border-style: dotted; background: none; }
 
-/* The annotation's card: the activity card's frame around a ✕ at the top
-   left, the text beside it, and the three alignments under the text, as
+/* The annotation's card: the activity card's frame around the text, a ✕ at the top
+   right of it, and the three alignments under the text, as
    wide as the text. */
 .note-card { width: 19rem; padding: 0.5rem; display: flex; align-items: flex-start; gap: 0.4rem; }
 .note-card-close {
