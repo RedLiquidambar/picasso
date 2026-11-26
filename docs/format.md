@@ -46,7 +46,7 @@ sorte, une équipe de responsables et une Team :
   "docId": "6f1c2e0a-3b7d-4c55-9a1e-2d8f4b7c9e10",
   "title": "Camp d’été 2026",
   "format": "picasso/planning",
-  "version": 2,
+  "version": 3,
   "modified": "2026-06-20T18:30:00.000Z",
   "grid": { "startTime": "07:00", "endTime": "23:00", "slotMinutes": 15 },
   "startDate": "2026-07-05",
@@ -110,6 +110,17 @@ sorte, une équipe de responsables et une Team :
       "label": "Raid — départ",
       "categoryId": "ac",
       "trackId": "track-1b"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "note-1",
+      "dayId": "day-1",
+      "trackId": "track-1b",
+      "start": "09:15",
+      "end": "09:45",
+      "text": "Penser aux gourdes",
+      "align": "right"
     }
   ],
   "categories": [
@@ -193,7 +204,7 @@ camp`, `AC 2.1 Raid — départ`. Les dates des Jours sont `2026-07-05`,
 | `grid` | L'axe du temps, commun à tous les Jours : `startTime`, `endTime` (`"HH:MM"`) et `slotMinutes`, qui a **deux sens à la fois** : le pas d'aimantation du glisser/redimensionner *et* la durée d'une ligne dessinée (une seule valeur, comme dans un tableur). L'interface propose 10, 15, 20, 30 min ou 1 h. Changer ce pas ne réécrit **aucune** heure d'activité : une activité à 15:45 garde 15:45 et se dessine à une demi-ligne. Par défaut 07:00–23:00 au quart d'heure. |
 | `startDate` | Optionnel, `"YYYY-MM-DD"` : la date du premier Jour. Absent, le planning est **générique** et ses Jours n'ont pas de date. |
 | `days`, `tracks` | Voir ci-dessous. |
-| `activities`, `categories`, `library`, `responsibles`, `teams` | Les collections, chacune une liste d'objets à `id` unique dans la liste. |
+| `activities`, `annotations`, `categories`, `library`, `responsibles`, `teams` | Les collections, chacune une liste d'objets à `id` unique dans la liste. |
 | `dayFields`, `trackFields`, `planningFields` | Les champs d'en-tête. |
 | `view` | Optionnel : l'intention de mise en page que le document porte. |
 | `theme` | Optionnel : `{ background?, color?, accent? }`. |
@@ -247,6 +258,19 @@ ou non numérique est signalée par la validation, au chemin
 | `teamIds` | Optionnel : quelles Teams **font** l'activité (la vaisselle de dimanche aux Lynx et aux Écureuils), mêmes règles. |
 
 Un fichier de la version 1 portait un seul `responsibleId` et un seul `teamId` : à l'ouverture, chacun devient une liste d'un élément (`upgradePlanning`, appelé là où le fichier est lu) et la `version` passe à 2.
+
+## Annotations
+
+Du texte posé sur le planning, **sans boîte ni fond**, dessiné par-dessus les activités sans jamais changer la façon dont elles se dessinent. Ancrée comme une activité (un Jour, une Track ou tout le Jour), aimantée au pas de la grille, mais elle ne porte ni Catégorie, ni Responsable, ni Team. Elle remplace l'ancienne Catégorie « Texte ».
+
+| Champ | Contenu |
+|---|---|
+| `dayId`, `trackId` | Comme une activité : **`trackId` absent = sur tout le Jour**. Une annotation ne quitte jamais son Jour. |
+| `start`, `end` | `"HH:MM"`, `end` strictement après `start`. |
+| `text` | Le texte, retours à la ligne compris. |
+| `align` | Optionnel : `"left"` (défaut), `"center"` ou `"right"`. Verticalement, le texte est toujours en haut. |
+
+Un fichier de la version 2 n'avait pas de liste `annotations` : à l'ouverture, ses activités de Catégorie « Texte » (ce nom, couleur `transparent`) deviennent des annotations — même `id`, le `label` pour `text` — et cette Catégorie est retirée (`upgradePlanning`). La `version` passe à 3.
 
 ## Catégories et numérotation
 

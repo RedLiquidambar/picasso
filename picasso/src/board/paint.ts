@@ -27,7 +27,7 @@ import type { BlockPlace } from '../model.ts'
 import { parseMarkdown } from './markdown.ts'
 import type { Block, Inline } from './markdown.ts'
 import { boxRect, boxRows } from './layout.ts'
-import type { BoardBlock, BoardBox, BoardLayout, BoardMode } from './layout.ts'
+import type { BoardAnnotation, BoardBlock, BoardBox, BoardLayout, BoardMode } from './layout.ts'
 
 /** A count of rows, as the stylesheet's own vocabulary: it multiplies by
  *  `--row-height` (notes 240), so this file holds no pixels and no zoom. */
@@ -188,6 +188,8 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   }
   const selected = new Set(view.selected ?? [])
   for (const box of layout.boxes) cols.append(paintBox(box, layout.slotMinutes, selected, view.mode === 'edit'))
+  // after the boxes: document order alone puts an annotation on top of them
+  for (const note of layout.annotations) cols.append(paintAnnotation(note, layout.slotMinutes, selected))
   body.append(axis)
   if (phantoms.some((p) => p.place === 'before')) body.append(stub('before', true))
   body.append(cols)
@@ -228,6 +230,19 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
   const main = layout.days.length > 0 ? board : el('p', 'board-empty', t('This planning has no days yet.'))
   frame.append(main, ...areas.values(), ...grips)
   return frame
+}
+
+/** One annotation: its words, over its column or its Day's columns, and
+ *  nothing else — no box, no fill, no handles. `data-activity-id` carries its
+ *  id as an activity's box does, so that the selection treats both alike. */
+function paintAnnotation(note: BoardAnnotation, slotMinutes: number, selected: ReadonlySet<string>): HTMLElement {
+  const node = el('div', `board-note board-note-${note.align}`, note.text)
+  node.dataset.activityId = note.annotationId
+  if (selected.has(note.annotationId)) node.classList.add(SELECTED)
+  node.style.gridColumn = `${note.column + 1} / span ${note.span}`
+  node.style.setProperty('--offset-rows', rows(note.offset / slotMinutes))
+  node.style.setProperty('--height-rows', rows(note.height / slotMinutes))
+  return node
 }
 
 /** One activity: a grid item over its column — or its Day's columns, for a
@@ -342,7 +357,7 @@ function paintHandles(node: HTMLElement): void {
  */
 export function markSelection(root: HTMLElement, ids: readonly string[]): void {
   const selected = new Set(ids)
-  for (const node of root.querySelectorAll<HTMLElement>('.board-box')) {
+  for (const node of root.querySelectorAll<HTMLElement>('.board-box, .board-note')) {
     const id = node.dataset.activityId
     node.classList.toggle(SELECTED, id !== undefined && selected.has(id))
   }

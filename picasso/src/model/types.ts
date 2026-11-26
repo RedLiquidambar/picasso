@@ -68,6 +68,25 @@ export interface Activity {
   teamIds?: string[]
 }
 
+/** Where an Annotation's text sits in its box. */
+export type Alignment = 'left' | 'center' | 'right'
+
+/** Free text on the board: no box, no background, drawn on top of the
+ *  Activities and never changing how they are drawn (.scratch/picasso-annotations/).
+ *  Anchored like an Activity — one Day, one Track or the whole Day — and
+ *  snapped to the grid's step, but it holds no Category, Responsible or Team. */
+export interface Annotation {
+  id: string
+  dayId: string
+  /** A Track of the camp, hidden on `dayId` or not. Absent = across the whole Day. */
+  trackId?: string
+  start: TimeOfDay
+  end: TimeOfDay
+  text: string
+  /** Absent = left. Vertically the text is always at the top. */
+  align?: Alignment
+}
+
 /** Color-coding taxonomy — NOT a preset (that's LibraryEntry) — which also
  *  decides how its activities are numbered. `id` is an opaque slug that
  *  activities hold; `prefix` is the editable text shown before a number, so
@@ -125,8 +144,10 @@ export interface Team {
 
 /** The format version this build writes. 2: an Activity holds lists of
  *  Responsibles and Teams (`responsibleIds`, `teamIds`) where version 1 held
- *  one id each — upgradePlanning folds the one into the other. */
-export const FORMAT_VERSION = 2
+ *  one id each — upgradePlanning folds the one into the other. 3: the document
+ *  holds `annotations`, and the old « Texte » Category is gone — its Activities
+ *  became Annotations. */
+export const FORMAT_VERSION = 3
 
 /** The picasso/planning document root. Satisfies kernel/src/doc.ts's
  *  KernelDoc (docId, title) structurally — never by import: the dependency
@@ -148,6 +169,7 @@ export interface PlanningDoc {
   /** Never empty: there is always somewhere to place an activity. */
   tracks: Track[]
   activities: Activity[]
+  annotations: Annotation[]
   categories: Category[]
   library: LibraryEntry[]
   responsibles: Responsible[]

@@ -358,7 +358,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
     const metrics = measure(cols)
     const where = hitBoard(layout, metrics, pointIn(metrics, event))
     const box = at.closest<HTMLElement>('.board-box')
-    const activityId = box?.dataset.activityId ?? null
+    // an annotation lies over the boxes and takes the press where it is: it
+    // selects, and nothing more yet (it neither moves nor resizes)
+    const note = box === null ? at.closest<HTMLElement>('.board-note') : null
+    const activityId = (box ?? note)?.dataset.activityId ?? null
     const picking = selectingWith(event)
     // A click away from an open card commits it and is only a click: it
     // selects the box it landed on, opens no card, and starts no gesture —
@@ -408,6 +411,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       finish(started)
       return
     }
+    if (note !== null) return
     if (box === null || activityId === null || subject === null) {
       // Empty grid: a drag here PULLS A NEW ACTIVITY out of it, on the
       // column pressed on and nowhere else (notes 100). A press that never

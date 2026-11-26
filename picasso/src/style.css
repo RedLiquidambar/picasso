@@ -1242,6 +1242,42 @@ body {
   filter: brightness(0.98);
 }
 
+/* ── Annotations ──
+   Words and nothing else: no box, no fill, no handles, painted after the
+   boxes so they lie over them. They are in the grid's row 1 like a box, and
+   take no part in a lane — an activity under one keeps its whole width. The
+   frame of a selected one is drawn a little inside the column, so that over
+   an activity both rectangles stay readable (spec story 41). */
+.board-note {
+  grid-row: 1;
+  align-self: start;
+  position: relative;
+  z-index: 3;
+  --offset: calc(var(--offset-rows) * var(--row-height));
+  --height: calc(var(--height-rows) * var(--row-height));
+  --inset: calc(5 * var(--px));
+  margin: calc(var(--offset) + 1px) var(--inset) 0;
+  height: calc(var(--height) - 2px);
+  min-width: 0;
+  padding: var(--px) calc(2 * var(--px));
+  font-size: 0.9375em;
+  line-height: 1.15;
+  color: var(--fg);
+  white-space: pre-wrap;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.board-note-left { text-align: left; }
+.board-note-center { text-align: center; }
+.board-note-right { text-align: right; }
+.board-note.board-box-sel {
+  z-index: 5;
+  box-shadow: none;
+  outline: 2px solid var(--selected);
+  outline-offset: -1px;
+  border-radius: 3px;
+}
+
 /* ── Blocks: beside the grid a list, above or below it a strip ── */
 
 .board-blocks {

@@ -52,6 +52,7 @@ const FIELDS = {
     id: 'string', dayId: 'string', trackId: 'string?', start: 'time', end: 'time', label: 'string',
     categoryId: 'string?',
   },
+  annotation: { id: 'string', dayId: 'string', trackId: 'string?', start: 'time', end: 'time', text: 'string' },
   category: { id: 'string', name: 'string', color: 'string', prefix: 'string?' },
   libraryEntry: { id: 'string', label: 'string', categoryId: 'string', defaultDurationMinutes: 'number' },
   responsible: { id: 'string', abbrev: 'string', name: 'string', role: 'string?' },
@@ -347,7 +348,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
   /** The entries of one top-level collection, each checked against `spec`
    *  and against its siblings' ids. */
   const collection = (
-    key: 'days' | 'tracks' | 'activities' | 'categories' | 'library' | 'responsibles' | 'teams'
+    key: 'days' | 'tracks' | 'activities' | 'annotations' | 'categories' | 'library' | 'responsibles' | 'teams'
       | 'dayFields' | 'trackFields' | 'planningFields',
     spec: Record<string, FieldKind>,
   ): unknown[] => {
@@ -371,6 +372,7 @@ export function validatePlanning(doc: unknown): ValidationResult {
     fail('tracks', 'expected at least one Track: there must be somewhere to place an activity')
   }
   const activities = collection('activities', FIELDS.activity)
+  const annotations = collection('annotations', FIELDS.annotation)
   const categories = collection('categories', FIELDS.category)
   const library = collection('library', FIELDS.libraryEntry)
   const responsibles = collection('responsibles', FIELDS.responsible)
@@ -428,6 +430,20 @@ export function validatePlanning(doc: unknown): ValidationResult {
     checkRef(activity, path, 'categoryId', categoryIds, 'Category')
     checkIdList(activity.responsibleIds, `${path}.responsibleIds`, responsibleIds, 'Responsible')
     checkIdList(activity.teamIds, `${path}.teamIds`, teamIds, 'Team')
+  })
+  annotations.forEach((annotation, i) => {
+    if (!isObject(annotation)) return
+    const path = `annotations[${i}]`
+    const { start, end } = annotation
+    if (KINDS.time.holds(start) && KINDS.time.holds(end) && (end as string) <= (start as string)) {
+      fail(`${path}.end`, `expected a time after start ${JSON.stringify(start)}, got ${JSON.stringify(end)}`)
+    }
+    checkRef(annotation, path, 'dayId', dayIds, 'Day')
+    checkRef(annotation, path, 'trackId', trackIds, 'Track')
+    const align = annotation.align
+    if (align !== undefined && align !== null && align !== 'left' && align !== 'center' && align !== 'right') {
+      fail(`${path}.align`, `expected "left", "center" or "right", got ${JSON.stringify(align)}`)
+    }
   })
   days.forEach((day, i) => {
     if (!isObject(day)) return

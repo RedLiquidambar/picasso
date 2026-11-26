@@ -45,7 +45,7 @@ test('upgradePlanning folds a version 1 single id into a one-element list', () =
   const { responsibleIds: _r, teamIds: _t, ...rest } = get(doc, one)
   const legacy = { ...doc, version: 1, activities: [{ ...rest, responsibleId: soline, teamId: ecureuils }] }
   const up = upgradePlanning(legacy) as PlanningDoc
-  assert.equal(up.version, 2)
+  assert.equal(up.version, 3)
   assert.deepEqual(up.activities[0].responsibleIds, [soline])
   assert.deepEqual(up.activities[0].teamIds, [ecureuils])
   assert.ok(!('responsibleId' in up.activities[0]) && !('teamId' in up.activities[0]))

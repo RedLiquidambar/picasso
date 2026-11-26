@@ -14,7 +14,7 @@
 // entry point.
 
 import { computeActivityPrefix, isWidth, resolveView, visibleTracks } from '../model.ts'
-import type { BlockPlace, PlanningDoc, TimeOfDay } from '../model.ts'
+import type { Alignment, BlockPlace, PlanningDoc, TimeOfDay } from '../model.ts'
 import { annexeBlocks, boardBlocks } from './blocks.ts'
 import { minutesOf, timeOf } from './clock.ts'
 import type { AnnexeBloc, BoardBlock, Surface } from './blocks.ts'
@@ -142,6 +142,25 @@ export interface BoardBox {
   teams: string[]
 }
 
+/** One Annotation drawn on the grid: text with no box, painted over the
+ *  activities. Kept apart from `boxes` on purpose — it takes part in no lane,
+ *  and never changes where an activity is. */
+export interface BoardAnnotation {
+  annotationId: string
+  /** Its first column… */
+  column: number
+  /** …and how many it spans: 1 on a Track, every column its Day shows when
+   *  it is across the whole Day. */
+  span: number
+  /** Across the whole Day rather than on one Track. */
+  common: boolean
+  /** Minutes from the top of the grid, and its height in minutes. */
+  offset: number
+  height: number
+  text: string
+  align: Alignment
+}
+
 export interface BoardLayout {
   startTime: TimeOfDay
   endTime: TimeOfDay
@@ -162,6 +181,8 @@ export interface BoardLayout {
   /** Top to bottom, in the order the band draws them. */
   headerRows: HeaderRow[]
   boxes: BoardBox[]
+  /** Painted after the boxes, so over them. */
+  annotations: BoardAnnotation[]
   blocks: BoardBlock[]
   /** Paper only: the blocs on the annexe sheet, with their places in millimetres,
    *  or absent when the planning has no annexe. */
@@ -357,6 +378,28 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
   // bands first: drawing order is list order
   boxes.sort((a, b) => Number(b.common) - Number(a.common))
 
+  // the annotations, which join nothing above: no lane, no inset, no number
+  const annotations: BoardAnnotation[] = []
+  for (const annotation of doc.annotations) {
+    const day = dayOf.get(annotation.dayId)
+    const column = annotation.trackId == null ? undefined : columnOf.get(JSON.stringify([annotation.dayId, annotation.trackId]))
+    const shown = annotation.trackId == null ? (day?.columnCount ?? 0) > 0 : column !== undefined
+    if (!day || !shown) continue
+    const top = Math.max(minutesOf(annotation.start), start)
+    const bottom = Math.min(minutesOf(annotation.end), end)
+    if (bottom <= top) continue
+    annotations.push({
+      annotationId: annotation.id,
+      ...(column === undefined
+        ? { column: day.firstColumn, span: day.columnCount, common: true }
+        : { column, span: 1, common: false }),
+      offset: top - start,
+      height: bottom - top,
+      text: annotation.text,
+      align: annotation.align ?? 'left',
+    })
+  }
+
   return {
     startTime: doc.grid.startTime,
     endTime: doc.grid.endTime,
@@ -370,6 +413,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     gridlines: gridlines(start, end, stepOf(doc.grid.slotMinutes)),
     headerRows: headerRows(doc, days, columns, find, options.names ?? ENGLISH_NAMES),
     boxes,
+    annotations,
     blocks: boardBlocks(doc, find, options.surface),
     ...(options.surface === 'paper' && resolved.print.annexe !== null ? { annexe: annexeBlocks(doc, find) } : {}),
     panels: resolved.panels,

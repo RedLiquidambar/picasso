@@ -8,7 +8,7 @@ import { fieldsWithRefReplaced, fieldsWithoutDay, fieldsWithoutRef, fieldsWithou
 import { checkResponsible, checkTeam, checkTrack, findDay } from './refs.ts'
 import { FORMAT_VERSION } from './types.ts'
 import { WIDTH_RANGE, isWidth } from './view.ts'
-import type { Activity, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
+import type { Activity, Alignment, Annotation, Category, Day, PlanningDoc, Responsible, TimeOfDay, Track } from './types.ts'
 
 /** Throws unless `startDate` is a real "YYYY-MM-DD" day. */
 function checkStartDate(startDate: string): void {
@@ -89,6 +89,7 @@ export function removeDay(doc: PlanningDoc, dayId: string): PlanningDoc {
     ...doc,
     days: doc.days.filter((d) => d.id !== dayId),
     activities: doc.activities.filter((a) => a.dayId !== dayId),
+    annotations: doc.annotations.filter((a) => a.dayId !== dayId),
     ...fieldsWithoutDay(doc, dayId),
     categories: doc.categories.map((c) => {
       if (c.numbering?.anchorDayId !== dayId) return c
@@ -265,6 +266,7 @@ export function removeTrack(doc: PlanningDoc, trackId: string): PlanningDoc {
     tracks: doc.tracks.filter((t) => t.id !== trackId),
     days: doc.days.map((d) => withoutHidden(d, trackId)),
     activities: doc.activities.filter((a) => a.trackId !== trackId),
+    annotations: doc.annotations.filter((a) => a.trackId !== trackId),
     ...fieldsWithoutTrack(doc, trackId),
   }
 }
@@ -355,6 +357,24 @@ export function addActivity(
     ...(teamIds === undefined ? {} : { teamIds }),
   }
   return { ...doc, activities: [...doc.activities, placed] }
+}
+
+/** Place a new Annotation: free text on a Track, or across the whole Day when
+ *  it has none — anchored as an Activity is, and holding none of its
+ *  references. */
+export function addAnnotation(
+  doc: PlanningDoc,
+  annotation: { dayId: string; trackId?: string; start: TimeOfDay; end: TimeOfDay; text: string; align?: Alignment },
+): PlanningDoc {
+  checkPlacement(doc, annotation.dayId, annotation.trackId)
+  checkSpan(annotation.start, annotation.end)
+  const { trackId, align, ...rest } = annotation
+  const placed: Annotation = {
+    id: crypto.randomUUID(), ...rest,
+    ...(trackId === undefined ? {} : { trackId }),
+    ...(align === undefined ? {} : { align }),
+  }
+  return { ...doc, annotations: [...doc.annotations, placed] }
 }
 
 function checkCategory(doc: PlanningDoc, categoryId: string): void {
@@ -1016,6 +1036,7 @@ export function createPlanning(title: string, options: { dayCount: number; start
     days: Array.from({ length: dayCount }, () => ({ id: crypto.randomUUID() })),
     tracks: [{ id: crypto.randomUUID(), label: '' }],
     activities: [],
+    annotations: [],
     categories: [],
     library: [],
     responsibles: [],

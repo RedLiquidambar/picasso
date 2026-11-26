@@ -911,7 +911,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     markSaved(next) {
       current = next
-      const alive = new Set(next.activities.map((a) => a.id))
+      const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
       const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
       selection = {
         ids: selection.ids.filter((id) => alive.has(id)),
@@ -926,7 +926,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     restoreDoc(next) {
       if (gesture !== null || session !== null || cell !== null) return
-      const alive = new Set(next.activities.map((a) => a.id))
+      const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
       const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
       commit(next, {
         ids: selection.ids.filter((id) => alive.has(id)),
@@ -947,7 +947,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // an id the document doesn't know is not a selection: a stale box, a
       // hand-edited file. The cursor still moves — the reader did click
       // somewhere.
-      const known = hit.activityId !== null && current.activities.some((a) => a.id === hit.activityId)
+      const known = hit.activityId !== null
+        && (current.activities.some((a) => a.id === hit.activityId) || current.annotations.some((a) => a.id === hit.activityId))
       const picked = known && hit.activityId !== null ? hit.activityId : null
       const cursor = column === undefined
         ? selection.cursor

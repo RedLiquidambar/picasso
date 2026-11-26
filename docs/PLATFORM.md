@@ -42,6 +42,11 @@ doit garder :
 - **Le format est additif.** Chaque version doit ouvrir les fichiers de
   toute version antérieure ; les champs inconnus sont préservés, jamais
   supprimés à la lecture/écriture.
+- **Version 3** : le document porte `annotations`, et l'ancienne Catégorie
+  « Texte » n'existe plus — ses activités sont devenues des annotations à
+  l'ouverture (`upgradePlanning`, appelé à la lecture du fichier et à la
+  restauration de l'historique). Tout fichier de version 1 ou 2 doit continuer
+  de s'ouvrir.
 - `docId` (uuid) est créé une fois, jamais régénéré. Il sert de clé pour la
   récupération autosave, l'identité de collaboration et une future fusion.
   Un flux « dupliquer comme nouveau planning » est la seule façon

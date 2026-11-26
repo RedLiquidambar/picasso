@@ -54,7 +54,7 @@ test('createPlanning returns a picasso/planning envelope', () => {
   const doc = createPlanning('Camp d’été 2026', { dayCount: 1 })
   assert.equal(doc.title, 'Camp d’été 2026')
   assert.equal(doc.format, 'picasso/planning')
-  assert.equal(doc.version, 2)
+  assert.equal(doc.version, 3)
   assert.match(doc.docId, UUID)
   // `modified` is a parseable timestamp
   assert.ok(Number.isFinite(Date.parse(doc.modified)))
@@ -1794,7 +1794,7 @@ test('setActivityLabel leaves the library and the version alone', () => {
   const { doc, ids } = threeActivities()
   const out = setActivityLabel(doc, ids, 'Z')
   assert.deepEqual(out.library, doc.library)
-  assert.equal(out.version, 2)
+  assert.equal(out.version, 3)
 })
 
 test('the widened setters write to several activities, and clear with null', () => {
@@ -2023,11 +2023,11 @@ test('moveResponsible moves among its own kind, sortResponsibles sorts each kind
 })
 
 test('upgradePlanning reads isTeam from members when the flag is absent, at the current version too', () => {
-  const doc = { version: 2, responsibles: [{ id: 'a', abbrev: 'ET', name: 'Équipe', members: ['b'] }, { id: 'b', abbrev: 'B', name: 'B' }, { id: 'c', abbrev: 'C', name: 'C', isTeam: false, members: ['b'] }] }
+  const doc = { version: 3, responsibles: [{ id: 'a', abbrev: 'ET', name: 'Équipe', members: ['b'] }, { id: 'b', abbrev: 'B', name: 'B' }, { id: 'c', abbrev: 'C', name: 'C', isTeam: false, members: ['b'] }] }
   const out = upgradePlanning(doc) as typeof doc & { responsibles: { isTeam?: boolean }[] }
   assert.deepEqual(out.responsibles.map((r) => r.isTeam), [true, undefined, false])
-  assert.equal(out.version, 2)
-  const clean = { version: 2, responsibles: [{ id: 'b', abbrev: 'B', name: 'B' }] }
+  assert.equal(out.version, 3)
+  const clean = { version: 3, responsibles: [{ id: 'b', abbrev: 'B', name: 'B' }] }
   assert.equal(upgradePlanning(clean), clean, 'nothing to fold: the same document back')
-  assert.equal((upgradePlanning({ ...doc, version: 3 }) as typeof doc).responsibles, doc.responsibles, 'a newer file is untouched')
+  assert.equal((upgradePlanning({ ...doc, version: 4 }) as typeof doc).responsibles, doc.responsibles, 'a newer file is untouched')
 })
