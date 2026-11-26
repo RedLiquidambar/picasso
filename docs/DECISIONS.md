@@ -3289,3 +3289,11 @@ La **passe à la main dans un navigateur** — le dessin des annotations, leurs 
 le clone d'un glissé, la fiche, l'impression et l'aperçu à 100 % et 300 % — **n'a pas été faite par
 l'agent** : elle est à Julien. Les noms `activityId` / `data-activity-id` portent maintenant aussi des
 ids d'annotation ; ils n'ont pas été renommés.
+
+## 2026-11-26 — Annotations : la passe à la main est faite
+
+Suite de l'entrée « Les annotations » ci-dessus (qu'on n'édite pas) : Julien a fait la passe à la main
+dans un navigateur — le dessin, les poignées, le glissé, les fiches, l'impression — et **tout est bon**.
+Elle n'a changé que ce qui est déjà consigné ci-dessus (la croix de la fiche en haut à droite, des
+boutons d'alignement en icônes aussi larges que le champ, un seul cadre de sélection, le texte rogné
+à la boîte, pas de `Ctrl+S` dans la fiche, la sélection gardée quand une annotation est vidée).

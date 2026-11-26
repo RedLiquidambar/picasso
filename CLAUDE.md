@@ -236,8 +236,9 @@ alignments; `Ctrl+Enter` / `Ctrl+Shift+Enter` chain between the cards of both ki
 **`Shift+Enter` no longer chains in the activity card**; one card edits several annotations,
 writing only what was touched. The decisions are the 2026-11-26 entry of `docs/DECISIONS.md`
 (read its « Écarts »); the spec and tickets are `.scratch/picasso-annotations/`. **The browser
-pass of the whole slice is Julien's**: the DOM adapter in `main.ts` (handles on a note, the drag
-clone, the card, the dotted outline) is not testable here.
+pass of the whole slice was run by Julien (2026-11-26) and everything was fine**; the DOM adapter in
+`main.ts` (handles on a note, the drag clone, the card, the dotted outline) is still not testable
+without a browser.
 
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
