@@ -2057,6 +2057,7 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 
 /* a bloc on paper is the screen's bloc a little quieter: no rim at all, a rule
    under its title instead of a card, a smaller title, tighter lines. The planning itself is not touched. */
+.sheet .board-note { color: #000; }   /* words on paper are black, whatever the screen's theme */
 .sheet .board-box { box-shadow: none; }   /* the screen's volume — a lit rim, a drop shadow — is not wanted on paper */
 .sheet .board-block { background: #ffffff; border: 0; border-radius: 0; padding: 2px 4px 3px; }
 .sheet .board-block-head { margin: 0 0 7px; padding-bottom: 2px; border-bottom: 1px solid #c9c4ba; }

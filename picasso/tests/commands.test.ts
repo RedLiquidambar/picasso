@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import {
   GROUP_IDS, OPENING_PRIORITY, commandGroups, foldRow, recordUse, shortcutSheet,
 } from '../src/commands.ts'
-import { keyboardLines } from '../src/keymap.ts'
+import { CARD_KEYS, keyboardLines } from '../src/keymap.ts'
 import type { Command, CommandGroup, GroupId } from '../src/commands.ts'
 
 const editing = (selected = 1) => commandGroups({ mode: 'edit', selected })
@@ -105,13 +105,13 @@ test('every binding in the table appears in the shortcut sheet', () => {
   // …and the sheet invents none: every row is a command's or a keyboard-only key's
   const all = editing().flatMap((g) => g.commands)
   for (const row of shortcutSheet(editing()).flatMap((s) => s.rows)) {
-    assert.ok(all.some((c) => c.binding === row.binding) || keyboardLines().some((k) => k.binding === row.binding), row.binding)
+    assert.ok(all.some((c) => c.binding === row.binding) || keyboardLines().some((k) => k.binding === row.binding) || CARD_KEYS.some((k) => k.binding === row.binding), row.binding)
   }
 })
 
 test('the sheet is sectioned by group, skips groups with no key, and ends with the keyboard’s own', () => {
   const sections = shortcutSheet(editing())
-  assert.deepEqual(sections.map((s) => s.title), ['File', 'Activity', 'Keyboard'])
+  assert.deepEqual(sections.map((s) => s.title), ['File', 'Activity', 'Keyboard', 'Cards'])
   assert.deepEqual(sections[0].rows, [{ label: 'Save', binding: 'Ctrl+S' }])
   assert.deepEqual(sections[1].rows, [{ label: 'New activity', binding: 'N' }])
   // a group absent in Lecture has no section either
@@ -232,4 +232,12 @@ test('the door to the preview says so while it is open, and stays enabled', () =
 test('the orientation button follows the print button, and the two small ones with it', () => {
   const ids = commandGroups({ mode: 'edit', selected: 0 }).find((g) => g.id === 'print')!.commands.map((c) => c.id)
   assert.deepEqual(ids.slice(0, 3), ['print', 'print-now', 'orientation'])
+})
+
+test('the sheet lists T and the keys of the cards, in Édition only', () => {
+  const sheet = shortcutSheet(editing())
+  assert.equal(sheet.flatMap((s) => s.rows).some((r) => r.label === 'New annotation' && r.binding === 'T'), true)
+  const cards = sheet.find((s) => s.title === 'Cards')
+  assert.deepEqual(cards?.rows.map((r) => r.binding), ['Enter', 'Ctrl+Enter', 'Ctrl+Shift+Enter', 'Shift+Enter', 'Escape'])
+  assert.equal(shortcutSheet(reading()).some((s) => s.title === 'Cards'), false)
 })

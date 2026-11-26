@@ -298,7 +298,7 @@ export function planSheets(layout: BoardLayout, paper: ResolvedPaper, chInU: num
 /**
  * The board's layout restricted to one sheet: its columns and Days rebased to
  * start at 0, its header cells cut to those columns, its gridlines and boxes cut
- * to the sheet's minutes, and its blocs to those the sheet carries. A box straddling a row cut is in both slices, clipped
+ * to the sheet's minutes, and its blocs to those the sheet carries. A box (or an annotation) straddling a row cut is in both slices, clipped
  * — its label, which a box draws from its top, is therefore repeated on the
  * lower part (print notes 359). Pure; edit mode's additions are left behind,
  * as they have no place on a sheet.
@@ -323,6 +323,15 @@ export function sliceLayout(layout: BoardLayout, sheet: Sheet): BoardLayout {
     if (bottom <= top) return []
     return [{ ...box, column: box.column - c0, offset: top - m0, height: bottom - top }]
   })
+  // annotations are cut as the boxes are: on both sheets of a row cut, clipped,
+  // with their text on each
+  const annotations = layout.annotations.flatMap((note) => {
+    if (note.column + note.span <= c0 || note.column >= c1) return []
+    const top = Math.max(note.offset, m0)
+    const bottom = Math.min(note.offset + note.height, m1)
+    if (bottom <= top) return []
+    return [{ ...note, column: note.column - c0, offset: top - m0, height: bottom - top }]
+  })
   const gridlines = layout.gridlines
     .filter((line) => line.offset >= m0 && line.offset < m1)
     .map((line) => ({ ...line, offset: line.offset - m0 }))
@@ -330,7 +339,7 @@ export function sliceLayout(layout: BoardLayout, sheet: Sheet): BoardLayout {
   void _markers; void _phantoms
   // the blocs this sheet carries: on every sheet, or on the first only
   const blocks = layout.blocks.filter((b) => carriedOn(b, sheet.index))
-  return { ...kept, spanMinutes: m1 - m0, days, columns, gridlines, headerRows, boxes, blocks, outOfBounds: [] }
+  return { ...kept, spanMinutes: m1 - m0, days, columns, gridlines, headerRows, boxes, annotations, blocks, outOfBounds: [] }
 }
 
 /**

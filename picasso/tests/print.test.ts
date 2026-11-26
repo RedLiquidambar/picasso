@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { layoutBoard } from '../src/board/layout.ts'
 import { MM_PER_U, pageRule, planSheets, sliceLayout } from '../src/board/print.ts'
 import type { PrintPlan } from '../src/board/print.ts'
-import { DEFAULT_PAPER, DEFAULT_PRINT, hideTrack, resolveView, setGridHours } from '../src/model.ts'
+import { DEFAULT_PAPER, DEFAULT_PRINT, addAnnotation, hideTrack, resolveView, setGridHours } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 import { SHOW, camp, place } from './board-fixtures.ts'
 
@@ -538,4 +538,33 @@ test('a sheet with nothing on it, and the annexe, have no rectangles', () => {
   const p = planSheets(layout, DEFAULT_PAPER, CH, settings({ scale: 100, annexe: { blocs: {} } }))
   assert.deepEqual(miniRects(layout, p.sheets[0]), [])
   assert.deepEqual(miniRects(layout, p.sheets[p.sheets.length - 1]), [])
+})
+
+test('an annotation is on the sheets it touches, clipped at a row cut, and absent from the others', () => {
+  let doc = camp(1, ['A'], '2026-07-06')
+  const p0 = plan(doc)
+  const cut = p0.sheets[0].minutes[1]
+  const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const base = 7 * 60
+  doc = addAnnotation(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: hhmm(base + cut - 30), end: hhmm(base + cut + 45), text: 'Mot', align: 'center' })
+  const id = doc.annotations[0].id
+  doc = addAnnotation(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '07:15', end: '07:30', text: 'Haut' })
+  const high = doc.annotations[1].id
+  const layout = layoutBoard(doc, PAPER)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings())
+  const upper = sliceLayout(layout, p.sheets[0]).annotations.find((a) => a.annotationId === id)!
+  const lower = sliceLayout(layout, p.sheets[1]).annotations.find((a) => a.annotationId === id)!
+  assert.equal(upper.height, 30)
+  assert.equal(upper.offset + upper.height, p.sheets[0].minutes[1] - p.sheets[0].minutes[0])
+  assert.deepEqual([lower.offset, lower.height, lower.text, lower.align], [0, 45, 'Mot', 'center'], 'on both sheets of the cut, its text on each')
+  assert.equal(sliceLayout(layout, p.sheets[1]).annotations.some((a) => a.annotationId === high), false, 'a note wholly on the first sheet is not on the second')
+  assert.equal(sliceLayout(layout, p.sheets[0]).annotations.some((a) => a.annotationId === high), true)
+})
+
+test('the carousel’s thumbnails draw activities only: an annotation is not in them', () => {
+  let doc = camp(1, ['A'], '2026-07-06')
+  doc = addAnnotation(doc, { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00', text: 'Mot' })
+  const layout = layoutBoard(doc, PAPER)
+  const p = planSheets(layout, DEFAULT_PAPER, CH, settings())
+  assert.deepEqual(miniRects(layout, p.sheets[0]), [])
 })

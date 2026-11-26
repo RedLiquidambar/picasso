@@ -44,6 +44,19 @@ as two Activities, one per Day. May reference a Responsible who leads it
 (`responsibleId`) and a Team who does it (`teamId`).
 _Avoid_: Event, task, block
 
+**Annotation**:
+Free text placed on the board: no box, no background, always drawn on top of
+the Activities and never changing how they are drawn. Anchored like an
+Activity — one Day, one Track or the whole Day, never several Tracks — and
+snapped to the grid's step, but it carries no Category, Responsible or Team,
+only a text and an alignment (left, centre or right; vertical alignment is
+always top). It grows in height when its text is too long, and moves,
+resizes, copies, is selected and walked to with the arrows like an Activity.
+It replaces what used to be the « Texte » Category, which is now only an
+alias that turns an Activity into an Annotation.
+_Avoid_: Text box, label (a *label* is an Activity's name), note (the Notes
+bloc is something else)
+
 **Category**:
 A small, closed-ish set of activity types, each giving a color to its
 Activities (e.g. "Repas", "Sport de camp"). Distinct from a Library entry: a

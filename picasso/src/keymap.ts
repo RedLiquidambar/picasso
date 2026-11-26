@@ -274,3 +274,14 @@ export function bindingOf(command: CommandId): string | null {
 export function keyboardLines(): { label: string; binding: string }[] {
   return KEYMAP.filter((r) => r.command === undefined).flatMap((r) => r.lines.map(({ label, binding }) => ({ label, binding })))
 }
+
+/** The keys of the two cards (an activity's and an annotation's). They are not
+ *  board presses — a card handles its own keys — so they are no row of the table
+ *  above, only lines of the shortcut sheet. */
+export const CARD_KEYS: readonly { label: string; binding: string }[] = [
+  { label: 'Validate the card', binding: 'Enter' },
+  { label: 'Validate and open the next item', binding: 'Ctrl+Enter' },
+  { label: 'Validate and open the previous item', binding: 'Ctrl+Shift+Enter' },
+  { label: 'Line break in an annotation', binding: 'Shift+Enter' },
+  { label: 'Abandon the card', binding: 'Escape' },
+]

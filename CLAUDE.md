@@ -224,6 +224,21 @@ undo entry, pinned by a test. The decisions are the 2026-11-20 entry of `docs/DE
 (read its « Écarts »); the log is `.scratch/picasso-print/notes.md` (decisions 352–383).
 **The whole-slice print pass was run by Julien by hand (2026-11-20) and he was satisfied** — real printouts, the four fit states, the annexe under a paper change, the counts and the prefix table on paper.
 
+**The eleventh slice is in** (on `main`, 2026-11-25 to 2026-11-26): the annotations. What was
+the « Texte » Category is now an **Annotation** — free text with no box, drawn above the
+activities and taking no lane — in a list of its own (`annotations`, **format version 3**; a
+pure `upgradePlanning` turns the old « Texte » activities into annotations and drops that
+Category). It moves, copies, resizes, flips to the whole Day, is cut, pasted, deleted, lassoed
+and walked to with the arrows like an activity; `T` makes one from the selected activity, a drag
+**from right to left** on empty grid makes one (left to right still makes an activity), and
+« Texte → annotation » is an alias in the Category lists. Its card is a text field and three
+alignments; `Ctrl+Enter` / `Ctrl+Shift+Enter` chain between the cards of both kinds and
+**`Shift+Enter` no longer chains in the activity card**; one card edits several annotations,
+writing only what was touched. The decisions are the 2026-11-26 entry of `docs/DECISIONS.md`
+(read its « Écarts »); the spec and tickets are `.scratch/picasso-annotations/`. **The browser
+pass of the whole slice is Julien's**: the DOM adapter in `main.ts` (handles on a note, the drag
+clone, the card, the dotted outline) is not testable here.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,

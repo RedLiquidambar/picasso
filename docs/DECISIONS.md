@@ -3207,3 +3207,85 @@ de Julien a eu lieu et il en est satisfait ; elle a ajouté ou renversé ceci.
   Lecture ; « Orientation » suit « Imprimer… » et dit l'orientation du papier.
 - Le ruban et le fond des feuilles font, très lentement, le tour du spectre (un tour en vingt
   minutes, par pas entiers).
+
+## 2026-11-26 — Les annotations
+
+Ce qui était la Catégorie « Texte » devient un objet : l'**annotation**. Spec et tickets :
+`.scratch/picasso-annotations/` (grilling du 2026-11-25, cinq tickets).
+
+- **Un objet à part, une liste à part.** `annotations` à côté de `activities` ; **format 3**.
+  Une annotation a un Jour, une Piste facultative (absente = tout le Jour, comme une activité
+  commune), un début, une fin, un `text` et un `align` (`left` par défaut ; l'alignement
+  vertical est toujours en haut). Ni Catégorie, ni Responsable, ni Team. Elle ne quitte jamais
+  son Jour et s'accroche à une Piste ou au Jour entier — jamais à plusieurs Pistes, pour éviter
+  les bizarreries quand l'ordre des Pistes change.
+- **Ouverture d'un fichier de version 2** (`upgradePlanning`, appelé à la lecture et à la
+  restauration de l'historique) : les activités de Catégorie « Texte » (ce nom, couleur
+  `transparent`) deviennent des annotations — même `id`, le `label` en `text` — et cette Catégorie
+  est retirée, avec les entrées de bibliothèque qui la présélectionnaient. Aucun fichier des
+  versions 1 ou 2 ne cesse de s'ouvrir.
+- **« Texte » est un alias, plus une Catégorie.** Une entrée fixe « Texte → annotation » ferme la
+  liste de Catégories de la fiche d'activité et le sous-menu Catégorie : choisie, elle transforme
+  les activités en annotations (Responsables, Teams et Catégorie perdus ; annulable). Le menu d'une
+  annotation offre « Transformer en activité » (le texte devient le nom).
+- **Dessinée au-dessus, sans prendre de voie.** `layoutBoard` donne `annotations`, une liste
+  **à côté** de `boxes` (écart avec la spec, qui disait « dans la même liste » : tout ce qui est
+  indexé par activité reste intact) ; elles ne comptent dans aucune voie, donc une activité
+  recouverte garde exactement sa boîte (testé). Sans boîte ni fond ; le texte est rogné à la boîte
+  par un élément intérieur (les poignées dépassent de quelques pixels, comme pour une boîte). Un
+  clic n'importe où dans leur rectangle les sélectionne et passe avant l'activité dessous ; leur
+  cadre de sélection est dessiné un peu en retrait.
+- **Création.** `T` : une ligne de haut, sur la ligne qui contient le **milieu** de l'activité
+  sélectionnée (« au milieu » lu comme « la ligne du milieu », non comme une ligne exactement
+  centrée) ; depuis une annotation, une ligne plus bas ; sans sélection ou avec plusieurs éléments,
+  rien, et un message. **Un glissé de droite à gauche sur la grille vide crée une annotation**, de
+  gauche à droite une activité ; le sens se décide **en direct** (contour pointillé dès que le
+  pointeur passe à gauche du point d'appui, sans zone morte) ; la règle « un appui sans voyage ne crée
+  rien » tient. « Nouvelle annotation ici » au menu de la grille vide.
+- **La fiche d'annotation** : un champ texte, trois alignements (icônes, aussi larges que le champ),
+  une croix en haut à droite. `Entrée` valide, `Maj+Entrée` fait un retour à la ligne, `Échap`
+  abandonne. Un texte vide à la validation **supprime** l'annotation, et la sélection passe à
+  l'élément précédent de la colonne, sinon au suivant, sinon à rien. Toute la fiche est une
+  entrée d'annulation, la création comprise. **Pas de Ctrl+S dans la fiche.**
+- **La hauteur grandit à la fermeture** : l'adaptateur mesure la hauteur du texte, la règle (pure,
+  `grownEnd`) arrondit à la ligne supérieure, ne rétrécit jamais, et s'arrête au mur de la grille.
+  Le `end` stocké reste la seule vérité. Pas de croissance sur plusieurs annotations.
+- **Enchaînement, et un renversement.** `Ctrl+Entrée` valide et ouvre l'élément suivant de la
+  planche, `Ctrl+Maj+Entrée` le précédent, **dans les deux fiches**, d'un type à l'autre.
+  **`Maj+Entrée` ne chaîne plus dans la fiche d'activité** (il y valait « précédent ») : une touche,
+  un sens. Le suivant est cherché avant l'écriture, pour qu'une annotation vidée n'empêche pas
+  d'ouvrir la suivante.
+- **Fiche sur plusieurs annotations** (`Entrée` sur une sélection d'annotations seules) : elle
+  n'écrit **que ce qui a été touché**. Le texte reste éditable (un même texte à plusieurs endroits,
+  « Réveil chefs »), montré « — » tant que les textes diffèrent ; l'alignement n'est allumé que si
+  tous s'accordent ; une seule annulation ; pas d'enchaînement. Vider le champ ne vide pas les
+  notes. Sur une sélection mixte, `Entrée` ouvre la fiche des activités.
+- **Mêmes gestes que les activités** : déplacer, copier (Ctrl-glissé, `C`+flèche), redimensionner
+  par le haut et le bas, basculer entre sa Piste et le Jour entier (bord latéral, `E`+flèche),
+  couper, copier, coller, supprimer. Le lasso prend les deux sortes ; une sélection mixte se
+  déplace comme un bloc ; Catégorie, Responsable, Team et l'alias n'agissent que sur les activités
+  de la sélection. `Ctrl-clic` et `Maj-clic` font des sélections mixtes.
+- **Flèches** : les annotations sont sur le chemin d'une colonne — par début, **une activité avant
+  une annotation à début égal**, puis durée, puis id ; une annotation sur le Jour entier est sur le
+  chemin de chaque colonne du Jour. Une annotation sur une Piste masquée ne s'atteint pas.
+- **Impression** : découpée comme les activités (sur les deux feuilles d'une coupe, rognée, son texte
+  sur chacune), peinte au-dessus, **en noir**. Les vignettes du carrousel restent « activités
+  seules » : les annotations n'y figurent pas.
+- **Aide** : « Nouvelle annotation » (`T`) et une section « Fiches » listant les touches des deux
+  fiches. Le menu contextuel : « Nouvelle annotation ici » partout où « Nouvelle activité ici » est,
+  et le menu d'une annotation (Éditer, Alignement, Transformer en activité, Couper, Copier, Coller,
+  Étendre à toute la journée / Contracter, Supprimer).
+
+### Écarts avec la spec
+
+- Les annotations sont dans `layout.annotations`, non dans `boxes` (voir plus haut).
+- Le menu d'une annotation propose l'alignement en **sous-menu** (trois choix, coché), non en trois
+  entrées à plat.
+- L'entrée « Étendre à toute la journée » n'est offerte que pour **un** élément.
+
+### Non fait
+
+La **passe à la main dans un navigateur** — le dessin des annotations, leurs poignées sous un doigt,
+le clone d'un glissé, la fiche, l'impression et l'aperçu à 100 % et 300 % — **n'a pas été faite par
+l'agent** : elle est à Julien. Les noms `activityId` / `data-activity-id` portent maintenant aussi des
+ids d'annotation ; ils n'ont pas été renommés.

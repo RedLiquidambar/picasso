@@ -14,7 +14,7 @@
 // reading the page cannot catch (notes 275, 276).
 
 import type { BoardMode } from './board/layout.ts'
-import { bindingOf, keyboardLines } from './keymap.ts'
+import { CARD_KEYS, bindingOf, keyboardLines } from './keymap.ts'
 
 // ── the table ────────────────────────────────────────────────────────────
 
@@ -198,7 +198,7 @@ export interface SheetSection {
  *  the keys that have no button — which come from the keymap (`keymap.ts`),
  *  the one table the keyboard handler runs on. A sheet written by hand is one
  *  nobody updates. Sections
- *  without a binding are left out. */
+ *  without a binding are left out. The keys of the cards close it, in Édition. */
 export function shortcutSheet(groups: readonly CommandGroup[]): SheetSection[] {
   const sections: SheetSection[] = groups
     .map((g) => ({
@@ -206,7 +206,9 @@ export function shortcutSheet(groups: readonly CommandGroup[]): SheetSection[] {
       rows: g.commands.flatMap((c) => (c.binding === null ? [] : [{ label: c.label, binding: c.binding }])),
     }))
     .filter((s) => s.rows.length > 0)
-  return [...sections, { title: 'Keyboard', rows: keyboardLines() }]
+  // the cards exist where there is something to edit: with the Activity group
+  const cards = groups.some((g) => g.id === 'activity') ? [{ title: 'Cards', rows: [...CARD_KEYS] }] : []
+  return [...sections, { title: 'Keyboard', rows: keyboardLines() }, ...cards]
 }
 
 // ── the accordion ────────────────────────────────────────────────────────
