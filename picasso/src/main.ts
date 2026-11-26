@@ -1905,7 +1905,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
         const written = store.doc.annotations.find((a) => a.id === gone)
         const shown = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(gone)}"]`)
         if (written !== undefined && shown !== null) {
-          shown.textContent = written.text
+          const words = shown.querySelector('.board-note-content')
+          if (words !== null) words.textContent = written.text
           shown.className = shown.className.replace(/board-note-(left|center|right)/, `board-note-${written.align ?? 'left'}`)
         }
         closeNoteCard()
@@ -1915,7 +1916,8 @@ function planningView(doc: PlanningDoc): HTMLElement {
     // the board shows what is being typed, as it will read once written
     const shown = board.querySelector<HTMLElement>(`.board-note[data-activity-id="${CSS.escape(session.id)}"]`)
     if (shown !== null) {
-      if (shown.textContent !== session.text) shown.textContent = session.text
+      const words = shown.querySelector('.board-note-content')
+      if (words !== null && words.textContent !== session.text) words.textContent = session.text
       shown.className = shown.className.replace(/board-note-(left|center|right)/, `board-note-${session.align}`)
     }
     if (noteCard !== null && noteCard.id === session.id) {

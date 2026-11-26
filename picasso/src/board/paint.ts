@@ -236,7 +236,10 @@ export function paintBoard(layout: BoardLayout, view: BoardView = {}): HTMLEleme
  *  nothing else — no box, no fill, no handles. `data-activity-id` carries its
  *  id as an activity's box does, so that the selection treats both alike. */
 function paintAnnotation(note: BoardAnnotation, slotMinutes: number, selected: ReadonlySet<string>, editing: boolean): HTMLElement {
-  const node = el('div', `board-note board-note-${note.align}`, note.text)
+  const node = el('div', `board-note board-note-${note.align}`)
+  // the text goes in an element of its OWN, which is what clips it: the node
+  // cannot, its edge handles overflow it by three pixels (as a box's do)
+  node.append(el('div', 'board-note-content', note.text))
   node.dataset.activityId = note.annotationId
   if (selected.has(note.annotationId)) node.classList.add(SELECTED)
   node.style.gridColumn = `${note.column + 1} / span ${note.span}`

@@ -1318,6 +1318,7 @@ body {
   hyphens: auto;
   overflow-wrap: anywhere;
 }
+.board-note-content { height: 100%; overflow: hidden; }
 .board-note-left { text-align: left; }
 .board-note-center { text-align: center; }
 .board-note-right { text-align: right; }
