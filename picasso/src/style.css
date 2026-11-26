@@ -1256,10 +1256,12 @@ body {
   --offset: calc(var(--offset-rows) * var(--row-height));
   --height: calc(var(--height-rows) * var(--row-height));
   --inset: calc(5 * var(--px));
-  margin: calc(var(--offset) + 1px) var(--inset) 0;
+  /* the whole width of its columns, so that a click anywhere in it is a click
+     on it; only the frame below is drawn inside */
+  margin: calc(var(--offset) + 1px) 0 0;
   height: calc(var(--height) - 2px);
   min-width: 0;
-  padding: var(--px) calc(2 * var(--px));
+  padding: var(--px) calc(var(--inset) + 2 * var(--px));
   font-size: 0.9375em;
   line-height: 1.15;
   color: var(--fg);
@@ -1270,12 +1272,15 @@ body {
 .board-note-left { text-align: left; }
 .board-note-center { text-align: center; }
 .board-note-right { text-align: right; }
-.board-note.board-box-sel {
-  z-index: 5;
-  box-shadow: none;
+.board-note.board-box-sel { z-index: 5; }
+.board-note.board-box-sel::after {
+  content: '';
+  position: absolute;
+  inset: 0 var(--inset);
   outline: 2px solid var(--selected);
   outline-offset: -1px;
   border-radius: 3px;
+  pointer-events: none;
 }
 
 /* ── Blocks: beside the grid a list, above or below it a strip ── */
