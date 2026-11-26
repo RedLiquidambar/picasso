@@ -695,7 +695,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  time, the whole board — and open its card. A common activity is read
    *  once, in the first column it covers. Nothing further: the card stays
    *  closed (notes 196). The arrows' own walk is untouched. */
-  function chainFrom(from: readonly string[], step: 1 | -1): void {
+  function chainTarget(from: readonly string[], step: 1 | -1): { id: string; cursor: BoardCursor } | null {
     const layout = board()
     const order: { id: string; cursor: BoardCursor }[] = []
     for (const column of layout.columns) {
@@ -705,9 +705,18 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       }
     }
     const held = order.map((x) => x.id).flatMap((id, i) => (from.includes(id) ? [i] : []))
-    if (held.length === 0) return
-    const next = order[step > 0 ? Math.max(...held) + 1 : Math.min(...held) - 1]
-    if (next === undefined) return
+    if (held.length === 0) return null
+    return order[step > 0 ? Math.max(...held) + 1 : Math.min(...held) - 1] ?? null
+  }
+
+  function chainFrom(from: readonly string[], step: 1 | -1): void {
+    const next = chainTarget(from, step)
+    if (next === null) return
+    openChained(next)
+  }
+
+  /** Select `next` and open its card. */
+  function openChained(next: { id: string; cursor: BoardCursor }): void {
     select({ ids: [next.id], cursor: next.cursor, anchorId: next.id, headId: next.id })
     store.openEditor([next.id])
   }
@@ -767,7 +776,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    * selection it leaves the ring above the topmost of them rather than
    * between two holes.
    */
-  function neighbourOf(layout: BoardLayout, removed: readonly string[]): WalkStep | null {
+  function neighbourOf(layout: BoardLayout, removed: readonly string[], leftward = true): WalkStep | null {
     const cursor = selection.cursor
     // no cursor, no column, no path: there is nothing to keep, and nothing
     // that could be walked from afterwards anyway
@@ -786,6 +795,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     for (let i = first + 1; i < path.length; i += 1) {
       if (!doomed.has(path[i])) return { activityId: path[i], cursor }
     }
+    // an emptied annotation looks no further than its own column: nothing
+    // left there is nothing selected
+    if (!leftward) return null
     // The column is going empty. What ← would have landed on from the
     // topmost of the doomed is exactly the answer: nearest in time,
     // overlapping first, empty columns skipped and the previous Day entered
@@ -1659,9 +1671,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const result = pressNote(noteSession, key)
       noteSession = result.session
       if (result.outcome === 'commit') {
+        // several notes in one card are one act on the selection: no chain. The
+        // next item is found BEFORE the write, since an emptied note leaves
+        // the board — and the board's reading order does not otherwise change
+        const chained = key.kind === 'enter' && key.chain !== undefined && result.session.ids.length === 1
+          ? chainTarget([result.session.id], key.chain) : null
         store.commitNote(key.kind === 'enter' ? key.needed : undefined)
-        // several notes in one card are one act on the selection: no chain
-        if (key.kind === 'enter' && key.chain !== undefined && result.session.ids.length === 1) chainFrom([result.session.id], key.chain)
+        if (chained !== null) openChained(chained)
       } else if (result.outcome === 'cancel') store.cancelNote()
       else announce()
       return true
@@ -1687,7 +1703,15 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
           current = beforeCreate.doc
           selection = beforeCreate.selection
           announce()
-        } else commit(removeAnnotations(current, [only.id]), { ids: [], cursor: selection.cursor, anchorId: null, headId: null })
+        } else {
+          // the selection moves to the one before it in its column, else the
+          // one after it — as when an activity is deleted — and to nothing when
+          // the column is left empty
+          const neighbour = neighbourOf(board(), [only.id], false)
+          commit(removeAnnotations(current, [only.id]), neighbour === null
+            ? { ids: [], cursor: selection.cursor, anchorId: null, headId: null }
+            : { ids: [neighbour.activityId], cursor: neighbour.cursor, anchorId: neighbour.activityId, headId: neighbour.activityId })
+        }
         return
       }
       const ids = found.map((a) => a.id)

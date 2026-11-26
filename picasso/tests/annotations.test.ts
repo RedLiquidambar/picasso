@@ -714,3 +714,48 @@ test('no chain from the card of several, and Enter on a mixed selection opens th
   assert.deepEqual(both.editor?.activityIds, [mixed.id], 'the card of activities, for the activity')
   assert.equal(both.note, null)
 })
+
+// ── emptying a note keeps a selection ────────────────────────────────────
+
+test('emptying an annotation selects the one before it in its column, else the one after, else nothing', () => {
+  // before: the activity at 10:00 is above the note at 12:00
+  const { store, note, id } = selectedNote()
+  store.openEditor([note.id])
+  store.notePress({ kind: 'text', value: '' })
+  store.notePress({ kind: 'enter' })
+  assert.equal(store.doc.annotations.length, 0)
+  assert.deepEqual(store.selection.ids, [id], 'the previous one, as when an activity is deleted')
+
+  // after: nothing above, something below
+  const camped = twoTracks()
+  let doc = addAnnotation(camped.doc, { dayId: camped.day.id, trackId: camped.grizzlis.id, start: '08:00', end: '08:15', text: 'premier' })
+  doc = addAnnotation(doc, { dayId: camped.day.id, trackId: camped.grizzlis.id, start: '09:00', end: '09:15', text: 'second' })
+  const [first, second] = doc.annotations.map((a) => a.id)
+  const next = createStore(doc, 'edit')
+  next.clickBoard({ activityId: first, column: 1 })
+  next.openEditor([first])
+  next.notePress({ kind: 'text', value: '   ' })
+  next.notePress({ kind: 'enter' })
+  assert.deepEqual(next.selection.ids, [second], 'the next one when there is no previous')
+
+  // alone in its column: nothing is selected, and the keyboard keeps its column
+  const alone = addAnnotation(camped.doc, { dayId: camped.day.id, trackId: camped.grizzlis.id, start: '08:00', end: '08:15', text: 'seul' })
+  const only = createStore(alone, 'edit')
+  only.clickBoard({ activityId: alone.annotations[0].id, column: 1 })
+  const cursor = only.selection.cursor
+  only.openEditor([alone.annotations[0].id])
+  only.notePress({ kind: 'text', value: '' })
+  only.notePress({ kind: 'enter' })
+  assert.deepEqual(only.selection.ids, [])
+  assert.deepEqual(only.selection.cursor, cursor)
+})
+
+test('Ctrl+Enter on an emptied annotation deletes it and still opens the next item', () => {
+  const { store, same, noon } = walking()
+  store.openEditor([same])
+  store.notePress({ kind: 'text', value: '' })
+  store.notePress({ kind: 'enter', chain: 1 })
+  assert.equal(store.doc.annotations.some((a) => a.id === same), false, 'emptied: gone')
+  assert.equal(store.note?.id, noon, 'and the next one is open')
+  assert.deepEqual(store.selection.ids, [noon])
+})
