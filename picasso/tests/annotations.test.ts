@@ -134,3 +134,18 @@ test('an arrow with an annotation selected does not fail, whatever it then does 
   store.clickBoard({ activityId: withNote.annotations[0].id, column: 0 })
   assert.doesNotThrow(() => { store.walk('down'); store.walk('right'); store.walk('up') })
 })
+
+test('a library entry that pointed at the old « Texte » Category goes with it, so the upgraded file still validates', () => {
+  const doc = createPlanning('Camp', { dayCount: 1 })
+  const old = {
+    ...doc, version: 2, annotations: undefined,
+    categories: [{ id: 'texte', name: 'Texte', color: 'transparent' }, { id: 'repas', name: 'Repas', color: '#ffcc00' }],
+    library: [
+      { id: 'l1', label: 'Mot', categoryId: 'texte', defaultDurationMinutes: 15 },
+      { id: 'l2', label: 'Repas', categoryId: 'repas', defaultDurationMinutes: 60 },
+    ],
+  }
+  const up = upgradePlanning(old) as typeof doc
+  assert.deepEqual(up.library.map((l) => l.id), ['l2'])
+  assert.deepEqual(validatePlanning(up), { ok: true, problems: [] })
+})

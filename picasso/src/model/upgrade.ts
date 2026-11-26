@@ -53,6 +53,8 @@ function toAnnotations(doc: Record<string, unknown>): Record<string, unknown> {
     ...doc,
     ...(Array.isArray(doc.activities) ? { activities: activities.filter((a) => !moved.includes(a)) } : {}),
     ...(Array.isArray(doc.categories) ? { categories: doc.categories.filter((c) => !isTexte(c)) } : {}),
+    // a library entry presets a Category: one that preset « Texte » has none left
+    ...(Array.isArray(doc.library) ? { library: doc.library.filter((e) => !(isObject(e) && typeof e.categoryId === 'string' && ids.has(e.categoryId))) } : {}),
     annotations: [...annotations, ...moved.map(annotationOf)],
   }
 }
