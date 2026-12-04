@@ -12,6 +12,21 @@ import type { HoursProblem, ResolvedPaper } from './model.ts'
 /** How long a transient message stays before it fades, in milliseconds. */
 export const TRANSIENT_MS = 5000
 
+/**
+ * A page a message offers to open.
+ *
+ * The one thing a message may carry besides words, because a URL IS data: it
+ * can be written here, tested here, and read by anyone wondering where the
+ * app sends people. Something a message offers to DO is not here — doing is
+ * not data — and travels beside the message instead (`MessageAction`, in
+ * chrome/messages.ts). `label` is an English source string like `key`; the
+ * shell words it. The href is never worded.
+ */
+export interface MessageLink {
+  label: string
+  href: string
+}
+
 /** What a message needs to be said: an English source string (through `t()`
  *  by the shell), and the parameters it takes. */
 export interface Message {
@@ -20,6 +35,8 @@ export interface Message {
   persistent: boolean
   /** Already-worded lines listed under the message (what to look for). */
   details?: string[]
+  /** Pages to open from it, in a new tab, with no opener and no referrer. */
+  links?: readonly MessageLink[]
 }
 
 /** What a save came to. The same strings as `save.ts`'s outcome. */

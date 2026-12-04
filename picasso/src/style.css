@@ -1767,6 +1767,12 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 @media print { .picasso-messages { display: none; } }
 .picasso-message-body { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 .picasso-message-details { margin: 0; padding-left: 1.1rem; max-height: 40vh; overflow: auto; color: var(--muted); }
+/* What a message offers: its own row, so a long sentence never pushes a
+   button out of the area. */
+.picasso-message-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.35rem; }
+.picasso-message-action { font: inherit; padding: 0.1rem 0.5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--chrome); color: inherit; cursor: pointer; }
+.picasso-message-action:hover { background: var(--box-plain); }
+.picasso-message-link { color: inherit; text-decoration: underline; }
 
 /* A planning field's value in the À propos bloc, typed where it is read. An
    empty one keeps a room to click in. */
