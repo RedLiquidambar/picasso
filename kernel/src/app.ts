@@ -24,6 +24,15 @@ export interface AppConfig {
   appName: string
   /** Release manifest URL. Dev override: localStorage 'picasso-update-url'. */
   manifestUrl: string
+  /** Version of the running shell — what an update compares against and what
+   *  the About dialog shows. Optional: absent, the kernel falls back to the
+   *  `__APP_VERSION__` define (what Bento's build injects) and then '0.0.0'.
+   *  An app whose build injects its version under its OWN name passes it
+   *  here instead, so the file carries ONE version rather than two constants
+   *  that can disagree — Picasso's did, and the one update.ts read was never
+   *  defined, which left it comparing against '0.0.0' and so accepting any
+   *  manifest at all. */
+  version?: string
   /** Release-signing PUBLIC key (P-256 JWK) that manifests are verified
    *  against. Optional: absent, the kernel uses the key embedded in update.ts
    *  (still Bento's — see docs/RELEASING.md). Set it the day Picasso has its
@@ -48,6 +57,23 @@ export function configureApp(cfg: AppConfig): void {
 declare const __APP_VERSION__: string
 
 /**
+ * The version of the running shell, from the one place that knows it: the
+ * app's own config, else the build-time define, else '0.0.0'.
+ *
+ * Read LAZILY, like everything else that depends on the config — a const
+ * evaluated at import would be fixed before configureApp() ever ran. '0.0.0'
+ * is the "nobody said" value and is deliberately the lowest possible version:
+ * a shell that does not know its own version must not accept a release, and
+ * `compareVersions` makes every manifest newer than it. It is what Picasso
+ * compared against for ten slices.
+ */
+export function appVersion(): string {
+  const said = config?.version
+  if (said !== undefined && said !== '') return said
+  return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
+}
+
+/**
  * Tell a HOST which app runtime this document carries.
  *
  * A host that polyfills `showSaveFilePicker` (tray/webext) must know whether
@@ -69,9 +95,8 @@ declare const __APP_VERSION__: string
  */
 function announceRuntime(): void {
   try {
-    const v = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
     Object.defineProperty(window, '__picassoRuntime', {
-      value: v, writable: false, configurable: true, enumerable: false,
+      value: appVersion(), writable: false, configurable: true, enumerable: false,
     })
   } catch {
     /* already defined (a second configureApp in tests), or no window at all */

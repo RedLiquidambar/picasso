@@ -334,6 +334,12 @@ export const FR: Record<string, string> = {
   'About Picasso': 'À propos de Picasso',
   'Version': 'Version',
   'Licence': 'Licence',
+  // À propos's three sentences about the app itself. « Français » and
+  // « English » are NOT here: a language's name is written in its own
+  // language, so the picker shows both words whatever the interface speaks.
+  'Language': 'Langue',
+  'Check for updates when a file opens': 'Vérifier les mises à jour à l’ouverture',
+  'The Picasso site': 'Le site de Picasso',
   'Built from Bento': 'Construit à partir de Bento',
   'Next or previous cell of a header row': 'Cellule suivante ou précédente d’une ligne d’en-tête',
   'Not available yet': 'Pas encore disponible',

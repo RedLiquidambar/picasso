@@ -43,6 +43,10 @@ export interface Bar {
   update(state: BarState): void
   /** A save is in flight: the button waits, the keyboard path does not. */
   setSaving(saving: boolean): void
+  /** The interface language changed (À propos): write again the labels that
+   *  are written once, at build. The rest are `update`'s, which the shell
+   *  calls on every change anyway. */
+  relabel(): void
   /** The slider is frozen — while a recovery is on offer, the mode is not
    *  the leader's to choose. */
   lockMode(locked: boolean): void
@@ -59,7 +63,6 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   field.className = 'picasso-title-input'
   field.type = 'text'
   field.autocomplete = 'off'
-  field.ariaLabel = t('Title of the planning')
   field.hidden = true
   let typing = false
   let current = ''
@@ -99,8 +102,8 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   const mode = el('button', 'picasso-mode') as HTMLButtonElement
   mode.type = 'button'
   mode.setAttribute('role', 'switch')
-  const reading = el('span', 'picasso-mode-word', t('Reading'))
-  const writing = el('span', 'picasso-mode-word', t('Editing'))
+  const reading = el('span', 'picasso-mode-word')
+  const writing = el('span', 'picasso-mode-word')
   const slider = el('span', 'picasso-mode-slider')
   slider.append(el('span', 'picasso-mode-thumb'))
   mode.append(reading, slider, writing)
@@ -132,13 +135,23 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   // written back (kernel/src/save.ts says the same, at length).
   const save = tool('save', () => { host.save() })
   save.classList.add('picasso-save')
-  save.title = save.ariaLabel = options.inPlace
-    ? `${t('Save')} — ${t('Rewrites this file on disk')}`
-    : `${t('Download a copy')} — ${t('This browser cannot rewrite the file, so saving downloads a copy')}`
   // open to Lecture too: a co-leader's whole job may be this one button
   const print = tool('print', () => { host.print() })
   print.classList.add('picasso-print')
-  print.title = print.ariaLabel = `${t('Print')} — ${t('Opens the preview and the print dialog')}`
+  /** Every label that depends on nothing but this browser and the language,
+   *  in one place: written when the row is built and again when the language
+   *  changes. A second copy of the words would be a second thing to keep in
+   *  step and a second thing to translate. */
+  function labelTools(): void {
+    save.title = save.ariaLabel = options.inPlace
+      ? `${t('Save')} — ${t('Rewrites this file on disk')}`
+      : `${t('Download a copy')} — ${t('This browser cannot rewrite the file, so saving downloads a copy')}`
+    print.title = print.ariaLabel = `${t('Print')} — ${t('Opens the preview and the print dialog')}`
+    field.ariaLabel = t('Title of the planning')
+    reading.textContent = t('Reading')
+    writing.textContent = t('Editing')
+  }
+  labelTools()
 
   node.append(heading, mode, saved, undo, redo, save, print)
 
@@ -173,6 +186,7 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
       mode.disabled = locked
     },
     setSaving(next) { saving = next; save.disabled = saving },
+    relabel() { labelTools() },
     lockMode(next) { locked = next; mode.disabled = next },
   }
 }

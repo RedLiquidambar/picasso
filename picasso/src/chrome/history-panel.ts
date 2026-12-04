@@ -29,6 +29,10 @@ export interface HistoryPanel {
   toggle(): void
   /** The history changed: rebuild the list if it is showing. */
   refresh(): void
+  /** The interface language changed (À propos): the panel's own label, and
+   *  its rows if it is open. A closed panel is filled when it opens, so it
+   *  comes back in the new language by itself. */
+  relabel(): void
   /** True while a recovery is on offer: nothing is written then, because the
    *  offer IS the newest entry and the next write would replace it. */
   offered(): boolean
@@ -173,6 +177,7 @@ export function createHistoryPanel(deps: HistoryPanelDeps): HistoryPanel {
     isOpen: () => !panel.hidden,
     toggle: () => { showPanel(panel.hidden) },
     refresh: () => { if (!panel.hidden) void fillPanel() },
+    relabel: () => { panel.setAttribute('aria-label', t('History')); if (!panel.hidden) void fillPanel() },
     offered: () => offered !== null,
     showChangedElsewhere,
     showOffer,

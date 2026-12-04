@@ -20,7 +20,7 @@
 // the file on disk, so the original is its own rollback.
 
 import type { KernelDoc } from './doc.ts'
-import { appConfig } from './app.ts'
+import { appConfig, appVersion } from './app.ts'
 import {
   serializeDocInto, serializeAuto, suggestedFileName, downloadFile, openedFileName, fileBase,
   hasFileHandle, writeUpdatedFile, writeUpdatedFileAs, writeBackupBeside, hostCan, checkFileOnDisk,
@@ -28,10 +28,17 @@ import {
 import { lsDel, lsGet, lsSet } from './storage.ts'
 import { netFetch, sharedStorageOrigin } from './net.ts'
 
-declare const __APP_VERSION__: string
-
-/** Version of the running app shell (baked in at build from package.json). */
-export const APP_VERSION: string = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '0.0.0'
+/**
+ * Version of the running app shell, from `configureApp` (an app whose build
+ * injects it under its own name) or from the `__APP_VERSION__` define.
+ *
+ * Re-exported here, and a FUNCTION rather than the const this used to be: the
+ * const was read at import, before any app could have said anything, so it
+ * always held the define — which Picasso's build never injected. Every
+ * comparison below went against '0.0.0', and every version is newer than
+ * that. One value, read where it is needed.
+ */
+export { appVersion } from './app.ts'
 
 /**
  * The offline switch and every network primitive now live in net.ts — one
@@ -219,8 +226,9 @@ export async function checkForUpdates(manifestUrl?: string): Promise<UpdateCheck
     const res = await netFetch(url, { cache: 'no-store' })
     if (!res.ok) throw new Error(`release server answered ${res.status}`)
     const release = await verifyManifest(await res.text())
-    if (compareVersions(release.version, APP_VERSION) <= 0)
-      return { status: 'current', version: APP_VERSION }
+    const running = appVersion()
+    if (compareVersions(release.version, running) <= 0)
+      return { status: 'current', version: running }
     return { status: 'update', release }
   } catch (err: any) {
     return { status: 'error', message: err?.message ?? String(err) }
@@ -347,7 +355,7 @@ export async function applyUpdateInPlace(
   // FileChangedOnDiskError for the caller to surface.
   if (hasFileHandle()) await checkFileOnDisk()
   const backup = silent
-    ? await writeBackupBeside(await serializeAuto(doc), `${base}.v${APP_VERSION}-backup.picasso.html`)
+    ? await writeBackupBeside(await serializeAuto(doc), `${base}.v${appVersion()}-backup.picasso.html`)
     : 'none'
 
   if (hasFileHandle()) {

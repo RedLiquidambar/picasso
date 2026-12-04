@@ -78,10 +78,23 @@ function refuseExternalRefs(template, styles) {
   }
 }
 
-const [template, styleSource] = await Promise.all([
+const [template, styleSource, manifest] = await Promise.all([
   readFile(path.join(here, 'shell.html'), 'utf8'),
   readFile(path.join(here, 'src', 'style.css'), 'utf8'),
+  readFile(path.join(here, 'package.json'), 'utf8'),
 ])
+
+// THE version of this build, read once, from the one place that declares it.
+// It is injected under a single name: `src/about.ts` reads it, and the app
+// hands that same string to the kernel through configureApp(), so the version
+// a file shows and the version an update compares against cannot be two
+// different things. They were, for ten slices — the kernel read a define this
+// build never injected, so every comparison went against '0.0.0', and every
+// version is newer than that (notes 392).
+const version = JSON.parse(manifest).version
+if (!/^\d+\.\d+\.\d+$/.test(version)) {
+  throw new Error(`build: package.json says version ${JSON.stringify(version)} — a release is compared against this, so it must be a dotted number`)
+}
 
 const bundled = await esbuild.build({
   entryPoints: [path.join(here, 'src', 'main.ts')],
@@ -92,7 +105,7 @@ const bundled = await esbuild.build({
   charset: 'utf8',
   legalComments: 'none',
   write: false,
-  define: { __PICASSO_VERSION__: JSON.stringify(JSON.parse(await readFile(path.join(here, 'package.json'), 'utf8')).version) },
+  define: { __PICASSO_VERSION__: JSON.stringify(version) },
 })
 const runtime = bundled.outputFiles[0].text.trim()
 

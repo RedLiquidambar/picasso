@@ -1,7 +1,7 @@
 {
   "name": "picasso",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.10.0",
   "type": "module",
   "description": "Éditeur de picasso (planning horaire scout) — fichier HTML unique auto-porteur",
   "scripts": {
