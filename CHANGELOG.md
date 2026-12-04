@@ -8,6 +8,21 @@ the commit.
 
 ## [Unreleased]
 
+- The interface has a language. À propos now carries a Français · English
+  picker: the file speaks French to a French leader without being asked —
+  that is read from the browser — and anyone who was sent a picasso can put
+  it into English in one click. The choice is remembered on that computer and
+  written nowhere in the planning, so a file passed on carries nobody's
+  preferences. Beside it sit the version the file actually is, a switch for
+  « vérifier les mises à jour à l'ouverture », and a link to the Picasso site.
+  A browser set to German or Italian reads English until someone writes those
+  catalogues — which needs no new code.
+- A picasso knows which Picasso it is. The file carries one version number,
+  taken from the project itself, and the address it will one day ask for a
+  newer version is now a real one. A build that cannot say what it is refuses
+  an update rather than accepting anything offered to it. Nothing is fetched
+  yet — that comes with « Mettre à jour… ».
+
 - Saving a picasso keeps the accents in its name: « Camp d'été 2026 »
   is offered as `Camp_d_été_2026.picasso.html`, where it used to arrive
   as `Camp_d_t_2026` — every accented letter silently deleted, which for

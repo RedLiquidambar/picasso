@@ -144,3 +144,34 @@ still the one embedded, and `[Unreleased]` in `CHANGELOG.md` still has to close
 into a dated `[0.10.0]` — I touched neither the changelog nor `DECISIONS.md`
 nor `CLAUDE.md`, as the ticket said. No document format version moved; no file
 on anyone's disk is affected by anything here.
+
+### Après relecture (2026-12-04, à l'intégration)
+
+Deux défauts trouvés par la relecture de la tranche et corrigés dans
+`f69014e6`, les deux dans ce que ce ticket vient de rendre atteignable :
+
+- **« The language choice survives a reload » était faux pour l'anglais.**
+  `setLocale('en')` supprimait `picasso-lang` — code hérité de Bento, écrit
+  quand aucun sélecteur ne l'appelait — donc `resolve()` repartait du
+  navigateur et un lecteur français qui demandait l'anglais relisait du
+  français à l'ouverture suivante. Toute langue est maintenant enregistrée,
+  l'anglais compris ; `localStorage` n'entre jamais dans un fichier
+  (PLATFORM §3), donc cela ne coûte rien à un planning envoyé. Le test
+  `kernel/src/i18n.test.ts` épinglait le défaut (store vide après
+  `setLocale('en')`, puis une valeur `'en'` posée à la main qu'aucun chemin de
+  code ne pouvait écrire) : il fait maintenant l'aller-retour.
+- **Le sentinelle `'dev'` atteignait la comparaison de versions.**
+  `about.ts` répond `'dev'` hors bundle, `main.ts` le passe à `configureApp`,
+  et `compareVersions` lit une partie non numérique comme zéro : tout
+  manifeste du monde devenait « plus récent ». Idem pour `'0.0.0'`, ce que
+  `appVersion()` répond si personne ne configure rien. `checkForUpdates`
+  refuse désormais la mise à jour quand la version courante n'est pas un
+  numéro pointé, ou qu'elle est nulle — « personne ne me l'a dit » n'est pas
+  « je suis très vieux ». Épinglé dans `kernel/src/manifest.test.ts`.
+
+Non corrigé, noté : `about.test.ts` vérifie le texte source de `build.mjs` et
+de `main.ts` (le test le dit lui-même : « weak as a test »), et son « rien de
+la langue n'entre dans un document » n'inspecte que les clés d'un
+`createPlanning` neuf — il ne peut pas tomber à cause du sélecteur. Le
+`relabel()` posé sur chaque module de chrome n'a pas de registre : tout
+module de chrome futur devra s'en souvenir.

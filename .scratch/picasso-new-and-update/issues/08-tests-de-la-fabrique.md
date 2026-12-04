@@ -149,3 +149,21 @@ a version.
   the real runtime over a swapped template in a throwaway directory; the same
   shape produces an older-version artifact to open from disk if that is
   easier than checking out an old tag.
+
+### Après relecture (2026-12-04, à l'intégration)
+
+- **Le constat 2 est devenu une correction.** Le build refuse maintenant un
+  gabarit qui porte un jeton de fermeture de trop (`refuseStrayCloses` dans
+  `build.mjs`, après le contrôle du bloc document — l'enlever retire aussi
+  l'une des fermetures comptées, et ce shell a déjà un refus qui dit mieux
+  les choses). Le test du gabarit trafiqué n'a donc plus de branche
+  « le build ne refuse pas aujourd'hui » : il exige le refus, et vérifie en
+  plus que le crible voit la même altération sur un artefact fini, pour le
+  jour où quelqu'un relâcherait la garde du build.
+- **Le constat 4 est levé.** Le ticket 06 a fait de la version un champ de
+  `AppConfig` (`appVersion()`), donc le test pose une version courante
+  (`1.2.3`) et sa table porte enfin un candidat **plus ancien** : le refus
+  d'une version inférieure est vérifié de bout en bout. S'y ajoute le refus
+  d'un build qui ne sait pas ce qu'il est (`'dev'`, `''`, `'0.0.0'`).
+- `APP_VERSION`, importé ici à l'écriture, n'existe plus : le fichier lit
+  `appVersion()` (commit `34add7bb`).
