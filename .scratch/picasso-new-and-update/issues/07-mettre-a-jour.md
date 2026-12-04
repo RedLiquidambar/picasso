@@ -281,3 +281,25 @@ then updates writes the copy's edits into the **original** file under the
 original `docId` — the dialog does say unsaved work goes into the file, but it
 does not know it is a copy's. That region is ticket 05's and is being
 rewritten right now; it wants one `armed` check in `ask()` once that lands.
+
+### Après relecture (2026-12-04, à l'intégration)
+
+- **Le danger que ce ticket avait nommé est fermé pour de bon.** « il veut une
+  vérification de `armed` dans `ask()` » : la première intégration n'a donné
+  qu'une *phrase*, et la relecture a eu raison de la refuser — avec une copie
+  armée, `apply()` écrivait quand même le travail de la copie dans le fichier
+  ouvert (l'original, sous son identité), puis `host.written()` marquait la
+  session enregistrée alors que `armed` était encore vrai : « enregistré » à
+  propos d'un travail qui n'a pas de fichier, le mensonge que le commentaire de
+  `run()` interdit. Donc `unsavedWarning` renvoie maintenant `{ key, blocks }`
+  et, quand ça bloque, **le dialogue n'offre plus que Annuler** : la sortie est
+  d'enregistrer la copie d'abord. Épinglé dans `tests/update.test.ts`.
+- **Deux choses laissées, nommées** : (1) la vérification au lancement n'est
+  plus seulement au lancement — `updater.check(false)` vit dans `planningView`,
+  que le ticket 03 remonte à chaque changement de planning, donc créer un
+  planning refait un GET et peut relever la notice sur le nouveau. (2) Une
+  course étroite : si une modification arrive pendant la toute première
+  sauvegarde armée, `markSaved` ne remplace pas `current`, et `store.doc` garde
+  `collab` que `withoutCollab` venait de retirer de ce qui a été écrit. Les
+  deux veulent la dernière tranche (un démontage dans `planningView`, et
+  l'identité frappée une seule fois au lieu de deux endroits).

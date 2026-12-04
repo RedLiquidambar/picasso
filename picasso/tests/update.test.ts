@@ -256,20 +256,25 @@ test('a clean session is warned about nothing', () => {
   assert.equal(unsavedWarning(false, true), null)
 })
 
-test('unsaved work is said to go into the file', () => {
+test('unsaved work is said to go into the file, and does not stop the update', () => {
   const warning = unsavedWarning(true, false)
-  assert.equal(warning, 'Updating will also write your unsaved changes to the file.')
-  assert.equal(typeof FR[warning!], 'string', 'the warning has no French')
+  assert.equal(warning?.key, 'Updating will also write your unsaved changes to the file.')
+  assert.equal(warning?.blocks, false)
+  assert.equal(typeof FR[warning!.key], 'string', 'the warning has no French')
 })
 
-test('an armed copy is told the file it would be written into is the original', () => {
+test('an armed copy REFUSES the update, and says which file would be written', () => {
   // The hazard the two tickets met over: « modifier une copie » leaves the
   // copy's edits on screen with no file of their own, and an update writes
-  // the file that IS open. The generic sentence would be true and useless.
+  // the file that IS open — the original, under its identity — and would then
+  // report the session saved. A sentence is not enough for that: the dialog
+  // must not offer the update at all.
   const warning = unsavedWarning(true, true)
-  assert.notEqual(warning, unsavedWarning(true, false))
-  assert.match(warning!, /copy/)
-  assert.match(warning!, /original/)
-  assert.match(FR[warning!]!, /copie/)
-  assert.match(FR[warning!]!, /original/)
+  assert.equal(warning?.blocks, true, 'the update would go ahead and write the wrong file')
+  assert.notEqual(warning?.key, unsavedWarning(true, false)?.key)
+  assert.match(warning!.key, /copy/)
+  assert.match(warning!.key, /original/)
+  assert.match(warning!.key, /Save the copy first/)
+  assert.match(FR[warning!.key]!, /copie/)
+  assert.match(FR[warning!.key]!, /original/)
 })

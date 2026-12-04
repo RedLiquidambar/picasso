@@ -105,8 +105,14 @@ export function createUpdater(host: UpdateHost): Updater {
       dialog.append(el('p', 'picasso-dialog-text', t(
         'Your browser will ask where to write the new version. Point it at the file you have open to replace it, and open that file again afterwards.')))
     }
+    // An armed copy REFUSES the update rather than warning about it. The
+    // write would go to the file that is open — the original — under the
+    // original's identity, and the session would then be told it is saved:
+    // « enregistré » about work that has no file is the one lie this app must
+    // never tell (`run()` says so in main.ts). So the way out is to save the
+    // copy first, and the only button left is Annuler.
     const warning = unsavedWarning(host.dirty(), host.copying())
-    if (warning !== null) dialog.append(el('p', 'picasso-dialog-text', t(warning)))
+    if (warning !== null) dialog.append(el('p', 'picasso-dialog-text', t(warning.key)))
     const cancel = document.createElement('button')
     cancel.type = 'button'
     cancel.textContent = t('Cancel')
@@ -114,7 +120,8 @@ export function createUpdater(host: UpdateHost): Updater {
     go.type = 'button'
     go.textContent = t(updateButtonLabel(write))
     const actions = el('div', 'picasso-dialog-actions')
-    actions.append(cancel, go)
+    if (warning?.blocks === true) actions.append(cancel)
+    else actions.append(cancel, go)
     dialog.append(actions)
     cancel.addEventListener('click', () => { dialog.close() })
     go.addEventListener('click', () => { dialog.close(); void apply(release, write) })

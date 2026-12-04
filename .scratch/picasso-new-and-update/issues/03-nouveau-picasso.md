@@ -203,3 +203,20 @@ seam. For `npm run dev`:
   ticket 05's and 07's region this week. Worth doing in the slice's last
   ticket, or the first time a window switches planning more than twice.
 - No upper bound on the Day count, and no cap invented in the dialog.
+
+### Après relecture (2026-12-04, à l'intégration)
+
+- **Un écart non déclaré, à déclarer** : `begin()` appelle `store.commitEditor()`
+  / `store.commitCell()` *avant* la question sur le travail non enregistré, si
+  bien qu'une fiche ou une cellule en cours de frappe est validée (une entrée
+  d'annulation, document sali) **même si on annule ensuite**. La case
+  « Annuler ne change rien » du ticket est donc vraie de l'identité, du fichier
+  et du mode, mais pas d'une frappe en cours. Le commentaire du code le dit ;
+  le ticket ne le disait pas. À reprendre si Julien le lit comme une surprise :
+  annuler devrait rendre l'entrée d'annulation.
+- Le bouton « vider la date » du formulaire ne sert qu'au ticket 04 (la date du
+  « nouveau » part vide) — posé d'avance, inoffensif.
+- Le commentaire de `noSavePickerMessage` promet de dire *où* le fichier est
+  allé ; la phrase ne dit que la recommandation Chromium (le libellé exact de
+  l'histoire 16). Le chef sur Firefox n'est toujours pas renvoyé vers ses
+  téléchargements.

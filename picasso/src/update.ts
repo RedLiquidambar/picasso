@@ -124,12 +124,23 @@ function resolve(href: string, base: string): string | null {
  * ORIGINAL, under the original's identity. That is not the same sentence, and
  * the difference is a leader's whole afternoon.
  */
-export function unsavedWarning(dirty: boolean, copying: boolean): string | null {
+export interface UnsavedNote {
+  /** English source string; the shell words it. */
+  key: string
+  /** The update may not go ahead while this is true: it is not a warning but
+   *  a refusal, because the write would go to the wrong file. */
+  blocks: boolean
+}
+
+export function unsavedWarning(dirty: boolean, copying: boolean): UnsavedNote | null {
   if (!dirty) return null
   if (copying) {
-    return 'The changes on screen belong to a copy that has no file of its own yet. Updating would write them into this file — the original. Save the copy first.'
+    return {
+      key: 'The changes on screen belong to a copy that has no file of its own yet. Updating would write them into this file — the original. Save the copy first.',
+      blocks: true,
+    }
   }
-  return 'Updating will also write your unsaved changes to the file.'
+  return { key: 'Updating will also write your unsaved changes to the file.', blocks: false }
 }
 
 /**
