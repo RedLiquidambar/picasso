@@ -16,10 +16,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { UNTITLED, planningFrom } from '../src/boot.ts'
 import { addActivity, createPlanning, renameTrack, validatePlanning } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 
@@ -79,7 +81,7 @@ const readBlock = (file: string) => contentOf(file, BLOCK_OPEN, SCRIPT_CLOSE)
  * planning, not that the kernel's writer is correct. That is exercised for
  * real in ticket 04, in a browser.
  */
-function splice(file: string, doc: PlanningDoc): string {
+function splice(file: string, doc: unknown): string {
   const { from, to } = bounds(file, BLOCK_OPEN, SCRIPT_CLOSE)
   return file.slice(0, from) + '\n' + JSON.stringify(doc).replace(/</g, '\\u003c') + '\n' + file.slice(to)
 }
@@ -203,3 +205,158 @@ function skeleton(file: string): string {
   }
   return out
 }
+
+// ───────────────────────────────────────────────────────────────────────────
+// What the tests above leave open, and the ticket that asked for it:
+// .scratch/picasso-new-and-update/issues/08. Three gaps.
+//
+// 1. The round-trip was checked for a planning THIS build knows. The format
+//    is additive (docs/PLATFORM.md §3): a file written by a later Picasso
+//    carries fields this one has never heard of, and they must come back
+//    byte-for-byte or the next save strips them.
+// 2. `skeleton()` above compares the built file to the TEMPLATE, so a stray
+//    close token sitting in the template passes — both sides carry it.
+//    Counting the closes instead has no such blind spot.
+// 3. Nothing drove the build over a shell that breaks the contract, so the
+//    build's own refusals were never seen to fire.
+
+const SHELL_TEMPLATE = readFileSync(path.join(root, 'shell.html'), 'utf8')
+
+/**
+ * Run the real build over a TAMPERED template, in a throwaway directory —
+ * never over picasso/shell.html, which is the one a release is cut from.
+ *
+ * The directory holds a copy of build.mjs beside the files it reads by name
+ * (package.json for the version, src/style.css, src/main.ts) and a symlink to
+ * the installed node_modules. `src/main.ts` is a one-line import of the real
+ * entry point, so the runtime that gets inlined is the real one and the
+ * template is the only thing that differs.
+ */
+function buildFrom(shell: string): { refused: boolean; message: string; html: string | null } {
+  const dir = mkdtempSync(path.join(tmpdir(), 'picasso-shell-gate-'))
+  try {
+    symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir')
+    copyFileSync(path.join(root, 'package.json'), path.join(dir, 'package.json'))
+    copyFileSync(path.join(root, 'build.mjs'), path.join(dir, 'build.mjs'))
+    writeFileSync(path.join(dir, 'shell.html'), shell)
+    mkdirSync(path.join(dir, 'src'))
+    copyFileSync(path.join(root, 'src', 'style.css'), path.join(dir, 'src', 'style.css'))
+    writeFileSync(path.join(dir, 'src', 'main.ts'), `import ${JSON.stringify(path.join(root, 'src', 'main.ts'))}\n`)
+    try {
+      execFileSync('node', ['build.mjs'], { cwd: dir, stdio: 'pipe' })
+    } catch (err) {
+      const e = err as { stderr?: Buffer; stdout?: Buffer }
+      return { refused: true, message: `${e.stdout ?? ''}${e.stderr ?? ''}`, html: null }
+    }
+    return { refused: false, message: '', html: readFileSync(path.join(dir, 'dist-single', 'picasso.html'), 'utf8') }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * The markup around the three inlined blocks must carry exactly the close
+ * tokens that end them — two `</script` and one `</style`, no more. One
+ * anywhere else ends a raw-text element where the build did not mean it to:
+ * the rest of that element becomes page text, every parser agrees, and the
+ * file is quietly truncated for all of them at once.
+ *
+ * Counted, not compared against the template, which is the point: the
+ * skeleton test above would pass a template that carried the stray itself.
+ * And build.mjs does not check this either — `refuseSelfClose` guards only
+ * what the build INLINES (the bundled runtime, the stylesheet), never the
+ * markup it inlines them into. So refusing it is this gate's own job.
+ */
+function refuseStrayCloses(file: string): void {
+  const markup = skeleton(file)
+  assert.equal(
+    count(markup, SCRIPT_CLOSE), 2,
+    'the markup must carry exactly two script closes — the document block’s and the runtime’s')
+  assert.equal(
+    count(markup, STYLE_CLOSE), 1,
+    'the markup must carry exactly one style close — the stylesheet’s')
+}
+
+/** The template with its document block, opening tag and all, taken out. */
+function withoutDocumentBlock(template: string): string {
+  const { from, to } = bounds(template, BLOCK_OPEN, SCRIPT_CLOSE)
+  const after = template.indexOf('>', to) + 1
+  return template.slice(0, from - BLOCK_OPEN.length) + template.slice(after)
+}
+
+/** A planning a LATER Picasso saved: today's planning plus fields this build
+ *  has no type for, at every level the format has one — including one whose
+ *  value is itself hostile, because the escaping must cover a field the
+ *  escaper knows nothing about. */
+function fromANewerBuild(): unknown {
+  const doc = hostilePlanning()
+  return {
+    ...doc,
+    version: doc.version + 4,
+    weather: { source: 'bulletin', note: 'orage ' + SCRIPT_CLOSE + '> annoncé' },
+    grid: { ...doc.grid, zoom: 2 },
+    days: doc.days.map((d) => ({ ...d, leaderIds: ['r-pas-encore-inventé'] })),
+    tracks: doc.tracks.map((t) => ({ ...t, colour: '#8ab4c1' })),
+    activities: doc.activities.map((a) => ({ ...a, repeat: { every: 'day', until: '2026-07-08' } })),
+    categories: doc.categories.map((c) => ({ ...c, icon: '🪢' })),
+  }
+}
+
+test('a planning from a later Picasso comes back whole — fields and all', () => {
+  const doc = fromANewerBuild()
+  const saved = splice(html, doc)
+  // nothing added, nothing dropped, nothing re-ordered: the same document
+  assert.deepEqual(JSON.parse(readBlock(saved)), doc)
+  // …and the real reader of the block agrees. planningFrom is what boots a
+  // file (src/boot.ts), so this is the round-trip a leader actually gets,
+  // not just JSON.parse of our own JSON.stringify.
+  const read = planningFrom(readBlock(saved), UNTITLED)
+  assert.ok(read.ok, `the file a later Picasso wrote did not load back: ${JSON.stringify(read)}`)
+  assert.deepEqual(read.doc, doc)
+})
+
+test('the markup carries no close token but the three that end the blocks', () => {
+  refuseStrayCloses(html)
+})
+
+test('a shell carrying a literal script close outside the document block is refused', () => {
+  // In the body, outside all three raw-text elements: the one place the
+  // build's own guards do not look.
+  const marker = '<p>' + SCRIPT_CLOSE + '></p>'
+  const tampered = SHELL_TEMPLATE.replace('<div id="app"></div>', '<div id="app"></div>\n' + marker)
+  assert.notEqual(tampered, SHELL_TEMPLATE, 'the tamper did not apply — shell.html changed shape')
+
+  const built = buildFrom(tampered)
+  // A refusal by build.mjs would be a refusal too, and a better one. It does
+  // not refuse today, so the stray reaches the artifact and the gate above
+  // is what has to catch it.
+  if (built.html === null) return
+  assert.throws(() => refuseStrayCloses(built.html!), /script closes/)
+})
+
+test('the build refuses a shell with no document block', () => {
+  const tampered = withoutDocumentBlock(SHELL_TEMPLATE)
+  assert.ok(!tampered.includes(BLOCK_OPEN), 'the tamper left the block in place')
+  const built = buildFrom(tampered)
+  assert.ok(built.refused, 'the build wrote a file with nowhere to put the planning')
+  assert.match(built.message, /picasso-doc/)
+})
+
+test('the build refuses a document block at another id', () => {
+  // The id is half of the frozen pair: every file already saved finds its
+  // planning by it (docs/PLATFORM.md §2), so a release that moved it would
+  // open those files blank.
+  const tampered = SHELL_TEMPLATE.replace('id="picasso-doc"', 'id="picasso-document"')
+  assert.notEqual(tampered, SHELL_TEMPLATE, 'the tamper did not apply')
+  const built = buildFrom(tampered)
+  assert.ok(built.refused, 'the build shipped a shell whose document block is at another id')
+  assert.match(built.message, /picasso-doc/)
+})
+
+test('the build refuses a document block of another type', () => {
+  const tampered = SHELL_TEMPLATE.replace('application/picasso+json', 'application/json')
+  assert.notEqual(tampered, SHELL_TEMPLATE, 'the tamper did not apply')
+  const built = buildFrom(tampered)
+  assert.ok(built.refused, 'the build shipped a shell whose document block is of another type')
+  assert.match(built.message, /picasso-doc/)
+})
