@@ -42,6 +42,9 @@ export const GLYPHS: Record<GlyphName, readonly string[]> = {
   // a sheet turned on its corner, and the arrow that turns it
   orientation: ['M6 4.2l6.2-1.6 2.3 8.6-6.2 1.6z', 'M1.8 5.2a5.2 5.2 0 0 0 .6 6.6', 'M.9 10.1l1.6 1.9 1.9-1.4'],
   help: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M6.3 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.3-.8.7-.8 1.3', 'M8 11.3h.01'],
+  // an arrow coming down into the file it replaces: the update IS a write of
+  // this file, not a visit to a website
+  update: ['M8 1.8v7', 'M5.2 6.2L8 9l2.8-2.8', 'M2.5 11.2v2.3h11v-2.3'],
   palette: ['M8 1.8a6.2 6.2 0 1 0 0 12.4c1 0 1.4-.7 1-1.5-.4-.8 0-1.6.9-1.6h1.3a2.6 2.6 0 0 0 2.6-2.6C13.8 4.2 11.2 1.8 8 1.8z', 'M4.7 8h.01', 'M6 5.2h.01', 'M9.2 4.8h.01'],
   keyboard: ['M1.5 4.5h13v7h-13z', 'M4 7h.01', 'M6.5 7h.01', 'M9 7h.01', 'M11.5 7h.01', 'M4.5 9.5h7'],
   info: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M8 7.2v4', 'M8 4.8h.01'],

@@ -30,6 +30,10 @@ test('the six groups come in the ruban’s order, each with one big button', () 
     ['Planning fields…', 'Start date', 'Hours', 'Number of days'])
   assert.deepEqual(group(groups, 'display').commands.map((c) => c.label),
     ['Blocks', 'Background', 'Time scale', 'Row height', 'Axis width', 'Date format', 'Theme'])
+  // Aide ends at four: « Mettre à jour… » acts on the PROGRAM, which is why
+  // it is here and not in Fichier (notes 393, ticket 07)
+  assert.deepEqual(group(groups, 'help').commands.map((c) => c.label),
+    ['Help', 'Update…', 'Shortcuts', 'About'])
 })
 
 test('a command is data: label, icon, enabled, action and binding — no markup', () => {
@@ -56,9 +60,11 @@ test('what is not built yet is present, disabled, and says why', () => {
   // « Aperçu et impression… » is the big button, and live (print slice, ticket 01)
   assert.equal(command(groups, 'print').enabled, true)
   assert.ok(!command(groups, 'print').dead)
-  // Raccourcis and À propos ship live
+  // Raccourcis, À propos and « Mettre à jour… » ship live; only Aide is dead
   assert.equal(command(groups, 'shortcuts').enabled, true)
   assert.equal(command(groups, 'about').enabled, true)
+  assert.equal(command(groups, 'update').enabled, true)
+  assert.ok(!command(groups, 'update').dead)
 })
 
 test('with an empty selection, the one command that needs a selection is disabled', () => {
@@ -209,7 +215,7 @@ test('folding is pure: the inputs are never touched', () => {
 test('while the sheets are on screen, only the file, the theme, the print settings, the way out and the help stay live', () => {
   const groups = commandGroups({ mode: 'edit', selected: 1, previewing: true })
   const live = groups.flatMap((g) => g.commands).filter((c) => c.enabled).map((c) => c.id).sort()
-  assert.deepEqual(live, ['about', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'save-as', 'shortcuts', 'theme'].sort())
+  assert.deepEqual(live, ['about', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'save-as', 'shortcuts', 'theme', 'update'].sort())
   assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })
 

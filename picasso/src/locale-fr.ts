@@ -455,4 +455,34 @@ export const FR: Record<string, string> = {
   'Walk the selection': 'Parcourir la sélection',
   'Extend the selection': 'Étendre la sélection',
   'Give up the gesture': 'Abandonner le geste',
+
+  // ── Mettre à jour (tranche « nouveau picasso, identité, mettre à jour »,
+  // ticket 07). Une version, un fichier de secours et une page de
+  // nouveautés : rien de tout cela n'entre dans un planning.
+  'Update…': 'Mettre à jour…',
+  'Picasso {version} is available': 'Picasso {version} est disponible',
+  'What’s new': 'Nouveautés',
+  'Update': 'Mettre à jour',
+  'Later': 'Plus tard',
+  'Picasso {version} is up to date': 'Picasso {version} est à jour',
+  'Could not check for updates: {error}': 'Impossible de vérifier les mises à jour : {error}',
+  'Could not update: {error}': 'Impossible de mettre à jour : {error}',
+  'Not updated — the file was changed on disk by another program':
+    'Pas de mise à jour — le fichier a été modifié sur le disque par un autre programme',
+  'The new version was written. Open that file to use it — this window is still the old one.':
+    'La nouvelle version a été écrite. Ouvrez ce fichier pour l’utiliser — cette fenêtre est encore l’ancienne.',
+  'This picasso was written by a newer version of Picasso. It opens and nothing is lost, but this version may not show everything.':
+    'Ce picasso a été écrit par une version plus récente de Picasso. Il s’ouvre et rien n’est perdu, mais cette version n’affiche peut-être pas tout.',
+  'Update Picasso': 'Mettre à jour Picasso',
+  'Picasso {version} is available. This file is running Picasso {running}.':
+    'Picasso {version} est disponible. Ce fichier utilise Picasso {running}.',
+  'A copy of this file as it is now is written beside it, named “{backup}”. Then the file itself is rewritten and this page reloads into the new version, with your planning open.':
+    'Une copie de ce fichier tel qu’il est maintenant est écrite à côté de lui, sous le nom « {backup} ». Puis le fichier lui-même est réécrit et cette page se recharge dans la nouvelle version, avec votre planning ouvert.',
+  'Your browser will ask where to write the new version. Point it at the file you have open to replace it, and open that file again afterwards.':
+    'Votre navigateur va demander où écrire la nouvelle version. Désignez le fichier que vous avez ouvert pour le remplacer, puis rouvrez-le.',
+  'Updating will also write your unsaved changes to the file.':
+    'Mettre à jour écrira aussi vos modifications non enregistrées dans le fichier.',
+  'Update this file': 'Mettre à jour ce fichier',
+  'Download the new version': 'Télécharger la nouvelle version',
+  'Update cancelled — nothing was written': 'Mise à jour annulée — rien n’a été écrit',
 }

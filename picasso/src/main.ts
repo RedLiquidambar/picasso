@@ -20,6 +20,7 @@ import { createDialogs } from './chrome/dialogs.ts'
 import { el } from './chrome/dom.ts'
 import { createGeneral } from './chrome/general.ts'
 import { createHelp } from './chrome/help.ts'
+import { createUpdater } from './chrome/update.ts'
 import { createMessages } from './chrome/messages.ts'
 import { boardNotices, diskChangedMessage, printReadout, saveFailure, saveMessage } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
@@ -31,6 +32,7 @@ import { copyTitle, gateOutcome, gateReason, needsGate, rememberEdit } from './g
 import type { GateAnswer, GateOutcome, GateReason } from './gate.ts'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, clampZoom, openingZoom, rememberZoom } from './zoom.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
+import { writtenByNewer } from './update.ts'
 import { createStore } from './store.ts'
 import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
@@ -284,6 +286,25 @@ function planningView(doc: PlanningDoc): HTMLElement {
   view.append(bar.node, ruban.node, body, messages.node)
   setZoom(zoom)
   sayState()
+
+  // « Mettre à jour » and its two notices (notes 393–399). Everything it
+  // does lives in `chrome/update.ts` and everything it decides in
+  // `update.ts`: the shell only says where the notices belong, what the
+  // update writes, and that writing it leaves the session clean — so the
+  // reload into the new app is not fought over by the `beforeunload` guard.
+  const updater = createUpdater({
+    dialogs,
+    say: (message, actions) => messages.say(message, actions),
+    doc: () => store.doc,
+    dirty: () => store.dirty,
+    written: (sent) => { store.markSaved(sent, sent) },
+  })
+  // An older build opening a newer picasso: the file is intact and the SCREEN
+  // is not, so this one does not fade (notes 399).
+  if (writtenByNewer(doc)) updater.warnWrittenByNewer()
+  // The check at launch, when À propos's checkbox allows it. Silent on
+  // failure, and silent about a version already put off.
+  updater.check(false)
 
   const createNote = (): boolean => {
     const made = store.createNoteAfterSelection()
@@ -3154,6 +3175,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       case 'background': openBackground(); break
       case 'shortcuts': help.shortcuts(); break
       case 'about': help.about(); break
+      case 'update': updater.check(true); break
       case 'print': if (previewing) leavePreview(); else enterPreview(); break
       case 'fit-hours': { const p = resolveView(store.doc).print; store.setPrint({ fitHours: p.fitHours ? false : null }); break }
       case 'fit-days': { const p = resolveView(store.doc).print; store.setPrint({ fitDays: p.fitDays ? null : true }); break }
@@ -3285,7 +3307,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
