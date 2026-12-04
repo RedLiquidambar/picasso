@@ -31,6 +31,11 @@ export interface Ruban {
   /** The editor changed: patch what the table now says, or rebuild when its
    *  shape changed (Lecture, Édition). */
   update(): void
+  /** The interface language changed (À propos): a group's name and the row's
+   *  own label are written when the row is BUILT, so the row is built again.
+   *  Which groups are folded is remembered — that is the hand's, not the
+   *  language's. */
+  relabel(): void
 }
 
 interface Built {
@@ -168,15 +173,23 @@ export function createRuban(host: RubanHost): Ruban {
 
   new ResizeObserver(() => { fit() }).observe(node)
 
+  function update(): void {
+    const next = commandGroups(host.state())
+    const shape = next.map((g) => `${g.id}:${g.commands.map((c) => c.id).join()}`).join('|')
+    groups = next
+    if (shape !== signature) { signature = shape; build(next) }
+    patch(next)
+    fit(false)
+  }
+
   return {
     node,
-    update() {
-      const next = commandGroups(host.state())
-      const shape = next.map((g) => `${g.id}:${g.commands.map((c) => c.id).join()}`).join('|')
-      groups = next
-      if (shape !== signature) { signature = shape; build(next) }
-      patch(next)
-      fit(false)
+    update,
+    relabel() {
+      node.setAttribute('aria-label', t('Ribbon'))
+      // an empty signature is "nothing is built": the next update builds
+      signature = ''
+      update()
     },
   }
 }

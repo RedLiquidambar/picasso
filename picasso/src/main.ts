@@ -6,11 +6,13 @@
 // planning's title and the save button.
 
 import { appConfig, configureApp } from '../../kernel/src/app.ts'
+import { startNetGuard } from '../../kernel/src/net.ts'
 import { FileChangedOnDiskError, capturePristine, embeddedDocText, keepMineOverDisk, readDiskVersion, readEmbeddedDoc } from '../../kernel/src/save.ts'
 import { lsGet, lsSet } from '../../kernel/src/storage.ts'
 import { resolvedTheme, setTheme, startTheme } from '../../kernel/src/theme.ts'
 import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } from '../../kernel/src/autosave.ts'
 
+import { MANIFEST_URL, VERSION } from './about.ts'
 import { UNTITLED, planningFrom } from './boot.ts'
 import { createHistory, withLiveIdentity } from './history.ts'
 import { createBar } from './chrome/bar.ts'
@@ -66,22 +68,33 @@ import type { NoteSession } from './note.ts'
 
 // 1. Identity first: appConfig() throws if a kernel module is used before
 //    this, and a loud failure at boot beats checking updates against the
-//    wrong manifest. The manifest URL is a placeholder and nothing fetches
-//    it — the update check is deliberately NOT wired, because the kernel's
-//    signing key is still Bento's (docs/DECISIONS.md, docs/RELEASING.md).
-//    A Picasso keypair must exist before that line is ever written.
+//    wrong manifest. Both the version and the channel are given here and
+//    nowhere else — `about.ts` holds them, so the dialog that shows a version
+//    and the code that compares one can never disagree (notes 392).
+//    Nothing fetches the manifest yet: the check is a later ticket, and the
+//    kernel's signing key is still BENTO'S (docs/RELEASING.md). Nothing may
+//    be published before Picasso's own key replaces it. The address itself is
+//    engraved into every file built from now on and can never stop answering
+//    (notes 390).
 configureApp({
   appId: 'picasso',
   appName: 'Picasso',
-  manifestUrl: 'https://picasso.invalid/manifest.json',
+  manifestUrl: MANIFEST_URL,
+  version: VERSION,
 })
 
-// 2. Clone the shell BEFORE the app touches the DOM. Everything mounted
+// 2. The network's chokepoint starts watching. There is no offline switch in
+//    the interface and no offline mode to speak of (notes 394) — this is so a
+//    stray fetch is caught by `kernel/src/net.ts` rather than tolerated, and
+//    so a second tab's decision reaches this one.
+startNetGuard()
+
+// 3. Clone the shell BEFORE the app touches the DOM. Everything mounted
 //    below is therefore absent from what a save writes out: the file keeps
 //    the runtime it shipped with, and editing state can never leak into it.
 capturePristine()
 
-// 3. Theme before the first paint of our own DOM: it puts `data-theme` on
+// 4. Theme before the first paint of our own DOM: it puts `data-theme` on
 //    the root, which the stylesheet keys off.
 startTheme()
 
@@ -112,7 +125,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
   const view = el('div', 'picasso-planning')
   const dialogs = createDialogs(view)
   const { newDialog, showDialog, ask } = dialogs
-  const help = createHelp(dialogs)
+  const help = createHelp(dialogs, { relabel: () => { relabel() } })
 
   // Where a gesture says, in words, what it would do — a drop at the far
   // edge of a wide board is not always something a reader can see. Its own
@@ -230,9 +243,14 @@ function planningView(doc: PlanningDoc): HTMLElement {
   zoomRange.step = String(ZOOM_STEP)
   zoomRange.className = 'picasso-zoom-range'
   const zoomValue = el('span', 'picasso-zoom-value')
-  zoomOut.title = zoomOut.ariaLabel = t('Zoom out')
-  zoomIn.title = zoomIn.ariaLabel = t('Zoom in')
-  zoomRange.ariaLabel = t('Zoom')
+  /** The strip's three labels, written when it is built and again when the
+   *  language changes. */
+  function labelStrip(): void {
+    zoomOut.title = zoomOut.ariaLabel = t('Zoom out')
+    zoomIn.title = zoomIn.ariaLabel = t('Zoom in')
+    zoomRange.ariaLabel = t('Zoom')
+  }
+  labelStrip()
   strip.append(readout, zoomOut, zoomRange, zoomIn, zoomValue)
   // the frame is replaced on every repaint: the box moves into the new one
   const mountStrip = (): void => { board.append(strip) }
@@ -2490,6 +2508,32 @@ function planningView(doc: PlanningDoc): HTMLElement {
     })
     ruban.update()
     document.title = `${store.doc.title} — ${appConfig().appName}`
+  }
+
+  /**
+   * The interface language changed (À propos).
+   *
+   * Nothing about the document changes: a language is a reader's preference
+   * on this machine and never the file's (docs/PLATFORM.md §3), so there is
+   * no edit, no undo entry, nothing to save. What has to happen is that every
+   * label written ONCE — a group's name, the mode's two words, the day names
+   * painted into the board — is written again.
+   *
+   * Not a reload, which would start again from the file and throw away
+   * unsaved work; and not a remount, which would lose the undo stack and ask
+   * the history for a recovery all over again. The board is forced to repaint
+   * the way leaving the aperçu forces it: by saying that what is painted is
+   * no document at all.
+   */
+  function relabel(): void {
+    bar.relabel()
+    ruban.relabel()
+    historyUi.relabel()
+    labelStrip()
+    painted = { doc: null as never, mode: store.mode }
+    sheetsOf = null
+    sayState()
+    render()
   }
 
   /** The planning's background colour: the browser's own picker, applied when it

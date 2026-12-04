@@ -2,10 +2,16 @@
 // Aide's two live entries (ruban slice, ticket 10): the shortcut sheet, which
 // is a projection of the command table and the keymap and so cannot be out of
 // date, and À propos. Aide itself is a dead button in the table.
+//
+// À propos is also where the app says what it is: its version, the language it
+// speaks and whether it looks for a newer version when a file opens. All three
+// are facts about the program and about THIS machine, so none of them is
+// written into a planning (docs/PLATFORM.md §3).
 
-import { LICENCE, LINKS, VERSION } from '../about.ts'
+import { autoCheckEnabled, setAutoCheck } from '../../../kernel/src/update.ts'
+import { LICENCE, LINKS, VERSION, languageRows } from '../about.ts'
 import { commandGroups, shortcutSheet } from '../commands.ts'
-import { t } from '../i18n.ts'
+import { locale, localeChoices, setLocale, t } from '../i18n.ts'
 import { el } from './dom.ts'
 import type { Dialogs } from './dialogs.ts'
 
@@ -14,7 +20,13 @@ export interface Help {
   about(): void
 }
 
-export function createHelp(dialogs: Dialogs): Help {
+export interface HelpHost {
+  /** The interface language changed: build every label again. The shell owns
+   *  that, because it owns the rows the labels sit in. */
+  relabel(): void
+}
+
+export function createHelp(dialogs: Dialogs, host: HelpHost): Help {
   function closing(dialog: HTMLDialogElement): HTMLElement {
     const close = document.createElement('button')
     close.type = 'button'
@@ -25,7 +37,48 @@ export function createHelp(dialogs: Dialogs): Help {
     return actions
   }
 
-  return {
+  /** The language picker: one button per language this file carries, the one
+   *  being read lit. A click switches the interface and brings the dialog
+   *  back in the new language — it is itself written in the old one. */
+  function picker(dialog: HTMLDialogElement): HTMLElement {
+    const row = el('div', 'picasso-about-row')
+    row.append(el('span', 'picasso-about-label', t('Language')))
+    const group = el('div', 'picasso-segmented')
+    group.setAttribute('role', 'group')
+    group.setAttribute('aria-label', t('Language'))
+    for (const language of languageRows(localeChoices(), locale())) {
+      const button = el('button', 'picasso-segment', language.label) as HTMLButtonElement
+      button.type = 'button'
+      button.setAttribute('aria-pressed', String(language.active))
+      button.classList.toggle('picasso-segment-on', language.active)
+      button.addEventListener('click', () => {
+        if (language.active) return
+        setLocale(language.code)
+        host.relabel()
+        dialog.close()
+        help.about()
+      })
+      group.append(button)
+    }
+    row.append(group)
+    return row
+  }
+
+  /** « Vérifier les mises à jour à l'ouverture »: on by default, and off is
+   *  remembered on this machine (`picasso-auto-check`). A check is a bare GET
+   *  — no identifier, nothing about the planning — and it is what keeps a
+   *  leader from printing from a build that is months old (notes 393). */
+  function launchCheck(): HTMLElement {
+    const row = el('label', 'picasso-about-check')
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.checked = autoCheckEnabled()
+    box.addEventListener('change', () => { setAutoCheck(box.checked) })
+    row.append(box, el('span', '', t('Check for updates when a file opens')))
+    return row
+  }
+
+  const help: Help = {
     shortcuts() {
       const dialog = dialogs.newDialog('picasso-sheet-dialog')
       dialog.append(el('h2', 'picasso-dialog-title', t('Keyboard shortcuts')))
@@ -49,7 +102,7 @@ export function createHelp(dialogs: Dialogs): Help {
       dialog.append(el('h2', 'picasso-dialog-title', t('About Picasso')))
       const rows = el('dl', 'picasso-sheet-rows')
       rows.append(el('dt', '', t('Version')), el('dd', '', VERSION), el('dt', '', t('Licence')), el('dd', '', LICENCE))
-      dialog.append(rows)
+      dialog.append(rows, picker(dialog), launchCheck())
       const links = el('p', 'picasso-dialog-text')
       for (const link of LINKS) {
         const a = el('a', '', t(link.label)) as HTMLAnchorElement
@@ -62,4 +115,6 @@ export function createHelp(dialogs: Dialogs): Help {
       dialogs.showDialog(dialog)
     },
   }
+
+  return help
 }
