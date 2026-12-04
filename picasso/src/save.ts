@@ -8,7 +8,7 @@
 // WHEN the document is stamped as modified, and what a save means when the
 // user cancels the picker.
 
-import { canWriteInPlace, saveFile } from '../../kernel/src/save.ts'
+import { canWriteInPlace, saveFile, serializeAuto, suggestedFileName, writeUpdatedFileAs } from '../../kernel/src/save.ts'
 import type { SaveResult } from '../../kernel/src/save.ts'
 import { touchModified } from './model.ts'
 import type { PlanningDoc } from './model.ts'
@@ -47,4 +47,36 @@ export async function savePlanning(doc: PlanningDoc, forcePicker = false): Promi
   // becomes the one every later save rewrites
   const outcome = await saveFile(stamped, forcePicker)
   return { doc: outcome === 'cancelled' ? doc : stamped, outcome }
+}
+
+/**
+ * Write a planning this window has just minted — a « nouveau picasso », a
+ * copy — to a file the leader picks, and make that file the one every later
+ * save rewrites (notes 409).
+ *
+ * Not `savePlanning(doc, true)`, and the difference matters: the kernel's
+ * picker offers the name of the file ALREADY OPEN when it is asked for a
+ * save, which for a brand-new planning would propose last year's camp as the
+ * file to write — one confirmed overwrite away from losing it. So the name
+ * offered is the new planning's own, derived from its title.
+ *
+ * `cancelled` means the picker was closed: nothing was written anywhere, and
+ * the planning on screen must be left exactly as it was. On a browser with no
+ * picker at all the file goes to the downloads folder and the outcome says
+ * so — the planning still happens, and the caller says what that costs
+ * (notes 412).
+ */
+export async function writeNewPlanning(doc: PlanningDoc): Promise<{ doc: PlanningDoc; outcome: SaveOutcome }> {
+  const stamped = touchModified(doc, new Date().toISOString())
+  const html = await serializeAuto(stamped)
+  const written = await writeUpdatedFileAs(html, stamped, {
+    // the file picked IS this planning's file from now on — the whole point
+    keepHandle: true,
+    // « a second file the author chooses », which is what a host must be told
+    // this is: not an overwrite of the document that was open
+    purpose: 'copy',
+    suggestedName: suggestedFileName(stamped),
+  })
+  if (!written) return { doc, outcome: 'cancelled' }
+  return { doc: stamped, outcome: canWriteInPlace() ? 'saved-as' : 'downloaded' }
 }

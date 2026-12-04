@@ -1812,6 +1812,16 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .picasso-general-fieldrow { display: flex; align-items: center; gap: 0.35rem; }
 .picasso-general-fieldrow input { flex: 1; min-width: 0; }
 
+/* ── « Nouveau picasso… » (and, with other defaults, « Éditer une copie… ») ── */
+.picasso-seed-dialog { min-width: 22rem; }
+.picasso-seed-dialog form { display: flex; flex-direction: column; }
+.picasso-seed-date { display: flex; align-items: center; gap: 0.4rem; }
+.picasso-seed-date input { flex: 1; min-width: 0; }
+.picasso-seed-legend { margin: 0.2rem 0 0.4rem; font-size: var(--fs-md); color: var(--muted); }
+.picasso-seed-boxes { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.7rem; }
+.picasso-seed-box { display: flex; align-items: center; gap: 0.45rem; font-size: var(--fs-md); }
+.picasso-seed-box input { accent-color: var(--selected); }
+
 /* a time with small arrows, stepping by half an hour */
 .picasso-spin { display: flex; align-items: stretch; width: 7rem; }
 .picasso-spin input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; text-align: center; font-variant-numeric: tabular-nums; }
