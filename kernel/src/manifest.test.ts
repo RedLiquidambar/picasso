@@ -13,6 +13,10 @@
 // and WebSocket through its imports, so importing it from there would mean
 // giving the DOM-free project the DOM.
 //
+// The running version is configured here too (AppConfig.version, ticket 06),
+// so the no-downgrade rule is checked with a version below the running one
+// and not only at or above it.
+//
 // Everything below signs with a THROWAWAY keypair generated in the test and
 // handed to the kernel through configureApp. The key embedded in update.ts is
 // deliberately untouched: it is still Bento's, and pinning it is ticket 10's
@@ -26,10 +30,18 @@ import { before, test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { configureApp } from './app.ts'
-import { APP_VERSION, checkForUpdates, compareVersions, verifySigned } from './update.ts'
+import { appVersion, checkForUpdates, compareVersions, verifySigned } from './update.ts'
 
 const APP_ID = 'picasso'
 const MANIFEST_URL = 'https://example.invalid/picasso/latest.json'
+// The running version is CONFIGURED here, not read off the build. Ticket 06
+// made the version an AppConfig field (appVersion(): config, then the
+// __APP_VERSION__ define, then '0.0.0'), which is what lets this file state a
+// running version with something both below and above it — so "older is
+// refused" is exercised end to end, and not only through compareVersions.
+// A literal on purpose: a test that borrowed package.json's number would stop
+// covering the lower side again the day that number became the lowest there is.
+const RUNNING = '1.2.3'
 
 interface Keys {
   pair: CryptoKeyPair
@@ -60,6 +72,7 @@ before(async () => {
   // verify against a key of its own without the shipped one moving an inch.
   configureApp({
     appId: APP_ID, appName: 'Picasso', manifestUrl: MANIFEST_URL, publicKeyJwk: ours.jwk,
+    version: RUNNING,
   })
 })
 
@@ -207,34 +220,39 @@ test('the version compare is what “no downgrade” means', () => {
 })
 
 test('only a strictly newer version is offered — equal and older are refused', async () => {
-  // Driven off APP_VERSION rather than any literal: the running version is
-  // baked in at build (__APP_VERSION__) and this test must say the same thing
-  // whatever package.json holds. The two assertions below are what keep the
-  // table honest when that number moves.
-  const candidates = [APP_VERSION, bumped(APP_VERSION), '0', '0.0.1', '0.9.0', '0.10.0', '1.0.0']
+  // The app's own configured version is what the rule is applied against, so
+  // the table below is read relative to it rather than to any one number.
+  // The three assertions keep it honest if RUNNING ever moves: a candidate
+  // above, one equal, and one genuinely BELOW — the last being the case that
+  // could not be reached while the running version was '0.0.0'.
+  assert.equal(appVersion(), RUNNING, 'the configured version is the one the rule uses')
+  const candidates = [appVersion(), bumped(appVersion()), '0', '0.0.1', '0.9.0', '1.2.2', '1.2.3', '1.3.0', '2.0.0']
   assert.ok(
-    candidates.some((v) => compareVersions(v, APP_VERSION) > 0),
-    `no candidate is newer than the running ${APP_VERSION} — extend the table`)
+    candidates.some((v) => compareVersions(v, appVersion()) > 0),
+    `no candidate is newer than the running ${appVersion()} — extend the table`)
   assert.ok(
-    candidates.some((v) => compareVersions(v, APP_VERSION) <= 0),
-    `no candidate is at or below the running ${APP_VERSION} — extend the table`)
+    candidates.some((v) => compareVersions(v, appVersion()) === 0),
+    `no candidate equals the running ${appVersion()} — extend the table`)
+  assert.ok(
+    candidates.some((v) => compareVersions(v, appVersion()) < 0),
+    `no candidate is older than the running ${appVersion()} — extend the table`)
 
   for (const version of candidates) {
     const raw = await envelope(JSON.stringify(release({ version })))
     const got = await served(raw, () => checkForUpdates(MANIFEST_URL))
-    const newer = compareVersions(version, APP_VERSION) > 0
+    const newer = compareVersions(version, appVersion()) > 0
     assert.equal(
       got.status, newer ? 'update' : 'current',
-      `a manifest at ${version}, running ${APP_VERSION}`)
+      `a manifest at ${version}, running ${appVersion()}`)
     if (got.status === 'update') assert.equal(got.release.version, version)
-    else if (got.status === 'current') assert.equal(got.version, APP_VERSION)
+    else if (got.status === 'current') assert.equal(got.version, appVersion())
   }
 })
 
 test('a manifest signed for another app is refused', async () => {
   // The signing key is shared platform-wide, so the app name is the only
   // thing standing between a Picasso file and a Bento release.
-  const version = bumped(APP_VERSION)
+  const version = bumped(appVersion())
   const raw = await envelope(JSON.stringify(release({ app: 'bento', version })))
   const got = await served(raw, () => checkForUpdates(MANIFEST_URL))
   assert.equal(got.status, 'error')
