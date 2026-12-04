@@ -144,6 +144,75 @@ export function mergeMessage(loser: string, winner: string, activities: number):
   }
 }
 
+// ── keeping the app up to date ───────────────────────────────────────────
+//
+// Two notices and the three things that can go wrong on the way, all of them
+// words only: what to DO about them travels beside the message as a
+// `MessageAction` (chrome/messages.ts), and where to READ about them travels
+// in the message itself, because a URL is data.
+
+/** A newer Picasso exists. Persistent — a leader who is about to print from
+ *  a build that is months old must not have it fade away — and it carries the
+ *  changelog page, opened in a new tab with no opener and no referrer. Its
+ *  « Mettre à jour » and « Plus tard » are actions, not links: one writes a
+ *  file and the other writes a preference, and neither is a page. */
+export function updateAvailable(version: string, changelog: string): Message {
+  return {
+    key: 'Picasso {version} is available',
+    params: { version },
+    persistent: true,
+    links: [{ label: 'What’s new', href: changelog }],
+  }
+}
+
+/** Nothing newer. Only ever said when a leader ASKED: a silent launch check
+ *  that finds nothing has nothing to say (notes 393). Transient. */
+export function upToDate(version: string): Message {
+  return { key: 'Picasso {version} is up to date', params: { version }, persistent: false }
+}
+
+/** The check failed — no network, a server down, a build that cannot name its
+ *  own version. Said only when a leader asked for it; at launch this is
+ *  silence, because a file that opens must not greet its reader with a
+ *  network error they did not go looking for. */
+export function updateCheckFailed(error: string): Message {
+  return { key: 'Could not check for updates: {error}', params: { error }, persistent: true }
+}
+
+/** The update itself failed: the download, its integrity check, or the write.
+ *  Nothing was replaced — the file on disk is still the one that was open. */
+export function updateFailure(error: unknown): Message {
+  return { key: 'Could not update: {error}', params: { error: String(error) }, persistent: true }
+}
+
+/** The kernel refused the write because another program changed the file
+ *  since it was opened (`FileChangedOnDiskError`). Nothing was written, not
+ *  even the rollback copy — a copy of our version beside a refused update
+ *  would only mislead. */
+export function updateDiskChanged(): Message {
+  return { key: 'Not updated — the file was changed on disk by another program', persistent: true }
+}
+
+/** The new version went through a picker, so this page cannot know whether
+ *  the file it was opened from is the file that was just written. It does not
+ *  reload and says what is left to do instead. */
+export function updatePicked(): Message {
+  return { key: 'The new version was written. Open that file to use it — this window is still the old one.', persistent: true }
+}
+
+/**
+ * This planning was written by a newer Picasso (`writtenByNewer`). Persistent
+ * and dismissed only by its cross: it is the one notice that cannot be
+ * ignored without risk, because the file is intact and the SCREEN is not —
+ * printing from here gives an incomplete picasso with no hint why (notes 399).
+ */
+export function writtenByNewerPicasso(): Message {
+  return {
+    key: 'This picasso was written by a newer version of Picasso. It opens and nothing is lost, but this version may not show everything.',
+    persistent: true,
+  }
+}
+
 /** The catalog key for « 0 activité », « 1 activité », « 14 activités » — the count a list row
  *  and the warning before a delete both write. Never blank. */
 export function usageKey(activities: number): string {
