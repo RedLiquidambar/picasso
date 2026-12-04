@@ -262,12 +262,32 @@ export const FR: Record<string, string> = {
   'Name of the field': 'Nom du champ',
   'Kind of value': 'Nature de la valeur',
   'Hours…': 'Limite horaire…',
-  // the gate in front of Édition
-  'Edit this file?': 'Modifier ce fichier ?',
-  'This picasso has not been edited on this computer lately. Edit the file itself, or work on a copy and leave the original as it is?':
-    'Ce picasso n’a pas été modifié sur cet ordinateur depuis un moment. Modifier le fichier lui-même, ou travailler sur une copie et laisser l’original tel quel ?',
-  'Edit this file': 'Modifier ce fichier',
-  'Edit a copy': 'Modifier une copie',
+  // the gate in front of Édition — the identity question and its three
+  // branches (slice « nouveau picasso, identité, mettre à jour », ticket 05).
+  // The question the dialog asks, then the subtitle that says which of the
+  // two cases it is being asked in, then one label and one consequence per
+  // branch. `**…**` in a description is shown in bold: the translator decides
+  // which word carries the weight.
+  'Has this planning already been edited here?': 'Ce planning a-t-il déjà été modifié ici ?',
+  'This file has never been edited on this computer.': 'Ce fichier n’a jamais été modifié sur cet ordinateur.',
+  'This file has not been edited here for a week.': 'Ce fichier n’a pas été modifié ici depuis une semaine.',
+  'This file has not been edited here for {count} weeks.': 'Ce fichier n’a pas été modifié ici depuis {count} semaines.',
+  'This file has not been edited here for a month.': 'Ce fichier n’a pas été modifié ici depuis un mois.',
+  'This file has not been edited here for {count} months.': 'Ce fichier n’a pas été modifié ici depuis {count} mois.',
+  'This file has not been edited here for a year.': 'Ce fichier n’a pas été modifié ici depuis un an.',
+  'This file has not been edited here for {count} years.': 'Ce fichier n’a pas été modifié ici depuis {count} ans.',
+  'Continue this planning': 'Continuer ce planning',
+  'Edit the planning as it is, keeping its history.':
+    'Modifier le planning tel qu’il est, en gardant son historique.',
+  'This is a new planning': 'C’est un nouveau planning',
+  'This file becomes a planning of its own, from what it holds now. When you save, you will **replace** this file.':
+    'Ce fichier devient un planning distinct, à partir du contenu actuel. En enregistrant, vous **remplacerez** ce fichier.',
+  'Title of the new planning': 'Titre du nouveau planning',
+  'Make a copy of it': 'En faire une copie',
+  'Keep this file as it is and work in a new file, which you will choose when you save.':
+    'Garder ce fichier intact et travailler dans un nouveau fichier, que vous choisirez en enregistrant.',
+  'This file is now a planning of its own — saving replaces it.':
+    'Ce fichier est maintenant un planning distinct — l’enregistrer le remplacera.',
   'Name the copy': 'Nommer la copie',
   '(copy)': '(copie)',
   'Copy — unsaved': 'Copie — non enregistrée',
