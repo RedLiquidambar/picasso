@@ -353,6 +353,54 @@ body {
   gap: var(--sp-2);
 }
 
+/* The gate in front of Édition: « ce planning a-t-il déjà été modifié ici ? »
+   One block per way out — the button that takes it, and under it, in smaller
+   type, what taking it does. The consequence sits with the decision rather
+   than in a paragraph over a row of buttons, which is the whole mitigation of
+   the branch that replaces the file (ticket 05, notes 406). */
+.picasso-gate-dialog { max-width: 30rem; }
+
+.picasso-gate-choice { margin-bottom: 0.75rem; }
+
+/* specific enough to beat `.picasso-dialog button`, which this is one of */
+.picasso-dialog button.picasso-gate-take {
+  display: block;
+  width: 100%;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-align: left;
+}
+
+.picasso-gate-why {
+  margin: 0.25rem 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* what the leader will have done by saving, in the one word that says it */
+.picasso-gate-why strong { color: var(--alarm); }
+
+.picasso-gate-name {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.4rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.picasso-gate-name input {
+  font: inherit;
+  font-size: var(--fs-md);
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+}
+
+.picasso-gate-name input:focus { outline: 2px solid var(--selected); outline-offset: 1px; }
+
 .picasso-error .picasso-title {
   color: var(--alarm);
 }

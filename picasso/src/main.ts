@@ -27,7 +27,8 @@ import type { ListHost } from './chrome/list-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
-import { copyTitle, needsGate, rememberEdit } from './gate.ts'
+import { copyTitle, gateOutcome, gateReason, needsGate, rememberEdit } from './gate.ts'
+import type { GateAnswer, GateOutcome, GateReason } from './gate.ts'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, clampZoom, openingZoom, rememberZoom } from './zoom.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
 import { createStore } from './store.ts'
@@ -35,7 +36,7 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { placedItem } from './model.ts'
+import { copyPlanningFrom, placedItem } from './model.ts'
 import { PAPER_PANEL_RANGE, VIEW_BLOCKS, annexeBounds, landOnAnnexe, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
@@ -2422,43 +2423,178 @@ function planningView(doc: PlanningDoc): HTMLElement {
     addDay: addDayAt, removeDay: askRemoveDay, declareField: () => { askNewField('planning') },
   })
 
-  /** Édition begins, and this computer has now edited this document. */
-  function startEditing(copy = false): void {
+  /** Édition begins — and, unless the identity is still to be minted by the
+   *  next save, this computer has now edited this document. Entering with no
+   *  question at all is « continuer ce planning »: the same identity, the
+   *  same history, the same file. */
+  function startEditing(outcome: GateOutcome = gateOutcome('continue')): void {
     store.setMode('edit')
-    // a copy has no identity yet: stamping the ORIGINAL's would exempt it from
-    // the gate the next time it is opened, whatever became of the copy
-    if (!copy) rememberEdit(modeMemory, docId, Date.now())
+    // an armed copy has no identity yet: stamping the ORIGINAL's would exempt
+    // it from the gate the next time it is opened, whatever became of the copy
+    if (outcome.remember) rememberEdit(modeMemory, docId, Date.now())
   }
 
-  /** Asked for by the slider and by a double-click: straight in when this
-   *  computer edited the document lately, through the gate when it never has
-   *  or not for three weeks (notes 284). */
+  /** The gate's subtitle: which of the two cases this question is being asked
+   *  in — a file this computer has never edited, or one it has not edited for
+   *  a long time, said in a unit a leader would use (notes 405). */
+  function gateSubtitle(reason: GateReason): string {
+    if (reason.kind === 'never') return t('This file has never been edited on this computer.')
+    const { unit, count } = reason
+    if (count === 1) {
+      return unit === 'week' ? t('This file has not been edited here for a week.')
+        : unit === 'month' ? t('This file has not been edited here for a month.')
+          : t('This file has not been edited here for a year.')
+    }
+    return unit === 'week' ? t('This file has not been edited here for {count} weeks.', { count })
+      : unit === 'month' ? t('This file has not been edited here for {count} months.', { count })
+        : t('This file has not been edited here for {count} years.', { count })
+  }
+
+  /** One way out of the gate: the button that takes it, and under it, in
+   *  smaller type, what it does. The consequence belongs to the button that
+   *  causes it rather than to a paragraph over a row of buttons — which is
+   *  this slice's accepted risk and its whole mitigation (notes 406). A
+   *  `**bold**` run in the description is honoured, so that the sentence is
+   *  one catalogue key and the translator decides which word carries the
+   *  weight. */
+  function gateChoice(label: string, why: string, take: () => void): { node: HTMLElement; button: HTMLButtonElement } {
+    const node = el('div', 'picasso-gate-choice')
+    const button = document.createElement('button')
+    button.className = 'picasso-gate-take'
+    button.textContent = label
+    button.addEventListener('click', take)
+    const text = el('p', 'picasso-gate-why')
+    why.split('**').forEach((run, index) => {
+      if (run === '') return
+      text.append(index % 2 === 0 ? document.createTextNode(run) : el('strong', '', run))
+    })
+    node.append(button, text)
+    return { node, button }
+  }
+
+  /**
+   * Asked for by the slider and by a double-click: straight in when this
+   * computer edited the document lately, through the gate when it never has
+   * or not for three weeks (notes 284).
+   *
+   * The question is one of IDENTITY (notes 405) — « ce planning a-t-il déjà
+   * été modifié ici ? » — because the way a camp's planning has always been
+   * copied is by duplicating the file in a file manager, and the two files
+   * then claim one `docId`, on which the history, the gate's own memory and
+   * (one slice from now) the collaboration room are all keyed.
+   *
+   * One dialog serves both cases and its subtitle says which this is. Three
+   * ways out, each with its consequence under its own button; the title field
+   * belongs to the branch that renames and is read by nothing else. Escape,
+   * the backdrop and Annuler all leave the mode, the document and the dirty
+   * state exactly as they were, and nothing reaches the disk on any branch
+   * before an explicit save.
+   */
   function requestEdit(): void {
     if (store.mode === 'edit' || historyUi.offered()) return
     if (!needsGate(modeMemory, docId, Date.now())) { startEditing(); return }
     const dialog = newDialog('picasso-gate-dialog')
-    dialog.append(el('h2', 'picasso-dialog-title', t('Edit this file?')))
-    dialog.append(el('p', 'picasso-dialog-text',
-      t('This picasso has not been edited on this computer lately. Edit the file itself, or work on a copy and leave the original as it is?')))
+    dialog.append(el('h2', 'picasso-dialog-title', t('Has this planning already been edited here?')))
+    dialog.append(el('p', 'picasso-dialog-text', gateSubtitle(gateReason(modeMemory, docId, Date.now()))))
+    const name = document.createElement('input')
+    name.type = 'text'
+    name.autocomplete = 'off'
+    name.value = copyTitle(store.doc.title, t('(copy)'))
+    const answer = (given: GateAnswer): void => { dialog.close(); answerGate(given, name.value) }
+    const keep = gateChoice(t('Continue this planning'),
+      t('Edit the planning as it is, keeping its history.'),
+      () => { answer('continue') })
+    const fresh = gateChoice(t('This is a new planning'),
+      t('This file becomes a planning of its own, from what it holds now. When you save, you will **replace** this file.'),
+      () => { answer('new-planning') })
+    const label = el('label', 'picasso-gate-name', t('Title of the new planning'))
+    label.append(name)
+    fresh.node.append(label)
+    // Enter in the field takes the branch the field belongs to: it is that
+    // branch's second half, not a form of its own
+    name.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      answer('new-planning')
+    })
+    const aside = gateChoice(t('Make a copy of it'),
+      t('Keep this file as it is and work in a new file, which you will choose when you save.'),
+      () => { answer('copy') })
     const stay = document.createElement('button')
     stay.textContent = t('Cancel')
-    const copy = document.createElement('button')
-    copy.textContent = t('Edit a copy')
-    const file = document.createElement('button')
-    file.textContent = t('Edit this file')
+    stay.addEventListener('click', () => { answer('cancel') })
     const actions = el('div', 'picasso-dialog-actions')
-    actions.append(stay, copy, file)
-    dialog.append(actions)
-    stay.addEventListener('click', () => { dialog.close() })
-    file.addEventListener('click', () => { dialog.close(); startEditing() })
-    copy.addEventListener('click', () => { dialog.close(); askCopyTitle() })
+    actions.append(stay)
+    dialog.append(keep.node, fresh.node, aside.node, actions)
     showDialog(dialog)
+    // the safe branch has the keyboard: a return pressed out of habit
+    // continues the planning and replaces nothing
+    keep.button.focus()
   }
 
-  /** « Modifier une copie »: the copy is named at once and the change applied
+  /** The gate's answer, acted on (notes 405–408). `title` is what the
+   *  dialog's field was left holding, read by the one branch that renames. */
+  function answerGate(answer: GateAnswer, title: string): void {
+    const outcome = gateOutcome(answer)
+    if (!outcome.edit) return
+    // the copy names itself in a dialog of its own and arms the save only once
+    // that dialog is confirmed — unchanged from the gate this one replaces
+    if (outcome.arm) { askCopyTitle(); return }
+    if (outcome.reidentify) { becomeNewPlanning(title); return }
+    // « continuer ce planning » promises THIS file: a copy armed earlier and
+    // then left in Lecture is disarmed here, or the next save would go
+    // looking for a file this branch said it would not pick
+    armed = false
+    startEditing(outcome)
+  }
+
+  /**
+   * « C'est un nouveau planning »: this file holds a planning of its own from
+   * now on — what the leader who already duplicated the file in their file
+   * manager wants, so that they are not made to copy a copy (story 30).
+   *
+   * The identity is minted HERE, on the document on screen: a new `docId`, no
+   * `collab` (no minted identity inherits the keys — two plannings in one
+   * collaboration room is a mess that would surface months from now, notes
+   * 408), the title the dialog's field held, and everything else kept, since
+   * it IS this camp's planning and only no longer the same document. No file
+   * is picked and nothing is written; the next ordinary save rewrites the file
+   * that was opened. That is the accepted risk of the slice, and the third
+   * description of the dialog is its mitigation (notes 406).
+   *
+   * One undoable step, and dirty: Ctrl+Z gives the planning's old name back.
+   * The identity does not come back with it — undo moves content and never
+   * identity, here as in `store.ts` — which is why this session's `docId`,
+   * the gate's memory and the history are all pointed at the new one at once.
+   */
+  function becomeNewPlanning(title: string): void {
+    const named = title.trim() === '' ? store.doc.title : title.trim()
+    const minted = copyPlanningFrom(store.doc, { title: named, startDate: store.doc.startDate })
+    store.restoreDoc(minted)
+    docId = minted.docId
+    // no picker, no second file: the save ahead is an ordinary one
+    armed = false
+    startEditing(gateOutcome('new-planning'))
+    sayState()
+    // The old identity's entries are left alone — the original file, wherever
+    // it is, keeps its own timeline (notes 407) — and this identity opens an
+    // empty one. `open` cancels the write the restore just scheduled under the
+    // old id, so the live head is asked for again under the new one.
+    history.open(minted)
+      .then(() => {
+        // the panel, if it is open, is listing a timeline that is no longer
+        // this planning's
+        historyUi.refresh()
+        history.changed(store.doc, store.dirty)
+      })
+      .catch(() => { /* no history: the file still works */ })
+    messages.say({ key: 'This file is now a planning of its own — saving replaces it.', persistent: false })
+  }
+
+  /** « En faire une copie »: the copy is named at once and the change applied
    *  at once; nothing is written. Naming a FILE before knowing whether the
    *  edit will be kept is the wrong order — the next save arms the picker
-   *  (notes 285). Cancelling leaves the planning in Lecture. */
+   *  (notes 285). Cancelling leaves the planning in Lecture, unarmed. */
   function askCopyTitle(): void {
     const dialog = newDialog('picasso-field-dialog')
     const form = document.createElement('form')
@@ -2484,7 +2620,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
       event.preventDefault()
       if (name.value.trim() === '') { name.focus(); return }
       dialog.close()
-      startEditing(true)
+      startEditing(gateOutcome('copy'))
       store.setTitle(name.value)
       armed = true
       sayState()
