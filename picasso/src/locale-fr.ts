@@ -485,4 +485,24 @@ export const FR: Record<string, string> = {
   'Update this file': 'Mettre à jour ce fichier',
   'Download the new version': 'Télécharger la nouvelle version',
   'Update cancelled — nothing was written': 'Mise à jour annulée — rien n’a été écrit',
+
+  // « Nouveau picasso… », de la question sur le travail non enregistré
+  // jusqu'au navigateur qui n'a pas de sélecteur de fichier (tranche 11,
+  // ticket 03).
+  'Save before leaving this planning?': 'Enregistrer avant de quitter ce planning ?',
+  'This planning has changes that are not in its file. A new planning takes its place on screen.':
+    'Ce planning a des modifications qui ne sont pas dans son fichier. Un nouveau planning va prendre sa place à l’écran.',
+  'Continue without saving': 'Continuer sans enregistrer',
+  'Create…': 'Créer…',
+  'Bring over from this planning': 'Reprendre de ce planning',
+  'Field definitions': 'Définitions des champs',
+  // the glossary's word (CONTEXT.md), beside the older 'Columns' the header's
+  // own menu still says
+  'Tracks': 'Pistes',
+  'A planning needs a name.': 'Un planning a besoin d’un nom.',
+  'That is not a date.': 'Ce n’est pas une date.',
+  'A planning needs at least one day.': 'Un planning a besoin d’au moins un jour.',
+  'We recommend a Chromium browser for better file handling':
+    'Nous recommandons un navigateur Chromium pour une meilleure gestion des fichiers',
+  'Learn more': 'En savoir plus',
 }

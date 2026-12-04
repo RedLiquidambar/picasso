@@ -22,7 +22,9 @@ import { createGeneral } from './chrome/general.ts'
 import { createHelp } from './chrome/help.ts'
 import { createUpdater } from './chrome/update.ts'
 import { createMessages } from './chrome/messages.ts'
+import { createNewPlanning } from './chrome/new-planning.ts'
 import { boardNotices, diskChangedMessage, printReadout, saveFailure, saveMessage } from './messages.ts'
+import type { Message } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
 import type { ListHost } from './chrome/list-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
@@ -124,7 +126,7 @@ const browserHistory = () => createHistory({
 
 /** The planning on screen: two rows of chrome — the bar and the ruban — and
  *  the Board below them. */
-function planningView(doc: PlanningDoc): HTMLElement {
+function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   const view = el('div', 'picasso-planning')
   const dialogs = createDialogs(view)
   const { newDialog, showDialog, ask } = dialogs
@@ -163,8 +165,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
   })
 
   // A file always opens in Lecture, whatever this machine did with it last:
-  // Édition is entered deliberately, through the gate (notes 281).
-  const store = createStore(doc, 'show')
+  // Édition is entered deliberately, through the gate (notes 281). The one
+  // exception is a planning THIS WINDOW just minted and wrote: it is no
+  // stranger, and it opens in Édition with no question asked (story 14).
+  const store = createStore(doc, arrival.editing === true ? 'edit' : 'show')
   // The aperçu's state is declared here, before anything can ask for it: the
   // ruban reads `previewing` on its first update, long before the aperçu's code.
   let previewing = false
@@ -286,6 +290,9 @@ function planningView(doc: PlanningDoc): HTMLElement {
   view.append(bar.node, ruban.node, body, messages.node)
   setZoom(zoom)
   sayState()
+  // what the window that created this planning had to say about it — the
+  // browser's own file handling, today (notes 412)
+  if (arrival.greeting !== undefined) messages.say(arrival.greeting)
 
   // « Mettre à jour » and its two notices (notes 393–399). Everything it
   // does lives in `chrome/update.ts` and everything it decides in
@@ -3155,11 +3162,30 @@ function planningView(doc: PlanningDoc): HTMLElement {
     sayState()
   }
 
+  /** The first door: a planning of its own, in a file of its own, in this
+   *  window. Everything it does is its own module's — this only hands it the
+   *  planning on screen, the save, the aperçu and the way to replace the
+   *  document the window is showing. */
+  const newPlanning = createNewPlanning({
+    store,
+    dialogs: { newDialog, showDialog },
+    say: (message) => { messages.say(message) },
+    save: run,
+    previewing: () => previewing,
+    leavePreview,
+    becomes: (next, greeting) => { arrival.becomes(next, greeting) },
+    // the gate is told before the planning is mounted, so no identity
+    // question can be asked about a document this window just minted
+    remember: (id) => { rememberEdit(modeMemory, id, Date.now()) },
+    untitled: () => t(UNTITLED),
+  })
+
   /** What a ruban button asks. Only what is built is wired: the rest is shown
    *  disabled and says so, until the ticket that builds it. */
   function runCommand(action: CommandAction, anchor: HTMLElement): void {
     switch (action.kind) {
       case 'save': void run(); break
+      case 'new-planning': newPlanning.newPlanning(); break
       case 'history': historyUi.toggle(); break
       case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
       case 'tracks-dialog': openTracksDialog(); break
@@ -3307,7 +3333,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['new-planning', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',
@@ -3401,6 +3427,25 @@ function alignIcon(align: Alignment): SVGElement {
     svg.append(line)
   }
   return svg
+}
+
+/**
+ * How a planning arrives on screen, and what it may do to the window.
+ *
+ * `becomes` is what makes « Nouveau picasso… » (and, next, « Éditer une
+ * copie… ») possible at all: the flow hands the planning it has just written
+ * to a file, and this window stops being the document it opened and starts
+ * being that one (notes 409, 413 — a new tab was asked for and ruled out,
+ * since a `blob:` document born of a `file://` page can never be saved).
+ */
+interface Opening {
+  becomes(doc: PlanningDoc, greeting?: Message): void
+  /** Édition from the first second, with no identity question: for a
+   *  document this window minted thirty seconds ago (spec story 14). */
+  editing?: boolean
+  /** Said once the planning is up — by the window that will be there to say
+   *  it, since a message area leaves the page with the view it belongs to. */
+  greeting?: Message
 }
 
 interface Mounted {
@@ -3524,18 +3569,42 @@ const app = document.getElementById('app')
 // blank page for exactly the hand-edited files the report below exists for.
 if (!app) throw new Error('picasso: this file has no #app to mount into')
 {
+  // the one node a planning is ever mounted into, named here so the switch
+  // below can be a function (a narrowing does not reach into one)
+  const root = app
+  /**
+   * Put a planning on screen, in place of whatever is there.
+   *
+   * Called once at boot with the file's own document, and again every time
+   * this window becomes another planning — a « nouveau picasso » written to
+   * a file a moment ago, and (ticket 04) a copy. The new view brings its own
+   * store, its own undo stack, its own history and its own identity; the one
+   * it replaces is detached and inert, its listeners on `view` leaving the
+   * page with it. `mounted` is the window's keyboard: the new view sets it,
+   * which is what makes this a switch and not two editors.
+   */
+  function mount(doc: PlanningDoc, arrival: Pick<Opening, 'editing' | 'greeting'> = {}): void {
+    const panel = planningView(doc, { ...arrival, becomes: (next, greeting) => { mount(next, { editing: true, greeting }) } })
+    // Marked transient as a belt: the pristine capture above already keeps
+    // everything here out of a saved file, and this keeps that true if the
+    // capture ever moves (docs/PLATFORM.md §4).
+    panel.setAttribute('data-picasso-transient', '')
+    root.replaceChildren(panel)
+  }
+
   // the default title is resolved HERE, where the locale is known — a
   // title is document data, shown as written and never translated later
   const result = planningFrom(readEmbeddedDoc(), t(UNTITLED))
-  const panel = result.ok ? planningView(result.doc) : problemPanel(result.problems)
-  // Marked transient as a belt: the pristine capture above already keeps
-  // everything here out of a saved file, and this keeps that true if the
-  // capture ever moves (docs/PLATFORM.md §4).
-  panel.setAttribute('data-picasso-transient', '')
-  app.replaceChildren(panel)
+  if (result.ok) mount(result.doc)
+  else {
+    const panel = problemPanel(result.problems)
+    panel.setAttribute('data-picasso-transient', '')
+    app.replaceChildren(panel)
+  }
 
   // same shape kernel/src/save.ts writes into a saved file's <title>, built
-  // from the same source rather than a second copy of the format
+  // from the same source rather than a second copy of the format. A planning
+  // that replaces this one writes it again, through `sayState`.
   document.title = result.ok
     ? `${result.doc.title} — ${appConfig().appName}`
     : `${t('This picasso cannot be opened')} — ${appConfig().appName}`

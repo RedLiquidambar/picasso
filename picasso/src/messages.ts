@@ -5,6 +5,7 @@
 // fichier » may not, so it stays until it is dismissed. The choice is made
 // here, once, so no call site decides it with a flag it can get wrong.
 
+import { SITE_URL } from './about.ts'
 import type { OutOfBounds } from './board/layout.ts'
 import type { PrintPlan } from './board/print.ts'
 import type { HoursProblem, ResolvedPaper } from './model.ts'
@@ -62,6 +63,35 @@ export function saveMessage(outcome: SaveOutcomeName): Message {
 /** A save that threw. Always persistent. */
 export function saveFailure(error: unknown): Message {
   return { key: 'Could not save: {error}', params: { error: String(error) }, persistent: true }
+}
+
+/**
+ * The help site's chapter on browsers — where the recommendation below sends
+ * someone who wants to know why. Built from the site's own root, which
+ * `about.ts` spells out in full and calls permanent, so there is one address
+ * to change and the chapter's own path is still greppable in a built file.
+ *
+ * It 404s until the site is published, which is the right failure: the advice
+ * is not worth less for the page not being up yet (ticket 09).
+ */
+export const BROWSERS_HELP_URL = `${SITE_URL}aide/navigateurs.html`
+
+/**
+ * What a browser with no save picker is told when a planning is created on it
+ * (notes 412): the planning happened, the file went to the downloads folder,
+ * and there is a browser that handles files better. A recommendation, never a
+ * refusal — Julien's own call — so it is said once, after the fact, and the
+ * leader goes on working.
+ *
+ * Persistent: it says where their new file actually is, which is not
+ * something to let fade.
+ */
+export function noSavePickerMessage(): Message {
+  return {
+    key: 'We recommend a Chromium browser for better file handling',
+    persistent: true,
+    links: [{ label: 'Learn more', href: BROWSERS_HELP_URL }],
+  }
 }
 
 /** A save the kernel refused because another program changed the file since
