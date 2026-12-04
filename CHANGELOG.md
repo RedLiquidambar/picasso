@@ -8,6 +8,35 @@ the commit.
 
 ## [Unreleased]
 
+- « Nouveau picasso… » works. It asks for a title, a start date and a number
+  of days, offers to bring over the parts of the planning you have open that
+  are worth keeping — its categories, its responsibles, its teams, its field
+  definitions, its tracks, each a checkbox and none ticked — always carries
+  your paper, print and display settings, then asks where the file goes. This
+  window becomes the new planning, in edit mode, saved. Unsaved work is never
+  lost to a mis-click: you are asked first, and cancelling at any step leaves
+  everything exactly as it was.
+- Opening a picasso this computer has not edited lately now asks the question
+  that matters: is this the same planning, or a new one? « Continuer ce
+  planning » keeps its identity and its history; « C'est un nouveau planning »
+  makes this file a planning of its own — which is what someone who duplicated
+  the file in their file manager wants, and the button says that saving will
+  replace this file; « En faire une copie » leaves this file untouched and asks
+  for a new one at the next save. The original's own history is never touched.
+- A picasso can grow up. « Mettre à jour… » in the Aide group, and a check when
+  a file opens, say when a newer Picasso exists: « Picasso 1.1.0 est
+  disponible », with Mettre à jour, Plus tard — remembered, so it does not greet
+  you every morning of the camp — and Nouveautés. Updating writes a rollback
+  copy beside your file, rewrites the file itself, and reloads into the new
+  version with your planning, your history and your identity intact; your
+  unsaved work goes in with it, and the dialog says so first. An update is
+  refused unless it is strictly newer, signed for Picasso, and matches the
+  fingerprint its manifest pins.
+- And the other way round: an older Picasso opening a file written by a newer
+  one now says so, in a notice that does not fade — nothing is lost and the
+  file is intact, but that build may not draw everything, and printing from it
+  would give an incomplete picasso with no hint why.
+
 - The interface has a language. À propos now carries a Français · English
   picker: the file speaks French to a French leader without being asked —
   that is read from the browser — and anyone who was sent a picasso can put

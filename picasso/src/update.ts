@@ -115,9 +115,6 @@ function resolve(href: string, base: string): string | null {
 }
 
 /**
- * Was this planning written by a Picasso newer than this build?
- *
-/**
  * Which warning the update dialog owes the leader about unsaved work, if any.
  *
  * An update IS a write: the planning on screen goes into the file, which is
