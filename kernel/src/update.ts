@@ -82,6 +82,17 @@ export interface ReleaseInfo {
   url: string
   notes?: string
   /**
+   * Where the release's prose lives — a page, not a sentence in the payload.
+   *
+   * Picasso's channel carries this and not `notes`: a manifest is signed
+   * English data, an interface is not necessarily English, and a release
+   * note in a signed payload cannot be translated by anyone who reads it.
+   * So the notice LINKS instead, and when this is absent the client derives
+   * the page from the manifest's own location (notes 396). ADDITIVE, like
+   * every field below it.
+   */
+  notesUrl?: string
+  /**
    * Per-version lead-ins, newest first, e.g. { '1.0.13': ['…'], '1.0.12': ['…'] }.
    * Lets a client show exactly the versions it skipped rather than only the
    * newest. ADDITIVE — `notes` remains the string every already-shipped file
