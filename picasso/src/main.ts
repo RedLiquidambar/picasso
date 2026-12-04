@@ -40,7 +40,7 @@ import { autoscrollBy } from './drag.ts'
 import type { Outline, PreviewLanding, ScrollRoom } from './drag.ts'
 import { hitBoard, layoutBoard } from './board/layout.ts'
 import { FIELDS, LIST_ROWS, isList } from './editor.ts'
-import { copyPlanningFrom, placedItem } from './model.ts'
+import { copyPlanningFrom, placedItem, withoutCollab } from './model.ts'
 import { PAPER_PANEL_RANGE, VIEW_BLOCKS, annexeBounds, landOnAnnexe, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
@@ -304,6 +304,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     say: (message, actions) => messages.say(message, actions),
     doc: () => store.doc,
     dirty: () => store.dirty,
+    copying: () => armed,
     written: (sent) => { store.markSaved(sent, sent) },
   })
   // An older build opening a newer picasso: the file is intact and the SCREEN
@@ -3230,7 +3231,12 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       // the planning the write starts from: the leader may go on editing while
       // the file is written, and only THIS is what the file will hold
       const sent = store.doc
-      const result = await savePlanning({ ...sent, docId: identity }, wasArmed)
+      // An armed save MINTS an identity, so it leaves the collaboration keys
+      // behind like every other minting path (notes 408): a copy must never
+      // end up in the original's room. The paths that mint in the model drop
+      // them themselves; this is the one that mints in the shell.
+      const written = wasArmed ? withoutCollab({ ...sent, docId: identity }) : { ...sent, docId: identity }
+      const result = await savePlanning(written, wasArmed)
       // Keep what is now on disk, so a second save stamps from it — and so
       // that this is where "clean" is. Not on a cancel: nothing was written,
       // and telling a reader their work is safe when it is not is the one

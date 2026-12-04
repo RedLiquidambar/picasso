@@ -187,6 +187,24 @@ export function newPlanningFrom(source: PlanningDoc, options: NewPlanning): Plan
 }
 
 /**
+ * The same planning with no collaboration keys.
+ *
+ * The rule of notes 408 — « aucune identité frappée n'hérite des clés » —
+ * lives in this module because both functions below apply it. But one path
+ * mints an identity WITHOUT coming through here: the armed copy of « modifier
+ * une copie », whose `docId` is minted by the shell at the moment of its first
+ * save. So the rule is exported, rather than written a second time there.
+ *
+ * Pure: `source` is never touched.
+ */
+export function withoutCollab(source: PlanningDoc): PlanningDoc {
+  if (source.collab === undefined) return source
+  const next = { ...source }
+  delete next.collab
+  return next
+}
+
+/**
  * The whole planning again under a new identity — Activities, Annotations,
  * field values, notes and all — with the title and start date asked for, no
  * `collab`, and the board emptied when `clearActivities` says so. What

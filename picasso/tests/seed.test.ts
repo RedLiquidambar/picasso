@@ -15,7 +15,7 @@ import {
   copyPlanningFrom, createPlanning, hideTrack, newPlanningFrom, renameTrack, resolvePaper, resolvePrint, resolveView,
   setAxisWidth, setBackground, setBlockView, setDateFormat, setDayFieldValue, setGridHours, setNotes, setPanelSize,
   setPaper, setPlanningFieldValue, setPrint, setResponsibleCounts, setRowHeight, setSlotMinutes, setTrackFieldValue,
-  setTrackWidth, validatePlanning,
+  setTrackWidth, validatePlanning, withoutCollab,
 } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 
@@ -448,4 +448,27 @@ test('an asked-for shape that cannot exist is refused', () => {
   assert.throws(() => newPlanningFrom(doc, { title: 'Camp', dayCount: 2.5 }), /day count/)
   assert.throws(() => newPlanningFrom(doc, { title: 'Camp', dayCount: 2, startDate: '19 juillet' }), /start date/)
   assert.throws(() => copyPlanningFrom(doc, { title: 'Copie', startDate: '2027-13-40' }), /start date/)
+})
+
+// ── the keys, for the one path that mints outside this module ────────────
+
+test('withoutCollab leaves the keys behind and touches nothing else', () => {
+  // The armed copy of « modifier une copie » mints its `docId` in the shell,
+  // at the moment of its first save, so it cannot come through the two
+  // functions above — and notes 408 says EVERY minted identity drops the
+  // keys. This is the rule it borrows instead of writing a second time.
+  const source = lastYear().doc
+  const keyed = { ...source, collab: { room: 'r-un-camp', key: 'sosecret' } }
+  const bare = withoutCollab(keyed)
+  assert.equal('collab' in bare, false)
+  assert.equal(keyed.collab !== undefined, true, 'the source was mutated')
+  // the same planning otherwise: identity included, since dropping the keys
+  // is not what mints an identity
+  assert.deepEqual({ ...bare, collab: keyed.collab }, keyed)
+})
+
+test('withoutCollab hands back a planning that never had keys unchanged', () => {
+  const source = lastYear().doc
+  delete (source as { collab?: unknown }).collab
+  assert.equal(withoutCollab(source), source)
 })

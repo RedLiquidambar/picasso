@@ -11,7 +11,7 @@
 
 export * from './model/types.ts'
 export * from './model/mutations.ts'
-export { copyPlanningFrom, newPlanningFrom } from './model/seed.ts'
+export { copyPlanningFrom, newPlanningFrom, withoutCollab } from './model/seed.ts'
 export type { CarryOver, NewPlanning, PlanningCopy } from './model/seed.ts'
 export { isAnnotation, placedItem } from './model/placed.ts'
 export type { Placed } from './model/placed.ts'

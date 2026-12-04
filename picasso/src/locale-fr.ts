@@ -482,6 +482,10 @@ export const FR: Record<string, string> = {
     'Votre navigateur va demander où écrire la nouvelle version. Désignez le fichier que vous avez ouvert pour le remplacer, puis rouvrez-le.',
   'Updating will also write your unsaved changes to the file.':
     'Mettre à jour écrira aussi vos modifications non enregistrées dans le fichier.',
+  // the same write, but the work on screen is a copy's and the file is the
+  // original's — said at integration, when tickets 05 and 07 met
+  'The changes on screen belong to a copy that has no file of its own yet. Updating would write them into this file — the original. Save the copy first.':
+    'Les modifications à l’écran appartiennent à une copie qui n’a pas encore de fichier. Mettre à jour les écrirait dans ce fichier — l’original. Enregistrez d’abord la copie.',
   'Update this file': 'Mettre à jour ce fichier',
   'Download the new version': 'Télécharger la nouvelle version',
   'Update cancelled — nothing was written': 'Mise à jour annulée — rien n’a été écrit',

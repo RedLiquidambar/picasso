@@ -33,7 +33,7 @@ import {
   writtenByNewerPicasso,
 } from '../messages.ts'
 import {
-  backupFileName, changelogUrl, remindLater, silenced, updateButtonLabel, updateWrite,
+  backupFileName, changelogUrl, remindLater, silenced, unsavedWarning, updateButtonLabel, updateWrite,
 } from '../update.ts'
 import type { Message } from '../messages.ts'
 import type { PlanningDoc } from '../model.ts'
@@ -49,6 +49,9 @@ export interface UpdateHost {
   doc(): PlanningDoc
   /** Is there unsaved work? The dialog says so before writing it. */
   dirty(): boolean
+  /** A copy was armed (« modifier une copie ») and has no file of its own
+   *  yet, so the unsaved work on screen is not this file's. */
+  copying(): boolean
   /** The planning WAS written to the file, as part of the update: the session
    *  is clean, so the reload that follows is not fought over by the
    *  `beforeunload` guard. */
@@ -102,10 +105,8 @@ export function createUpdater(host: UpdateHost): Updater {
       dialog.append(el('p', 'picasso-dialog-text', t(
         'Your browser will ask where to write the new version. Point it at the file you have open to replace it, and open that file again afterwards.')))
     }
-    if (host.dirty()) {
-      dialog.append(el('p', 'picasso-dialog-text', t(
-        'Updating will also write your unsaved changes to the file.')))
-    }
+    const warning = unsavedWarning(host.dirty(), host.copying())
+    if (warning !== null) dialog.append(el('p', 'picasso-dialog-text', t(warning)))
     const cancel = document.createElement('button')
     cancel.type = 'button'
     cancel.textContent = t('Cancel')

@@ -19,7 +19,8 @@ import { fileURLToPath } from 'node:url'
 import { SITE_URL, MANIFEST_URL } from '../src/about.ts'
 import { FORMAT_VERSION, createPlanning } from '../src/model.ts'
 import {
-  LATER_KEY, backupFileName, changelogUrl, remindLater, silenced, updateButtonLabel, updateWrite,
+  LATER_KEY,
+  unsavedWarning, backupFileName, changelogUrl, remindLater, silenced, updateButtonLabel, updateWrite,
   writtenByNewer,
 } from '../src/update.ts'
 import {
@@ -245,4 +246,30 @@ test('the shell wires the command, the launch check and both notices', () => {
   // the update writes the planning, so the session is clean and the reload
   // that follows is not fought over by the beforeunload guard
   assert.match(main, /written: \(sent\) => \{ store\.markSaved\(sent, sent\) \}/)
+})
+
+// ── what the dialog owes a leader about unsaved work ─────────────────────
+
+test('a clean session is warned about nothing', () => {
+  assert.equal(unsavedWarning(false, false), null)
+  // and an armed copy with nothing unsaved has nothing to lose either
+  assert.equal(unsavedWarning(false, true), null)
+})
+
+test('unsaved work is said to go into the file', () => {
+  const warning = unsavedWarning(true, false)
+  assert.equal(warning, 'Updating will also write your unsaved changes to the file.')
+  assert.equal(typeof FR[warning!], 'string', 'the warning has no French')
+})
+
+test('an armed copy is told the file it would be written into is the original', () => {
+  // The hazard the two tickets met over: « modifier une copie » leaves the
+  // copy's edits on screen with no file of their own, and an update writes
+  // the file that IS open. The generic sentence would be true and useless.
+  const warning = unsavedWarning(true, true)
+  assert.notEqual(warning, unsavedWarning(true, false))
+  assert.match(warning!, /copy/)
+  assert.match(warning!, /original/)
+  assert.match(FR[warning!]!, /copie/)
+  assert.match(FR[warning!]!, /original/)
 })

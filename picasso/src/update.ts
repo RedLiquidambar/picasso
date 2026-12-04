@@ -117,6 +117,27 @@ function resolve(href: string, base: string): string | null {
 /**
  * Was this planning written by a Picasso newer than this build?
  *
+/**
+ * Which warning the update dialog owes the leader about unsaved work, if any.
+ *
+ * An update IS a write: the planning on screen goes into the file, which is
+ * what makes « enregistrez d'abord » ceremony. But when a copy has been armed
+ * (« modifier une copie ») and not yet saved, the planning on screen belongs
+ * to a planning that has no file — and the file that would be written is the
+ * ORIGINAL, under the original's identity. That is not the same sentence, and
+ * the difference is a leader's whole afternoon.
+ */
+export function unsavedWarning(dirty: boolean, copying: boolean): string | null {
+  if (!dirty) return null
+  if (copying) {
+    return 'The changes on screen belong to a copy that has no file of its own yet. Updating would write them into this file — the original. Save the copy first.'
+  }
+  return 'Updating will also write your unsaved changes to the file.'
+}
+
+/**
+ * Whether this file was written by a Picasso newer than this one.
+ *
  * Nothing is wrong with the file and nothing is lost — `validate.ts` accepts
  * any whole version ≥ 1 and `upgrade.ts` hands a later document back
  * untouched, which is the format's additive rule doing its job
