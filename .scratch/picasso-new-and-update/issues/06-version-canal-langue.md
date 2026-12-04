@@ -43,7 +43,7 @@ slice.
 - [x] A browser set to German or Italian falls back to English today, without an error
 - [x] The launch-check checkbox persists per machine, under the project's `picasso-*` convention
 - [x] The network guard is started at boot
-- [x] Typecheck (4 projects), 1039 tests and the build pass — **the browser pass is Julien's** (below)
+- [x] Typecheck (4 projects), 1039 tests and the build pass, and **Julien ran the browser pass on 2026-12-04: everything worked** — the À propos dialog, the switch to English and back, the reload, the launch-check box
 
 ## Comments
 
