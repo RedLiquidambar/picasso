@@ -227,6 +227,19 @@ export async function checkForUpdates(manifestUrl?: string): Promise<UpdateCheck
     if (!res.ok) throw new Error(`release server answered ${res.status}`)
     const release = await verifyManifest(await res.text())
     const running = appVersion()
+    // A build that cannot say what it is must not be told it is behind.
+    // appVersion() answers 'dev' when the sources run unbundled, and
+    // compareVersions reads an unparsable part as zero — so every manifest
+    // in the world would be "newer" and such a build would accept any shell
+    // offered to it. That is the exact failure this channel exists to
+    // prevent, one step upstream of the signature.
+    //
+    // '0.0.0' is the same ignorance spelled in digits: it is what
+    // appVersion() answers when nobody configured a version, and no Picasso
+    // release can ever carry it (package.json left 0.0.0 for 0.10.0 at the
+    // eleventh slice). So it means « nobody told me », not « I am very old ».
+    if (!/^\d+(\.\d+)*$/.test(running) || /^0(\.0)*$/.test(running))
+      return { status: 'error', message: `this build does not know its own version (${running})` }
     if (compareVersions(release.version, running) <= 0)
       return { status: 'current', version: running }
     return { status: 'update', release }

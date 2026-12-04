@@ -326,12 +326,17 @@ test('a shell carrying a literal script close outside the document block is refu
   const tampered = SHELL_TEMPLATE.replace('<div id="app"></div>', '<div id="app"></div>\n' + marker)
   assert.notEqual(tampered, SHELL_TEMPLATE, 'the tamper did not apply — shell.html changed shape')
 
+  // The build refuses it — which is the better of the two refusals, and was
+  // not true until this gate showed the stray reaching the artifact.
   const built = buildFrom(tampered)
-  // A refusal by build.mjs would be a refusal too, and a better one. It does
-  // not refuse today, so the stray reaches the artifact and the gate above
-  // is what has to catch it.
-  if (built.html === null) return
-  assert.throws(() => refuseStrayCloses(built.html!), /script closes/)
+  assert.ok(built.refused, 'the build shipped a shell carrying a stray script close')
+  assert.match(built.message, /token/)
+
+  // And if a later build ever loosens that guard, the gate itself still sees
+  // it: the same tamper, applied to a finished artifact.
+  const strayed = html.replace('<div id="app"></div>', '<div id="app"></div>\n' + marker)
+  assert.notEqual(strayed, html, 'the tamper did not apply to the built file')
+  assert.throws(() => refuseStrayCloses(strayed), /script closes/)
 })
 
 test('the build refuses a shell with no document block', () => {

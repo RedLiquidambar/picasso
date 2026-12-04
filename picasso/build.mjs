@@ -64,6 +64,35 @@ function refuseSelfClose(what, text, element) {
  * guard is ever loosened, a gate sharing its code would go quiet at the
  * same moment.
  */
+/**
+ * Refuse a template that carries a close token of its own.
+ *
+ * `refuseSelfClose` above guards what the build INLINES; nothing guarded the
+ * markup the payloads are spliced into, so a `</script>` written into the
+ * body — outside all three raw-text elements, the one place neither guard
+ * looked — shipped happily and ended the runtime's block early for every
+ * reader. Counting is what catches it: the template's close tokens are
+ * exactly the three that end its own blocks (the document block, the module,
+ * the stylesheet), so a fourth is someone's typo or someone's payload.
+ *
+ * The gate (tests/shell.test.ts) counts the same thing on the finished
+ * artifact, deliberately as its own copy — if this guard is ever loosened, a
+ * gate sharing its code would go quiet at the same moment.
+ */
+function refuseStrayCloses(template) {
+  const expected = { script: 2, style: 1 }
+  for (const [element, want] of Object.entries(expected)) {
+    const token = CLOSE_START[element]
+    const got = template.toLowerCase().split(token).length - 1
+    if (got !== want) {
+      throw new Error(
+        `build: the shell template carries ${got} ${token}> token(s) where ${want} end its own ` +
+        `<${element}> block(s) — a stray one would end that block early and turn the rest of the ` +
+        `file into page text. Write it by concatenation instead.`)
+    }
+  }
+}
+
 function refuseExternalRefs(template, styles) {
   const offenders = [
     [template, /<link\b/i, '<link> element'],
@@ -124,6 +153,11 @@ const html = template
 if (!/<script\s+type="application\/picasso\+json"\s+id="picasso-doc">/.test(html)) {
   throw new Error('build: the shell has no #picasso-doc block — a file with nowhere to put the planning')
 }
+
+// After the block check, not before: a template missing its document block is
+// missing one of the closes counted here too, and that shell has a refusal of
+// its own which says the more useful thing.
+refuseStrayCloses(template)
 
 await mkdir(OUT_DIR, { recursive: true })
 await writeFile(OUT_FILE, html)

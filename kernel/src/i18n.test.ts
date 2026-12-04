@@ -70,10 +70,12 @@ test('a browser that says nothing at all still opens', () => {
 
 test('the choice is remembered on this machine, under the project’s prefix', () => {
   reader('fr-FR', (store) => {
+    // English too, and that is the whole point: on a French browser it is the
+    // one choice whose consequence is invisible in storage if it is dropped,
+    // and the one a reader would have to make again at every opening.
     setLocale('en')
-    // English is the keys, so it is stored as « nothing said » rather than as
-    // a value — which also means a file sent on carries no preference at all
-    assert.deepEqual([...store.keys()], [])
+    assert.deepEqual([...store.keys()], ['picasso-lang'])
+    assert.equal(store.get('picasso-lang'), 'en')
     assert.equal(t('Close'), 'Close')
     setLocale('fr')
     assert.deepEqual([...store.keys()], ['picasso-lang'])
@@ -83,9 +85,14 @@ test('the choice is remembered on this machine, under the project’s prefix', (
 })
 
 test('the remembered choice outranks the browser on the next opening', () => {
-  // the reload: the engine resolves again from storage, not from a memo
-  reader('fr-FR', () => { assert.equal(locale(), 'en') }, 'en')
-  reader('de-DE', () => { assert.equal(locale(), 'fr') }, 'fr')
+  // The reload: the engine resolves again from storage, not from a memo. The
+  // store each reader opens with is the one the PREVIOUS reader wrote, so
+  // what is tested is a round trip through setLocale and not a value this
+  // test invented — the bug being that English round-tripped back to French.
+  const store = reader('fr-FR', (s) => { setLocale('en'); return s })
+  reader('fr-FR', () => { assert.equal(locale(), 'en') }, store.get('picasso-lang'))
+  const back = reader('fr-FR', (s) => { setLocale('fr'); return s })
+  reader('de-DE', () => { assert.equal(locale(), 'fr') }, back.get('picasso-lang'))
 })
 
 test('a stored language this file cannot speak reads as its source text', () => {

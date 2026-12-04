@@ -18,7 +18,9 @@ Un fichier distribué vérifie sa mise à jour en trois temps :
 check    GET manifest.json          { payload: "<json string>", sig: base64 }
 verify   ECDSA P-256 / SHA-256 sur les octets exacts du payload, contre
          une PUBLIC_KEY_JWK embarquée dans chaque shell ; puis exige
-         payload.version > APP_VERSION (pas de rétrogradation)
+         payload.version > appVersion() (pas de rétrogradation ; la version
+         courante vient de package.json via configureApp, et un build qui
+         n'en a pas n'accepte RIEN plutôt que tout)
 fetch    GET payload.url → octets ; sha256(octets) doit égaler payload.sha256
 splice   remplace le bloc #picasso-doc du nouveau shell par le document actuel
 deliver  téléchargé comme un NOUVEAU fichier — l'original sur disque reste

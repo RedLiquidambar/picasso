@@ -18,7 +18,7 @@
 // fall everyone back to English. Registration also clears the memo.
 
 
-import { lsDel, lsGet, lsSet } from './storage.ts'
+import { lsGet, lsSet } from './storage.ts'
 
 export type Catalog = Record<string, string>
 export interface LocaleChoice { code: string; label: string }
@@ -191,10 +191,19 @@ function activeLocale(): string {
 
 export const locale = (): string => activeLocale()
 
-/** Persist the override and switch. Callers re-render their own UI. */
+/**
+ * Persist the override and switch. Callers re-render their own UI.
+ *
+ * EVERY choice is stored, English included. Deleting the key for 'en' — what
+ * this did while there was no picker to call it — looks tidy, since English
+ * is the keys and needs no catalogue to produce. But a deleted key is not a
+ * choice stored, it is a choice forgotten: `resolve()` then falls back to the
+ * browser, so a French reader who asked for English is read French again at
+ * the next opening. The key lives in localStorage, which never reaches a
+ * saved file (docs/PLATFORM.md §3), so storing it costs a planning nothing.
+ */
 export function setLocale(code: string): void {
-  if (code === 'en') lsDel('picasso-lang')
-  else lsSet('picasso-lang', code)
+  lsSet('picasso-lang', code)
   current = code
 }
 

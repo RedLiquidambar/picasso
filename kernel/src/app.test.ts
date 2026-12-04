@@ -39,10 +39,13 @@ test('the version an update compares against is the one the app gave', () => {
 test('a shell that was told no version claims 0.0.0, which accepts nothing', () => {
   configureApp({ appId: 'picasso', appName: 'Picasso', manifestUrl: 'https://example.invalid/m.json' })
   assert.equal(appVersion(), '0.0.0')
-  // and that is why saying nothing is not safe: '0.0.0' is older than every
-  // release there will ever be, so an unconfigured shell would take any of
-  // them. The guard against that is the app passing its version, above.
+  // '0.0.0' is older than every release there will ever be, so by the compare
+  // alone an unconfigured shell would take any of them —
   assert.ok(compareVersions('0.0.1', appVersion()) > 0)
+  // — which is why the compare is not the last word. checkForUpdates reads
+  // '0.0.0' as « nobody told me » and refuses the manifest outright, since no
+  // Picasso release carries that number (kernel/src/manifest.test.ts pins it).
+  // The first guard is still the app passing its version, above.
 })
 
 test('an empty version is as good as none', () => {

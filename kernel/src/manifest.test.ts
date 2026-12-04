@@ -249,6 +249,29 @@ test('only a strictly newer version is offered — equal and older are refused',
   }
 })
 
+test('a build that does not know its own version accepts nothing', async () => {
+  // appVersion() answers 'dev' when the sources run unbundled (about.ts's
+  // sentinel, passed straight to configureApp), and compareVersions reads an
+  // unparsable part as zero — so without the guard every manifest in the
+  // world is "newer" and a dev run would take any shell offered to it.
+  const raw = await envelope(JSON.stringify(release({ version: '0.0.1' })))
+  for (const version of ['dev', '', 'nightly', '1.0.0-rc1']) {
+    configureApp({
+      appId: APP_ID, appName: 'Picasso', manifestUrl: MANIFEST_URL, publicKeyJwk: ours.jwk, version,
+    })
+    const got = await served(raw, () => checkForUpdates(MANIFEST_URL))
+    assert.equal(got.status, 'error', `a build calling itself ${JSON.stringify(version)}`)
+    if (got.status === 'error') assert.match(got.message, /does not know its own version/)
+  }
+  // restored, because configureApp is process-wide and the tests after this
+  // one read the running version
+  configureApp({
+    appId: APP_ID, appName: 'Picasso', manifestUrl: MANIFEST_URL, publicKeyJwk: ours.jwk,
+    version: RUNNING,
+  })
+  assert.equal(appVersion(), RUNNING)
+})
+
 test('a manifest signed for another app is refused', async () => {
   // The signing key is shared platform-wide, so the app name is the only
   // thing standing between a Picasso file and a Bento release.
