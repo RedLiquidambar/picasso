@@ -6,11 +6,13 @@
 //
 // The public face of the model: everything is imported from here, never
 // from src/model/ directly. The pieces live apart only so each stays small
-// enough to read — types, mutations, header fields,
-// numbering, validation, the view block, calendar dates.
+// enough to read — types, mutations, the seed of a new planning, header
+// fields, numbering, validation, the view block, calendar dates.
 
 export * from './model/types.ts'
 export * from './model/mutations.ts'
+export { copyPlanningFrom, newPlanningFrom } from './model/seed.ts'
+export type { CarryOver, NewPlanning, PlanningCopy } from './model/seed.ts'
 export { isAnnotation, placedItem } from './model/placed.ts'
 export type { Placed } from './model/placed.ts'
 export {
