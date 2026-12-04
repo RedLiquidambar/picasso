@@ -45,6 +45,15 @@ export function readEmbeddedDoc(): string | null {
   return text || null
 }
 
+/** The document block of a file's text — what `readEmbeddedDoc` reads of the
+ *  open page, for a page that is not open (the version of the file on disk,
+ *  when the author chooses to load it). null when it carries none. */
+export function embeddedDocText(html: string): string | null {
+  const block = new DOMParser().parseFromString(html, 'text/html').getElementById(DATA_BLOCK_ID)
+  const text = block?.textContent?.trim()
+  return text || null
+}
+
 /**
  * Extra plaintext blocks the app wants written into every saved shell —
  * language packs in Bento, whatever Picasso may need later. The kernel
@@ -89,6 +98,30 @@ export function readShellBlocks(type: string): Array<{ id: string; body: string;
   }))
 }
 
+/**
+ * Saved files never carry a raw U+0000. Document text can hold one (a name
+ * pasted from a spreadsheet, a Replace from JSON), and the places a save writes
+ * document text OUTSIDE the escaped JSON — the <title> and the preview — would
+ * write it raw: outerHTML keeps NUL in text and attribute values. A host or a
+ * gate that refuses any file carrying a raw NUL would then refuse the author's
+ * own save. U+FFFD is what a browser shows for it anyway; the data block needs
+ * nothing, JSON escapes control characters (backported from Bento, #1028).
+ */
+export const noNul = (s: string): string => (s.includes('\u0000') ? s.replace(/\u0000/g, '\uFFFD') : s)
+
+/** noNul over a subtree: every text and comment node, and every attribute value. */
+function scrubNul(root: Node): void {
+  const doc = root.ownerDocument ?? (root as Document)
+  const walker = doc.createTreeWalker(root, 0x1 | 0x4 | 0x80) // elements, text, comments
+  for (let n: Node | null = root; n; n = walker.nextNode()) {
+    if (n.nodeType === 1) {
+      for (const a of Array.from((n as Element).attributes)) if (a.value.includes('\u0000')) a.value = noNul(a.value)
+    } else if (n.nodeType === 3 || n.nodeType === 8) {
+      if ((n as CharacterData).data.includes('\u0000')) (n as CharacterData).data = noNul((n as CharacterData).data)
+    }
+  }
+}
+
 /** Serialize a raw data-block body into an app shell. */
 function serializeBody(shell: Document, body: string, doc: KernelDoc): string {
   const clone = shell.cloneNode(true) as Document
@@ -129,7 +162,7 @@ function serializeBody(shell: Document, body: string, doc: KernelDoc): string {
   writePreview(clone, body, doc)
 
   const titleEl = clone.querySelector('title')
-  if (titleEl) titleEl.textContent = doc.title + ' — ' + appConfig().appName
+  if (titleEl) titleEl.textContent = noNul(doc.title) + ' — ' + appConfig().appName
 
   const html = '<!DOCTYPE html>\n' + clone.documentElement.outerHTML
   // Belt-and-braces: an unescaped close tag anywhere in generated output would
@@ -328,6 +361,7 @@ function writePreview(clone: Document, body: string, doc: KernelDoc): void {
   const host = clone.createElement('div')
   host.setAttribute(PREVIEW_ATTR, '1')
   host.appendChild(clone.importNode(el, true))
+  scrubNul(host)
   if (!previewIsSafe(host.innerHTML)) {
     console.warn('picasso: first-page preview rejected as unsafe, saving without one')
     return
@@ -532,10 +566,170 @@ export type SaveResult = 'saved' | 'saved-as' | 'downloaded' | 'cancelled'
 
 interface FsFileHandle {
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>
+  getFile?(): Promise<{ text(): Promise<string>; lastModified?: number; size?: number }>
   name: string
 }
 
 let fileHandle: FsFileHandle | null = null
+
+// --- outside edits: never overwrite a file another program changed ----------
+//
+// Backported from Bento (kernel/src/save.ts, #905), where it is documented at
+// length; see docs/DECISIONS.md, 2026-12-01.
+//
+// A picasso is a file that lives on a disk, a USB stick or a synced folder, and
+// other programs touch such files: a spreadsheet's export step, a sync client
+// that merged two copies, a second tab. A document open with a held handle used
+// to rewrite its file on every save and silently replace whatever had been
+// written there since.
+//
+// So the held file carries a STAMP — `lastModified` and `size`, as the file
+// system reports them through `getFile()` — read back after each of OUR writes
+// and compared before the next. If either moved, the write does not happen, the
+// handle stops writing (`fileChangedOnDisk()` is true) and every
+// `onFileChangedOnDisk` listener hears about it. The app then asks the author:
+// load the version on disk (`readDiskVersion`) or keep theirs
+// (`keepMineOverDisk`, a deliberate overwrite after which tracking resumes).
+//
+// The stamp after a write is whatever the file system says once our bytes have
+// landed, never the clock: some file systems round mtime (FAT to 2 s), so a
+// clock value would raise false alarms on our own saves. Reads and writes of
+// the held file run one at a time (`heldTask`), so a second write can never
+// mistake the first one for an outside edit.
+//
+// What this cannot see: a handle whose `getFile()` reports no stamp is written
+// unchecked, as before; an edit landing in the instant between our check and
+// our write is lost as it always was. Writes to a file the author just picked
+// (a first save, a copy, a backup) are not checked: the picker already asked.
+
+interface DiskStamp { lastModified: number; size: number }
+
+/** A write through the held handle was refused because the file changed on disk. */
+export class FileChangedOnDiskError extends Error {
+  readonly fileName: string
+  constructor(fileName: string) {
+    super(`${fileName} was changed by another program since it was last read or saved`)
+    this.name = 'FileChangedOnDiskError'
+    this.fileName = fileName
+  }
+}
+
+let diskStamp: DiskStamp | null = null
+let diskConflict = false
+let heldChain: Promise<unknown> = Promise.resolve()
+const diskListeners = new Set<(info: { name: string }) => void>()
+
+const stampOf = (f: unknown): DiskStamp | null => {
+  const x = f as { lastModified?: unknown; size?: unknown } | null
+  return x && typeof x.lastModified === 'number' && typeof x.size === 'number'
+    ? { lastModified: x.lastModified, size: x.size } : null
+}
+/** The held file's stamp now. Throws when the file cannot be read (moved, deleted). */
+async function readStamp(handle: FsFileHandle): Promise<DiskStamp | null> {
+  if (typeof handle.getFile !== 'function') return null
+  return stampOf(await handle.getFile())
+}
+/** Run one read or write of the held file after every earlier one. */
+function heldTask<T>(fn: () => Promise<T>): Promise<T> {
+  const task = heldChain.then(fn)
+  heldChain = task.catch(() => {})
+  return task
+}
+/** Point in-place writes at `handle`. A new handle starts with no conflict and,
+ *  unless the file object it was just read from is given, no stamp yet. */
+function holdHandle(handle: FsFileHandle | null, file?: unknown): void {
+  fileHandle = handle
+  diskConflict = false
+  diskStamp = handle && file !== undefined ? stampOf(file) : null
+}
+/** Take the held file's stamp as it is now (after open, or after our write). */
+function stampHeld(): Promise<void> {
+  return heldTask(async () => {
+    const handle = fileHandle
+    if (!handle) return
+    const s = await readStamp(handle).catch(() => null)
+    if (fileHandle === handle) diskStamp = s
+  })
+}
+function flagConflict(handle: FsFileHandle): void {
+  diskConflict = true
+  for (const fn of [...diskListeners]) { try { fn({ name: handle.name }) } catch (e) { console.error(e) } }
+}
+/** Throw FileChangedOnDiskError unless the held file is as we last left it.
+ *  Call only inside heldTask. */
+async function verifyUnchanged(handle: FsFileHandle): Promise<void> {
+  if (diskConflict) throw new FileChangedOnDiskError(handle.name)
+  if (!diskStamp) return // nothing to compare against — see the note above
+  // A file we can no longer read (moved, deleted) has changed too.
+  const now = await readStamp(handle).catch(() => null)
+  if (now && now.lastModified === diskStamp.lastModified && now.size === diskStamp.size) return
+  flagConflict(handle)
+  throw new FileChangedOnDiskError(handle.name)
+}
+/** Write `html` through the held handle, unless the file changed on disk. */
+function writeHeld(html: string): Promise<void> {
+  return heldTask(async () => {
+    const handle = fileHandle
+    if (!handle) throw new Error('no file handle')
+    await verifyUnchanged(handle)
+    await writeHandle(handle, html)
+    const s = await readStamp(handle).catch(() => null)
+    if (fileHandle === handle) diskStamp = s
+  })
+}
+
+/** True once a write was refused because the held file changed on disk, until
+ *  the author chooses (`keepMineOverDisk` / `readDiskVersion().accept()`).
+ *  While true, every write through the held handle is refused without trying. */
+export const fileChangedOnDisk = (): boolean => diskConflict
+
+/** Hear when a write is refused because the held file changed on disk. Fires
+ *  once per detection; returns the unsubscribe. */
+export function onFileChangedOnDisk(fn: (info: { name: string }) => void): () => void {
+  diskListeners.add(fn)
+  return () => { diskListeners.delete(fn) }
+}
+
+/** Check the held file without writing — before work that should not start if
+ *  the write at its end would be refused (an in-place update's backup). Throws
+ *  FileChangedOnDiskError; a no-op without a held handle. */
+export function checkFileOnDisk(): Promise<void> {
+  return heldTask(async () => { if (fileHandle) await verifyUnchanged(fileHandle) })
+}
+
+/** "Keep mine": accept the file as it is on disk now as the baseline, so the
+ *  next write overwrites it — deliberately, once — and tracking resumes from
+ *  that write. The caller saves right after. */
+export function keepMineOverDisk(): Promise<void> {
+  return heldTask(async () => {
+    const handle = fileHandle
+    if (!handle) return
+    const s = await readStamp(handle).catch(() => null)
+    if (fileHandle !== handle) return
+    diskStamp = s
+    diskConflict = false
+  })
+}
+
+/** "Load the version on disk": the held file's text now. Writing stays refused
+ *  until the caller has actually loaded it and calls `accept()`, which takes
+ *  THAT read as the baseline (a further outside edit after it is caught too). */
+export function readDiskVersion(): Promise<{ html: string; accept(): void }> {
+  return heldTask(async () => {
+    const handle = fileHandle
+    if (!handle || typeof handle.getFile !== 'function') throw new Error('no readable file handle')
+    const file = await handle.getFile()
+    const html = await file.text()
+    return {
+      html,
+      accept: () => {
+        if (fileHandle !== handle) return
+        diskStamp = stampOf(file)
+        diskConflict = false
+      },
+    }
+  })
+}
 
 const hasFsAccess = () => typeof (window as any).showSaveFilePicker === 'function'
 
@@ -689,11 +883,13 @@ export async function saveFile(doc: KernelDoc, forcePicker = false): Promise<Sav
       // document is in-place by intent even though it must also pick.
       const handle = await pickHandle(doc, '', undefined, forcePicker ? 'copy' : 'in-place')
       if (!handle) return 'cancelled'
-      fileHandle = handle
-      await writeHandle(handle, html)
+      holdHandle(handle)
+      await heldTask(() => writeHandle(handle, html))
+      await stampHeld() // the baseline is the file as OUR write left it
       return 'saved-as'
     }
-    await writeHandle(fileHandle, html)
+    // refused with FileChangedOnDiskError when another program changed the file
+    await writeHeld(html)
     return 'saved'
   }
   downloadFile(html, suggestedFileName(doc))
@@ -716,8 +912,11 @@ export const currentFileName = () => fileHandle?.name ?? null
  * a handle silently redirects where ⌘S writes, which is a user gesture, never
  * something a script should do behind their back.
  */
-export function adoptFileHandle(handle: FsFileHandle): void {
-  fileHandle = handle
+export function adoptFileHandle(handle: FsFileHandle | null): void {
+  holdHandle(handle)
+  // The baseline for outside edits: the file as it is at open. Queued, so any
+  // write that follows compares against it.
+  if (handle) void stampHeld()
 }
 
 /**
@@ -752,8 +951,8 @@ export const hasFileHandle = () => fileHandle !== null
 
 /** Overwrite the held file with arbitrary html (the freshly updated shell). */
 export async function writeUpdatedFile(html: string): Promise<void> {
-  if (!fileHandle) throw new Error('no file handle')
-  await writeHandle(fileHandle, html)
+  // Refused with FileChangedOnDiskError when another program changed the file.
+  await writeHeld(html)
 }
 
 /**
@@ -780,7 +979,12 @@ export async function writeUpdatedFileAs(
   // Share/export artifacts must NOT become the ⌘S target — otherwise the next
   // save would overwrite e.g. a view-only copy with the FULL document (owner
   // keys included). Only an explicit keepHandle retargets in-place saving.
-  if (opts.keepHandle) fileHandle = handle
+  if (opts.keepHandle) {
+    holdHandle(handle)
+    await heldTask(() => writeHandle(handle, html))
+    await stampHeld()
+    return true
+  }
   await writeHandle(handle, html)
   return true
 }

@@ -67,6 +67,15 @@ sur sauvegarde (⌘S / bouton)
   → sinon : télécharge une copie
 ```
 
+Deux garde-fous encadrent l'écriture sur place (2026-12-01, repris de Bento) :
+l'application attend l'écriture **sans geler l'édition**, et `markSaved(doc, sent)`
+place le point « propre » sur l'état qui est *parti* — une modification faite
+pendant l'écriture reste non enregistrée ; et le noyau compare l'empreinte du
+fichier (`lastModified`, `size`) à celle qu'il a relevée après sa propre
+dernière écriture, et **refuse d'écrire** si un autre programme l'a changé
+(`FileChangedOnDiskError`). L'application demande alors : charger la version du
+disque ou garder la sienne. Voir `docs/DECISIONS.md`, 2026-12-01.
+
 Conséquences : la version du runtime est **épinglée dans chaque
 document** — ouvrir un vieux fichier fait tourner son vieil éditeur. L'état
 d'édition (sélection, zoom) ne fuit jamais dans le fichier ; seul le JSON

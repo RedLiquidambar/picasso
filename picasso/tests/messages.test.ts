@@ -101,3 +101,8 @@ test('the footer says what the sheets show of the picasso, sheet by sheet', () =
   const one = sheetsOf(2, 1, { fitHours: true, fitDays: true })
   assert.equal(printReadout(one, DEFAULT_PAPER, say).footer, '1 sheet showing 2 days of the picasso')
 })
+
+test('a file changed on disk is a persistent message: nothing was written, and it must be read', async () => {
+  const { diskChangedMessage } = await import('../src/messages.ts')
+  assert.equal(diskChangedMessage().persistent, true)
+})

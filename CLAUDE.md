@@ -337,6 +337,17 @@ presentation) was removed.
   A Picasso keypair must be generated before any first release, or a
   distributed Picasso file would accept a manifest signed by Bento. See
   `docs/DECISIONS.md` (2026-09-09) and `docs/RELEASING.md`.
+- **Bento's kernel fixes since the fork were reviewed on 2026-12-01** and four taken
+  (`docs/DECISIONS.md`, 2026-12-01 — read its « Écarts » for what was *not* taken and why):
+  an edit made while the file is being written stays unsaved (`markSaved(doc, sent)`);
+  **a file another program changed is never overwritten** (`FileChangedOnDiskError`, a
+  dialog in `main.ts`, to be reconciled with live collaboration — a collaborator's save
+  is a *wanted* change); no raw NUL in a saved file; dev overrides read only from a real
+  origin (`sharedStorageOrigin`). `AppConfig.publicKeyJwk` is where Picasso's key goes.
+  The browser pass of the disk-change dialog is Julien's. **Before the sync slice, read the
+  « Avant de brancher » section of `docs/collab-design.md`** (2026-12-02: fifteen points, three
+  of which are decisions to take first — undo, the document's shape, what the file shares).
+  Already done: history no longer writes `collab` and restores/undo keep the live identity.
 - The kernel has no test runner of its own: `kernel/src/*.test.ts` is
   reached by the app's runner and typechecked by `kernel/tsconfig.test.json`,
   which points at the app's dependencies for node's types. A deliberate,

@@ -84,11 +84,12 @@ export interface History {
   flush(): Promise<void>
   /** The planning reached the disk as `doc`. */
   saved(doc: PlanningDoc): Promise<void>
-  /** Take an entry back as the planning, and carry on writing into it. */
-  restore(entry: HistoryEntry): PlanningDoc
+  /** Take an entry back as the planning, and carry on writing into it. Under
+   *  the identity of `live`, the planning that is open: `withLiveIdentity`. */
+  restore(entry: HistoryEntry, live: PlanningDoc): PlanningDoc
   /** Take an older entry back as new work — unlike `restore`, it does not
    *  carry on writing into that entry: an old version stays what it was. */
-  take(entry: HistoryEntry): PlanningDoc
+  take(entry: HistoryEntry, live: PlanningDoc): PlanningDoc
   /** Every entry of this planning, newest first. */
   list(): Promise<HistoryEntry[]>
   /** Delete this planning's history from this computer, and nothing else's. */
@@ -127,8 +128,39 @@ function canonical(doc: PlanningDoc): string {
     }
     return value
   }
-  const { modified: _modified, ...content } = doc
+  // `collab` is the room's wiring and the sync engine's state, not the camp's
+  // content: it changes at every save (the state is stamped into the file) and
+  // is no part of what a restore gives back — see `withLiveIdentity`
+  const { modified: _modified, collab: _collab, ...content } = doc
   return JSON.stringify(sorted(content))
+}
+
+/** The planning as a history entry keeps it: content only. `collab` carries
+ *  the room's id and its keys — the read key, the writer's private key — and
+ *  an entry lives in IndexedDB, which every local file shares under `file://`:
+ *  any other page could read them there, or file an entry of its own carrying
+ *  a room of its choosing. Bento learnt this the hard way (#520, #611). */
+function contentOnly(doc: PlanningDoc): string {
+  const { collab: _collab, ...content } = doc
+  return JSON.stringify(content)
+}
+
+/**
+ * An older state of the planning, brought back — as content, under the
+ * identity of the planning that is open.
+ *
+ * Restoring an entry rolls back what the camp says, never WHO the document is:
+ * its `docId` and its `collab` (the room, the keys, the capability to write)
+ * stay those of the live planning. Otherwise a restore could bring back a room
+ * whose keys were rotated since — a cut-off copy rejoining — or move the file
+ * to a room an entry forged for it (Bento #605, #611, `type: undo moves
+ * content, never identity`). The same rule holds for undo (`store.ts`).
+ */
+export function withLiveIdentity(entry: PlanningDoc, live: PlanningDoc): PlanningDoc {
+  const { collab: _theirs, ...content } = entry
+  const doc: PlanningDoc = { ...content, docId: live.docId }
+  if (live.collab !== undefined) doc.collab = live.collab
+  return doc
 }
 
 const DAY_MS = 86_400_000
@@ -223,7 +255,7 @@ export function createHistory(deps: HistoryDeps): History {
   }
 
   async function entryFor(doc: PlanningDoc, hash: string, fileHash: string): Promise<HistoryEntry> {
-    return { docId, at: clock.now(), title: doc.title, json: JSON.stringify(doc), hash, base: fileHash }
+    return { docId, at: clock.now(), title: doc.title, json: contentOnly(doc), hash, base: fileHash }
   }
 
   /** Let go of what retention no longer keeps. */
@@ -351,17 +383,17 @@ export function createHistory(deps: HistoryDeps): History {
       })
     },
 
-    restore(entry) {
+    restore(entry, live) {
       headId = entry.id
       headStartedAt = entry.at
       touched = true
-      return upgradePlanning(JSON.parse(entry.json)) as PlanningDoc
+      return withLiveIdentity(upgradePlanning(JSON.parse(entry.json)) as PlanningDoc, live)
     },
 
-    take(entry) {
+    take(entry, live) {
       headId = undefined
       touched = true
-      return upgradePlanning(JSON.parse(entry.json)) as PlanningDoc
+      return withLiveIdentity(upgradePlanning(JSON.parse(entry.json)) as PlanningDoc, live)
     },
 
     list() { return storage.list(docId) },

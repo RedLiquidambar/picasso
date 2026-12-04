@@ -6,20 +6,20 @@
 // planning's title and the save button.
 
 import { appConfig, configureApp } from '../../kernel/src/app.ts'
-import { capturePristine, readEmbeddedDoc } from '../../kernel/src/save.ts'
+import { FileChangedOnDiskError, capturePristine, embeddedDocText, keepMineOverDisk, readDiskVersion, readEmbeddedDoc } from '../../kernel/src/save.ts'
 import { lsGet, lsSet } from '../../kernel/src/storage.ts'
 import { resolvedTheme, setTheme, startTheme } from '../../kernel/src/theme.ts'
 import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } from '../../kernel/src/autosave.ts'
 
 import { UNTITLED, planningFrom } from './boot.ts'
-import { createHistory } from './history.ts'
+import { createHistory, withLiveIdentity } from './history.ts'
 import { createBar } from './chrome/bar.ts'
 import { createDialogs } from './chrome/dialogs.ts'
 import { el } from './chrome/dom.ts'
 import { createGeneral } from './chrome/general.ts'
 import { createHelp } from './chrome/help.ts'
 import { createMessages } from './chrome/messages.ts'
-import { boardNotices, printReadout, saveFailure, saveMessage } from './messages.ts'
+import { boardNotices, diskChangedMessage, printReadout, saveFailure, saveMessage } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
 import type { ListHost } from './chrome/list-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
@@ -2999,7 +2999,10 @@ function planningView(doc: PlanningDoc): HTMLElement {
       // save keeps the one this session has
       const wasArmed = armed
       const identity = wasArmed ? crypto.randomUUID() : docId
-      const result = await savePlanning({ ...store.doc, docId: identity }, wasArmed)
+      // the planning the write starts from: the leader may go on editing while
+      // the file is written, and only THIS is what the file will hold
+      const sent = store.doc
+      const result = await savePlanning({ ...sent, docId: identity }, wasArmed)
       // Keep what is now on disk, so a second save stamps from it — and so
       // that this is where "clean" is. Not on a cancel: nothing was written,
       // and telling a reader their work is safe when it is not is the one
@@ -3013,7 +3016,7 @@ function planningView(doc: PlanningDoc): HTMLElement {
         docId = identity
         armed = false
         onDisk = result.doc
-        store.markSaved(result.doc)
+        store.markSaved(result.doc, sent)
         told = { doc: store.doc, dirty: store.dirty }
         if (wasArmed) rememberEdit(modeMemory, docId, Date.now())
         sayState()
@@ -3030,10 +3033,72 @@ function planningView(doc: PlanningDoc): HTMLElement {
       }
       messages.say(saveMessage(result.outcome))
     } catch (err) {
-      messages.say(saveFailure(err))
+      if (err instanceof FileChangedOnDiskError) {
+        messages.say(diskChangedMessage())
+        askDiskChanged(err.fileName)
+      } else {
+        messages.say(saveFailure(err))
+      }
     } finally {
       saving = false
       bar.setSaving(false)
+    }
+  }
+
+  /** The file was changed by another program since this session read or wrote
+   *  it, and the kernel refused the write. Two ways forward, both the
+   *  leader's: take the disk's version — as ONE undoable step on top of the
+   *  work, so « Ctrl+Z » gives their own back — or keep theirs and replace
+   *  the file, once. Cancel leaves everything as it is and the next save
+   *  asks again (the kernel keeps refusing until one is chosen). */
+  function askDiskChanged(name: string): void {
+    const dialog = newDialog('picasso-gate-dialog')
+    dialog.append(el('h2', 'picasso-dialog-title', t('The file changed on disk')))
+    dialog.append(el('p', 'picasso-dialog-text', t(
+      '“{name}” was changed by another program since you opened it or last saved it. Nothing was written. Load the version on disk, or keep yours and replace it?', { name })))
+    const cancel = document.createElement('button')
+    cancel.textContent = t('Cancel')
+    const load = document.createElement('button')
+    load.textContent = t('Load the version on disk')
+    const keep = document.createElement('button')
+    keep.textContent = t('Keep mine and replace')
+    const actions = el('div', 'picasso-dialog-actions')
+    actions.append(cancel, load, keep)
+    dialog.append(actions)
+    cancel.addEventListener('click', () => { dialog.close() })
+    keep.addEventListener('click', () => {
+      dialog.close()
+      void keepMineOverDisk().then(run)
+    })
+    load.addEventListener('click', () => {
+      dialog.close()
+      void loadDiskVersion()
+    })
+    showDialog(dialog)
+  }
+
+  /** The disk's version, validated like any file at boot, taken as the
+   *  planning in one undoable step and called clean: it IS what is on disk. */
+  async function loadDiskVersion(): Promise<void> {
+    try {
+      const disk = await readDiskVersion()
+      const verdict = planningFrom(embeddedDocText(disk.html), t(UNTITLED))
+      if (!verdict.ok) {
+        messages.say({ key: 'The version on disk cannot be loaded: {error}', params: { error: verdict.problems.map((p) => `${p.path} ${p.message}`.trim()).join(' ; ') }, persistent: true })
+        return
+      }
+      disk.accept()
+      // content from the disk, identity (the room, its keys) from this session
+      const loaded = withLiveIdentity(verdict.doc, store.doc)
+      store.restoreDoc(loaded)
+      onDisk = loaded
+      store.markSaved(loaded)
+      told = { doc: store.doc, dirty: store.dirty }
+      sayState()
+      try { await history.saved(loaded) } catch { /* no history: the file still works */ }
+      messages.say({ key: 'The version on disk is loaded — Ctrl+Z gets yours back', persistent: false })
+    } catch (err) {
+      messages.say({ key: 'The version on disk cannot be loaded: {error}', params: { error: String(err) }, persistent: true })
     }
   }
   return view

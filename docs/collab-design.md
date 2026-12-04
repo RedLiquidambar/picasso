@@ -140,3 +140,222 @@ internet).
 - Réintroduire un crible de convergence (`node scripts/test-sync.ts` chez
   Bento — script retiré de ce dépôt, voir [RELEASING.md](RELEASING.md))
   avant tout changement dans `kernel/src/sync/crdt.ts`.
+
+## Avant de brancher : ce que la revue de Bento a montré (2026-12-02)
+
+*Revue des changements de Bento depuis le fork (`kernel/src/sync/`, le relais, et
+les adaptateurs de ses quatre applications), faite avant d'écrire la moindre ligne de
+synchronisation de Picasso. Ce qui suit n'est pas du code : c'est la liste de ce qui
+cassera ou surprendra, avec l'endroit où Bento l'a appris. Le moteur n'a **jamais
+tourné sur un `PlanningDoc`**; tout ce qui est écrit ici comme un fait sur le moteur
+a été lu dans le code (`session.ts`, `crdt.ts`), pas observé.*
+
+### A. Les risques d'architecture — à trancher avant d'écrire
+
+**1. Le moteur mute le document en place ; le magasin de Picasso ne le permet pas.**
+Toute la session travaille sur `store.doc` *muté* : `state.apply(store.doc, ops)`
+(`session.ts` : application des opérations distantes), `store.doc.collab = creds`
+(`enableSharing`), `store.doc.modified = …`, `stampInto(doc)` qui écrit
+`collab.sync` dans le document à enregistrer, et le contrat `HostStore.commit(fn)` où
+`fn` modifie le document. Le magasin de Picasso est une **suite d'instantanés
+immuables partageant leurs parties** (2026-10-07, et un test pour le dire : « le
+document est une valeur que le magasin remplace, jamais qu'il change »). Muter en
+place un instantané, c'est corrompre ceux de la pile d'annulation qui partagent le
+même tableau. L'adaptateur devra donc : copier avant d'appliquer (`structuredClone`
+du planning, puis le remettre au magasin comme *un nouvel état hors de la pile
+d'annulation*), et faire de `commit(fn)` « copier, appliquer `fn`, remplacer ». Un
+planning tient en quelques dizaines de Ko : la copie par lot distant est sans
+conséquence. Ce qu'il ne faut pas, c'est « faire marcher » en mutant et laisser le
+test d'immuabilité tomber.
+
+**2. L'annulation.** Le magasin annule en *revenant à un instantané entier*. Avec des
+éditions distantes dans l'état courant, revenir à l'instantané d'avant **efface le
+travail des autres** — et le différ, qui compare ce nouvel état à l'ancien, en fait
+des opérations qui partent chez tout le monde. Bento a tranché ainsi (type, 2026-10) :
+une édition distante arrive par `touch()`, **jamais par `commit()`**, donc jamais
+sur la pile d'annulation (« ⌘Z = annuler *ce que j'ai fait* »). Mais cela ne suffit
+pas pour des instantanés entiers : après une édition distante, l'instantané de la pile
+est périmé. Les pistes, du moins cher au plus cher : (a) l'annulation reconstitue le
+document en rejouant le *diff inverse* de l'édition locale sur l'état courant (c'est
+ce que dit `collab-design.md` de Bento : « inverse par acteur, le différ les produit
+gratuitement ») ; (b) la pile se vide quand une opération distante arrive (simple,
+mais vexant) ; (c) pas d'annulation pendant une session partagée. **C'est la
+décision la plus lourde de la tranche** ; elle touche `store.ts`, ses 1013 tests, et
+`markSaved` (point 6). Voir aussi `underLiveIdentity` (déjà fait, plus bas).
+
+**3. La forme du document : un seul tableau « parent », et tout le reste en registres.**
+`DocShape` désigne **un** tableau d'objets à identifiants (`parents`) fusionné objet
+par objet, et au plus un niveau d'enfants. Tout autre clé de premier niveau est un
+*registre dernier-écrivain-gagne pour la valeur entière* — ou, si on la déclare dans
+`maps`, une table clé→valeur fusionnée par clé. `PlanningDoc` a **sept tableaux
+d'objets à identifiants** : `activities`, `annotations`, `days`, `tracks`,
+`categories`, `responsibles`, `teams` (et `library`, `dayFields`, `trackFields`,
+`planningFields`). Si seules les activités sont `parents`, deux personnes qui
+ajoutent chacune une Catégorie *en même temps* : l'une disparaît, sans bruit
+(l'engine converge, c'est ce qui rend la perte silencieuse). Choix possibles : (a)
+transformer les listes en tables par identifiant au moment du diff (le tableau reste
+la forme du fichier et de la mémoire ; la table n'existe que sur le fil) ; (b) deux
+niveaux (`days` → ce qu'il contient) — mais les activités ont un `dayId` et un
+`trackId`, pas d'imbrication, et les Jours bougent ; (c) étendre le moteur à plusieurs
+conteneurs. (a) est le moins invasif. **Les activités et les annotations ont besoin
+de ça dès le premier jour** ; les Catégories/Responsables/Teams se
+modifient assez rarement pour qu'on puisse d'abord accepter la perte, *mais en le
+disant*.
+L'ordre du tableau (`ord`, indexation fractionnaire) : chez Picasso l'ordre dans
+`activities` est incidentel — la grille se lit par heure. Vérifier qu'**aucune** lecture
+ne dépende de l'ordre du tableau (départage de deux activités à la même heure, ordre
+de lecture de `Ctrl+Entrée`), sinon deux répliques afficheront deux ordres.
+
+**4. Les propriétés d'un objet se fusionnent séparément — et un déplacement en a
+plusieurs.** Une activité qu'on déplace change `dayId`, `trackId`, `start`, `end` ; une
+qu'on redimensionne change `end`. Deux personnes, l'une déplace et l'autre redimensionne
+la même activité : le résultat prend `start` de l'une et `end` de l'autre, soit une
+activité peut-être *valide mais que personne n'a faite*, ou *invalide* (`end ≤ start`,
+hors des heures du camp). De même `responsibleIds`/`teamIds` sont des listes **entières**
+dans un registre : deux personnes qui cochent chacune un Responsable différent sur la
+même activité, l'une est perdue. C'est le « dernier écrivain gagne » que le design
+assume, mais il faut décider *quelles invariantes le réparateur (`heal`) rétablit* :
+`end > start`, l'activité dans les heures de sa Piste, un `dayId`/`trackId` qui existe
+encore.
+
+**5. Les invariants du modèle ne sont plus garantis par les mutations pures.** Aujourd'hui
+chaque mutation du modèle les maintient (`validatePlanning` le vérifie à l'ouverture).
+Une opération distante arrive *sans* passer par elles : une activité ajoutée sur une
+Piste qu'un autre vient de supprimer, un Jour supprimé avec une activité ajoutée dedans,
+une Catégorie supprimée qui est encore référencée, « un Jour garde au moins une Piste »,
+un marqueur « +N » d'une Piste masquée. Le moteur sait faire une **cascade de
+suppression** pour un parent (les enfants que le suppresseur *a vus*), pas pour ces
+références croisées. À prévoir : passer `validatePlanning` après chaque lot distant et
+**réparer** — et la réparation doit être **déterministe**. Bento l'a payé : un `heal()`
+qui crée quelque chose avec un identifiant aléatoire fait que deux répliques qui
+réparent en même temps créent *deux* objets, et le CRDT garde les deux fidèlement. Tout
+identifiant créé par une réparation se dérive du contenu (`docId` + ce qu'on répare).
+
+**6. `markSaved(doc, sent)` suppose que seul ce poste modifie `store.doc`.** Le correctif
+du 2026-12-01 cherche `sent` *par identité* sur la pile. Une édition distante remplace
+l'état courant hors de la pile : `sent` y est introuvable, et le document serait déclaré
+sale à vie (ou propre à tort). Bento a le même nœud : sa « révision monotone » (#579,
+`SaveQueue`) avance à **chaque** mutation, distantes comprises (« `store.revision`
+advances on every mutation… and every remote apply, even while the space is already
+dirty »). Il faudra une révision de ce genre, que l'édition distante incrémente, et
+`isCurrent()` en lieu et place de la recherche sur la pile. Une édition distante *marque
+sale* même quand le document l'est déjà.
+
+**7. Les dates dérivées et « ajouter un Jour au début » (`startDate`).** Ajouter un Jour
+en tête recule `startDate` pour que chaque Jour garde sa date (2026-11-04) : deux
+registres (`startDate` et l'insertion du Jour) qui doivent bouger *ensemble*. Concurremment
+avec un autre qui change `startDate`, ou qui ajoute aussi un Jour en tête, les dates des
+Jours se décalent d'un jour, sans erreur. Ce n'est pas le même cas que les autres :
+la bonne réponse n'est pas « le dernier gagne ». À décider (voir 5) : soit `startDate` ne
+bouge plus quand on ajoute en tête (la date du Jour devient une donnée du Jour), soit
+l'ajout en tête n'est pas permis pendant une session partagée.
+
+**8. Ce que le fichier partage, et ce qu'il ne partage pas.** Tout champ de premier niveau
+qui n'est ni `parents` ni dans `skipDoc` est **synchronisé**. `view` (largeurs, paper,
+impression, disposition des blocs) et `theme` y sont : deux personnes qui règlent le
+zoom du papier ou déplacent un bloc s'écrasent mutuellement. C'est peut-être voulu pour
+le papier (c'est le document), probablement pas pour la disposition des blocs, que
+chacun voudra à sa main. Bento a un mécanisme, la **liste blanche par classe de champ**
+(`docfields.ts`, #683, #663, #687 : « un champ de premier niveau est synchronisé,
+copié, ou propre au poste ») qui n'est pas dans le noyau de Picasso. À reprendre quand
+on aura décidé champ par champ — **c'est un choix de produit, pas un détail** (et le
+mode Lecture/Édition, le zoom, le thème clair/sombre vivent déjà hors du fichier : on
+n'en parle pas ici).
+
+**9. Un geste, une fiche, une cellule en cours pendant qu'une édition distante arrive.**
+Le magasin tient `gesture`, `session` (la fiche), `noteSession`, `cell`, et `canEdit()`
+refuse tout pendant ce temps. Une opération distante qui supprime l'activité qu'on
+tient en main, ou qui change la Piste sous la fiche ouverte, doit être *appliquée quand
+même* (on ne peut pas faire attendre les autres) : que devient le geste ? Bento a deux
+crochets pour ça (`captureView` avant l'application, `clampView` après : « garder la
+personne sur la même diapo *par identité* »). Chez nous : annuler le geste si son sujet
+a disparu, garder la fiche ouverte mais l'avertir, ne jamais écrire dans un objet qui
+n'existe plus. La sélection et le curseur de colonne se rattachent *par identifiant*,
+comme `markSaved` le fait déjà.
+
+### B. Le fichier, l'identité et la sécurité
+
+**10. Le fichier change sous vos pieds — et c'est voulu.** La garde « fichier modifié sur
+le disque » (2026-12-01) refuse d'écraser un fichier qu'un autre programme a changé. Avec
+la synchronisation, un autre *poste* du même salon enregistre le même fichier (sur un
+disque partagé, ou sa propre copie) : ce changement est **attendu**. À distinguer : un
+enregistrement fait par un pair du salon (son `collab.sync` est un sur-ensemble du nôtre,
+ou nos opérations sont déjà dedans) devient la nouvelle baseline sans demander ; sinon la
+fenêtre actuelle. Le noyau a déjà `keepMineOverDisk()` et `readDiskVersion().accept()`.
+Une fusion automatique à la lecture (« charger la version du disque » = `mergeSnapshot`
+au lieu de remplacer) serait ici bien meilleure que le remplacement. Jusque-là, la fenêtre
+reste correcte et sûre.
+
+**11. L'identité d'un document n'est jamais celle d'un instantané.** Fait le 2026-12-02 :
+une restauration de l'historique, un Ctrl+Z, « charger la version du disque » reprennent
+le contenu, **jamais `docId` ni `collab`** du planning ouvert (`withLiveIdentity` dans
+`history.ts`, `underLiveIdentity` dans `store.ts`). Raison, vérifiée chez Bento : sinon
+« Ctrl+Z » après « arrêter le partage » le rétablit, après « renouveler les clés » les
+clés révoquées reviennent (la révocation n'est effective que dans le fichier), et sous
+`file://` (IndexedDB partagé) n'importe quelle page peut déposer une entrée portant le
+salon de son choix. L'historique n'écrit plus `collab` dans IndexedDB (clés de lecture,
+clé privée d'écriture) et le hachage de contenu l'ignore : `collab.sync` change à chaque
+enregistrement, et sans cela le bandeau « travail récupéré » s'offrirait à tort.
+
+**12. Les verbes de partage ne sont pas des éditions.** Démarrer, arrêter, renouveler
+les clés écrivent `doc.collab` : ce n'est pas annulable, mais cela **doit allumer le point
+« non enregistré »** (chez Bento, dash l'avait oublié : fermer la fenêtre perdait la
+révocation, sans avertissement — #597). « Renouveler les clés » est une révocation : elle
+ne vaut que quand le fichier contient les nouvelles clés.
+
+**13. Une copie en lecture seule ne s'édite pas, quelle que soit la façon dont elle est
+arrivée.** Chez Bento, le verrou est **dérivé**, recalculé à chaque changement (`locked` =
+rôle ≠ rédacteur), pas décidé à l'ouverture : charger, restaurer, annuler un remplacement
+— tous passent par là, sans un chemin à oublier. Picasso a déjà Lecture/Édition ;
+une copie « lecteur » est un troisième cas : **Édition impossible**, et un enregistrement
+sans la clé privée d'écriture qui ne doit pas pouvoir dériver du salon sans le dire. Ses
+éditions locales n'atteindraient jamais les autres, mais seraient écrites dans le
+fichier. Les commits du moteur lui-même (qui écrit les images d'un pair) passent avec
+`system: true`.
+
+**14. Le relais, la clé, l'hôte.** Le relais est celui de Bento (`sync.bento.page`),
+et `online.ts` lit encore Bento comme hôte par défaut. Posez `appConfig().syncHost`
+(2026-12-01) *avant* de brancher, sinon un picasso d'un camp passe par l'infrastructure
+d'un autre projet. Les surcharges de développement (`picasso-sync-url`) ne sont lues que
+depuis une vraie origine. Pour tester : `wrangler dev` sur `server/sync-worker/`, avec
+l'hôte pointé dessus.
+
+**15. Format et versions.** Le moteur marque les clés `format`/`version` comme jamais
+synchronisées, mais **l'état CRDT stampé dans le fichier (`collab.sync`) est indexé par
+identifiants** : un changement de format qui déplace des objets d'un tableau à l'autre
+(le passage 2→3 des « Texte » en annotations l'a fait) laisse un état qui dit autre chose
+que le document. Règle : une montée de format qui touche les identifiants ou les tableaux
+**jette `collab.sync`** (le salon, lui, reste) et le dit, ou bien refuse de monter un
+fichier dont un pair est resté à l'ancienne version. Deux postes à deux versions du
+format dans un même salon est le cas à ne pas laisser se produire sans rien dire.
+
+### C. Reprises du noyau, déjà faites ou à faire au branchement
+
+- **Fait (2026-12-02) :** présence qui survit à un onglet en arrière-plan (TTL 13 s → 75 s,
+  battement immédiat au changement de visibilité, champ additif `away`) ; un *fork* hors
+  ligne renvoie son instantané aux pairs qui arrivent *ensuite* (un second onglet sur la
+  même machine, par `BroadcastChannel` qui n'a pas de rejeu). Deux changements isolés du
+  noyau, additifs sur le fil (Bento #534, #608).
+- **À reprendre en branchant :** le garde `text:false` de `toJSON` (Bento #500) — dormant
+  tant qu'aucune propriété n'a `text` ; la liste blanche par classe de champ (#683, #687,
+  voir 8) ; les corrections des blobs (#955, #552, #604, #509) **ne concernent pas Picasso
+  aujourd'hui** (aucune image dans le document), à reprendre le jour d'une
+  bibliothèque d'images ; l'identité d'une personne dans la présence (`bento/id`, #1007…)
+  est un système propre à Bento, hors sujet.
+- **Le crible de convergence** (`scripts/test-sync.ts` chez Bento) n'est pas dans ce dépôt
+  et il est nécessaire *avant* le premier changement de `crdt.ts` : le document de Picasso
+  n'est pas celui pour lequel le moteur a été éprouvé (point 3). À écrire sur `PlanningDoc`,
+  pas seulement à reprendre.
+- **La détection de ce qu'un hôte natif fait** (`launchQueue`, #650, #654, #749) n'a rien
+  à voir avec la synchronisation.
+
+### Ordre suggéré
+
+1. Les décisions 2 (annulation), 3 (forme) et 8 (ce qui se partage) — chacune change le
+   modèle ou le magasin, aucune ne se rattrape après coup.
+2. Un banc de convergence sur `PlanningDoc` (deux répliques, des éditions concurrentes
+   tirées au hasard, `validatePlanning` vrai à la fin).
+3. L'adaptateur `SyncHost` (copie avant application, `heal` déterministe, `captureView` /
+   `clampView`), BroadcastChannel seul d'abord — deux onglets, aucun serveur.
+4. Le verrou « lecteur » et le point non enregistré des verbes de partage.
+5. Le relais, avec `syncHost` posé.

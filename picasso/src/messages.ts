@@ -47,6 +47,13 @@ export function saveFailure(error: unknown): Message {
   return { key: 'Could not save: {error}', params: { error: String(error) }, persistent: true }
 }
 
+/** A save the kernel refused because another program changed the file since
+ *  it was opened or last written. Persistent: nothing was written, and the
+ *  leader must know which of the two copies is the newer. */
+export function diskChangedMessage(): Message {
+  return { key: 'Not saved — the file was changed on disk by another program', persistent: true }
+}
+
 /** Words a message through the catalog: the shell's `t`, injected so this
  *  module stays free of the DOM-bound i18n facade. */
 export type Say = (key: string, params?: Record<string, string>) => string

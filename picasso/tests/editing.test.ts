@@ -407,3 +407,63 @@ test('subscribers hear one notification per edit, and per undo', () => {
   store.undo()
   assert.equal(heard, 2)
 })
+
+// A save is asynchronous and the hand does not stop: what the file holds is
+// the planning the write STARTED from, so what is clean is that state's place
+// on the stack — and the edit made meanwhile is kept, and still unsaved.
+test('an edit made while the file is being written stays unsaved, and stays', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = selecting(doc, id.noeuds, days.day1, tracks.lynx)
+  store.moveSelection('down')
+  const sent = store.doc
+  const written = touchModified(sent, '2026-07-14T12:00:00.000Z')
+  store.moveSelection('down')           // the leader goes on, the write is in flight
+  const edited = store.doc
+  store.markSaved(written, sent)        // the write is acknowledged
+  assert.equal(store.doc, edited, 'the edit is not thrown out by a save that never saw it')
+  assert.equal(store.dirty, true, 'and it is not on disk')
+  store.undo()
+  assert.equal(store.dirty, false, 'back to what the file holds: clean')
+})
+
+test('a save acknowledged after an undo is clean where the file is', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = selecting(doc, id.noeuds, days.day1, tracks.lynx)
+  store.moveSelection('down')
+  const sent = store.doc
+  store.undo()                          // away from the state being written
+  store.markSaved(touchModified(sent, '2026-07-14T12:00:00.000Z'), sent)
+  assert.equal(store.dirty, true, 'the file holds the work that was undone')
+  store.redo()
+  assert.equal(store.dirty, false)
+})
+
+test('a state written over before its save came back is never called clean', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = selecting(doc, id.noeuds, days.day1, tracks.lynx)
+  store.moveSelection('down')
+  const sent = store.doc
+  store.undo()
+  store.moveSelection('right')          // a new branch: `sent` is gone for good
+  store.markSaved(touchModified(sent, '2026-07-14T12:00:00.000Z'), sent)
+  assert.equal(store.dirty, true)
+  store.undo()
+  assert.equal(store.dirty, true)
+})
+
+// Undo moves content, never identity: the room and its keys are the live
+// planning's, whatever state is brought back.
+test('undo and redo never bring back an earlier room or its keys', () => {
+  const { doc, id, days, tracks } = fixture()
+  const store = selecting({ ...doc, collab: { room: 'ancienne', key: 'k1' } } as typeof doc, id.noeuds, days.day1, tracks.lynx)
+  store.moveSelection('down')
+  // the room is rotated: the live planning now carries new keys (not an undoable edit)
+  store.markSaved({ ...store.doc, collab: { room: 'nouvelle', key: 'k2' } } as typeof doc)
+  store.moveSelection('down')
+  store.undo()
+  assert.deepEqual((store.doc as { collab?: unknown }).collab, { room: 'nouvelle', key: 'k2' })
+  store.undo()
+  assert.deepEqual((store.doc as { collab?: unknown }).collab, { room: 'nouvelle', key: 'k2' }, 'not the room the state was made under')
+  store.redo()
+  assert.deepEqual((store.doc as { collab?: unknown }).collab, { room: 'nouvelle', key: 'k2' })
+})

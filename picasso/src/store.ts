@@ -200,8 +200,15 @@ export interface EditorStore {
    *  its new modification stamp — and call this the clean state. Ids the new
    *  document doesn't have stop being selected, rather than naming
    *  activities that no longer exist. Not an edit: it pushes nothing onto
-   *  the undo stack, because nothing about the planning changed. */
-  markSaved(doc: PlanningDoc): void
+   *  the undo stack, because nothing about the planning changed.
+   *
+   *  `sent` is the document the write was started FROM — `store.doc` as it
+   *  was when the save began. The write is asynchronous, and the hand does
+   *  not stop while it runs: when the planning has moved on since, what is
+   *  clean is `sent`'s place on the stack and not the present, and the
+   *  present is kept as it is (the new edit is not on disk, nor lost). Left
+   *  out, the planning is taken to be what was written. */
+  markSaved(doc: PlanningDoc, sent?: PlanningDoc): void
   /** Take `doc` — a recovered state or an older version — as the planning,
    *  as ONE undoable step on top of what is there, so that a restore made by
    *  mistake is a Ctrl+Z and not a loss. Unlike an edit it is allowed in show
@@ -547,6 +554,21 @@ const NEW_ACTIVITY_MINUTES = 60
  *  away, or it fell off the end of the capped stack. No stack length ever
  *  equals it, so the document stays honestly dirty. */
 const NEVER = -1
+
+/** A state brought back by undo or redo, under the identity of the planning on
+ *  screen: its `docId` and its `collab` (the room, its keys, the capability to
+ *  write) are the live ones. Undo moves CONTENT, never identity — otherwise
+ *  Ctrl+Z after « stop sharing » or « rotate the keys » would turn sharing back
+ *  on, or let a cut-off copy back in (Bento `type: undo moves content, never
+ *  identity`, #605). The very object when nothing differs, which is always
+ *  today: the bookkeeping of `markSaved` finds states by identity. */
+function underLiveIdentity(state: PlanningDoc, live: PlanningDoc): PlanningDoc {
+  if (state.docId === live.docId && state.collab === live.collab) return state
+  const { collab: _collab, ...content } = state
+  const doc: PlanningDoc = { ...content, docId: live.docId }
+  if (live.collab !== undefined) doc.collab = live.collab
+  return doc
+}
 
 /** An id kept only when it is one of `ids`. A head and an anchor both name
  *  something SELECTED: a head outside the selection would send the next
@@ -954,7 +976,19 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       announce()
     },
 
-    markSaved(next) {
+    markSaved(next, sent) {
+      if (sent !== undefined && sent !== current) {
+        // an edit, an undo or a redo came while the file was being written.
+        // The file holds `sent`: clean is wherever that state sits on the
+        // stack, and nowhere when it was undone away and written over —
+        // honestly dirty. `current` stays, or the edit would be thrown out
+        // by a save that never saw it.
+        const inPast = past.findIndex((snapshot) => snapshot.doc === sent)
+        const inFuture = future.findIndex((snapshot) => snapshot.doc === sent)
+        savedAt = inPast >= 0 ? inPast : inFuture >= 0 ? past.length + (future.length - inFuture) : NEVER
+        announce()
+        return
+      }
       current = next
       const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
       const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
@@ -1862,7 +1896,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (back === undefined) return false
       copyRun = null
       future.push({ doc: current, selection })
-      current = back.doc
+      current = underLiveIdentity(back.doc, current)
       selection = back.selection
       announce()
       return true
@@ -1874,7 +1908,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (forward === undefined) return false
       copyRun = null
       past.push({ doc: current, selection })
-      current = forward.doc
+      current = underLiveIdentity(forward.doc, current)
       selection = forward.selection
       announce()
       return true

@@ -3297,3 +3297,180 @@ dans un navigateur — le dessin, les poignées, le glissé, les fiches, l'impre
 Elle n'a changé que ce qui est déjà consigné ci-dessus (la croix de la fiche en haut à droite, des
 boutons d'alignement en icônes aussi larges que le champ, un seul cadre de sélection, le texte rogné
 à la boîte, pas de `Ctrl+S` dans la fiche, la sélection gardée quand une annotation est vidée).
+
+## 2026-12-01 — Ce que Bento a corrigé depuis le fork, et qu'on reprend
+
+Le noyau de Picasso date du 16 août 2026 environ (les fichiers de `kernel/` étaient alors ceux de
+Bento, `bento/main` d'alors). Depuis, Bento a corrigé plusieurs défauts de ce même noyau. Julien a
+demandé le 2026-12-01 de reprendre ceux qui touchent Picasso, après lecture des diffs complets, pas
+des seuls titres. Quatre changements ; tout le reste de ce qui a bougé chez Bento (identité,
+annuaire de partage, applications natives, `launchQueue`, primitives `kernel/ui/`) ne concerne pas
+un fichier qu'on ouvre depuis `file://`, et n'est pas repris. Chaque changement du noyau est
+indiqué avec le numéro de la PR de Bento, pour qui voudra relire la discussion.
+
+### 1. Une modification faite pendant l'écriture n'est pas « enregistrée » (Bento #579, adapté)
+
+**Le défaut.** `run()` (`main.ts`) attendait l'écriture du fichier, puis appelait
+`store.markSaved(result.doc)`. Or `markSaved` *remplaçait* le planning courant par le document
+écrit et plaçait le point « propre » sur la pile : une modification faite pendant l'écriture (un
+glissé, une frappe) était donc jetée du planning, ou — dans l'autre sens — comptée comme écrite
+alors qu'elle ne l'était pas. C'est la course que Bento avait nommée dans #579 (« every app cleared
+its dirty flag AFTER an async file write »).
+
+**Ce qu'on a fait, et pourquoi pas la `SaveQueue` de Bento.** La `SaveQueue` de Bento copie le
+document avant l'écriture et demande `isCurrent()` à l'accusé de réception. Chez nous, le magasin
+est déjà une suite d'instantanés *immuables* (2026-10-07) : l'instantané envoyé est un objet qu'on
+peut retrouver sur la pile par identité, sans copie. `markSaved(doc, sent)` prend donc, en plus,
+le document dont l'écriture est partie (`store.doc` au début de `run()`) :
+- si le planning n'a pas bougé, comme avant ;
+- s'il a bougé, **le planning courant est gardé tel quel**, et le point « propre » va là où est
+  `sent` sur la pile — dans le passé (la modification faite pendant l'écriture reste non
+  enregistrée, et un Ctrl+Z la défait jusqu'à « propre »), dans le futur (un Ctrl+Z pendant
+  l'écriture : « propre » revient au Ctrl+Y), ou **nulle part** si `sent` a été défait puis écrasé
+  par une autre branche (honnêtement sale, comme `NEVER`, 2026-10-07).
+Sans `sent`, le comportement ancien est inchangé (les appels des tests existants).
+
+**Écart.** `modified` : le document écrit porte un nouvel horodatage ; quand le planning a bougé
+entre-temps on ne le met pas dans le planning courant (il le sera à l'enregistrement suivant,
+qui re-tamponne de toute façon). `onDisk` (ce qui est sur le disque, pour tamponner) garde, lui,
+le document écrit.
+
+Gardes : trois tests à la fin de `tests/editing.test.ts`.
+
+### 2. Un fichier qu'un autre programme a changé n'est jamais écrasé (Bento #905)
+
+**Le défaut.** Un picasso vit sur un disque, une clé USB ou un dossier synchronisé : d'autres
+programmes y touchent (un tableur, un client de synchronisation qui fusionne deux copies, un
+second onglet). `saveFile` écrivait par le handle tenu sans regarder, et remplaçait en silence
+ce qui y avait été écrit entre-temps.
+
+**Le mécanisme, repris tel quel** (`kernel/src/save.ts`, section « outside edits »). Le fichier
+tenu porte une *empreinte* — `lastModified` et `size`, tels que le système de fichiers les
+rapporte par `getFile()` — relevée après chacune de **nos** écritures, comparée avant la suivante.
+Si l'une des deux a bougé : l'écriture n'a pas lieu, le handle cesse d'écrire
+(`fileChangedOnDisk()`), les écouteurs d'`onFileChangedOnDisk` l'apprennent, l'écriture jette
+`FileChangedOnDiskError`. L'application choisit : `readDiskVersion()` (le texte du disque, puis
+`accept()`) ou `keepMineOverDisk()` (écraser une fois, exprès). Deux points qui sont les
+subtilités de Bento et qu'on garde :
+- **on compare à ce que le disque a répondu après notre écriture, jamais à l'horloge** : certains
+  systèmes de fichiers arrondissent l'heure (FAT à 2 s) et une empreinte tirée de l'horloge
+  crierait au loup à chaque enregistrement ; le test simule un disque à 2 s ;
+- **toutes les lectures et écritures du fichier tenu passent une à une** (`heldTask`) : une
+  seconde écriture ne prend jamais la première pour une modification extérieure.
+
+**Ce que ça ne voit pas** (écrit chez Bento, vrai chez nous) : un handle dont `getFile()` ne
+donne pas d'empreinte est écrit sans contrôle, comme avant ; une modification qui tombe entre le
+contrôle et l'écriture est perdue, comme avant ; les écritures vers un fichier qu'on vient de
+faire choisir (premier enregistrement, copie) ne sont pas contrôlées, le sélecteur ayant déjà
+demandé. L'historique IndexedDB (le *live head*, 2026-10-18) n'est pas concerné.
+
+**Ce qu'on a adapté.**
+- Pas de `launchQueue`, pas de handle mémorisé : Picasso n'obtient un handle que par le sélecteur
+  (premier enregistrement) — la baseline est prise juste après cette écriture.
+- `FsFileHandle.getFile` est maintenant dans le type ; `adoptFileHandle` (jamais appelé par
+  l'appli aujourd'hui) prend la baseline à l'adoption.
+- `applyUpdateInPlace` (`update.ts`) vérifie le fichier **avant** d'écrire la copie de secours :
+  une copie de secours à côté d'une mise à jour refusée ne ferait qu'induire en erreur.
+- **L'interface est de Picasso** (`main.ts`, `askDiskChanged`, `loadDiskVersion`) : un message
+  persistant et une fenêtre à trois voies — *Annuler* (rien ne change ; le prochain
+  enregistrement redemande, le noyau refusant tant qu'on n'a pas choisi), *Charger la version du
+  disque*, *Garder la mienne et remplacer*. Charger la version du disque la lit comme à
+  l'ouverture (`planningFrom`, donc validée et mise à niveau), la prend comme planning en **une
+  étape annulable** (`restoreDoc`, puis `markSaved` : c'est l'état du disque, donc propre), si bien
+  qu'un Ctrl+Z rend le travail du leader. Un fichier illisible ou invalide n'est pas chargé et le
+  dit.
+
+**À reprendre avec la collaboration en direct** (Julien, 2026-12-01). Quand deux personnes
+éditent à la fois et que l'une enregistre, un changement du fichier sur le disque est **voulu**,
+pas une intrusion : ce sera le même mécanisme, avec une règle de plus (« ce changement vient de
+la session de synchronisation : on le prend comme baseline sans demander »). Il ne faut pas poser
+la fenêtre ci-dessus devant un enregistrement qui vient d'un pair. C'est une tâche de la tranche
+de synchronisation ; le noyau offre déjà `keepMineOverDisk()` et `readDiskVersion().accept()`
+pour cela.
+
+Gardes : `kernel/src/disk-change.test.ts` (disque fictif à 2 s : pas de fausse alerte sur nos
+écritures, détection, refus persistant sans réessai, un seul événement, « garder la mienne »,
+« charger celle du disque », fichier disparu, handle sans empreinte, handle neuf). **La passe dans
+un navigateur n'a pas été faite par l'agent** : le dialogue et la lecture de la version du disque
+(`main.ts`) sont à essayer à la main — enregistrer, modifier le fichier avec un éditeur de texte,
+enregistrer de nouveau.
+
+### 3. Jamais de NUL brut dans un fichier enregistré (Bento #1028)
+
+Là où l'enregistrement écrit du texte du document *hors* du JSON échappé — le `<title>` et
+l'aperçu —, un U+0000 est écrit U+FFFD, ce qu'un navigateur en montre de toute façon. Le bloc de
+données n'a rien à faire : le JSON échappe les caractères de contrôle. Pourquoi : `outerHTML`
+écrit le NUL brut dans le titre ; un nom d'activité collé depuis un tableur peut en porter un ;
+et un hôte ou une porte qui refuse tout fichier contenant un NUL brut ne reconnaîtrait plus la
+propre sauvegarde de l'auteur. Le titre du planning est le seul texte du document qui sorte du
+JSON aujourd'hui (l'aperçu n'est pas fourni par Picasso, mais le correctif y est aussi, pour le
+jour où il le sera). Garde : `noNul` dans `disk-change.test.ts`.
+
+### 4. Les surcharges de développement ne se lisent plus depuis un stockage partagé (Bento #520, #423)
+
+- **`sharedStorageOrigin()`** (`net.ts`) : vrai sur `file://` et sur une origine opaque, où
+  `localStorage` et IndexedDB sont partagés par tous les fichiers locaux. `picasso-update-url`
+  (`update.ts`) et `picasso-sync-url` (`sync/online.ts`) ne sont lues que si elle est fausse : sans
+  cela, un fichier local malveillant pouvait y poser une valeur et détourner le *prochain* picasso
+  ouvert vers un serveur hostile (la signature empêche une fausse mise à jour, pas la
+  rétrogradation ni le détournement). Le développement passe par `localhost`, une vraie origine,
+  donc `npm run dev` ne change pas. Gardes : `kernel/src/origin.test.ts`.
+- **`AppConfig.publicKeyJwk` et `.syncHost`**, facultatifs : le jour où Picasso a sa paire de clés
+  et son relais, ils se règlent par `configureApp()` au lieu de se faire en patchant le noyau.
+  Absents, comportement inchangé — **la clé embarquée est toujours celle de Bento**, voir
+  `docs/RELEASING.md` : générer la paire reste à faire avant toute première distribution, et
+  `publicKeyJwk` est l'endroit où la mettre.
+
+### Écarts, et ce qu'on n'a PAS repris (et pourquoi)
+
+- **Les poignées de fichier mémorisées entre deux ouvertures** (Bento #533, #696) : désactivées
+  par Bento lui-même sur `file://`, qui est notre cas d'usage (IndexedDB y est partagé par tous
+  les fichiers locaux : un handle y serait une capacité d'écriture lisible par un autre fichier).
+  Inerte chez nous tant que Picasso ne se sert pas d'une vraie origine. À reprendre alors, avec
+  ses gardes (clé = `docId` + nom de fichier ; pas de reconnexion sans nom).
+- **« Enregistrer une copie » qui ne déplace pas l'éditeur** (`'copied'`, #705) : le choix de
+  Picasso est inverse et assumé (2026-10, le copie armée *devient* le document, avec son
+  identité et son historique).
+- **`recoveryLooksOlder`** (#705) : la restauration de Picasso est plus stricte (le contenu doit
+  partir *exactement* du fichier ouvert, 2026-10-18).
+- **Ne pas écrire `collab` dans l'historique** (#520) : l'historique de Picasso
+  (`history.ts`) écrit le document entier, `collab` compris — champ opaque, que rien ne remplit
+  encore. Le jour où la synchronisation le remplit (clés de la salle, clés privées), il faudra le
+  retirer *avant* d'écrire dans IndexedDB (partagé entre fichiers sous `file://`) et le reprendre
+  du fichier ouvert à la restauration, comme Bento. Ne pas le faire maintenant : ça touche le
+  hachage de contenu de l'historique, et il n'y a encore rien à protéger. **À faire en tête de
+  la tranche de synchronisation.**
+- **Le relais et `kernel/src/sync/`** : plusieurs corrections chez Bento (un *fork* renvoie son
+  instantané aux pairs qui arrivent ensuite #608, la présence survit à un onglet en arrière-plan
+  #534, un envoi de blob par ressource #955…). Pas lues en détail ici : c'est la tâche suivante.
+
+## 2026-12-02 — Avant la synchronisation : ce qu'on a ajusté, et ce qu'on a seulement écrit
+
+Julien a demandé une revue de ce que Bento a fait de la synchronisation depuis le fork, et d'ajuster
+le code existant « en sachant qu'il va changer ». La revue est dans `docs/collab-design.md`, section
+« Avant de brancher » (quinze points, dont plusieurs sont des **décisions à prendre avant d'écrire**,
+pas des détails : l'annulation, la forme du document, ce que le fichier partage). Ce qui a été
+changé dans le code, parce que c'est petit, indépendant, et ne devient pas faux quand la
+synchronisation arrivera :
+
+- **Une restauration, un Ctrl+Z et « charger la version du disque » reprennent le contenu, jamais
+  l'identité** — `docId` et `collab` du planning ouvert (`withLiveIdentity`, `history.ts` ;
+  `underLiveIdentity`, `store.ts`). Pourquoi : chez Bento, annuler après « arrêter le partage » le
+  rétablissait, annuler après « renouveler les clés » ramenait les clés révoquées, et une entrée
+  d'historique déposée sous `file://` pouvait déplacer le fichier vers un salon de son choix (#605,
+  #611). Aucun effet visible aujourd'hui : rien ne remplit `collab`. `history.restore` et `.take`
+  prennent donc le planning ouvert en second argument.
+- **L'historique n'écrit plus `collab` dans IndexedDB et son hachage de contenu l'ignore** — le
+  point qu'on avait laissé ouvert le 2026-12-01. `collab` porte les clés du salon, IndexedDB est
+  partagé par tous les fichiers locaux sous `file://`, et `collab.sync` change à chaque
+  enregistrement : sans cela le bandeau de récupération s'offrirait à tort. Les entrées déjà
+  écrites ne changent pas de hachage (elles n'ont pas de `collab`).
+- **Deux corrections du moteur de présence reprises** (Bento #534, #608), additives sur le fil :
+  une présence qui survit à un onglet en arrière-plan (TTL 75 s, battement au changement de
+  visibilité, champ `away`) ; un *fork* hors ligne qui renvoie son instantané aux pairs arrivés
+  ensuite.
+
+**Ce qu'on n'a PAS fait, exprès** : la forme du document, l'annulation, l'adaptateur, le verrou
+lecteur, l'`allowlist` par classe de champ, `heal`. Chacune dépend d'une décision que la revue
+pose et que Julien doit prendre. Écrire un adaptateur « qui marche » avant, c'est mutater les
+instantanés du magasin (point 1 de la revue) et le découvrir en production.

@@ -171,6 +171,10 @@ export interface PresenceInfo {
   pub?: string
   /** capability of this copy, derived locally from its collab material */
   role?: 'owner' | 'editor' | 'viewer'
+  /** the tab is backgrounded (document.hidden) — the UI can dim the avatar
+   *  instead of treating a throttled beat as a departure. Presence only; never
+   *  in the document. Absent = present/unknown. */
+  away?: boolean
 }
 
 export interface Peer extends PresenceInfo {
@@ -261,7 +265,16 @@ function tabActor(): string {
 
 const DIFF_DEBOUNCE_MS = 90
 const HEARTBEAT_MS = 5000
-const PEER_TTL_MS = 13000
+// The TTL must clear the worst LEGITIMATE beat interval, not a multiple of the
+// ideal one. A browser throttles a backgrounded tab's timers hard — Chrome to
+// about once a MINUTE after a few minutes hidden, Safari sooner — so a
+// collaborator whose tab is in the background still beats, just every ~60 s. At
+// 13 s (2.6× the 5 s ideal) the sweep dropped them between throttled beats and
+// the next beat re-added them: everyone saw that person leave and rejoin once a
+// minute. 75 s clears the 60 s throttle with margin. A real departure is still
+// gone within 75 s (and instantly on `bye`); backgrounded peers also send
+// `away` so the UI can dim rather than wait.
+const PEER_TTL_MS = 75000
 
 export class SyncSession {
   readonly actor: string
@@ -294,12 +307,31 @@ export class SyncSession {
     store.on('doc', () => this.onLocalChange())
     for (const ev of host.presenceEvents) store.on(ev, () => this.pushPresence())
     window.addEventListener('beforeunload', () => this.broadcast({ t: 'bye', a: this.actor }))
+    // A backgrounded tab's heartbeat is throttled to ~once a minute, so beat the
+    // instant it changes visibility: on return the peer refreshes before the TTL
+    // could sweep it, and on leaving it carries `away` so peers dim promptly.
+    // visibilitychange fires unthrottled in both directions.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => this.pushPresence())
+    }
   }
 
   // --- lifecycle -----------------------------------------------------------
 
   /** a restored offline fork still owes the room its snapshot */
   private forkPending = false
+
+  /**
+   * This replica carries offline-fork contributions that live only in its doc
+   * VALUES + restored registers, never as replayable log ops. `forkPending`
+   * drives the ONE broadcast at our own hello and is cleared once the relay has
+   * our server snapshot; this stays set for the session, because a peer that
+   * joins LATER still can't learn those contributions from the log. Online late
+   * joiners recover from the relay's server snapshot, but a same-machine tab
+   * joins over BroadcastChannel, which has no replay — so we re-snap each new
+   * peer while this holds (see onFrame 'hello').
+   */
+  private carriesForkState = false
 
   /** the loaded doc arrived carrying collab creds (was saved/shared) */
   private bornWithCollab = false
@@ -340,6 +372,7 @@ export class SyncSession {
       // merge the fork BOTH ways (see docs/collab-design.md)
       this.state = this.host.engine.fromJSON(this.actor, JSON.parse(JSON.stringify(saved)))
       this.forkPending = true
+      this.carriesForkState = true
     } else {
       // no saved state, or state from the pre-composite-key era (v1) — that
       // scheme collapsed same-id-on-many-slides, so it is discarded and the
@@ -551,6 +584,7 @@ export class SyncSession {
     console.error('[picasso-sync] diff failed; recovering via snapshot', err)
     this.shadow = JSON.stringify(this.store.doc)
     this.forkPending = true
+    this.carriesForkState = true
     try {
       // inlined rather than this.snapshot() — that calls flush(), and flush()
       // is our caller
@@ -574,6 +608,7 @@ export class SyncSession {
     if (f.a === this.actor) return
     switch (f.t) {
       case 'hello': {
+        const newcomer = !this.peersMap.has(f.a)
         this.touchPeer(f.a, f.p)
         // answer so the newcomer learns us + catch them up from our log,
         // AND tell them our vv so ops they minted before connecting (which
@@ -582,6 +617,16 @@ export class SyncSession {
         this.send({ t: 'need', a: this.actor, vv: this.state.vv })
         const missing = this.state.missingFor(this.log, f.vv)
         if (missing.length) this.send({ t: 'ops', a: this.actor, ops: missing })
+        // A fork's offline contributions aren't in the log — the log catch-up
+        // above can't convey them. We snapshot them ONCE at our own hello, which
+        // a peer that joins LATER misses; re-send to each genuinely new peer so
+        // a same-machine tab opened later (BroadcastChannel has no replay) still
+        // merges our fork. Online peers also get it from the relay snapshot; the
+        // merge is idempotent, so a duplicate is harmless.
+        if (newcomer && this.carriesForkState) {
+          const s = this.snapshot()
+          this.send({ t: 'snap', a: this.actor, doc: s.doc, state: s.state })
+        }
         break
       }
       case 'ops':
@@ -681,6 +726,7 @@ export class SyncSession {
       ...(this.editingEl ? { editing: this.editingEl } : {}),
       ...(pub ? { pub } : {}),
       ...(role ? { role } : {}),
+      ...(typeof document !== 'undefined' && document.hidden ? { away: true } : {}),
     }
   }
 
@@ -784,7 +830,15 @@ export class SyncSession {
     const view = this.host.captureView?.()
     try {
       const res = this.state.mergeSnapshot(this.store.doc, rdoc, rstate)
-      if (res.changed) this.afterRemoteChange(true, view)
+      if (res.changed) {
+        this.afterRemoteChange(true, view)
+        // We absorbed register-only state a snapshot carried — it isn't in our
+        // log, so a peer that joins later can't learn it from our catch-up. Carry
+        // it onward: re-snap new peers too (bounded once-per-peer, see 'hello').
+        // This is what converges a 3-tab offline chain (A forks, B merges A, C
+        // joins asking B) over replay-less BroadcastChannel.
+        this.carriesForkState = true
+      }
     } finally {
       this.applying = false
     }

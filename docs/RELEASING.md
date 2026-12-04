@@ -25,6 +25,13 @@ deliver  téléchargé comme un NOUVEAU fichier — l'original sur disque reste
          le filet de secours
 ```
 
+> **Où mettre la clé de Picasso** (2026-12-01). Le noyau lit désormais
+> `appConfig().publicKeyJwk` avant la clé embarquée (`kernel/src/update.ts`,
+> `verifySigned`). Le jour où la paire existe, la clé publique se pose dans
+> l'appel à `configureApp()` de `picasso/src/main.ts` — sans toucher au noyau —
+> et `syncHost` s'y règle de la même façon. Tant que ce n'est pas fait, un
+> fichier distribué accepterait un manifeste signé par **Bento**.
+
 ## Ce qu'il faut reconstruire, dans l'ordre
 
 1. **Génération de clé** (`scripts/keygen.mjs` chez Bento — ~40 lignes,

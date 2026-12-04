@@ -23,10 +23,10 @@ import type { KernelDoc } from './doc.ts'
 import { appConfig } from './app.ts'
 import {
   serializeDocInto, serializeAuto, suggestedFileName, downloadFile, openedFileName, fileBase,
-  hasFileHandle, writeUpdatedFile, writeUpdatedFileAs, writeBackupBeside, hostCan,
+  hasFileHandle, writeUpdatedFile, writeUpdatedFileAs, writeBackupBeside, hostCan, checkFileOnDisk,
 } from './save.ts'
 import { lsDel, lsGet, lsSet } from './storage.ts'
-import { netFetch } from './net.ts'
+import { netFetch, sharedStorageOrigin } from './net.ts'
 
 declare const __APP_VERSION__: string
 
@@ -134,7 +134,9 @@ export async function verifySigned(raw: string, what = 'signed file'): Promise<u
     throw new Error(`the ${what} is malformed`)
 
   const key = await crypto.subtle.importKey(
-    'jwk', PUBLIC_KEY_JWK as JsonWebKey,
+    // Picasso's own key, once it exists, comes from configureApp(); the
+    // embedded key is the default (and still Bento's: docs/RELEASING.md).
+    'jwk', (appConfig().publicKeyJwk ?? PUBLIC_KEY_JWK) as JsonWebKey,
     { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'],
   )
   const ok = await crypto.subtle.verify(
@@ -205,7 +207,14 @@ async function verifyManifest(raw: string): Promise<ReleaseInfo> {
 
 /** Ask the release origin for the latest version. */
 export async function checkForUpdates(manifestUrl?: string): Promise<UpdateCheck> {
-  const url = manifestUrl ?? lsGet('picasso-update-url') ?? updateManifestUrl()
+  // The localStorage dev override is honoured only from a real, isolated origin.
+  // On file:// (and opaque origins) storage is shared with every other local
+  // document, so a malicious file could plant an override that steers this
+  // picasso's update check at a hostile server (the signature still blocks a
+  // forged update; this stops the downgrade / denial / steer). Dev works from
+  // localhost or a real origin.
+  const devOverride = sharedStorageOrigin() ? null : lsGet('picasso-update-url')
+  const url = manifestUrl ?? devOverride ?? updateManifestUrl()
   try {
     const res = await netFetch(url, { cache: 'no-store' })
     if (!res.ok) throw new Error(`release server answered ${res.status}`)
@@ -332,6 +341,11 @@ export async function applyUpdateInPlace(
   // destination, and may well choose a new file — the original survives on its
   // own, and an unasked-for download on top of that is noise.
   const silent = hasFileHandle() || hostCan('write')
+  // A file another program changed since we last read or wrote it is not
+  // overwritten (save.ts, « outside edits »). Ask BEFORE the backup: a rollback
+  // copy of our version beside a refused update would only mislead. Throws
+  // FileChangedOnDiskError for the caller to surface.
+  if (hasFileHandle()) await checkFileOnDisk()
   const backup = silent
     ? await writeBackupBeside(await serializeAuto(doc), `${base}.v${APP_VERSION}-backup.picasso.html`)
     : 'none'

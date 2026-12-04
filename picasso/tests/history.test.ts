@@ -113,7 +113,7 @@ test('work left unsaved when the page dies is offered back at the next opening',
 
   const second = b.session()
   const entry = offeredEntry(await second.open(onDisk))
-  assert.equal(second.restore(entry).activities[0].label, 'Montage des tentes')
+  assert.equal(second.restore(entry, onDisk).activities[0].label, 'Montage des tentes')
 })
 
 test('a file saved before closing is not offered anything at the next opening', async () => {
@@ -249,7 +249,7 @@ test('restoring continues the same entry instead of starting another', async () 
   await first.idle()
 
   const second = b.session()
-  const restored = second.restore(offeredEntry(await second.open(onDisk)))
+  const restored = second.restore(offeredEntry(await second.open(onDisk)), onDisk)
   second.changed(edited(restored, 'Randonnée'), true)
   b.advance(3_000)
   await second.idle()
@@ -436,7 +436,7 @@ test('taking an old version back never rewrites that version', async () => {
   const oldLabel = JSON.parse(old.json).activities[0].label
 
   // the reader restores the version that is already the newest, then edits on
-  const taken = history.take(old)
+  const taken = history.take(old, file())
   history.changed(taken, true)
   b.advance(3_000)
   await history.idle()
@@ -493,4 +493,41 @@ test('restoring into the store is one undoable step, and leaves the planning uns
   store.undo()
   assert.equal(store.doc.activities.length, 0)
   assert.equal(store.dirty, false)
+})
+
+// What an entry holds is the camp's content; who the document IS — its room, its
+// keys — is the live planning's, always.
+test('an entry never keeps a room or its keys, and a restore never brings one back', async () => {
+  const b = browser()
+  const onDisk = { ...file(), collab: { room: 'wss://relais.example/d/abc', key: 'cle-de-lecture', on: true } } as PlanningDoc
+  const first = b.session()
+  await first.open(onDisk)
+  first.changed(edited(onDisk, 'Veillée'), true)
+  b.advance(3_000)
+  await first.idle()
+
+  const [entry] = await first.list()
+  assert.ok(!entry.json.includes('cle-de-lecture'), 'the read key is not written to a store every local file shares')
+  assert.ok(!('collab' in JSON.parse(entry.json)))
+
+  // the room was rotated since: the restored work is under the NEW room
+  const rotated = { ...onDisk, collab: { room: 'wss://relais.example/d/nouvelle', key: 'autre-cle', on: true } } as PlanningDoc
+  const back = first.take(entry, rotated)
+  assert.deepEqual(back.collab, rotated.collab)
+  assert.equal(back.activities[0].label, 'Veillée')
+  // and a planning with no room does not acquire one from an entry
+  assert.equal('collab' in first.take(entry, file()), false)
+})
+
+test('a file whose room state moved at every save is still the same file to the history', async () => {
+  const b = browser()
+  const one = { ...file(), collab: { room: 'r', sync: { v: 1 } } } as PlanningDoc
+  const two = { ...file(), collab: { room: 'r', sync: { v: 2 } } } as PlanningDoc
+  const first = b.session()
+  await first.open(one)
+  first.changed(edited(one, 'Veillée'), true)
+  b.advance(3_000)
+  await first.idle()
+  const second = b.session()
+  assert.equal((await second.open(two))?.kind, 'offer', 'work started from this file is still offered')
 })

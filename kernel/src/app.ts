@@ -24,6 +24,17 @@ export interface AppConfig {
   appName: string
   /** Release manifest URL. Dev override: localStorage 'picasso-update-url'. */
   manifestUrl: string
+  /** Release-signing PUBLIC key (P-256 JWK) that manifests are verified
+   *  against. Optional: absent, the kernel uses the key embedded in update.ts
+   *  (still Bento's — see docs/RELEASING.md). Set it the day Picasso has its
+   *  own keypair, so a shipped file never accepts a manifest signed by
+   *  another publisher. Backported from Bento (#423). */
+  publicKeyJwk?: { kty: 'EC'; crv: 'P-256'; x: string; y: string }
+  /** Default relay host for collaboration (wss://…). Optional: absent, the
+   *  kernel uses DEFAULT_SYNC_HOST in sync/online.ts. The localStorage
+   *  'picasso-sync-url' dev override, honoured only from a real origin, wins
+   *  over both. */
+  syncHost?: string
 }
 
 let config: AppConfig | null = null

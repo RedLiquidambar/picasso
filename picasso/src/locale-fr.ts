@@ -220,6 +220,13 @@ export const FR: Record<string, string> = {
   'Copy sent to your downloads': 'Copie envoyée dans vos téléchargements',
   'Save cancelled — nothing was written': 'Enregistrement annulé — rien n’a été écrit',
   'Could not save: {error}': 'Impossible d’enregistrer : {error}',
+  'Not saved — the file was changed on disk by another program': 'Non enregistré — le fichier a été modifié sur le disque par un autre programme',
+  'The file changed on disk': 'Le fichier a changé sur le disque',
+  '“{name}” was changed by another program since you opened it or last saved it. Nothing was written. Load the version on disk, or keep yours and replace it?': '« {name} » a été modifié par un autre programme depuis que vous l’avez ouvert ou enregistré. Rien n’a été écrit. Charger la version du disque, ou garder la vôtre et la remplacer ?',
+  'Load the version on disk': 'Charger la version du disque',
+  'Keep mine and replace': 'Garder la mienne et remplacer',
+  'The version on disk is loaded — Ctrl+Z gets yours back': 'La version du disque est chargée — Ctrl+Z rend la vôtre',
+  'The version on disk cannot be loaded: {error}': 'La version du disque ne peut pas être chargée : {error}',
 
   'This picasso cannot be opened': 'Ce picasso ne peut pas être ouvert',
   'The file was edited by hand, or written by another program. Nothing on disk has been changed.':

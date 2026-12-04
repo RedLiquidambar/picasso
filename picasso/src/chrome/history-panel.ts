@@ -73,7 +73,7 @@ export function createHistoryPanel(deps: HistoryPanelDeps): HistoryPanel {
       restore.addEventListener('click', () => {
         // a version comes back as new, unsaved work, one step Ctrl+Z takes
         // back — in edit mode, as the banner's Restore does
-        store.restoreDoc(history.take(version))
+        store.restoreDoc(history.take(version, store.doc))
         store.setMode('edit')
         deps.modeChanged()
       })
@@ -151,7 +151,7 @@ export function createHistoryPanel(deps: HistoryPanelDeps): HistoryPanel {
     dialog.append(actions)
     const close = (): void => { dialog.close(); deps.lockMode(false); offered = null }
     restore.addEventListener('click', () => {
-      const recovered = history.restore(found)
+      const recovered = history.restore(found, store.doc)
       close()
       // Restoring is an edit: the recovered work lands unsaved, as one step
       // Ctrl+Z takes back, in edit mode whatever the file opened in.
