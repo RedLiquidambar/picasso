@@ -268,6 +268,8 @@ export const FR: Record<string, string> = {
   // two cases it is being asked in, then one label and one consequence per
   // branch. `**…**` in a description is shown in bold: the translator decides
   // which word carries the weight.
+  'Answer the question about the recovered work first — restore it, or discard it.':
+    'Répondez d’abord à la question sur le travail retrouvé — le restaurer, ou l’abandonner.',
   'Has this planning already been edited here?': 'Ce planning a-t-il déjà été modifié ici ?',
   'This file has never been edited on this computer.': 'Ce fichier n’a jamais été modifié sur cet ordinateur.',
   'This file has not been edited here for a week.': 'Ce fichier n’a pas été modifié ici depuis une semaine.',

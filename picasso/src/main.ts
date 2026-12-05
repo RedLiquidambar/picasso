@@ -2520,7 +2520,16 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
    * before an explicit save.
    */
   function requestEdit(): void {
-    if (store.mode === 'edit' || historyUi.offered()) return
+    if (store.mode === 'edit') return
+    // A recovery offer is standing (the history found work this file does not
+    // carry). Édition waits for that answer — but it used to wait SILENTLY:
+    // the slider moved back and nothing happened and nothing was said, which
+    // reads as a broken control rather than as a question awaiting an answer.
+    // Found during the browser pass of 2026-12-05, blocking the gate itself.
+    if (historyUi.offered()) {
+      messages.say({ key: 'Answer the question about the recovered work first — restore it, or discard it.', persistent: false })
+      return
+    }
     if (!needsGate(modeMemory, docId, Date.now())) { startEditing(); return }
     const dialog = newDialog('picasso-gate-dialog')
     dialog.append(el('h2', 'picasso-dialog-title', t('Has this planning already been edited here?')))
