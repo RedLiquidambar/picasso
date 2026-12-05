@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 
-import { GATE_DAYS, copyTitle, editedKey, gateOutcome, gateReason, lastEdited, needsGate, rememberEdit } from '../src/gate.ts'
+import { GATE_DAYS, GATE_WEEKS, copyTitle, editedKey, gateOutcome, gateReason, lastEdited, needsGate, rememberEdit } from '../src/gate.ts'
 import type { GateAnswer } from '../src/gate.ts'
 import { createHistory } from '../src/history.ts'
 import type { HistoryClock, HistoryEntry, HistoryStorage } from '../src/history.ts'
@@ -101,28 +101,27 @@ test('only the copy arms the next save, and only the copy remembers nothing', ()
   assert.equal(gateOutcome('copy').reidentify, false)
 })
 
-test('the subtitle says which of the two cases this is, in a unit worth saying', () => {
+test('the first line says which of the two cases this is, and nothing else', () => {
+  // The age it used to carry is gone on purpose (Julien, 2026-12-05): the
+  // line says the THRESHOLD, which is the fact that explains the question.
   const m = memory()
-  assert.deepEqual(gateReason(m, 'camp-ete', NOW), { kind: 'never' })
-  const reason = (ago: number) => {
+  assert.deepEqual(gateReason(m, 'camp-ete'), { kind: 'never' })
+  for (const ago of [21, 40, 243, 700]) {
     rememberEdit(m, 'camp-ete', NOW - ago * DAY)
-    return gateReason(m, 'camp-ete', NOW)
+    assert.deepEqual(gateReason(m, 'camp-ete'), { kind: 'stale' }, `${ago} days ago`)
   }
-  // the question never asks under three weeks, so that is the smallest answer
-  assert.deepEqual(reason(21), { kind: 'stale', unit: 'week', count: 3 })
-  assert.deepEqual(reason(40), { kind: 'stale', unit: 'week', count: 6 })
-  assert.deepEqual(reason(55), { kind: 'stale', unit: 'week', count: 8 })
-  assert.deepEqual(reason(56), { kind: 'stale', unit: 'month', count: 2 })
-  assert.deepEqual(reason(243), { kind: 'stale', unit: 'month', count: 8 })
-  assert.deepEqual(reason(364), { kind: 'stale', unit: 'month', count: 12 })
-  assert.deepEqual(reason(365), { kind: 'stale', unit: 'year', count: 1 })
-  assert.deepEqual(reason(700), { kind: 'stale', unit: 'year', count: 2 })
+})
+
+test('the threshold the sentence names is the threshold the rule applies', () => {
+  // the words cannot drift from the rule: one is derived from the other
+  assert.equal(GATE_WEEKS, GATE_DAYS / 7)
+  assert.equal(GATE_WEEKS, 3)
 })
 
 test('a stored value that is not a time reads as never edited here, not as an age', () => {
   const m = memory()
   m.seen.set(editedKey('camp-ete'), 'edit')
-  assert.deepEqual(gateReason(m, 'camp-ete', NOW), { kind: 'never' })
+  assert.deepEqual(gateReason(m, 'camp-ete'), { kind: 'never' })
 })
 
 /** Last year's camp as a shared file holds it: a planning, with a room and
@@ -221,21 +220,34 @@ test('re-identifying a file leaves the old timeline alone and opens an empty one
 })
 
 test('the wording that is the mitigation says what it costs, in both languages', () => {
-  // The destructive consequence is in the description of the button that
-  // causes it, and the word it turns on is emphasised — `**…**`, which the
-  // dialog shows in bold. A translation that drops it drops the mitigation,
-  // which is the one thing here worth a test (notes 406).
+  // The destructive consequence followed its branch: it is now the warning of
+  // the dialog that NAMES the new planning, which is where that decision is
+  // confirmed (amended 2026-12-05). The emphasised word is what the dialog
+  // shows in bold, and a translation that drops it drops the mitigation —
+  // the one thing here worth a test (notes 406).
   const warning = 'This file becomes a planning of its own, from what it holds now. When you save, you will **replace** this file.'
   assert.equal(warning.split('**')[1], 'replace')
   assert.equal(FR[warning], 'Ce fichier devient un planning distinct, à partir du contenu actuel. En enregistrant, vous **remplacerez** ce fichier.')
   assert.equal(FR[warning].split('**')[1], 'remplacerez')
-  // the two safe branches say what they protect: the history, and the file
-  assert.match(FR['Edit the planning as it is, keeping its history.'], /historique/)
-  assert.match(FR['Keep this file as it is and work in a new file, which you will choose when you save.'], /intact/)
-  // and every label of the question is in French
+  // The note under the three answers says why the question exists at all, in
+  // terms of the two things an identity carries.
+  const note = FR['Picasso knows a planning by an invisible identity: its history is kept under it, and editing together will use it. Two files sharing one identity share one history — so if you duplicated this file to start a new camp, say so here.']
+  assert.match(note, /historique/)
+  assert.match(note, /plusieurs/)
+  assert.match(note, /dupliqué/)
+  // and every line of the question is in French, placeholder kept
   for (const key of [
-    'Has this planning already been edited here?', 'This file has never been edited on this computer.',
-    'This file has not been edited here for {count} months.', 'Continue this planning',
-    'This is a new planning', 'Make a copy of it', 'Title of the new planning',
-  ]) assert.ok(FR[key] !== undefined && FR[key] !== '', key)
+    'This file has never been edited on this computer.',
+    'This file has not been edited on this computer for more than {weeks} weeks.',
+    'Keep this planning as it is and work on a copy',
+    'This planning is already a new copy of another planning',
+    'This is not a new planning, I want to edit it',
+    'This is a new planning. Would you like to change its name?',
+    'Title of the new planning', 'Name the copy', 'Title of the copy',
+  ]) {
+    assert.ok(FR[key] !== undefined && FR[key] !== '', key)
+    for (const placeholder of key.match(/\{\w+\}/g) ?? []) {
+      assert.ok(FR[key]!.includes(placeholder), `${key} lost ${placeholder}`)
+    }
+  }
 })

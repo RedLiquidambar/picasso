@@ -353,53 +353,77 @@ body {
   gap: var(--sp-2);
 }
 
-/* The gate in front of Édition: « ce planning a-t-il déjà été modifié ici ? »
-   One block per way out — the button that takes it, and under it, in smaller
-   type, what taking it does. The consequence sits with the decision rather
-   than in a paragraph over a row of buttons, which is the whole mitigation of
-   the branch that replaces the file (ticket 05, notes 406). */
-.picasso-gate-dialog { max-width: 30rem; }
+/* Every modal dims what is behind it. A dialog that asks what a file IS must
+   read as the only thing on screen; the board showing through at full contrast
+   made all of them look like floating panels (Julien, 2026-12-05). */
+.picasso-dialog::backdrop { background: rgb(0 0 0 / 0.5); }
 
-.picasso-gate-choice { margin-bottom: 0.75rem; }
+/* The gate in front of Édition: the state of this file, then three answers in
+   the first person, then what an identity is for. The three are plain stacked
+   buttons with nothing between them — a description under each one turned a
+   question with three answers into three blocks of prose (ticket 05, amended
+   after the browser pass of 2026-12-05). */
+.picasso-gate-dialog { max-width: 32rem; }
 
-/* specific enough to beat `.picasso-dialog button`, which this is one of */
+.picasso-gate-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.7rem 0;
+}
+
+/* Specific enough to beat `.picasso-dialog button`, which this is one of —
+   and deliberately NOT that quiet outline: these three are the dialog's whole
+   content, and they must read as pressable, not as rows of text. */
 .picasso-dialog button.picasso-gate-take {
   display: block;
   width: 100%;
   font-size: var(--fs-md);
   font-weight: 600;
   text-align: left;
+  padding: 0.5rem 0.7rem;
+  background: var(--chrome);
+  border: 1px solid var(--day-edge);
+  border-radius: 7px;
 }
 
-.picasso-gate-why {
-  margin: 0.25rem 0 0;
+.picasso-dialog button.picasso-gate-take:hover { background: var(--box-plain); }
+.picasso-dialog button.picasso-gate-take:focus-visible {
+  outline: 2px solid var(--selected);
+  outline-offset: 2px;
+}
+
+/* Why the question exists, and what it costs: smaller, quieter, under the
+   answers. The bold run is the one word that says what saving will do. */
+.picasso-gate-note {
+  margin: 0 0 0.7rem;
   font-size: var(--fs-sm);
   color: var(--muted);
 }
 
-/* what the leader will have done by saving, in the one word that says it */
-.picasso-gate-why strong { color: var(--alarm); }
+.picasso-gate-note strong { color: var(--alarm); }
 
-.picasso-gate-name {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  margin-top: 0.4rem;
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
+/* A field must not be mistakable for a button: inset, light, full width. */
+.picasso-dialog label { display: block; font-size: var(--fs-sm); color: var(--muted); }
 
-.picasso-gate-name input {
+.picasso-dialog input.picasso-field-input {
+  display: block;
+  width: 100%;
+  margin: 0.25rem 0 0.8rem;
   font: inherit;
   font-size: var(--fs-md);
   color: var(--fg);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 0.3rem 0.5rem;
+  padding: 0.35rem 0.5rem;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
 }
 
-.picasso-gate-name input:focus { outline: 2px solid var(--selected); outline-offset: 1px; }
+.picasso-dialog input.picasso-field-input:focus {
+  outline: 2px solid var(--selected);
+  outline-offset: 1px;
+}
 
 .picasso-error .picasso-title {
   color: var(--alarm);

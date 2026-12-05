@@ -107,30 +107,27 @@ export function gateOutcome(answer: GateAnswer): GateOutcome {
 
 /** Why the gate is asking — the dialog's subtitle, which says which of the
  *  two cases this is. One dialog serves both (notes 405). */
+/**
+ * Which of the two cases the gate is in — the only thing its first line says.
+ *
+ * It used to carry an age in a unit worth saying (« depuis huit mois »), which
+ * read well and asked the reader to do arithmetic to find out whether it was a
+ * long time. Julien's own reading, on seeing it (2026-12-05): the line should
+ * say the THRESHOLD, because that is the fact that explains why a question is
+ * being asked at all. So the age is gone and nothing computes a duration.
+ */
 export type GateReason =
   /** Never edited on this computer: an unknown file, or someone else's. */
   | { kind: 'never' }
-  /** Edited here, but long ago — `count` of `unit`, rounded to what a leader
-   *  would say. « depuis huit mois » is the fact; « depuis 243 jours » is a
-   *  measurement, and nobody reads it as « last year's camp ». */
-  | { kind: 'stale'; unit: 'week' | 'month' | 'year'; count: number }
-
-/** How long ago, in a unit worth saying. Weeks up to two months, then
- *  months up to a year, then years: the question only ever asks past three
- *  weeks, so the smallest answer it can give is « three weeks ». */
-function since(elapsed: number): { unit: 'week' | 'month' | 'year'; count: number } {
-  const days = Math.max(0, elapsed) / DAY_MS
-  if (days < 56) return { unit: 'week', count: Math.max(1, Math.round(days / 7)) }
-  // the mean month and the mean year: a calendar is not needed to say « eight
-  // months », and rounding to it is honest in a way that 30-day months are not
-  if (days < 365) return { unit: 'month', count: Math.round(days / 30.44) }
-  return { unit: 'year', count: Math.max(1, Math.round(days / 365.25)) }
-}
+  /** Edited here, but longer ago than `GATE_DAYS`. */
+  | { kind: 'stale' }
 
 /** What the gate's subtitle says about `docId`. Read after `needsGate` said
  *  yes; anything it is given outside that is still answered honestly. */
-export function gateReason(memory: ModeMemory, docId: string, now: number): GateReason {
-  const at = lastEdited(memory, docId)
-  if (at === null) return { kind: 'never' }
-  return { kind: 'stale', ...since(now - at) }
+export function gateReason(memory: ModeMemory, docId: string): GateReason {
+  return lastEdited(memory, docId) === null ? { kind: 'never' } : { kind: 'stale' }
 }
+
+/** The threshold as a number of weeks, for the sentence that says it: the
+ *  words cannot drift from the rule they describe. */
+export const GATE_WEEKS = GATE_DAYS / 7

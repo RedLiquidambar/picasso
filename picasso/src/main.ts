@@ -23,14 +23,14 @@ import { createHelp } from './chrome/help.ts'
 import { createUpdater } from './chrome/update.ts'
 import { createMessages } from './chrome/messages.ts'
 import { createNewPlanning } from './chrome/new-planning.ts'
-import { boardNotices, diskChangedMessage, printReadout, saveFailure, saveMessage } from './messages.ts'
+import { boardNotices, diskChangedMessage, noSavePickerMessage, printReadout, saveFailure, saveMessage } from './messages.ts'
 import type { Message } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
 import type { ListHost } from './chrome/list-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
-import { copyTitle, gateOutcome, gateReason, needsGate, rememberEdit } from './gate.ts'
+import { GATE_WEEKS, copyTitle, gateOutcome, gateReason, needsGate, rememberEdit } from './gate.ts'
 import type { GateAnswer, GateOutcome, GateReason } from './gate.ts'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, clampZoom, openingZoom, rememberZoom } from './zoom.ts'
 import { canWriteInPlace, savePlanning } from './save.ts'
@@ -2461,44 +2461,51 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     // an armed copy has no identity yet: stamping the ORIGINAL's would exempt
     // it from the gate the next time it is opened, whatever became of the copy
     if (outcome.remember) rememberEdit(modeMemory, docId, Date.now())
+    // A browser with no save picker can only ever hand a file to the downloads
+    // folder — including every save of this planning from here on. That is
+    // worth knowing BEFORE an afternoon's work and not only at the moment a
+    // planning is created, so it is said on the way into Édition (Julien,
+    // 2026-12-05), once per session.
+    if (!canWriteInPlace() && !browserToldOnce) {
+      browserToldOnce = true
+      messages.say(noSavePickerMessage())
+    }
   }
 
   /** The gate's subtitle: which of the two cases this question is being asked
    *  in — a file this computer has never edited, or one it has not edited for
    *  a long time, said in a unit a leader would use (notes 405). */
   function gateSubtitle(reason: GateReason): string {
-    if (reason.kind === 'never') return t('This file has never been edited on this computer.')
-    const { unit, count } = reason
-    if (count === 1) {
-      return unit === 'week' ? t('This file has not been edited here for a week.')
-        : unit === 'month' ? t('This file has not been edited here for a month.')
-          : t('This file has not been edited here for a year.')
-    }
-    return unit === 'week' ? t('This file has not been edited here for {count} weeks.', { count })
-      : unit === 'month' ? t('This file has not been edited here for {count} months.', { count })
-        : t('This file has not been edited here for {count} years.', { count })
+    return reason.kind === 'never'
+      ? t('This file has never been edited on this computer.')
+      // the threshold, not an age: it is the fact that explains the question
+      : t('This file has not been edited on this computer for more than {weeks} weeks.', { weeks: GATE_WEEKS })
   }
 
-  /** One way out of the gate: the button that takes it, and under it, in
-   *  smaller type, what it does. The consequence belongs to the button that
-   *  causes it rather than to a paragraph over a row of buttons — which is
-   *  this slice's accepted risk and its whole mitigation (notes 406). A
-   *  `**bold**` run in the description is honoured, so that the sentence is
-   *  one catalogue key and the translator decides which word carries the
-   *  weight. */
-  function gateChoice(label: string, why: string, take: () => void): { node: HTMLElement; button: HTMLButtonElement } {
-    const node = el('div', 'picasso-gate-choice')
+  /** One way out of the gate: a button that says, in the first person, what
+   *  the leader is telling the app. No description under it — the three
+   *  sentences ARE the explanation, and a paragraph under each one made three
+   *  blocks of prose out of a question with three answers (Julien, after the
+   *  browser pass of 2026-12-05). What they mean for the history and for
+   *  editing together is said once, under all three. */
+  function gateChoice(label: string, take: () => void): HTMLButtonElement {
     const button = document.createElement('button')
+    button.type = 'button'
     button.className = 'picasso-gate-take'
     button.textContent = label
     button.addEventListener('click', take)
-    const text = el('p', 'picasso-gate-why')
-    why.split('**').forEach((run, index) => {
+    return button
+  }
+
+  /** A sentence with one `**bold**` run honoured, so the sentence stays one
+   *  catalogue key and the translator decides which word carries the weight. */
+  function emphasised(className: string, sentence: string): HTMLElement {
+    const text = el('p', className)
+    sentence.split('**').forEach((run, index) => {
       if (run === '') return
       text.append(index % 2 === 0 ? document.createTextNode(run) : el('strong', '', run))
     })
-    node.append(button, text)
-    return { node, button }
+    return text
   }
 
   /**
@@ -2532,53 +2539,46 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     }
     if (!needsGate(modeMemory, docId, Date.now())) { startEditing(); return }
     const dialog = newDialog('picasso-gate-dialog')
-    dialog.append(el('h2', 'picasso-dialog-title', t('Has this planning already been edited here?')))
-    dialog.append(el('p', 'picasso-dialog-text', gateSubtitle(gateReason(modeMemory, docId, Date.now()))))
-    const name = document.createElement('input')
-    name.type = 'text'
-    name.autocomplete = 'off'
-    name.value = copyTitle(store.doc.title, t('(copy)'))
-    const answer = (given: GateAnswer): void => { dialog.close(); answerGate(given, name.value) }
-    const keep = gateChoice(t('Continue this planning'),
-      t('Edit the planning as it is, keeping its history.'),
-      () => { answer('continue') })
-    const fresh = gateChoice(t('This is a new planning'),
-      t('This file becomes a planning of its own, from what it holds now. When you save, you will **replace** this file.'),
-      () => { answer('new-planning') })
-    const label = el('label', 'picasso-gate-name', t('Title of the new planning'))
-    label.append(name)
-    fresh.node.append(label)
-    // Enter in the field takes the branch the field belongs to: it is that
-    // branch's second half, not a form of its own
-    name.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter') return
-      event.preventDefault()
-      answer('new-planning')
-    })
-    const aside = gateChoice(t('Make a copy of it'),
-      t('Keep this file as it is and work in a new file, which you will choose when you save.'),
-      () => { answer('copy') })
+    // The first line is the STATE this file is in, not a question: it is why
+    // anything is being asked. The question itself is in the three buttons,
+    // each phrased as what the leader is telling the app.
+    dialog.append(el('h2', 'picasso-dialog-title', gateSubtitle(gateReason(modeMemory, docId))))
+    const answer = (given: GateAnswer): void => { dialog.close(); answerGate(given) }
+    const choices = el('div', 'picasso-gate-choices')
+    choices.append(
+      gateChoice(t('Keep this planning as it is and work on a copy'), () => { answer('copy') }),
+      gateChoice(t('This planning is already a new copy of another planning'), () => { answer('new-planning') }),
+      gateChoice(t('This is not a new planning, I want to edit it'), () => { answer('continue') }),
+    )
+    // Said once, under all three: what an identity is for. Without it the
+    // middle answer is a riddle — nobody can tell the app what it has never
+    // been told matters (Julien, 2026-12-05).
+    const note = el('p', 'picasso-gate-note', t(
+      'Picasso knows a planning by an invisible identity: its history is kept under it, and editing together will use it. Two files sharing one identity share one history — so if you duplicated this file to start a new camp, say so here.'))
     const stay = document.createElement('button')
+    stay.type = 'button'
     stay.textContent = t('Cancel')
     stay.addEventListener('click', () => { answer('cancel') })
     const actions = el('div', 'picasso-dialog-actions')
     actions.append(stay)
-    dialog.append(keep.node, fresh.node, aside.node, actions)
+    dialog.append(choices, note, actions)
     showDialog(dialog)
-    // the safe branch has the keyboard: a return pressed out of habit
-    // continues the planning and replaces nothing
-    keep.button.focus()
+    // The common answer has the keyboard, and it is a safe one: a return
+    // pressed out of habit edits this planning and replaces nothing.
+    ;(choices.lastElementChild as HTMLButtonElement).focus()
   }
 
-  /** The gate's answer, acted on (notes 405–408). `title` is what the
-   *  dialog's field was left holding, read by the one branch that renames. */
-  function answerGate(answer: GateAnswer, title: string): void {
+  /** The gate's answer, acted on (notes 405–408). The two branches that make
+   *  a planning of their own ask for its name in a second dialog. */
+  function answerGate(answer: GateAnswer): void {
     const outcome = gateOutcome(answer)
     if (!outcome.edit) return
-    // the copy names itself in a dialog of its own and arms the save only once
-    // that dialog is confirmed — unchanged from the gate this one replaces
+    // Both branches that end in a planning of their own are named in a dialog
+    // of their own, right after this one, and commit only once it is
+    // confirmed. The gate asks what this file IS; naming it is the next
+    // question, not part of the same one.
     if (outcome.arm) { askCopyTitle(); return }
-    if (outcome.reidentify) { becomeNewPlanning(title); return }
+    if (outcome.reidentify) { askNewPlanningTitle(); return }
     // « continuer ce planning » promises THIS file: a copy armed earlier and
     // then left in Lecture is disarmed here, or the next save would go
     // looking for a file this branch said it would not pick
@@ -2633,15 +2633,25 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
    *  at once; nothing is written. Naming a FILE before knowing whether the
    *  edit will be kept is the wrong order — the next save arms the picker
    *  (notes 285). Cancelling leaves the planning in Lecture, unarmed. */
-  function askCopyTitle(): void {
+  function askPlanningTitle(opts: {
+    /** The question, as the dialog's own heading. */
+    question: string
+    /** What saving will do, when that is worth a sentence of its own. */
+    warning?: string
+    /** The label over the field. */
+    label: string
+    value: string
+    confirm: (title: string) => void
+  }): void {
     const dialog = newDialog('picasso-field-dialog')
     const form = document.createElement('form')
     form.method = 'dialog'
     const name = document.createElement('input')
     name.type = 'text'
     name.autocomplete = 'off'
-    name.value = copyTitle(store.doc.title, t('(copy)'))
-    const label = el('label', '', t('Name the copy'))
+    name.className = 'picasso-field-input'
+    name.value = opts.value
+    const label = el('label', '', opts.label)
     label.append(name)
     const cancel = document.createElement('button')
     cancel.type = 'button'
@@ -2651,6 +2661,8 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     ok.textContent = t('OK')
     const actions = el('div', 'picasso-dialog-actions')
     actions.append(cancel, ok)
+    dialog.append(el('h2', 'picasso-dialog-title', opts.question))
+    if (opts.warning !== undefined) dialog.append(emphasised('picasso-gate-note', opts.warning))
     form.append(label, actions)
     dialog.append(form)
     cancel.addEventListener('click', () => { dialog.close() })
@@ -2658,14 +2670,50 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       event.preventDefault()
       if (name.value.trim() === '') { name.focus(); return }
       dialog.close()
-      startEditing(gateOutcome('copy'))
-      store.setTitle(name.value)
-      armed = true
-      sayState()
+      opts.confirm(name.value)
     })
     showDialog(dialog)
     name.focus()
     name.select()
+  }
+
+  /** « Garder ce planning intact et travailler sur une copie »: the copy is
+   *  named at once and the change applied at once; nothing is written. Naming
+   *  a FILE before knowing whether the edit will be kept is the wrong order —
+   *  the next save arms the picker (notes 285). Cancelling leaves Lecture. */
+  function askCopyTitle(): void {
+    askPlanningTitle({
+      question: t('Name the copy'),
+      label: t('Title of the copy'),
+      value: copyTitle(store.doc.title, t('(copy)')),
+      confirm: (title) => {
+        startEditing(gateOutcome('copy'))
+        store.setTitle(title)
+        armed = true
+        sayState()
+      },
+    })
+  }
+
+  /**
+   * « Ce planning est déjà une nouvelle copie d'un autre planning »: the name
+   * is asked in a dialog of its own, right after, as the copy's is.
+   *
+   * It was a field inside the gate — one block among three, which made the
+   * middle answer look like a form and the other two like buttons. Two
+   * dialogs in a row is the shape Julien asked for (2026-12-05), and it also
+   * puts this branch's consequence where the decision now is: « en
+   * enregistrant, vous REMPLACEREZ ce fichier » is this dialog's own warning,
+   * and cancelling it leaves Lecture with nothing done (notes 406).
+   */
+  function askNewPlanningTitle(): void {
+    askPlanningTitle({
+      question: t('This is a new planning. Would you like to change its name?'),
+      warning: t('This file becomes a planning of its own, from what it holds now. When you save, you will **replace** this file.'),
+      label: t('Title of the new planning'),
+      value: copyTitle(store.doc.title, t('(copy)')),
+      confirm: (title) => { becomeNewPlanning(title) },
+    })
   }
 
   /** Tell the chrome how things stand: the bar's title, mode, saved state and
@@ -3478,6 +3526,16 @@ interface Mounted {
   createNote: () => boolean
 }
 let mounted: Mounted | null = null
+/**
+ * Whether the browser recommendation has been said in this page's life.
+ *
+ * Outside `planningView` on purpose: creating a planning replaces the view,
+ * and a recommendation that came back on every switch would be nagging. Not
+ * in storage either — a reader who reloads is starting again, and a sentence
+ * about their browser is worth one reading per session rather than one per
+ * computer, which is what Julien asked for (2026-12-05).
+ */
+let browserToldOnce = false
 /** True while a save is in flight. */
 let saving = false
 

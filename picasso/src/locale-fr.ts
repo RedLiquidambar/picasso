@@ -270,27 +270,30 @@ export const FR: Record<string, string> = {
   // which word carries the weight.
   'Answer the question about the recovered work first — restore it, or discard it.':
     'Répondez d’abord à la question sur le travail retrouvé — le restaurer, ou l’abandonner.',
-  'Has this planning already been edited here?': 'Ce planning a-t-il déjà été modifié ici ?',
-  'This file has never been edited on this computer.': 'Ce fichier n’a jamais été modifié sur cet ordinateur.',
-  'This file has not been edited here for a week.': 'Ce fichier n’a pas été modifié ici depuis une semaine.',
-  'This file has not been edited here for {count} weeks.': 'Ce fichier n’a pas été modifié ici depuis {count} semaines.',
-  'This file has not been edited here for a month.': 'Ce fichier n’a pas été modifié ici depuis un mois.',
-  'This file has not been edited here for {count} months.': 'Ce fichier n’a pas été modifié ici depuis {count} mois.',
-  'This file has not been edited here for a year.': 'Ce fichier n’a pas été modifié ici depuis un an.',
-  'This file has not been edited here for {count} years.': 'Ce fichier n’a pas été modifié ici depuis {count} ans.',
-  'Continue this planning': 'Continuer ce planning',
-  'Edit the planning as it is, keeping its history.':
-    'Modifier le planning tel qu’il est, en gardant son historique.',
-  'This is a new planning': 'C’est un nouveau planning',
+  // The first line: the state this file is in, which is why anything is asked.
+  'This file has never been edited on this computer.': 'Ce fichier n’a jamais été édité sur cet ordinateur.',
+  'This file has not been edited on this computer for more than {weeks} weeks.':
+    'Ce fichier n’a pas été édité sur cet ordinateur depuis plus de {weeks} semaines.',
+  // The three answers, each in the first person: what the leader is telling
+  // the app. No description under them — the sentences are the explanation.
+  'Keep this planning as it is and work on a copy': 'Garder ce planning intact et travailler sur une copie',
+  'This planning is already a new copy of another planning': 'Ce planning est déjà une nouvelle copie d’un autre planning',
+  'This is not a new planning, I want to edit it': 'Ce n’est pas un nouveau planning, je veux l’éditer',
+  // Why the question exists at all, said once under all three.
+  'Picasso knows a planning by an invisible identity: its history is kept under it, and editing together will use it. Two files sharing one identity share one history — so if you duplicated this file to start a new camp, say so here.':
+    'Picasso reconnaît un planning à une identité invisible : c’est sous elle qu’est rangé son historique, et c’est elle que l’édition à plusieurs utilisera. Deux fichiers qui partagent une identité partagent aussi un historique — donc si vous avez dupliqué ce fichier pour commencer un nouveau camp, dites-le ici.',
+  // The second dialog, which names the planning — one per branch that makes a
+  // planning of its own. `**…**` is shown in bold: the translator decides
+  // which word carries the weight.
+  'This is a new planning. Would you like to change its name?':
+    'C’est un nouveau planning. Voulez-vous changer son nom ?',
   'This file becomes a planning of its own, from what it holds now. When you save, you will **replace** this file.':
     'Ce fichier devient un planning distinct, à partir du contenu actuel. En enregistrant, vous **remplacerez** ce fichier.',
   'Title of the new planning': 'Titre du nouveau planning',
-  'Make a copy of it': 'En faire une copie',
-  'Keep this file as it is and work in a new file, which you will choose when you save.':
-    'Garder ce fichier intact et travailler dans un nouveau fichier, que vous choisirez en enregistrant.',
   'This file is now a planning of its own — saving replaces it.':
     'Ce fichier est maintenant un planning distinct — l’enregistrer le remplacera.',
   'Name the copy': 'Nommer la copie',
+  'Title of the copy': 'Titre de la copie',
   '(copy)': '(copie)',
   'Copy — unsaved': 'Copie — non enregistrée',
   'This is a copy: the next save asks where to put it, and the original is left as it is':
