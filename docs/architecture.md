@@ -568,7 +568,7 @@ Déjà implémentée, app-agnostique, dans `kernel/src/sync/`. Voir
 ## 8. Mise à jour signée
 
 Déjà implémentée, app-agnostique, dans `kernel/src/update.ts`. Un fichier
-distribué vérifie une signature ECDSA P-256 contre une clé publique
+distribué vérifie une signature ECDSA P-384 / SHA-384 contre une clé publique
 embarquée, exige une version strictement croissante, et télécharge la
 nouvelle version en gardant l'originale comme filet de secours. Voir
 [RELEASING.md](RELEASING.md) pour ce qu'il reste à reconstruire côté

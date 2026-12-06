@@ -384,3 +384,35 @@ la seule vraie course de bout en bout de la décision 419.
 | le **vrai site** (présentation, démo, documentation, téléchargement, exemples) | le squelette suffit à rendre Aide vivant (417) |
 | la **compression du shell** | 268 ko (418) |
 | une **réponse durable à l'impression en noir et blanc** | héritée de la tranche impression |
+
+## Après coup
+
+**422.** **La signature de release passe de P-256 à ECDSA P-384 / SHA-384**
+(2026-12-06, demande de Julien après l'avis de la NSA du 2026-12-02). Ce que
+dit cet avis, vérifié : P-256 ne figure sur aucune de ses listes approuvées, et
+pour ECDSA il ne reste que **P-384 et P-521** ; la cible réelle est ML-DSA /
+ML-KEM (post-quantique), et aucun organisme n'a déclaré P-256 cassé — Schneier
+rapporte l'avoir entendu, de seconde main. Pourquoi P-384 et pas mieux : un
+picasso vérifie sa propre mise à jour **depuis `file://`, sans dépendance**, donc
+ce qui est disponible est exactement ce que WebCrypto implémente. ML-DSA : aucun
+navigateur. Ed25519 : tous les navigateurs depuis Chrome 137 (mai 2025), mais le
+même avis l'omet, donc il n'achète rien. Reste P-384, universel depuis la
+première version de WebCrypto. Conséquences :
+
+- **La clé embarquée de Bento disparaît** au lieu d'être remplacée : avec la
+  courbe qui bouge elle ne s'importait plus de toute façon, et une clé qui ne
+  s'importe pas échoue avec un message sur les JWK au lieu d'un message sur la
+  confiance. Un build sans `publicKeyJwk` dans `configureApp()` **ne vérifie
+  plus rien et le dit** — c'est un test du kernel. Le danger que `CLAUDE.md`
+  signale depuis la reprise est donc levé : plus aucun fichier Picasso ne peut
+  accepter un manifeste signé par Bento.
+- **L'empreinte du shell reste en SHA-256** : épinglage de contenu, couvert par
+  la signature, collisions non en cause. Changer le champ casserait le format
+  pour rien.
+- **Non touché : `kernel/src/sync/online.ts`**, qui signe la capacité
+  d'écriture de la collaboration avec ECDSA P-256. C'est un autre système, pas
+  encore branché, et son choix de courbe appartient à la section « Avant de
+  brancher » de `docs/collab-design.md`.
+- Le changement est une **release comme une autre** le jour où ML-DSA arrive :
+  le shell neuf porte la nouvelle vérification. C'est exactement pourquoi
+  l'ancienne URL de manifeste doit répondre pour toujours (décision 390).

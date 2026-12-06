@@ -69,6 +69,10 @@ au-delà des tickets.*
    `Command.dead` n'avaient plus de lecteur dans `src/` — seulement des tests.
    Une tranche qui expédie un bouton avant sa fonction les réécrit en quatre
    lignes.
+9. **La signature de release passe en ECDSA P-384 / SHA-384** et la clé de
+   Bento disparaît du kernel (décision 422, sur demande de Julien après l'avis
+   de la NSA du 2026-12-02). Sur sa propre branche, `kernel/release-curve`.
+   À reprendre par le ticket 11 pour `DECISIONS.md`.
 8. **`.gitignore` n'ignore plus `site/`** (ticket 09) : chez Bento c'était
    l'arbre de déploiement GÉNÉRÉ ; ici c'est l'inverse, les pages écrites à la
    main. Picasso ne génère rien sur place — l'arbre part dans une copie de
@@ -98,7 +102,14 @@ au-delà des tickets.*
   `[Unreleased]` du CHANGELOG est aussi encore ouvert, donc la page
   `changelog.html` publiée s'ouvre sur « [Unreleased] » — la décision 392 le
   referme en `[0.10.0]` daté, dans le commit de la publication.
-- **Avant toute publication** : la clé embarquée est encore **celle de Bento**.
+- **Avant toute publication** : plus aucune clé n'est embarquée (décision 422).
+  Celle de Bento est partie avec le passage en P-384, et un build sans
+  `publicKeyJwk` dans `configureApp()` refuse tout manifeste au lieu d'en
+  accepter un signé par un inconnu. Le ticket 10 pose celle de Picasso **et**
+  le test qui l'épingle.
+- **La collaboration signe encore en P-256** (`kernel/src/sync/online.ts`, la
+  capacité d'écriture). Autre système, pas branché ; le choix de courbe
+  appartient à la section « Avant de brancher » de `docs/collab-design.md`.
 - **Attention à la branche `gh-pages`** : `git switch --orphan gh-pages` dans
   le dépôt principal VIDE l'arbre de travail de tout ce qui est suivi (c'est
   arrivé deux fois le 2026-12-06 ; rien n'était perdu, `main` était intact).

@@ -22,7 +22,7 @@ mkdirSync(outDir, { recursive: true })
 const keyFile = path.join(outDir, 'trial-key.json')
 
 if (!existsSync(keyFile)) {
-  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-384' }, true, ['sign', 'verify'])
   writeFileSync(keyFile, JSON.stringify({
     private: await crypto.subtle.exportKey('jwk', pair.privateKey),
     public: await crypto.subtle.exportKey('jwk', pair.publicKey),
@@ -38,12 +38,12 @@ if (!shellPath) process.exit(0)
 const digest = await crypto.subtle.digest('SHA-256', readFileSync(shellPath))
 const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
 const privateKey = await crypto.subtle.importKey(
-  'jwk', keys.private, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'],
+  'jwk', keys.private, { name: 'ECDSA', namedCurve: 'P-384' }, false, ['sign'],
 )
 // The signature covers the payload's EXACT bytes, which is why the payload
 // travels as a string and not as an object (kernel/src/update.ts).
 const payload = JSON.stringify({ app: 'picasso', version, sha256, url: shellUrl, at: new Date().toISOString() })
-const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, new TextEncoder().encode(payload))
+const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-384' }, privateKey, new TextEncoder().encode(payload))
 
 writeFileSync(path.join(outDir, 'manifest.json'), JSON.stringify({ payload, sig: Buffer.from(sig).toString('base64') }, null, 1))
 writeFileSync(path.join(outDir, 'changelog.html'),

@@ -282,7 +282,7 @@ presentation) was removed.
 |---|---|
 | `kernel/src/save.ts` | The modernized TiddlyWiki trick: the file rewrites itself with the updated document (File System Access API, falling back to download). This is the core of the "single file" promise. |
 | `kernel/src/autosave.ts` | The local history in IndexedDB: one versions store per app; its newest entry doubles as the crash backup (wired, see the third slice above). |
-| `kernel/src/update.ts` | Signed update (ECDSA P-256): the file fetches a new version of itself on request, never automatically without the user's knowledge. |
+| `kernel/src/update.ts` | Signed update (ECDSA **P-384 / SHA-384** since 2026-12-06 — see `docs/RELEASING.md`): the file fetches a new version of itself on request, never automatically without the user's knowledge. No key is embedded any more, so a build that is handed none in `configureApp()` verifies nothing. |
 | `kernel/src/doc.ts` | The minimal envelope (`docId`, `title`) every document must carry. |
 | `kernel/src/app.ts` | Per-application identity (`configureApp`) — useful if Picasso ever has several separately packaged modes/variants. |
 | `kernel/src/theme.ts` | Light/dark theme — a reader preference, never document data. |

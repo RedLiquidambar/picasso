@@ -85,7 +85,7 @@ Design complet : [collab-design.md](collab-design.md). Non négociable :
 
 ## 6. Mise à jour signée
 
-- Un fichier distribué vérifie une signature ECDSA P-256 du manifeste
+- Un fichier distribué vérifie une signature ECDSA P-384 / SHA-384 du manifeste
   contre une clé publique embarquée, et exige une version strictement
   croissante (pas de rétrogradation).
 - La clé privée de signature ne vit jamais dans le dépôt ni en CI.

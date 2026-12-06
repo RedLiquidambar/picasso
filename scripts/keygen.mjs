@@ -2,6 +2,14 @@
 // The release keypair, generated once, by the maintainer, on their own
 // machine (notes 391; docs/RELEASING.md).
 //
+// **ECDSA P-384**, and not P-256: the NSA's advisory of 2026-12-02 leaves
+// P-256 off its approved list and names P-384 and P-521 as the curves still
+// acceptable for ECDSA (notes 422). The real target is ML-DSA, which no
+// browser's WebCrypto implements — and a picasso must verify its own update
+// from `file://`, with no dependency and no polyfill — so P-384 is what this
+// project can actually run today. Ed25519 would be the other tempting
+// answer; the same advisory omits it too.
+//
 //   node scripts/keygen.mjs ~/.picasso/release-key.json
 //
 // Writes the PRIVATE half to that path, prints the PUBLIC half to standard
@@ -57,7 +65,7 @@ if (existsSync(real)) {
   die(`${real} already exists. Generating a second keypair orphans every Picasso file already distributed with the first one — they would never accept another update. Move the old key aside DELIBERATELY if that is really what you want.`)
 }
 
-const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-384' }, true, ['sign', 'verify'])
 const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey)
 const publicJwk = await crypto.subtle.exportKey('jwk', pair.publicKey)
 
@@ -71,5 +79,5 @@ writeFileSync(real, JSON.stringify(privateJwk, null, 1) + '\n', { mode: 0o600 })
 const { kty, crv, x, y } = publicJwk
 console.log(`the private key is in ${real} — back it up somewhere you trust, and never commit it`)
 console.log('')
-console.log('the public half, for kernel/src/update.ts (PUBLIC_KEY_JWK) or configureApp({ publicKeyJwk }):')
+console.log('the public half — paste it into configureApp({ publicKeyJwk }) in picasso/src/main.ts:')
 console.log(JSON.stringify({ kty, crv, x, y }, null, 2))

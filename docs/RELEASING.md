@@ -41,6 +41,23 @@ seul, suivie d'une redirection éternelle. Pages envoie
 node scripts/keygen.mjs ~/.picasso/release-key.json
 ```
 
+**ECDSA P-384 / SHA-384**, et plus P-256. L'avis de la NSA du 2026-12-02 ne
+garde P-256 sur aucune de ses listes approuvées et ne laisse, pour ECDSA, que
+**P-384 et P-521** ; la vraie cible est ML-DSA (post-quantique), qu'aucun
+WebCrypto de navigateur n'implémente. Or un picasso doit vérifier sa propre
+mise à jour **depuis `file://`, sans aucune dépendance** : pas de bibliothèque,
+pas de polyfill. P-384 est donc le plus solide de ce que ce projet peut
+réellement exécuter aujourd'hui. Ed25519 serait l'autre réponse tentante —
+le même avis l'omet aussi. Le jour où ML-DSA arrive dans WebCrypto, le
+changement est une release comme une autre : le shell neuf porte la nouvelle
+vérification, et c'est pour ça que l'ancienne URL doit continuer de répondre
+(règle 2 ci-dessus).
+
+L'**empreinte du shell reste en SHA-256** (`sha256` du manifeste) : c'est un
+épinglage de contenu, couvert par la signature, et la résistance aux
+collisions de SHA-256 n'est pas en cause. Rien à y gagner, un champ de format
+à casser.
+
 La moitié privée atterrit dans ce fichier et nulle part ailleurs ; la moitié
 publique s'affiche, et se pose dans `PUBLIC_KEY_JWK` de
 `kernel/src/update.ts` (ou dans `configureApp({ publicKeyJwk })` de

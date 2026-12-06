@@ -227,6 +227,38 @@ Reste noté, pas corrigé : `copyTitle('', '(copie)')` rend `' (copie)'`, avec
 une espace devant — atteignable seulement depuis un planning sans titre, et
 `gate.ts` est la zone du ticket 05.
 
+### Écart revendiqué : la courbe (2026-12-06, après coup)
+
+Le ticket dit « Generates an ECDSA **P-256** keypair ». Julien a demandé le
+changement le jour même, l'avis de la NSA du 2026-12-02 écartant P-256 : c'est
+désormais **ECDSA P-384 / SHA-384**, de bout en bout — `keygen.mjs`,
+`release.mjs`, `kernel/src/update.ts`, `kernel/src/app.ts`, le harnais de
+`manifest.test.ts`, l'aide jetable du ticket 07, et les trois documents qui
+nommaient la courbe. Le raisonnement complet est la **décision 422** de
+`notes.md` (pourquoi pas ML-DSA, pourquoi pas Ed25519, pourquoi l'empreinte du
+shell reste en SHA-256). Le changement du kernel a voyagé sur sa propre branche
+(`kernel/release-curve`), comme `PARALLEL-WORK` §1 le demande.
+
+Deux conséquences qui dépassent la courbe :
+
+- **La clé embarquée de Bento est partie**, pas remplacée. Un build sans
+  `publicKeyJwk` dans `configureApp()` ne vérifie plus rien et le dit — un test
+  du kernel le fixe, et la sabotage-vérification a été faite. Le danger que
+  `CLAUDE.md` signale depuis la reprise est levé.
+- **L'essai de bout en bout a été refait en P-384** : clé jetable, canal dans
+  un dossier temporaire, la clé posée le temps du test dans `configureApp()`
+  puis retirée. Vérifié comme un fichier expédié le ferait — signature P-384 /
+  SHA-384 valide, `sha256` épinglé égal au shell, et le shell porte bien la
+  clé. Un ancien fichier de clé P-256 est refusé en nommant sa courbe.
+
+### `index.md` sur `gh-pages`
+
+Oui : `index.html` prend le relais. Avec `.nojekyll`, GitHub sert les fichiers
+tels quels et `index.html` répond pour la racine, donc `index.md` est du poids
+mort dès la première release. `release.mjs` ne le supprime pas — un script qui
+efface ce qu'il n'a pas écrit efface le travail de quelqu'un — il **le dit**, en
+une ligne, pour que le `git rm index.md` parte dans le commit de publication.
+
 ### What I left
 
 - **Nothing pins the embedded public key yet** (decision 391 asks for it).

@@ -75,10 +75,12 @@ try {
 } catch (err) {
   die(`cannot read the private key at ${keyPath} — ${err.message}`)
 }
-if (privateJwk?.kty !== 'EC' || privateJwk.crv !== 'P-256' || typeof privateJwk.d !== 'string')
-  die('that file is not an ECDSA P-256 private JWK — scripts/keygen.mjs writes one')
+// P-384 since notes 422 — a P-256 key is refused here rather than signing a
+// release no shell would verify.
+if (privateJwk?.kty !== 'EC' || privateJwk.crv !== 'P-384' || typeof privateJwk.d !== 'string')
+  die(`that file is not an ECDSA P-384 private JWK (it says ${JSON.stringify(privateJwk?.crv)}) — scripts/keygen.mjs writes one`)
 // The public half travels inside the private JWK: same curve, same x and y.
-const publicJwk = { kty: 'EC', crv: 'P-256', x: privateJwk.x, y: privateJwk.y }
+const publicJwk = { kty: 'EC', crv: 'P-384', x: privateJwk.x, y: privateJwk.y }
 
 // ── the build, and the bytes a manifest will pin ──────────────────────────
 
@@ -96,13 +98,13 @@ const sha256 = createHash('sha256').update(shell).digest('hex')
 const shellName = `picasso-${version}.picasso.html`
 
 // Checked against the ARTIFACT and not against the constant it came from:
-// the key lives in `kernel/src/update.ts` today and may move to
-// `configureApp()` tomorrow (docs/RELEASING.md), and what matters either way
-// is that these exact bytes carry it. Two base64url coordinates of 43
-// characters each: finding both in a file is not a coincidence.
+// the key is handed to the kernel through `configureApp()` in the app's own
+// `main.ts`, and what matters is that these exact bytes carry it. Two
+// base64url coordinates of 64 characters each (P-384): finding both in a
+// file is not a coincidence.
 const shellText = shell.toString('utf8')
 if (!shellText.includes(publicJwk.x) || !shellText.includes(publicJwk.y))
-  die(`the shell just built does NOT embed the public half of ${keyPath}. Every file built from it would refuse a manifest signed with that key — and could never be updated. Put this key's public half in kernel/src/update.ts (PUBLIC_KEY_JWK) and build again, or sign with the key this shell carries.`)
+  die(`the shell just built does NOT embed the public half of ${keyPath}. Every file built from it would refuse a manifest signed with that key — and could never be updated. Put this key's public half in configureApp({ publicKeyJwk }) in picasso/src/main.ts and build again, or sign with the key this shell carries.`)
 step(`the shell embeds this key's public half · sha256 ${sha256}`)
 
 // ── what is already published ────────────────────────────────────────────
@@ -144,8 +146,8 @@ if (existsSync(manifestPath)) {
 
 async function verify(payload, sig, jwk) {
   try {
-    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
-    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key,
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-384' }, false, ['verify'])
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-384' }, key,
       Buffer.from(sig, 'base64'), new TextEncoder().encode(payload))
   } catch {
     return false
@@ -169,9 +171,9 @@ const payload = JSON.stringify({
   at: new Date().toISOString(),
 })
 const signingKey = await crypto.subtle.importKey(
-  'jwk', privateJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
+  'jwk', privateJwk, { name: 'ECDSA', namedCurve: 'P-384' }, false, ['sign'])
 const sig = Buffer.from(await crypto.subtle.sign(
-  { name: 'ECDSA', hash: 'SHA-256' }, signingKey, new TextEncoder().encode(payload))).toString('base64')
+  { name: 'ECDSA', hash: 'SHA-384' }, signingKey, new TextEncoder().encode(payload))).toString('base64')
 if (!(await verify(payload, sig, publicJwk))) die('the signature just made does not verify against its own key — refusing to write it')
 
 // ── the pages ────────────────────────────────────────────────────────────
@@ -204,6 +206,14 @@ for (const [name, content] of Object.entries(tree)) {
   mkdirSync(path.dirname(where), { recursive: true })
   writeFileSync(where, content)
 }
+
+// Said, never done: the channel's own files are the maintainer's to remove,
+// and a script that deletes what it did not write is a script that deletes
+// someone's work. `index.md` is the placeholder gh-pages was born with — with
+// `.nojekyll` beside it, GitHub serves files as they are and `index.html`
+// wins at the root, so it is dead weight from the first release on.
+if (existsSync(path.join(dest, 'index.md')))
+  step('index.md is still there, and index.html now answers for the root: `git rm index.md` in the publication commit')
 
 // ── and it stops here ────────────────────────────────────────────────────
 
