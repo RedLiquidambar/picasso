@@ -6,7 +6,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { CARRY_BOXES, carryOver, newPlanningForm, newPlanningOf, readSeed } from '../src/new-planning.ts'
+import { CARRY_BOXES, carryOver, copyPlanningForm, copyPlanningOf, newPlanningForm, newPlanningOf, readSeed } from '../src/new-planning.ts'
 import type { SeedBoxId } from '../src/new-planning.ts'
 import { BROWSERS_HELP_URL, noSavePickerMessage } from '../src/messages.ts'
 import { addActivity, addCategory, addHeaderField, addResponsible, addTeam, addTrack, createPlanning, setNotes } from '../src/model.ts'
@@ -132,4 +132,61 @@ test('a browser with no save picker is recommended one, with a page saying why',
   assert.equal(message.links?.length, 1)
   assert.equal(message.links?.[0].href, BROWSERS_HELP_URL)
   assert.match(BROWSERS_HELP_URL, /^https:\/\/[^ ]+\/aide\/navigateurs\.html$/)
+})
+
+// ── « Éditer une copie… » (ticket 04) ────────────────────────────────────
+
+test('the copy’s form arrives named, dated and with one box: it asks for no Day count', () => {
+  const source = lastYear()
+  const form = copyPlanningForm(source, '(copie)')
+  assert.equal(form.heading, 'Edit a copy')
+  assert.equal(form.title, 'Camp de la Dent Jaune 2026 (copie)')
+  // the old date is offered, so clearing it is a decision and not an accident
+  assert.equal(form.startDate, '2026-07-18')
+  // a copy keeps the Days it has: the dialog does not ask
+  assert.equal(form.dayCount, null)
+  assert.deepEqual(form.boxes.map((b) => b.id), ['clear-activities'])
+  assert.deepEqual(form.boxes.map((b) => b.checked), [false])
+  // one box standing alone needs no legend above it
+  assert.equal(form.boxesLabel, undefined)
+})
+
+test('a title already ending in the suffix is not suffixed twice, and a planning with no date offers none', () => {
+  const twice = copyPlanningForm({ ...lastYear(), title: 'Camp 2026 (copie)' }, '(copie)')
+  assert.equal(twice.title, 'Camp 2026 (copie)')
+  const undated = copyPlanningForm(createPlanning('Camp', { dayCount: 2 }), '(copie)')
+  assert.equal(undated.startDate, '')
+})
+
+const copyChoice = (ticked: readonly SeedBoxId[] = [], startDate: string | null = '2026-07-18') =>
+  ({ title: 'Camp de la Dent Jaune 2027', startDate, dayCount: null, ticked })
+
+test('the copy carries everything, Activities included, under an identity of its own', () => {
+  const source = lastYear()
+  const next = copyPlanningOf(source, copyChoice())
+  assert.equal(next.title, 'Camp de la Dent Jaune 2027')
+  assert.equal(next.days.length, source.days.length)
+  assert.deepEqual(next.activities.map((a) => a.label), ['Grand jeu'])
+  assert.deepEqual(next.categories.map((c) => c.id), source.categories.map((c) => c.id))
+  assert.deepEqual(next.responsibles.map((r) => r.name), ['Mireille Vauthey'])
+  assert.equal(next.notes, 'Prévoir la pharmacie.')
+  assert.notEqual(next.docId, source.docId)
+  assert.equal(next.collab, undefined)
+  // the planning on screen is untouched, identity and all
+  assert.equal(source.title, 'Camp de la Dent Jaune 2026')
+  assert.equal(source.activities.length, 1)
+})
+
+test('« vider les activités » empties the board and takes nothing else away', () => {
+  const next = copyPlanningOf(lastYear(), copyChoice(['clear-activities']))
+  assert.deepEqual(next.activities, [])
+  assert.deepEqual(next.annotations, [])
+  assert.equal(next.days.length, 4)
+  assert.deepEqual(next.categories.map((c) => c.name), ['Jeu'])
+  assert.deepEqual(next.teams.map((tm) => tm.name), ['Patrouille des Hérons'])
+})
+
+test('a date cleared in the dialog leaves the copy without one', () => {
+  const next = copyPlanningOf(lastYear(), copyChoice([], null))
+  assert.equal(next.startDate, undefined)
 })

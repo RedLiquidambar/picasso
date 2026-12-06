@@ -14,7 +14,8 @@ export type GlyphName = IconName | 'undo' | 'redo' | 'edit'
 export const GLYPHS: Record<GlyphName, readonly string[]> = {
   new: ['M4 1.5h5l3 3V14.5H4z', 'M9 1.5V4.5h3', 'M8 8v4', 'M6 10h4'],
   save: ['M2.5 2.5h9l2 2v9h-11z', 'M5 2.5v3.5h5V2.5', 'M5 13.5V9.5h6v4'],
-  'save-as': ['M2.5 8V2.5h9l2 2V6', 'M5 2.5v3.5h5V2.5', 'M2.5 8v5.5h5', 'M9.5 13.5l.4-2 3.6-3.6 1.6 1.6-3.6 3.6z'],
+  // two sheets, one behind the other: the copy, and the planning it came from
+  copy: ['M2.5 5.5h8v8h-8z', 'M5.5 5.5V2.5h8v8h-3'],
   history: ['M2.5 8a5.5 5.5 0 1 0 1.8-4.1', 'M2 2.5v3h3', 'M8 5v3.2l2 1.3'],
   planning: ['M3 2h10v12H3z', 'M5.5 5.5h5', 'M5.5 8h5', 'M5.5 10.5h3'],
   calendar: ['M2.5 3.5h11v10h-11z', 'M2.5 6.5h11', 'M5.5 2v3', 'M10.5 2v3'],

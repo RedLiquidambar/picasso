@@ -325,8 +325,8 @@ export const FR: Record<string, string> = {
   'Activity': 'Activité',
   'Display': 'Affichage',
   'Printing': 'Impression',
-  'New picasso': 'Nouveau picasso',
-  'Save as…': 'Enregistrer sous…',
+  'New picasso…': 'Nouveau picasso…',
+  'Edit a copy…': 'Éditer une copie…',
   'History…': 'Historique…',
   'Planning fields…': 'Champs du planning…',
   'Start date': 'Date de début',
@@ -504,6 +504,9 @@ export const FR: Record<string, string> = {
   'Continue without saving': 'Continuer sans enregistrer',
   'Create…': 'Créer…',
   'Bring over from this planning': 'Reprendre de ce planning',
+  // « Éditer une copie… » (ticket 04): the dialog's heading, and its one box
+  'Edit a copy': 'Éditer une copie',
+  'Empty the board': 'Vider les activités',
   'Field definitions': 'Définitions des champs',
   // the glossary's word (CONTEXT.md), beside the older 'Columns' the header's
   // own menu still says

@@ -25,7 +25,7 @@ test('the six groups come in the ruban’s order, each with one big button', () 
     'Save', 'Planning fields…', 'New activity', 'Blocks', 'Preview and print…', 'Help',
   ])
   for (const g of groups) assert.equal(g.commands.filter((c) => c.size === 'big').length, 1, g.id)
-  assert.deepEqual(group(groups, 'file').commands.map((c) => c.label), ['New picasso', 'Save', 'Save as…', 'History…'])
+  assert.deepEqual(group(groups, 'file').commands.map((c) => c.label), ['New picasso…', 'Save', 'Edit a copy…', 'History…'])
   assert.deepEqual(group(groups, 'general').commands.map((c) => c.label),
     ['Planning fields…', 'Start date', 'Hours', 'Number of days'])
   assert.deepEqual(group(groups, 'display').commands.map((c) => c.label),
@@ -215,7 +215,7 @@ test('folding is pure: the inputs are never touched', () => {
 test('while the sheets are on screen, only the file, the theme, the print settings, the way out and the help stay live', () => {
   const groups = commandGroups({ mode: 'edit', selected: 1, previewing: true })
   const live = groups.flatMap((g) => g.commands).filter((c) => c.enabled).map((c) => c.id).sort()
-  assert.deepEqual(live, ['about', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'save-as', 'shortcuts', 'theme', 'update'].sort())
+  assert.deepEqual(live, ['about', 'edit-copy', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'shortcuts', 'theme', 'update'].sort())
   assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })
 

@@ -23,14 +23,14 @@ export type GroupId = (typeof GROUP_IDS)[number]
 
 /** The glyphs the ruban asks of the icon module, by name. */
 export type IconName =
-  | 'new' | 'save' | 'save-as' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
+  | 'new' | 'save' | 'copy' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
   | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'blocks' | 'scale'
   | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'header' | 'footer' | 'fit-hours' | 'fit-days' | 'orientation' | 'help' | 'update' | 'keyboard' | 'info' | 'palette'
 
 /** What running a command asks of the shell. One kind per command, so the
  *  shell's dispatch is a switch the compiler checks for completeness. */
 export type CommandAction =
-  | { kind: 'new-planning' } | { kind: 'save' } | { kind: 'save-as' } | { kind: 'history' }
+  | { kind: 'new-planning' } | { kind: 'save' } | { kind: 'edit-copy' } | { kind: 'history' }
   | { kind: 'planning-fields' } | { kind: 'start-date' } | { kind: 'hours' } | { kind: 'day-count' }
   | { kind: 'create' } | { kind: 'responsibles' } | { kind: 'categories' } | { kind: 'teams' }
   | { kind: 'tracks-dialog' } | { kind: 'header-fields' }
@@ -97,7 +97,7 @@ const LEAVE_PREVIEW = 'Leave the preview first'
 /** What stays live while the sheets are on screen: the file, the theme, the
  *  way out and the help. Everything else acts on the board that is not there. */
 const IN_PREVIEW: ReadonlySet<CommandId> = new Set<CommandId>([
-  'new-planning', 'save', 'save-as', 'theme', 'print', 'print-now', 'header', 'footer', 'help', 'update', 'shortcuts', 'about',
+  'new-planning', 'save', 'edit-copy', 'theme', 'print', 'print-now', 'header', 'footer', 'help', 'update', 'shortcuts', 'about',
   'fit-hours', 'fit-days', 'orientation',
 ])
 
@@ -127,9 +127,9 @@ export function commandGroups(state: CommandState): CommandGroup[] {
   const groups: CommandGroup[] = [
     {
       id: 'file', label: 'File', commands: [
-        live('new-planning', 'New picasso', 'new', 'small'),
+        live('new-planning', 'New picasso…', 'new', 'small'),
         live('save', 'Save', 'save', 'big'),
-        live('save-as', 'Save as…', 'save-as', 'small'),
+        live('edit-copy', 'Edit a copy…', 'copy', 'small'),
         live('history', 'History…', 'history', 'small'),
       ],
     },

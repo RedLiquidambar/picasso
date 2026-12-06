@@ -23,6 +23,7 @@ import { createHelp } from './chrome/help.ts'
 import { createUpdater } from './chrome/update.ts'
 import { createMessages } from './chrome/messages.ts'
 import { createNewPlanning } from './chrome/new-planning.ts'
+import { copyPlanningForm, copyPlanningOf } from './new-planning.ts'
 import { boardNotices, diskChangedMessage, noSavePickerMessage, printReadout, saveFailure, saveMessage } from './messages.ts'
 import type { Message } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
@@ -3220,10 +3221,13 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     sayState()
   }
 
-  /** The first door: a planning of its own, in a file of its own, in this
-   *  window. Everything it does is its own module's — this only hands it the
+  /** The two doors: a planning of its own, in a file of its own, in this
+   *  window. Everything they do is their own module's — this only hands it the
    *  planning on screen, the save, the aperçu and the way to replace the
-   *  document the window is showing. */
+   *  document the window is showing. « Éditer une copie… » is the same flow
+   *  with the copy's defaults and its own builder (`case 'edit-copy'`), so
+   *  the unsaved question, the picker, the gate's memory and the switch are
+   *  written once. */
   const newPlanning = createNewPlanning({
     store,
     dialogs: { newDialog, showDialog },
@@ -3244,6 +3248,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     switch (action.kind) {
       case 'save': void run(); break
       case 'new-planning': newPlanning.newPlanning(); break
+      case 'edit-copy': newPlanning.start({ form: copyPlanningForm(store.doc, t('(copy)')), build: copyPlanningOf }); break
       case 'history': historyUi.toggle(); break
       case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
       case 'tracks-dialog': openTracksDialog(); break
@@ -3396,7 +3401,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['new-planning', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['new-planning', 'edit-copy', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

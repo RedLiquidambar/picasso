@@ -16,6 +16,16 @@ the commit.
   window becomes the new planning, in edit mode, saved. Unsaved work is never
   lost to a mis-click: you are asked first, and cancelling at any step leaves
   everything exactly as it was.
+- « Éditer une copie… » turns last year's camp into this year's. It opens the
+  copy's name already written (« Camp 2026 (copie) ») and the old start date
+  filled in, so moving the camp by a few days is a decision and not an
+  accident; one checkbox empties the activities if you want the frame without
+  the programme. Then you choose the file, and this window is editing a
+  complete duplicate — activities, annotations, notes and all — while the
+  file you opened sits untouched on the disk, with its own history and its own
+  identity. « Enregistrer sous… », which never worked, is gone: two files that
+  share an identity share a history too, and that is what this door exists to
+  avoid.
 - Opening a picasso this computer has not edited lately now asks the question
   that matters: is this the same planning, or a new one? « Continuer ce
   planning » keeps its identity and its history; « C'est un nouveau planning »

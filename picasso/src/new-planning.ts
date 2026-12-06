@@ -10,7 +10,8 @@
 // boxes, so the second door passes its own defaults and its own single box
 // (« vider les activités ») to the very same dialog.
 
-import { isCalendarDate, newPlanningFrom } from './model.ts'
+import { copyTitle } from './gate.ts'
+import { copyPlanningFrom, isCalendarDate, newPlanningFrom } from './model.ts'
 import type { CarryOver, PlanningDoc } from './model.ts'
 
 /** A box of the form. The five carry-over flags of `newPlanningFrom`, and
@@ -98,6 +99,44 @@ export function newPlanningForm(source: PlanningDoc, untitled: string): SeedForm
   }
 }
 
+/**
+ * The copy's own box, alone: « éditer une copie » brings EVERYTHING over —
+ * that is what makes it a copy — so its one box takes something away instead
+ * of carrying something in, and it starts unticked (a copy of last year's
+ * camp with its activities is the whole point of the door).
+ */
+export const CLEAR_BOX: readonly SeedBox[] = [
+  { id: 'clear-activities', label: 'Empty the board', checked: false },
+]
+
+/**
+ * The form a leader finds when they ask to edit a copy. Three deliberate
+ * differences from a new planning's, each of them the ticket's own words:
+ *
+ * - the title arrives **already suffixed** (« Camp 2026 (copie) »), through
+ *   the guard's own `copyTitle`, so the two doors that name a copy name it
+ *   the same way and a title already ending in the suffix is not suffixed
+ *   twice;
+ * - the start date arrives **filled with the source's**, so clearing it is a
+ *   decision — next year's camp usually moves by a few days, and a date
+ *   silently dropped would take every Day's date with it;
+ * - there is **no Day count**: a copy keeps the Days it has, and `null` is
+ *   how a form says that it does not ask.
+ *
+ * `suffix` is resolved by the caller, as `newPlanningForm`'s `untitled` is: a
+ * title is document data and is never run through `t()` once it is in a file.
+ */
+export function copyPlanningForm(source: PlanningDoc, suffix: string): SeedForm {
+  return {
+    heading: 'Edit a copy',
+    confirm: 'Create…',
+    title: copyTitle(source.title, suffix),
+    startDate: source.startDate ?? '',
+    dayCount: null,
+    boxes: CLEAR_BOX,
+  }
+}
+
 /** The ticked boxes as `newPlanningFrom` reads them: a flag absent means off,
  *  so nothing is carried that was not asked for. */
 export function carryOver(ticked: readonly SeedBoxId[]): CarryOver {
@@ -148,5 +187,23 @@ export function newPlanningOf(source: PlanningDoc, choice: SeedChoice): Planning
     startDate: choice.startDate,
     dayCount: choice.dayCount ?? 1,
     keep: carryOver(choice.ticked),
+  })
+}
+
+/**
+ * The copy itself: the model's own `copyPlanningFrom`, handed what the form
+ * said. Everything comes over — Activities, Annotations, field values, notes
+ * — under a new `docId` and with no `collab`, which is what makes the two
+ * files two plannings rather than one planning in two places
+ * (docs/PLATFORM.md §3).
+ *
+ * A choice with a Day count cannot have come from this form, and one is not
+ * invented here: the copy's Days are the source's.
+ */
+export function copyPlanningOf(source: PlanningDoc, choice: SeedChoice): PlanningDoc {
+  return copyPlanningFrom(source, {
+    title: choice.title,
+    startDate: choice.startDate,
+    clearActivities: choice.ticked.includes('clear-activities'),
   })
 }
