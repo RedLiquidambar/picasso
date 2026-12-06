@@ -18,9 +18,10 @@
 // and not only at or above it.
 //
 // Everything below signs with a THROWAWAY keypair generated in the test and
-// handed to the kernel through configureApp. The key embedded in update.ts is
-// deliberately untouched: it is still Bento's, and pinning it is ticket 10's
-// job, the day Picasso has one of its own.
+// handed to the kernel through configureApp — ECDSA **P-384 / SHA-384** since
+// notes 422. update.ts no longer embeds a default key at all (Bento's went
+// with the curve), so a build that is handed none verifies nothing, which is
+// its own test below.
 //
 // Every assertion here has been checked to FAIL when the thing it guards is
 // broken — the signature check, the no-downgrade rule and the app check were
@@ -45,18 +46,18 @@ const RUNNING = '1.2.3'
 
 interface Keys {
   pair: CryptoKeyPair
-  jwk: { kty: 'EC'; crv: 'P-256'; x: string; y: string }
+  jwk: { kty: 'EC'; crv: 'P-384'; x: string; y: string }
 }
 
 /** A keypair that exists for the length of this file and nowhere else. */
 async function throwawayKeys(): Promise<Keys> {
   const pair = await crypto.subtle.generateKey(
-    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+    { name: 'ECDSA', namedCurve: 'P-384' }, true, ['sign', 'verify'],
   ) as CryptoKeyPair
   const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey)
   // Only the four fields AppConfig takes — no `key_ops`, no `ext`: a shipped
   // shell carries the public point and nothing else.
-  return { pair, jwk: { kty: 'EC', crv: 'P-256', x: jwk.x!, y: jwk.y! } }
+  return { pair, jwk: { kty: 'EC', crv: 'P-384', x: jwk.x!, y: jwk.y! } }
 }
 
 // Generated in a hook rather than at module scope: the kernel's tests are
@@ -78,7 +79,7 @@ before(async () => {
 
 const sign = async (payload: string, key: CryptoKey = ours.pair.privateKey): Promise<string> => {
   const sig = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(payload),
+    { name: 'ECDSA', hash: 'SHA-384' }, key, new TextEncoder().encode(payload),
   )
   return btoa(String.fromCharCode(...new Uint8Array(sig)))
 }
@@ -270,6 +271,23 @@ test('a build that does not know its own version accepts nothing', async () => {
     version: RUNNING,
   })
   assert.equal(appVersion(), RUNNING)
+})
+
+test('a build that was handed no release key verifies nothing', async () => {
+  // There is no embedded fallback any more: the inherited one was Bento's, and
+  // a file that trusts a stranger's signature is worse than one that trusts
+  // nobody. The app's own key goes in configureApp (ticket 10).
+  const raw = await envelope(JSON.stringify(release()))
+  configureApp({ appId: APP_ID, appName: 'Picasso', manifestUrl: MANIFEST_URL, version: RUNNING })
+  await assert.rejects(() => verifySigned(raw, 'release manifest'), /carries no release key/)
+  const got = await served(raw, () => checkForUpdates(MANIFEST_URL))
+  assert.equal(got.status, 'error')
+  // restored: configureApp is process-wide
+  configureApp({
+    appId: APP_ID, appName: 'Picasso', manifestUrl: MANIFEST_URL, publicKeyJwk: ours.jwk,
+    version: RUNNING,
+  })
+  assert.equal((await verifySigned(raw, 'release manifest')) !== null, true)
 })
 
 test('a manifest signed for another app is refused', async () => {

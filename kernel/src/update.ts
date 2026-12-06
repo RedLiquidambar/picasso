@@ -7,7 +7,7 @@
 // machinery every save already uses.
 //
 // Trust model (see docs/architecture.md):
-// - The manifest is SIGNED (ECDSA P-256 / SHA-256) with an offline key; the
+// - The manifest is SIGNED (ECDSA P-384 / SHA-384) with an offline key; the
 //   matching public key is embedded below in every shipped shell. A
 //   compromised host or repo cannot forge a release without that key.
 // - The manifest pins the new shell's sha256; the download is hashed and
@@ -60,18 +60,22 @@ export const setAutoCheck = (on: boolean): void => {
  *  Dev override: localStorage 'picasso-update-url'. */
 export const updateManifestUrl = (): string => appConfig().manifestUrl
 
-// Release signing PUBLIC key — still BENTO'S key, inherited with the kernel.
-// A Picasso keypair must be generated and swapped in before the first release
-// (docs/RELEASING.md; docs/DECISIONS.md 2026-09-09) — until then a shipped
-// file would accept a manifest signed by Bento's maintainer. Once Picasso
-// files ship, rotating the key orphans every previously shipped file — guard
-// the private key instead.
-const PUBLIC_KEY_JWK = {
-  kty: 'EC',
-  crv: 'P-256',
-  x: 'GMHSKwWcAoJVq-Dz1ZxWZM6TXATWIKbaQBpjoTystH8',
-  y: 'flFNzbdXCmJN8RQYCeG71rBZnnbN-MCEnp1EbCLFrj0',
-} as const
+/**
+ * Release signing PUBLIC key, embedded as a default — and deliberately
+ * ABSENT.
+ *
+ * It used to be **Bento's**, inherited with the kernel, which meant a shipped
+ * Picasso file would have accepted a manifest signed by Bento's maintainer.
+ * It is gone rather than replaced: the curve moved to P-384 (notes 422), so
+ * that key could not be imported anyway, and a key that cannot be imported
+ * fails with a message about JWKs instead of one about trust.
+ *
+ * So a build with no `publicKeyJwk` in `configureApp()` verifies NOTHING and
+ * says so. Picasso's own key lands in the app's `configureApp()` call when it
+ * exists (ticket 10); once files ship, rotating it orphans every file already
+ * distributed — guard the private key instead.
+ */
+const PUBLIC_KEY_JWK: { kty: 'EC'; crv: 'P-384'; x: string; y: string } | null = null
 
 export interface ReleaseInfo {
   app: string
@@ -126,7 +130,7 @@ export function compareVersions(a: string, b: string): number {
  * Verify a SIGNED ENVELOPE and return its parsed payload.
  *
  * The envelope is `{ payload: "<json string>", sig: "<base64>" }` and the
- * signature (ECDSA P-256 / SHA-256, made offline by scripts/sign-release.mjs)
+ * signature (ECDSA P-384 / SHA-384, made offline by scripts/release.mjs)
  * covers the payload's exact UTF-8 bytes — no JSON canonicalization involved,
  * which is why the payload travels as a string rather than as an object.
  *
@@ -151,14 +155,18 @@ export async function verifySigned(raw: string, what = 'signed file'): Promise<u
   if (typeof payload !== 'string' || typeof sig !== 'string')
     throw new Error(`the ${what} is malformed`)
 
+  // Picasso's own key comes from configureApp(); there is no embedded
+  // fallback any more, so a build that was never told one refuses everything
+  // rather than trusting whatever it inherited (docs/RELEASING.md).
+  const jwk = appConfig().publicKeyJwk ?? PUBLIC_KEY_JWK
+  if (jwk === null)
+    throw new Error(`this build carries no release key, so it cannot verify a ${what}`)
   const key = await crypto.subtle.importKey(
-    // Picasso's own key, once it exists, comes from configureApp(); the
-    // embedded key is the default (and still Bento's: docs/RELEASING.md).
-    'jwk', (appConfig().publicKeyJwk ?? PUBLIC_KEY_JWK) as JsonWebKey,
-    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'],
+    'jwk', jwk as JsonWebKey,
+    { name: 'ECDSA', namedCurve: 'P-384' }, false, ['verify'],
   )
   const ok = await crypto.subtle.verify(
-    { name: 'ECDSA', hash: 'SHA-256' }, key,
+    { name: 'ECDSA', hash: 'SHA-384' }, key,
     b64ToBytes(sig), new TextEncoder().encode(payload),
   )
   if (!ok) throw new Error(`the ${what} signature is INVALID — refusing it`)

@@ -67,6 +67,10 @@ keystore.properties
 tray/android/build/
 tray/android/*/build/
 
+# the agent harness's own per-session worktrees: machine-local scratch, and a
+# `git add -A` swept them in once as embedded repositories
+.claude/worktrees/
+
 # per-session git worktrees (docs/PARALLEL-WORK.md §2.1). Inside the repo on
 # purpose: ~/.zshrc picks the personal gh account by directory, and /tmp gets
 # reaped — seven worktrees were lost from it in one day.
