@@ -13,11 +13,17 @@ import { commandGroups, shortcutSheet } from '../src/commands.ts'
 import { FR } from '../src/locale-fr.ts'
 
 test('nothing that arrives as text can become markup', () => {
-  assert.equal(escape('<script>alert("x")</script>'), '&lt;script&gt;alert("x")&lt;/script&gt;')
+  assert.equal(escape('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;')
   // & first, so an escape is never escaped twice
   assert.equal(escape('A & B'), 'A &amp; B')
   assert.equal(escape('&lt;'), '&amp;lt;')
   assert.equal(inline('un <b>gras</b> écrit à la main'), 'un &lt;b&gt;gras&lt;/b&gt; écrit à la main')
+})
+
+test('a link target cannot close its own attribute', () => {
+  // written the obvious way, this closed href=" and added an attribute
+  assert.equal(inline('voir [la page](a.html"onmouseover="x)'),
+    'voir <a href="a.html&quot;onmouseover=&quot;x">la page</a>')
 })
 
 test('the four inline marks, and no others', () => {
@@ -110,9 +116,11 @@ test('the shortcut table is the app’s own, worded in French', () => {
   assert.match(html, /<dd>Ctrl\+Y {2}\/ {2}Ctrl\+Shift\+Z<\/dd>/)
 })
 
-test('a page published with a placeholder left in it is refused', () => {
+test('a placeholder left in the template is refused; one that arrives in a value is not', () => {
   assert.equal(fill('p.html', '<p>__A__ et __B__</p>', { __A__: 'un', __B__: 'deux' }), '<p>un et deux</p>')
   assert.throws(() => fill('p.html', '<p>__A__ et __B__</p>', { __A__: 'un' }), /__B__/)
-  // a token replaced by a value that happens to contain another is still read
-  assert.throws(() => fill('p.html', '<p>__A__</p>', { __A__: '__STILL__' }), /__STILL__/)
+  // the changelog goes into one of these pages and writes about the build's
+  // own defines (notes 392): a release note naming one is not a placeholder
+  assert.equal(fill('p.html', '<p>__A__</p>', { __A__: 'le define __APP_VERSION__' }),
+    '<p>le define __APP_VERSION__</p>')
 })

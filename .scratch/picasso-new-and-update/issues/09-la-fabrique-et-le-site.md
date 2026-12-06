@@ -172,6 +172,61 @@ file built by `0.9.0` really updates itself from the published channel
 (decision 419). The scratch directory is not Pages, and the key is not
 Picasso's.
 
+### Après relecture (2026-12-06, deux axes)
+
+Six constats réels, corrigés :
+
+- **`escape` laissait passer le guillemet double**, alors que l'en-tête du
+  module promet que le balisage ne peut venir que de lui : une cible de lien
+  écrite `[x](a.html"onmouseover="…)` fermait l'attribut `href` et en ajoutait
+  un. Enjeu faible (la source est notre propre `CHANGELOG.md`), mais un
+  échappement troué n'est pas un échappement. Corrigé, avec le test qui le
+  fixe.
+- **Le refus de « placeholder oublié » lisait la page FINIE**, donc une entrée
+  de changelog nommant `__APP_VERSION__` ou `__PICASSO_VERSION__` — deux
+  identifiants bien réels, cf. décision 392 — aurait fait refuser la release.
+  Il lit le **gabarit** maintenant.
+- **`release.mjs` lisait et parsait `manifest.json` deux fois** à quatre lignes
+  d'intervalle. Une seule lecture.
+- **`keygen.mjs` appelait `mkdirSync(…, 0o700)`** après avoir déjà refusé un
+  dossier inexistant : du code mort, et un commentaire qui décrivait un chemin
+  impraticable. Retiré.
+- **« Vider les activités » vide aussi les annotations** (`copyPlanningFrom`
+  vide `activities` ET `annotations`, et c'est juste : une annotation
+  commenterait un camp qui n'est plus là). L'étiquette anglaise
+  `'Empty the board'` était honnête, la française non : elle dit « Vider le
+  planning ».
+- **`CLAUDE.md` mentait en deux endroits** (« a dead Aide button », « « Mettre
+  à jour » le jour où la paire existe »). Corrigé en deux incises — le vrai
+  paragraphe de tranche reste au ticket 11.
+- **`scripts/pages.ts` n'était typé que de biais**, par l'import du fichier de
+  test. `picasso/tsconfig.json` le nomme maintenant (`include: [… "../scripts"]`),
+  ce qui rend le garde-fou DOM-free vrai pour lui aussi.
+- **`release.mjs` porte la même phrase que `keygen.mjs`** : un agent ne
+  l'exécute pas avec la vraie clé et ne publie pas ce qu'il assemble
+  (`PARALLEL-WORK` §6). Et l'entrée `npm run keygen` est partie : le document
+  dit `node scripts/keygen.mjs`, et une commande qu'un agent ne doit pas
+  lancer n'a pas besoin d'un raccourci.
+- Le commentaire de `.gitignore` dit maintenant **« NO RULE FOR site/ »** et
+  qu'il ne parle pas de la ligne en dessous.
+
+Trois constats écartés, et pourquoi :
+
+- « `'Not available yet'` est une entrée morte du catalogue » — **non** :
+  `src/chrome/ruban.ts:112` s'en sert encore pour les commandes de la table qui
+  ne sont pas dans `WIRED` (il en reste). C'est la constante `NOT_YET` de
+  `commands.ts` qui est partie, pas la phrase.
+- « `aide/navigateurs.html` ne dit pas qu'elle est une amorce » — elle n'en est
+  pas une : c'est un chapitre fini. La règle porte sur les pages qui *sont* des
+  amorces, et `index.html` comme `aide/index.html` le disent.
+- « Retirer `dead()` dépasse le ticket » — vrai, mais l'alternative était une
+  aide inutilisée, et `noUnusedLocals` fait échouer le typecheck dessus. Le
+  retrait est assumé et écrit plus haut.
+
+Reste noté, pas corrigé : `copyTitle('', '(copie)')` rend `' (copie)'`, avec
+une espace devant — atteignable seulement depuis un planning sans titre, et
+`gate.ts` est la zone du ticket 05.
+
 ### What I left
 
 - **Nothing pins the embedded public key yet** (decision 391 asks for it).

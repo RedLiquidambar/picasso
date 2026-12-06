@@ -506,7 +506,9 @@ export const FR: Record<string, string> = {
   'Bring over from this planning': 'Reprendre de ce planning',
   // « Éditer une copie… » (ticket 04): the dialog's heading, and its one box
   'Edit a copy': 'Éditer une copie',
-  'Empty the board': 'Vider les activités',
+  // the box clears `activities` AND `annotations` (one planning's whole
+  // board), so the French says « le planning » and not « les activités »
+  'Empty the board': 'Vider le planning',
   'Field definitions': 'Définitions des champs',
   // the glossary's word (CONTEXT.md), beside the older 'Columns' the header's
   // own menu still says

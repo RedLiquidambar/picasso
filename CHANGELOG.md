@@ -16,13 +16,13 @@ the commit.
   window becomes the new planning, in edit mode, saved. Unsaved work is never
   lost to a mis-click: you are asked first, and cancelling at any step leaves
   everything exactly as it was.
-- Picasso a un site, et le bouton Aide y mène. Il est volontairement
-  rudimentaire — ce qu'est Picasso en trois paragraphes, le téléchargement de
-  la dernière version, les nouveautés, et une page d'aide qui porte la table
-  des raccourcis (générée depuis le programme, donc jamais en retard sur lui)
-  et le chapitre « navigateurs » où aboutit le « en savoir plus » du message
-  sur Firefox. Chaque page qui n'est qu'une amorce le dit en une ligne. Aucun
-  script, aucune image, une feuille de style.
+- Picasso has a site, and the Aide button opens it — it had been a dead button
+  since the ruban. The site is deliberately plain: what Picasso is in three
+  paragraphs, the download, these release notes, and a help page carrying the
+  shortcut table (generated from the program itself, so it can never fall
+  behind it) and the « navigateurs » chapter the « en savoir plus » of the
+  Firefox message lands on. Every page that is only a beginning says so in a
+  line. No JavaScript, no images, one stylesheet.
 - « Éditer une copie… » turns last year's camp into this year's. It opens the
   copy's name already written (« Camp 2026 (copie) ») and the old start date
   filled in, so moving the camp by a few days is a decision and not an

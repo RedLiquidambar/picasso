@@ -170,7 +170,8 @@ session, so `CONTEXT.md` now fixes them; a **Blocks** checklist and a layout
 arranged **in place** in Édition (no mode: a bloc's title is dragged, its ✕ hides
 it, a panel's inner edge is a grip; one undo entry per drop, toggle or resize); a **Notes** bloc rendered by a pure markdown
 subset (a tree of data, never HTML); **Aide** (a generated shortcut sheet, a
-dead Aide button, a live À propos); named type and density scales; and a floating
+dead Aide button — live since the twelfth slice, where it opens the site —
+and a live À propos); named type and density scales; and a floating
 zoom box. A file now **always opens in Lecture**; entering Édition asks a
 question when this computer has not edited the document for 21 days. The
 decisions are the 2026-11-13 entries of `docs/DECISIONS.md` (read its « Écarts »:
@@ -252,8 +253,9 @@ storage and clock. A change to the adapter needs the same browser pass:
 roughly in order: **the activity library** (and its own Categories — its entries are only
 *deleted* with a Category today), **past-midnight limits** (its own model and geometry
 slice, a format bump), **cross-document paste** — and after those, phone mode,
-live collaboration, a « start a new planning from this one » flow, and « Mettre à jour »
-the day the Picasso keypair exists. A durable answer to the colourless print (the 1 px box
+live collaboration — the « start a new planning from this one » flow and
+« Mettre à jour » are built (twelfth slice), the latter waiting only on the
+Picasso keypair. A durable answer to the colourless print (the 1 px box
 border is provisional by Julien's own words) belongs to whoever next prints on a
 black-and-white machine. The trees under `.scratch/` have the decision logs and
 their "Decided now, built later" tables: most of the above is already *designed*

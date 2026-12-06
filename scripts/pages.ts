@@ -17,12 +17,23 @@
 import { commandGroups, shortcutSheet } from '../picasso/src/commands.ts'
 import { FR } from '../picasso/src/locale-fr.ts'
 
-/** Markup can only come from THIS file: everything that arrives from a
- *  document, a catalogue or the changelog goes through here first. */
+/**
+ * Markup can only come from THIS file: everything that arrives from a
+ * document, a catalogue or the changelog goes through here first.
+ *
+ * The quote is in the list and not only the three obvious characters,
+ * because this escapes text that lands INSIDE an attribute as well as text
+ * that lands between tags: a changelog link written
+ * `[x](a.html"onmouseover="…)` otherwise closed `href="` and added an
+ * attribute of its own. Low stakes — the source is this repository's own
+ * `CHANGELOG.md` — but an escape with a hole in it is not an escape, and the
+ * sentence above would have been false.
+ */
 export const escape = (text: string): string => text
   .split('&').join('&amp;')
   .split('<').join('&lt;')
   .split('>').join('&gt;')
+  .split('"').join('&quot;')
 
 /**
  * The inline marks the changelog uses, and no others: code, a link, bold,
@@ -110,11 +121,19 @@ export function shortcutsHtml(): string {
  * A template with its placeholders filled in — and a refusal when one is
  * left, because a page published with `__VERSION__` in it is a page nobody
  * notices until a leader reads it.
+ *
+ * The refusal reads the TEMPLATE and not the finished page: the changelog
+ * goes into one of these pages, and `__APP_VERSION__` and
+ * `__PICASSO_VERSION__` are real identifiers this project writes about
+ * (notes 392). A guard that scanned the result would refuse a release
+ * because a release note mentioned a build-time define.
  */
 export function fill(name: string, template: string, values: Readonly<Record<string, string>>): string {
+  let left = template
+  for (const token of Object.keys(values)) left = left.split(token).join('')
+  const stray = /__[A-Z_]+__/.exec(left)
+  if (stray !== null) throw new Error(`${name} still carries ${stray[0]} — a page published with a placeholder in it`)
   let text = template
   for (const [token, value] of Object.entries(values)) text = text.split(token).join(value)
-  const stray = /__[A-Z_]+__/.exec(text)
-  if (stray !== null) throw new Error(`${name} still carries ${stray[0]} — a page published with a placeholder in it`)
   return text
 }

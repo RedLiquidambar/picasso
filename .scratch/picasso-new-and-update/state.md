@@ -21,8 +21,17 @@ au-delà des tickets.*
 ## Reste à faire
 
 - **10 la clé et la vraie publication** et **01 les trois gestes de Julien**
-  (dépôt public, branche `gh-pages`, clé). La branche orpheline existe
-  localement depuis le 2026-12-06 : `.worktrees/site`, sans aucun commit.
+  (dépôt public, clé). **La branche `gh-pages` existe et est poussée** :
+  Julien l'a créée le 2026-12-06 (`fd1bccd1`, un `index.md` « site en
+  construction ») et elle est sur `origin`. La copie de travail est
+  `.worktrees/site`. Deux choses à savoir :
+  - `release.mjs` écrit **à côté** de cet `index.md`. Avec `.nojekyll`,
+    GitHub sert les fichiers tels quels et `index.html` l'emporte à la racine :
+    `index.md` ne sert plus à rien une fois la première release publiée, et
+    peut partir dans le même commit.
+  - le même `index.md` a aussi été commité **sur `main`** (`e2b5e17e`), à la
+    racine du dépôt, où il n'a rien à faire : le site vit dans `site/`. Un
+    `git rm index.md` sur `main` le règle — laissé à Julien, c'est son commit.
 - **11 le dossier** — `DECISIONS.md`, `PLATFORM.md` §3 et §6, `architecture.md`,
   `CONTEXT.md`, `CLAUDE.md`. Écrit en dernier, exprès.
 

@@ -28,7 +28,7 @@
 // key that has been compromised, and this one cannot be rotated without
 // abandoning every file already distributed.
 
-import { existsSync, mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -61,9 +61,9 @@ const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256
 const privateJwk = await crypto.subtle.exportKey('jwk', pair.privateKey)
 const publicJwk = await crypto.subtle.exportKey('jwk', pair.publicKey)
 
-// 0600, and the directory 0700 when this script makes it: the file system is
-// the only thing guarding this half.
-mkdirSync(path.dirname(real), { recursive: true, mode: 0o700 })
+// 0600: the file system is the only thing guarding this half. The directory
+// is NOT made here — a path whose directory does not exist was refused above,
+// so there is nothing to create and nothing to chmod.
 writeFileSync(real, JSON.stringify(privateJwk, null, 1) + '\n', { mode: 0o600 })
 
 // Only the four fields a shell embeds, in the kernel's own order and shape

@@ -31,6 +31,11 @@
 //   updates must be signed with, and a manifest signed by anything else is
 //   refused by every file built from that shell. Signing a release with a key
 //   the shell does not carry ships a file nobody can ever update.
+//
+// An agent must not run this with the real key, and must not publish what it
+// assembles: this script SIGNS, and docs/PARALLEL-WORK.md §6 keeps a session
+// away from a signing key and away from a deployment. A throwaway key and a
+// scratch directory are how it is tried.
 
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -119,9 +124,10 @@ const newer = (a, b) => {
 
 const manifestPath = path.join(dest, 'manifest.json')
 if (existsSync(manifestPath)) {
-  let published
+  let envelope, published
   try {
-    published = JSON.parse(JSON.parse(readFileSync(manifestPath, 'utf8')).payload)
+    envelope = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    published = JSON.parse(envelope.payload)
   } catch (err) {
     die(`${manifestPath} is not a signed manifest — ${err.message}. Look at it before this overwrites it.`)
   }
@@ -130,7 +136,6 @@ if (existsSync(manifestPath)) {
   // Reported, not refused: a channel whose manifest this key cannot verify is
   // a channel whose already-shipped files will refuse this release. It is the
   // maintainer's call — but they must see it before they push.
-  const envelope = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const sameKey = await verify(envelope.payload, envelope.sig, publicJwk)
   step(`replacing the published ${published.version}${sameKey ? '' : ' — WARNING: its signature does NOT verify against this key, so it was signed with another one or edited by hand. Files already shipped will refuse this release.'}`)
 } else {

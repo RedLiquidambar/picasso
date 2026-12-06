@@ -16,11 +16,13 @@ testing/
 # wrangler local dev state (cache + captured request metadata, R2/KV blobs) —
 # never commit; the daemon subdir lacked its own ignore and leaked one in
 .wrangler/
-# Bento ignored site/ because it was its GENERATED deploy tree. Picasso's
-# site/ is the opposite — the authored pages, tracked, which
-# scripts/release.mjs fills in and writes into a working copy of the orphan
-# gh-pages branch (.worktrees/, ignored below). Nothing is generated in place,
-# so there is nothing to ignore here (ticket 09).
+# NO RULE FOR site/, deliberately: Bento ignored it because site/ was its
+# GENERATED deploy tree, and Picasso's is the opposite — the authored pages,
+# tracked, which scripts/release.mjs fills in and writes into a working copy
+# of the orphan gh-pages branch (.worktrees/, ignored below). Nothing is
+# generated in place here, so nothing is ignored. The rule below is about
+# working/ and is unrelated.
+
 working/
 .dev.vars
 
