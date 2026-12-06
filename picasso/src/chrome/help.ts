@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// Aide's two live entries (ruban slice, ticket 10): the shortcut sheet, which
-// is a projection of the command table and the keymap and so cannot be out of
-// date, and À propos. Aide itself is a dead button in the table.
+// Aide's two dialogs (ruban slice, ticket 10): the shortcut sheet, which is a
+// projection of the command table and the keymap and so cannot be out of
+// date, and À propos. The Aide button beside them is not a dialog at all — it
+// opens the published site in a new tab, from `main.ts` (ticket 09).
 //
 // À propos is also where the app says what it is: its version, the language it
 // speaks and whether it looks for a newer version when a file opens. All three

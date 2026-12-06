@@ -48,23 +48,21 @@ test('a command is data: label, icon, enabled, action and binding — no markup'
   assert.deepEqual(JSON.parse(JSON.stringify(editing())), editing())
 })
 
-test('what is not built yet is present, disabled, and says why', () => {
+test('nothing in the table is unbuilt any more: every command is enabled in Édition', () => {
   const groups = editing()
-  const deadOnes = groups.flatMap((g) => g.commands).filter((c) => c.dead)
-  assert.deepEqual(deadOnes.map((c) => c.id).sort(),
-    ['help'].sort())
-  for (const c of deadOnes) {
-    assert.equal(c.enabled, false, c.id)
-    assert.ok(c.reason && c.reason.length > 0, c.id)
+  // Aide was the last one that was present and dead; with the site published
+  // it opens it, so the table has no « pas encore disponible » left — which is
+  // why `dead()` and its flag are gone from the module (ticket 09).
+  for (const c of groups.flatMap((g) => g.commands)) {
+    assert.equal(c.enabled, true, c.id)
+    assert.equal(c.reason, undefined, c.id)
   }
-  // « Aperçu et impression… » is the big button, and live (print slice, ticket 01)
-  assert.equal(command(groups, 'print').enabled, true)
-  assert.ok(!command(groups, 'print').dead)
-  // Raccourcis, À propos and « Mettre à jour… » ship live; only Aide is dead
+  // the three of Aide that act on the program, and the big button of Impression
+  assert.equal(command(groups, 'help').enabled, true)
   assert.equal(command(groups, 'shortcuts').enabled, true)
   assert.equal(command(groups, 'about').enabled, true)
   assert.equal(command(groups, 'update').enabled, true)
-  assert.ok(!command(groups, 'update').dead)
+  assert.equal(command(groups, 'print').enabled, true)
 })
 
 test('with an empty selection, the one command that needs a selection is disabled', () => {
@@ -215,7 +213,7 @@ test('folding is pure: the inputs are never touched', () => {
 test('while the sheets are on screen, only the file, the theme, the print settings, the way out and the help stay live', () => {
   const groups = commandGroups({ mode: 'edit', selected: 1, previewing: true })
   const live = groups.flatMap((g) => g.commands).filter((c) => c.enabled).map((c) => c.id).sort()
-  assert.deepEqual(live, ['about', 'edit-copy', 'fit-days', 'fit-hours', 'footer', 'header', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'shortcuts', 'theme', 'update'].sort())
+  assert.deepEqual(live, ['about', 'edit-copy', 'fit-days', 'fit-hours', 'footer', 'header', 'help', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'shortcuts', 'theme', 'update'].sort())
   assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })
 

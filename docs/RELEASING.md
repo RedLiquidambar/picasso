@@ -1,96 +1,160 @@
-# Publier des mises à jour — ce qu'il reste à construire
+# Publier une version de Picasso
 
-*Bento résout ce problème avec un pipeline (`scripts/release.mjs`,
-`scripts/shell-gate.mjs`, `scripts/keygen.mjs`, `scripts/sign-payload.mjs`,
-`scripts/sign-release.mjs`) câblé sur sa propre structure : plusieurs apps,
-un site `bento.page`, une galerie de modèles, un livre d'or. Ce pipeline a
-été retiré de ce dépôt — rien n'y était réutilisable sans réécriture
-substantielle, et l'écrire fait partie du travail d'implémentation de
-`picasso/`, pas de ce nettoyage. Ce document décrit le **principe** à
-reconstruire, pour que la mécanique de mise à jour signée déjà présente
-dans `kernel/src/update.ts` ait quelque chose en face.*
-
-## Le principe (déjà câblé côté lecture, dans `kernel/src/update.ts`)
-
-Un fichier distribué vérifie sa mise à jour en trois temps :
+Deux scripts, un dossier de pages, et une branche orpheline. Le pipeline tient
+en une commande qui **assemble** une release et **s'arrête** : c'est vous qui
+lisez le `git diff` et qui poussez. Un script qui publie tout seul est un
+script qui publie une erreur (notes 418).
 
 ```
-check    GET manifest.json          { payload: "<json string>", sig: base64 }
-verify   ECDSA P-256 / SHA-256 sur les octets exacts du payload, contre
-         une PUBLIC_KEY_JWK embarquée dans chaque shell ; puis exige
-         payload.version > appVersion() (pas de rétrogradation ; la version
-         courante vient de package.json via configureApp, et un build qui
-         n'en a pas n'accepte RIEN plutôt que tout)
-fetch    GET payload.url → octets ; sha256(octets) doit égaler payload.sha256
-splice   remplace le bloc #picasso-doc du nouveau shell par le document actuel
-deliver  téléchargé comme un NOUVEAU fichier — l'original sur disque reste
-         le filet de secours
+scripts/keygen.mjs    une fois, jamais deux : la paire de clés de signature
+scripts/release.mjs   construit, hache, signe, assemble — et s'arrête
+site/                 les pages écrites à la main, que release.mjs remplit
+gh-pages              la branche orpheline servie par GitHub Pages
 ```
 
-> **Où mettre la clé de Picasso** (2026-12-01). Le noyau lit désormais
-> `appConfig().publicKeyJwk` avant la clé embarquée (`kernel/src/update.ts`,
-> `verifySigned`). Le jour où la paire existe, la clé publique se pose dans
-> l'appel à `configureApp()` de `picasso/src/main.ts` — sans toucher au noyau —
-> et `syncHost` s'y règle de la même façon. Tant que ce n'est pas fait, un
-> fichier distribué accepterait un manifeste signé par **Bento**.
+## Les deux faits à ne jamais réapprendre à vos frais
 
-## Ce qu'il faut reconstruire, dans l'ordre
+**1. Le canal est GitHub Pages, et ne peut pas être GitHub Releases.** Un
+téléchargement d'asset de release redirige vers
+`release-assets.githubusercontent.com`, dont la réponse ne porte **aucun**
+`Access-Control-Allow-Origin`. Un picasso ouvert depuis le disque a une origine
+opaque : le `fetch` meurt en CORS, et la mise à jour échoue sans rien pouvoir
+en dire d'utile. **Pages répond `*`** (vérifié), comme
+`raw.githubusercontent.com`. Donc le manifeste **et** le shell signé sont
+servis par Pages. Une Release GitHub reste utile comme archive humaine — un
+tag, des notes, le même fichier attaché pour qui arrive par un navigateur —
+mais l'application n'en récupère jamais rien (notes 387).
 
-1. **Génération de clé** (`scripts/keygen.mjs` chez Bento — ~40 lignes,
-   WebCrypto `generateKey('ECDSA', 'P-256')`, écrit la clé privée hors du
-   dépôt). La clé privée ne doit **jamais** être commitée ni passer par
-   une CI.
-2. **Signature d'un payload générique** (`scripts/sign-payload.mjs` chez
-   Bento — ~90 lignes, signe `{app, version, sha256, url, at}` avec la clé
-   privée). Ce script est petit et générique ; il peut être repris presque
-   tel quel une fois adapté au nom du projet.
-3. **Conformité de la découpe** (`scripts/shell-gate.mjs` chez Bento — le
-   plus gros morceau, ~470 lignes) : vérifie qu'un shell construit respecte
-   le contrat de [PLATFORM.md](PLATFORM.md) §2 avant signature — bloc
-   document en clair au bon id, aucun `</script>` littéral ailleurs, le
-   fichier survit à un aller-retour découpe/réinjection. À réécrire pour
-   les identifiants Picasso (`#picasso-doc` au lieu de `#bento-doc`, etc.).
-4. **Compression du shell** (`scripts/postbuild-compress.mjs` chez Bento) :
-   optionnel au démarrage — le runtime JS/CSS peut rester non compressé
-   tant que le fichier reste d'une taille raisonnable pour un planning
-   (pas de vidéos, pas de decks à 500 diapos).
-5. **Assemblage + signature d'une release** (`scripts/release.mjs` chez
-   Bento) : build, signe, publie un manifeste. Pour un projet à une seule
-   app, ce sera beaucoup plus simple que l'orchestrateur multi-apps de
-   Bento — pas besoin de `scripts/apps.mjs`, pas de registre.
-6. **Où héberger le manifeste et le shell signé** — Bento utilise GitHub
-   Pages sur un domaine dédié. Reste à décider où Picasso publiera ses
-   releases (GitHub Releases suffit probablement pour commencer : pas
-   besoin d'un site).
+**2. L'URL du manifeste doit répondre pour toujours.** Chaque fichier expédié
+grave son `manifestUrl` à la construction (`picasso/src/about.ts`) et ira
+regarder là, et nulle part ailleurs, aussi longtemps qu'il existera. On peut
+changer l'adresse — une mise à jour remplace tout le shell, donc le fichier mis
+à jour porte la nouvelle — mais **l'ancienne ne doit jamais cesser de
+répondre**, puisqu'un fichier ne peut être mis à jour qu'en atteignant
+l'adresse avec laquelle il est né. Déménager le site est donc une release à lui
+seul, suivie d'une redirection éternelle. Pages envoie
+`access-control-allow-origin: *` aussi sur les redirections (notes 390).
 
-## Vérifier une release, une fois le pipeline reconstruit
+## La clé, une fois pour toutes
 
-Reprendre le principe de Bento : après publication, vérifier depuis le
-canal **publié**, pas depuis le build local — le sha256 du shell servi doit
-correspondre au manifeste, et ouvrir l'ancienne version doit proposer la
-mise à jour, avec le document intact après téléchargement.
+```sh
+node scripts/keygen.mjs ~/.picasso/release-key.json
+```
+
+La moitié privée atterrit dans ce fichier et nulle part ailleurs ; la moitié
+publique s'affiche, et se pose dans `PUBLIC_KEY_JWK` de
+`kernel/src/update.ts` (ou dans `configureApp({ publicKeyJwk })` de
+`picasso/src/main.ts`, que le noyau lit en priorité).
+
+> **Aujourd'hui, la clé embarquée est encore celle de Bento**, héritée avec le
+> noyau : un picasso distribué accepterait un manifeste signé par le mainteneur
+> de Bento. Rien ne doit être publié avant que cette clé soit remplacée, et le
+> remplacement **doit arriver avec un test qui épingle la nouvelle** — pour
+> qu'un rebase ne puisse pas y réinstaller silencieusement l'ancienne (notes
+> 391). `kernel/src/manifest.test.ts` vérifie aujourd'hui toute la chaîne
+> contre une clé jetable passée par `configureApp`, ce qui ne dit rien de la
+> constante embarquée.
+
+Le script refuse d'écrire **dans le dépôt** (une clé de signature sous un
+arbre de travail est à un `git add -A` d'être publique) et refuse d'**écraser**
+un fichier existant, parce que ces deux erreurs ne se reprennent pas : un
+picasso expédié n'accepte une mise à jour que signée par la clé qui était
+embarquée dedans. Changer de clé **orpheline tous les fichiers déjà
+distribués** — ils ne verraient plus jamais une mise à jour, et personne ne
+pourrait leur dire pourquoi. On garde la clé privée ; on ne la fait pas
+tourner.
+
+Elle ne passe **jamais** par une CI, et un agent ne la génère ni ne la détient :
+une clé qui a traversé une transcription est une clé compromise.
+
+## Publier
+
+```sh
+cd picasso
+npm version minor --no-git-tag-version      # une tranche = un incrément mineur
+# refermer [Unreleased] du CHANGELOG en [x.y.z] daté
+npm test && npm run typecheck
+npm run release -- ~/.picasso/release-key.json ../.worktrees/site
+```
+
+La copie de travail de `gh-pages` se fabrique une fois pour toutes :
+
+```sh
+git worktree add --orphan -b gh-pages .worktrees/site
+```
+
+— et jamais `git switch --orphan gh-pages` dans le dépôt principal, qui vide
+l'arbre de travail de tout ce qui est suivi.
+
+`release.mjs` construit l'application, hache le shell, signe le payload
+`{ app, version, sha256, url, notesUrl, at }` avec la clé privée, écrit l'arbre
+de publication, puis s'arrête :
+
+```
+manifest.json                     { payload: "<json>", sig: base64 }
+picasso-<version>.picasso.html    le shell que le sha256 épingle
+changelog.html                    généré depuis CHANGELOG.md
+index.html                        ce qu'est Picasso, et le téléchargement
+aide/index.html                   la table des raccourcis, générée
+aide/navigateurs.html             le chapitre où pointe « en savoir plus »
+site.css                          une feuille de style
+.nojekyll                         aucun générateur près d'un fichier haché
+```
+
+Puis, à la main :
+
+```sh
+git -C .worktrees/site status && git -C .worktrees/site diff
+git -C .worktrees/site add -A && git -C .worktrees/site commit -m "picasso <version>"
+git -C .worktrees/site push origin gh-pages
+```
+
+### Ce que le script refuse
+
+- **Une version qui n'est pas strictement plus récente** que le manifeste déjà
+  publié. Un fichier expédié refuse tout ce qui ne l'est pas
+  (`kernel/src/update.ts`) : une telle release serait publiée, invisible, et
+  indiagnosticable de l'extérieur.
+- **Une clé que le shell construit ne porte pas.** Le shell embarque la moitié
+  publique de la clé dont ses mises à jour doivent être signées ; signer avec
+  une autre expédie un fichier que personne ne pourra jamais mettre à jour.
+  La vérification porte sur les **octets du shell**, pas sur la constante dont
+  ils sortent.
+
+Il **signale**, sans refuser, un canal dont le manifeste publié ne se vérifie
+pas avec cette clé : c'est la situation où les fichiers déjà expédiés
+refuseront la nouvelle release. À vous de savoir pourquoi.
+
+## Vérifier, depuis le canal publié
+
+Un pipeline qui n'a jamais tourné est une hypothèse, et un build local ne prouve
+rien du canal. Donc, après le `push` :
+
+1. `curl -I` l'URL du manifeste : 200, et
+   `access-control-allow-origin: *`.
+2. Le `sha256` du shell servi par Pages est celui que le manifeste épingle —
+   `curl -s <url> | sha256sum`.
+3. **La seule épreuve qui compte** : ouvrir, depuis le disque, un fichier
+   construit avec la version **précédente**, voir la notice « une nouvelle
+   version est disponible », cliquer *Mettre à jour*, et se retrouver dans la
+   nouvelle version avec le planning, l'historique et l'identité intacts — et
+   la copie de secours `…v<ancienne>-backup.picasso.html` à côté du fichier.
 
 ## Le crible de convergence CRDT (à réintroduire avant tout changement de `sync/`)
 
-Bento fait tourner `node scripts/test-sync.ts` (génère des centaines de
-milliers d'entrelacements d'opérations aléatoires entre acteurs simulés,
-vérifie la convergence octet-identique) après tout changement dans
-`kernel/src/sync/crdt.ts` — script retiré avec le reste de `scripts/`. Un
-script minimal équivalent doit exister **avant** de toucher au moteur
-CRDT, pas après : c'est un rappel de `AGENTS.md`.
+Bento fait tourner `node scripts/test-sync.ts` (des centaines de milliers
+d'entrelacements d'opérations aléatoires entre acteurs simulés, convergence
+octet-identique) après tout changement dans `kernel/src/sync/crdt.ts` — script
+retiré avec le reste de `scripts/`. Un équivalent minimal doit exister **avant**
+de toucher au moteur CRDT, pas après : c'est un rappel de `AGENTS.md`.
 
-## Règle
+## Les règles
 
-- La version ne fait que monter. Un fichier distribué doit refuser un
-  manifeste qui n'est pas strictement plus récent que lui-même.
+- La version ne fait que monter. Un fichier distribué doit refuser un manifeste
+  qui n'est pas strictement plus récent que lui-même.
 - Le canal de mise à jour expédie du **code signé** ; un futur canal de
-  synchronisation expédierait de la **donnée inerte**. Ne jamais mélanger
-  les deux.
-
-## Le ruban et « Mettre à jour »
-
-Le ruban n'a **pas** d'entrée « Mettre à jour » dans Fichier : `kernel/src/update.ts`
-fonctionne mais n'est pas câblé, parce que la clé de signature est encore celle de
-Bento — un bouton aujourd'hui récupérerait et accepterait un manifeste signé par un
-autre projet. Le ruban gagne cette entrée le jour où la paire de clés de Picasso
-existe (ruban, note 323).
+  synchronisation expédierait de la **donnée inerte**. Ne jamais mélanger les
+  deux.
+- Le site est volontairement rudimentaire, et chaque page qui n'est qu'une
+  amorce le dit en une ligne. La vraie présentation — démonstration, exemples,
+  documentation — viendra de sa propre session de conception.

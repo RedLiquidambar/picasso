@@ -12,7 +12,7 @@ import { lsGet, lsSet } from '../../kernel/src/storage.ts'
 import { resolvedTheme, setTheme, startTheme } from '../../kernel/src/theme.ts'
 import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } from '../../kernel/src/autosave.ts'
 
-import { MANIFEST_URL, VERSION } from './about.ts'
+import { MANIFEST_URL, SITE_URL, VERSION } from './about.ts'
 import { UNTITLED, planningFrom } from './boot.ts'
 import { createHistory, withLiveIdentity } from './history.ts'
 import { createBar } from './chrome/bar.ts'
@@ -3264,6 +3264,9 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       case 'background': openBackground(); break
       case 'shortcuts': help.shortcuts(); break
       case 'about': help.about(); break
+      // the site, in a new tab, with no opener and no referrer — the About
+      // dialog's own pattern, and the only navigation the ruban does
+      case 'help': window.open(SITE_URL, '_blank', 'noopener,noreferrer'); break
       case 'update': updater.check(true); break
       case 'print': if (previewing) leavePreview(); else enterPreview(); break
       case 'fit-hours': { const p = resolveView(store.doc).print; store.setPrint({ fitHours: p.fitHours ? false : null }); break }
@@ -3401,7 +3404,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['new-planning', 'edit-copy', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['new-planning', 'edit-copy', 'help', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

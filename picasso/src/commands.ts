@@ -53,9 +53,6 @@ export interface Command {
   enabled: boolean
   /** Said in the tooltip when the command is disabled. */
   reason?: string
-  /** Built in a later slice: present and disabled, with a reason, so a leader
-   *  knows it is coming and does not look for it elsewhere (notes 65). */
-  dead?: true
   /** A toggle that is on: drawn pressed. Absent for a command that is not one. */
   pressed?: boolean
   action: CommandAction
@@ -89,7 +86,6 @@ export interface CommandState {
   footer?: boolean
 }
 
-const NOT_YET = 'Not available yet'
 const NEEDS_EDIT = 'Switch to edit mode to change this planning'
 const NEEDS_SELECTION = 'Select an activity first'
 const LEAVE_PREVIEW = 'Leave the preview first'
@@ -118,9 +114,6 @@ export function commandGroups(state: CommandState): CommandGroup[] {
       action: { kind: id } as CommandAction, binding: bindingOf(id),
     }
   }
-  const dead = (id: CommandId, label: string, icon: IconName, size: Command['size']): Command => ({
-    id, label, icon, size, enabled: false, reason: NOT_YET, dead: true, action: { kind: id } as CommandAction, binding: null,
-  })
   const edit = { needs: 'edit' } as const
   const toggle = (command: Command, on: boolean | undefined): Command => ({ ...command, pressed: on === true })
 
@@ -177,7 +170,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     },
     {
       id: 'help', label: 'Help', commands: [
-        dead('help', 'Help', 'help', 'big'),
+        live('help', 'Help', 'help', 'big'),
         // What acts on the PROGRAM, not on the planning — which is why it is
         // here and not in Fichier, and Aide is where someone goes to ask
         // what version they are running (notes 393).
