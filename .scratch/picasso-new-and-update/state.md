@@ -15,15 +15,14 @@ au-delà des tickets.*
 | 03 « Nouveau picasso… » | `src/new-planning.ts` (pur) + `src/chrome/new-planning.ts`, `writeNewPlanning`, la vue qui change de planning | **en partie** : le message Chromium vu sur Firefox ; le reste reste à faire |
 | 05 la question d'identité | `src/gate.ts` + le dialogue, refondu après la passe | **en partie** : refonte du 2026-12-05/06 à revoir |
 | 07 « Mettre à jour… » | `src/update.ts` (pur) + `src/chrome/update.ts`, la commande Aide, les deux notices | **non** : impossible avant la clé (ticket 10) |
+| 04 « Éditer une copie… » | `copyPlanningForm` / `copyPlanningOf` dans `src/new-planning.ts`, `case 'edit-copy'`, la fin de `save-as` | **non** : la passe est écrite dans les Comments du ticket |
+| 09 la fabrique et le site | `scripts/keygen.mjs`, `scripts/release.mjs`, `scripts/pages.ts`, `site/`, `docs/RELEASING.md` réécrit, le bouton Aide vivant | **non** : il reste un clic sur Aide |
 
 ## Reste à faire
 
-- **04 « Éditer une copie… »** — débloqué : le dialogue du ticket 03 se réutilise
-  par `newPlanning.start({ form, build })` (la recette est dans les Comments du
-  ticket 03). C'est lui qui retire `save-as` de la table, de l'union et de la
-  feuille de raccourcis, et qui ramène Fichier à quatre commandes.
-- **09 la fabrique et le site**, **10 la clé et la vraie publication**,
-  **01 les trois gestes de Julien** (dépôt public, branche `gh-pages`, clé).
+- **10 la clé et la vraie publication** et **01 les trois gestes de Julien**
+  (dépôt public, branche `gh-pages`, clé). La branche orpheline existe
+  localement depuis le 2026-12-06 : `.worktrees/site`, sans aucun commit.
 - **11 le dossier** — `DECISIONS.md`, `PLATFORM.md` §3 et §6, `architecture.md`,
   `CONTEXT.md`, `CLAUDE.md`. Écrit en dernier, exprès.
 
@@ -56,6 +55,15 @@ au-delà des tickets.*
    modal assombrit le fond.
 6. **La recommandation Chromium se dit à l'entrée en Édition**, une fois par
    session (drapeau hors de la vue), et plus seulement à la création.
+7. **`dead()` disparaît de la table des commandes** (ticket 09) : Aide était la
+   dernière commande morte, donc `NOT_YET`, l'aide `dead()` et le champ
+   `Command.dead` n'avaient plus de lecteur dans `src/` — seulement des tests.
+   Une tranche qui expédie un bouton avant sa fonction les réécrit en quatre
+   lignes.
+8. **`.gitignore` n'ignore plus `site/`** (ticket 09) : chez Bento c'était
+   l'arbre de déploiement GÉNÉRÉ ; ici c'est l'inverse, les pages écrites à la
+   main. Picasso ne génère rien sur place — l'arbre part dans une copie de
+   travail de `gh-pages`.
 
 ## Ouvert, nommé, à reprendre (surtout par le ticket 11, ou 04)
 
@@ -74,7 +82,19 @@ au-delà des tickets.*
 - **Procédure** : le changement kernel de 07 (`ReleaseInfo.notesUrl`) a voyagé
   sur la branche applicative, ce que `PARALLEL-WORK` §1 interdit. Additif, lu par
   rien ; noté pour la prochaine fois.
+- **09** : rien n'épingle encore la clé publique embarquée (décision 391).
+  L'épingler aujourd'hui épinglerait celle de **Bento**, ce que l'épingle doit
+  justement empêcher : elle arrive avec le remplacement, au ticket 10.
+  `docs/RELEASING.md` le dit dans un encadré au lieu de prétendre le test.
+  `[Unreleased]` du CHANGELOG est aussi encore ouvert, donc la page
+  `changelog.html` publiée s'ouvre sur « [Unreleased] » — la décision 392 le
+  referme en `[0.10.0]` daté, dans le commit de la publication.
 - **Avant toute publication** : la clé embarquée est encore **celle de Bento**.
+- **Attention à la branche `gh-pages`** : `git switch --orphan gh-pages` dans
+  le dépôt principal VIDE l'arbre de travail de tout ce qui est suivi (c'est
+  arrivé deux fois le 2026-12-06 ; rien n'était perdu, `main` était intact).
+  La forme juste est `git worktree add --orphan -b gh-pages .worktrees/site`,
+  ce qui est fait.
 
 ## Avant de rendre le dépôt public
 
