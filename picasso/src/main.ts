@@ -2546,7 +2546,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     const answer = (given: GateAnswer): void => { dialog.close(); answerGate(given) }
     const choices = el('div', 'picasso-gate-choices')
     choices.append(
-      gateChoice(t('Keep this planning as it is and work on a copy'), () => { answer('copy') }),
+      gateChoice(t('Do not modify this planning and edit a copy'), () => { answer('copy') }),
       gateChoice(t('This planning is already a new copy of another planning'), () => { answer('new-planning') }),
       gateChoice(t('This is not a new planning, I want to edit it'), () => { answer('continue') }),
     )

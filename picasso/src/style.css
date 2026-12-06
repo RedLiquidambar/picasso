@@ -380,7 +380,11 @@ body {
   width: 100%;
   font-size: var(--fs-md);
   font-weight: 600;
-  text-align: left;
+  /* Justified, not ragged: these three sentences ARE the dialog, two of them
+     wrap, and a flush right edge makes them read as one block of answers
+     rather than three loose lines (Julien, 2026-12-06). A last line is never
+     stretched, so a label that fits on one line is unaffected. */
+  text-align: justify;
   padding: 0.5rem 0.7rem;
   background: var(--chrome);
   border: 1px solid var(--day-edge);

@@ -239,7 +239,7 @@ test('the wording that is the mitigation says what it costs, in both languages',
   for (const key of [
     'This file has never been edited on this computer.',
     'This file has not been edited on this computer for more than {weeks} weeks.',
-    'Keep this planning as it is and work on a copy',
+    'Do not modify this planning and edit a copy',
     'This planning is already a new copy of another planning',
     'This is not a new planning, I want to edit it',
     'This is a new planning. Would you like to change its name?',

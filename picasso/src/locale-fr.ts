@@ -276,7 +276,7 @@ export const FR: Record<string, string> = {
     'Ce fichier n’a pas été édité sur cet ordinateur depuis plus de {weeks} semaines.',
   // The three answers, each in the first person: what the leader is telling
   // the app. No description under them — the sentences are the explanation.
-  'Keep this planning as it is and work on a copy': 'Garder ce planning intact et travailler sur une copie',
+  'Do not modify this planning and edit a copy': 'Ne pas modifier ce planning et éditer une copie',
   'This planning is already a new copy of another planning': 'Ce planning est déjà une nouvelle copie d’un autre planning',
   'This is not a new planning, I want to edit it': 'Ce n’est pas un nouveau planning, je veux l’éditer',
   // Why the question exists at all, said once under all three.
