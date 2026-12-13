@@ -3474,3 +3474,118 @@ synchronisation arrivera :
 lecteur, l'`allowlist` par classe de champ, `heal`. Chacune dépend d'une décision que la revue
 pose et que Julien doit prendre. Écrire un adaptateur « qui marche » avant, c'est mutater les
 instantanés du magasin (point 1 de la revue) et le découvrir en production.
+
+## 2026-12-13 — Nouveau picasso, identité du document, et « Mettre à jour » : la première release publiée
+
+La douzième tranche, et la première qui **sort du dépôt** : `0.10.0` est signée, publiée sur
+GitHub Pages, et un fichier `0.9.0` posé sur un disque s'est mis à jour tout seul depuis le canal
+publié, planning, historique et identité intacts (passe à la main de Julien, 2026-12-13). Le log de
+la tranche est `.scratch/picasso-new-and-update/notes.md` (décisions 384–422) ; la spec et les onze
+tickets sont dans le même arbre.
+
+### Écarts — ce que cette tranche renverse ou assume
+
+- **« Enregistrer sous… » est retiré, pas câblé.** Il était dans la table des commandes depuis la
+  tranche du ruban, mort, en attendant d'être branché. Le brancher aurait donné à deux fichiers d'un
+  disque partagé le même `docId` — ce sur quoi l'historique, le garde-fou des 21 jours et (la
+  tranche suivante) le salon de collaboration sont tous indexés. Fichier compte donc quatre
+  commandes et pas cinq : *Nouveau picasso…*, **Enregistrer**, *Éditer une copie…*, *Historique…*.
+  Ce que « Enregistrer sous… » aurait dû être, c'est « Éditer une copie… », qui frappe une identité
+  neuve (décisions 402, 404, 416).
+- **Le garde-fou ne demande plus « ce fichier ou une copie ? » mais « est-ce le même planning ou un
+  nouveau ? »**, ce qui renverse les notes 280–286 de la tranche du ruban. La raison est un geste
+  réel : un chef duplique un fichier dans son explorateur — c'est comme ça qu'un planning de camp a
+  toujours été copié — et les deux fichiers revendiquent alors une seule identité. Trois réponses à
+  la première personne, et pas deux (décision 405).
+- **« Mettre à jour… » est dans Aide, pas dans Fichier**, ce qui renverse la note 323 de la tranche
+  du ruban. Ce bouton agit sur le **programme**, pas sur le planning ; Aide est aussi l'endroit où
+  l'on va voir quelle version on a (décision 393).
+- **La vérification au lancement reste activée par défaut**, contre la lecture « rien ne part sur le
+  réseau sans action explicite » du *Product philosophy* de `CLAUDE.md` — j'avais recommandé
+  l'inverse, Julien a tranché autrement, et la décision 398 lui donne raison : c'est ce qui prévient
+  un chef qui imprimerait depuis une version de plusieurs mois. Une vérification est un GET nu —
+  aucun identifiant, aucune télémétrie — et elle se coupe dans À propos (décision 393).
+- **La synchronisation asynchrone sort de la feuille de route** (décision 385) : le but est
+  plusieurs chefs sur **le même fichier**, en direct, tant qu'il y a du réseau. Fusionner deux
+  fichiers qui ont divergé n'est plus promis. `docs/collab-design.md` le dit maintenant dans ses
+  non-objectifs, et **la machinerie hors ligne de `kernel/src/sync/` reste en place, dormante** :
+  la décision est révisable, et jeter du code qui marche pour une préférence qui peut changer serait
+  absurde.
+- **La courbe de signature passe de P-256 à ECDSA P-384 / SHA-384** (décision 422, demandée par
+  Julien le jour même de l'avis de la NSA du 2026-12-02, qui ne garde P-256 sur aucune de ses listes
+  approuvées). Pourquoi pas mieux : un picasso vérifie sa propre mise à jour **depuis `file://`,
+  sans dépendance**, donc le choix se limite à ce que WebCrypto implémente — ML-DSA n'y est dans
+  aucun navigateur, et Ed25519, que le même avis omet, n'achèterait rien. **La clé embarquée de
+  Bento a disparu** au lieu d'être remplacée : le noyau n'en porte plus aucune, et un build à qui
+  `configureApp()` n'en donne pas **ne vérifie plus rien et le dit**. Le danger que `CLAUDE.md`
+  signalait depuis la reprise est levé.
+- **Quatre amendements venus des passes à la main de Julien**, tous dans `docs/` par ce texte et
+  dans les Comments des tickets 03, 05 et 07 :
+  - le dialogue d'identité a été **refondu sur ses mots** (2026-12-05) : première ligne = l'état du
+    fichier avec le seuil en semaines, trois boutons empilés centrés avec rien entre eux, une note
+    unique sous les trois disant ce qu'une identité emporte, et le nom demandé dans un **second**
+    dialogue ;
+  - la recommandation d'un navigateur Chromium se dit **à l'entrée en Édition**, une fois par
+    session, et plus seulement à la création d'un fichier ;
+  - le curseur d'Édition **dit pourquoi il ne bouge pas** quand l'historique propose un travail
+    retrouvé : il renonçait sans un mot, ce qui a bloqué sa passe ;
+  - une copie armée **refuse** la mise à jour au lieu d'en être avertie — une phrase ne suffisait
+    pas, l'écriture partait dans le fichier original puis la session se disait enregistrée.
+
+### Le risque assumé, nommé comme tel
+
+**« Ce n'est pas un nouveau planning » suivi d'un enregistrement REMPLACE le fichier ouvert.**
+C'est le but — un fichier dupliqué devient un planning à lui seul, sous une identité neuve — mais
+c'est aussi la seule branche de l'application où un geste de lecture mène à écrire par-dessus le
+fichier qu'on vient d'ouvrir. Les atténuations, et il n'y en a pas d'autres :
+
+- le bouton le dit en toutes lettres (« Ce planning est déjà une nouvelle copie d'un autre
+  planning »), et le dialogue de nommage qui suit porte la phrase « en enregistrant, vous
+  **remplacerez** ce fichier », le mot en gras et en couleur d'alarme ;
+- la question ne se pose qu'une fois, et seulement sur un fichier que **cette machine** n'a pas
+  édité depuis trois semaines, ou jamais ;
+- l'historique de l'ancien `docId` **n'est pas touché** (décision 407) : le travail d'avant reste
+  récupérable sur cette machine, sous l'ancienne identité ;
+- la troisième réponse — « ne pas modifier ce planning et éditer une copie » — est celle qui ne
+  touche à rien, et c'est elle qui a le focus à l'ouverture du dialogue.
+
+Ce qui n'existe pas, et c'est le risque : **aucune sauvegarde automatique du fichier avant ce
+premier enregistrement**. Entre la ré-identification et la première écriture, la tête vive de
+l'historique est déjà écrite sous la nouvelle identité alors que le fichier sur le disque porte
+encore l'ancienne (ticket 05, `## Comments`) ; la première sauvegarde referme la fenêtre.
+
+### Ce que la tranche a construit
+
+- **`model/seed.ts`** (pur) : `newPlanningFrom` et `copyPlanningFrom` — toute la table de ce qui
+  passe d'un planning au suivant, comme une fonction sur des données. Les réglages de papier,
+  d'impression et d'affichage voyagent **toujours** ; les catégories, responsables, teams,
+  définitions de champs et pistes sont **cinq cases décochées** ; les activités et les annotations ne
+  passent que par la copie (décisions 410, 411). `withoutCollab` est exporté pour le seul chemin qui
+  frappe une identité dans la coquille : l'enregistrement d'une copie armée (décision 408 — **aucune
+  identité frappée n'hérite des clés**).
+- **Deux portes, un seul flux** : `chrome/new-planning.ts` pose la question du travail non
+  enregistré, le formulaire, le sélecteur de fichier, puis **cette fenêtre devient l'autre
+  planning** — propre, en Édition, sans question d'identité sur un document qu'elle vient de
+  frapper. « Éditer une copie… » est le même flux avec d'autres valeurs par défaut et une case
+  « vider le planning » (tickets 03, 04).
+- **Le garde-fou** (`gate.ts`, pur) et ses deux dialogues ; **`update.ts`** (pur) et
+  `chrome/update.ts` : ce qu'un bouton de mise à jour dit, ce qu'une copie de secours s'appelle, où
+  vont les « Nouveautés », et la notice qui ne s'efface pas quand un fichier a été écrit par une
+  version plus récente (décision 399).
+- **Une seule version dans le fichier** (décision 392) : `package.json` → `build.mjs` →
+  `__PICASSO_VERSION__` → `configureApp({ version })`. Avant cette tranche, le noyau lisait un
+  define que le build n'injectait jamais, comparait donc contre `'0.0.0'`, et **aurait accepté
+  n'importe quel manifeste**. Un build qui ne sait pas se nommer refuse désormais tout.
+- **Le sélecteur de langue** dans À propos (Français · English), retenu par machine, jamais dans le
+  document (décisions 400, 401).
+- **La fabrique** : `scripts/keygen.mjs`, `scripts/release.mjs` (construit, hache, signe, assemble
+  — et **s'arrête**), `scripts/pages.ts` et ses tests, le site de `site/`, et `docs/RELEASING.md`
+  réécrit de « ce qu'il reste à construire » en « comment publier ». Le bouton Aide, mort depuis la
+  tranche du ruban, ouvre le site.
+- **Le canal est Pages, et ne peut pas être Releases** (décision 387) : un asset de release
+  redirige vers un hôte dont la réponse ne porte aucun `Access-Control-Allow-Origin`, et un fichier
+  ouvert en `file://` a une origine opaque — le `fetch` meurt en CORS. **Et l'URL du manifeste est
+  permanente** (décision 390) : un fichier ne peut être mis à jour qu'en atteignant l'adresse avec
+  laquelle il est né, donc déménager le site est une release à soi seul, suivie d'une redirection
+  éternelle.
+

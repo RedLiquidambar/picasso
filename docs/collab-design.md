@@ -15,8 +15,12 @@ retirés, hors sujet pour un outil de camp scout.*
 
 1. Plusieurs personnes éditent le même planning en direct, tout le monde
    converge vers le même document sans qu'un serveur fasse autorité.
-2. Les modifications hors ligne se fusionnent au retour de connexion —
-   utile sur le terrain, sans réseau fiable.
+2. ~~Les modifications hors ligne se fusionnent au retour de connexion.~~
+   **Hors route depuis le 2026-12-06** (décision 385, tranche « nouveau
+   picasso, identité, mettre à jour ») : voir le non-objectif ci-dessous. Une
+   salle qui perd le réseau et le retrouve converge toujours — c'est le CRDT
+   qui le fait et rien ne le retire ; ce qui n'est plus promis, c'est de
+   fusionner **deux fichiers** qui ont divergé chacun de leur côté.
 3. **Le fichier reste la source de vérité au repos** : toute copie
    sauvegardée s'ouvre seule, pour toujours, sans savoir qu'elle a été
    collaborative.
@@ -32,6 +36,24 @@ retirés, hors sujet pour un outil de camp scout.*
   besoin apparaît.
 - Rendu serveur ou documents hébergés. Le relais est un tuyau, pas un
   domicile.
+- **Fusionner deux fichiers divergents** — deux chefs qui ont chacun
+  enregistré leur copie dans leur coin, et qu'on voudrait recoller après. Le
+  but est **plusieurs chefs sur LE MÊME fichier, en direct, tant qu'il y a du
+  réseau** ; sans réseau, le fichier vit sur un disque partagé et chacun ouvre
+  la dernière version enregistrée (décision 385, demandée par Julien :
+  « people are usually not expecting to have 2 documents saved in different
+  place synchronised »). C'est aussi ce que la tranche de l'identité a rendu
+  cohérent : plus aucun enregistrement, depuis l'application, ne produit deux
+  fichiers portant la même identité.
+
+  **La machinerie hors ligne de `kernel/src/sync/` reste en place et
+  dormante** — journal compacté dans `collab.sync`, `fork`, `mergeSnapshot`,
+  `heal`. Rien n'en est retiré : la décision est révisable, un éditeur de
+  fusion reste possible plus tard, et jeter du code qui marche pour une
+  préférence qui peut changer serait absurde. Même chose pour l'interrupteur
+  hors ligne du kernel (`offlineEnabled`, `setOffline`) : aucune interface ne
+  l'expose (décision 394), `startNetGuard()` tourne quand même pour qu'un
+  `fetch` égaré soit attrapé plutôt que toléré.
 
 ## Le choix : un CRDT maison, pas Yjs
 

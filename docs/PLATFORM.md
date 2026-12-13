@@ -48,10 +48,30 @@ doit garder :
   restauration de l'historique). Tout fichier de version 1 ou 2 doit continuer
   de s'ouvrir.
 - `docId` (uuid) est créé une fois, jamais régénéré. Il sert de clé pour la
-  récupération autosave, l'identité de collaboration et une future fusion.
-  Un flux « dupliquer comme nouveau planning » est la seule façon
-  légitime d'en changer.
-- La langue de l'interface n'entre jamais dans le format du document.
+  récupération autosave, le garde-fou des 21 jours et l'identité de
+  collaboration — trois mécanismes qui tiennent pour acquis qu'un `docId` = un
+  planning = un fichier.
+- **Deux chemins, et deux seulement, frappent un nouveau `docId`** (tranche
+  « nouveau picasso, identité », 2026-12-13) :
+  1. **dupliquer comme nouveau planning** — « Nouveau picasso… » et « Éditer une
+     copie… », qui écrivent un fichier neuf et laissent l'ouvert intact ;
+  2. **déclarer qu'un fichier ouvert est un planning à lui seul** — la réponse
+     « ce planning est déjà une nouvelle copie d'un autre planning » du
+     garde-fou, pour un fichier dupliqué hors de l'application (dans
+     l'explorateur) : le premier enregistrement **remplace alors ce fichier**,
+     sous la nouvelle identité. L'historique de l'ancien `docId` n'est pas
+     touché.
+
+  Aucun **enregistrement** n'en frappe : il n'existe plus, depuis
+  l'application, aucune commande qui produise deux fichiers portant la même
+  identité (« Enregistrer sous… » a été retiré pour cette raison).
+- **Aucune identité frappée n'hérite des clés** : `collab` est retiré partout
+  où un `docId` est frappé, y compris sur le chemin qui le frappe dans la
+  coquille (l'enregistrement d'une copie armée). Une copie ne doit jamais
+  atterrir dans le salon de l'original.
+- La langue de l'interface n'entre jamais dans le format du document — ni la
+  version mise de côté par « Plus tard », ni le thème, ni le zoom : ce sont des
+  préférences de **cette machine**.
 
 ## 4. Sauvegarde, autosave, chiffrement
 
@@ -85,12 +105,47 @@ Design complet : [collab-design.md](collab-design.md). Non négociable :
 
 ## 6. Mise à jour signée
 
-- Un fichier distribué vérifie une signature ECDSA P-384 / SHA-384 du manifeste
-  contre une clé publique embarquée, et exige une version strictement
-  croissante (pas de rétrogradation).
-- La clé privée de signature ne vit jamais dans le dépôt ni en CI.
-- Une mise à jour écrit un **nouveau** fichier (ou réécrit via un
-  descripteur FSA explicite) — l'original reste le filet de secours.
+**Construit et publié** depuis le 2026-12-13 (`0.10.0`). Voir
+[RELEASING.md](RELEASING.md) pour la manœuvre ; ici, ce qu'un fichier déjà sur
+un disque tient pour acquis — donc ce qu'on ne peut plus changer sans le
+casser.
+
+- Un fichier distribué vérifie une signature **ECDSA P-384 / SHA-384** du
+  manifeste contre la clé publique compilée dans lui, et exige une version
+  **strictement** croissante (pas de rétrogradation). Le noyau n'embarque plus
+  aucune clé par défaut : un build à qui `configureApp()` n'en donne pas ne
+  vérifie rien du tout, plutôt que de faire confiance à celle dont il a hérité.
+- Le manifeste est `{ payload: "<json>", sig: base64 }` et la signature couvre
+  les **octets exacts** du payload — c'est pourquoi il voyage comme une chaîne
+  et jamais comme un objet (aucune canonicalisation JSON n'est en jeu). Le
+  payload est `{ app, version, sha256, url, notesUrl?, at }` ; il ne porte
+  **aucun texte de release** (une interface n'est pas forcément anglaise), mais
+  l'adresse d'une page.
+- Le manifeste épingle le `sha256` du nouveau shell ; les octets téléchargés
+  sont hachés et comparés **avant** que quoi que ce soit soit recollé.
+- **Le canal est GitHub Pages, et ne peut pas être GitHub Releases** : un asset
+  de release redirige vers un hôte dont la réponse ne porte aucun
+  `Access-Control-Allow-Origin`, et un picasso ouvert en `file://` a une origine
+  opaque — le `fetch` meurt en CORS. Pages répond `*`.
+- **L'adresse du manifeste doit répondre pour toujours.** Un fichier ne peut
+  être mis à jour qu'en atteignant l'adresse avec laquelle il a été construit.
+  Déménager le site est donc une release à soi seul (le shell neuf porte la
+  nouvelle adresse), suivie d'une redirection éternelle de l'ancienne.
+- Une mise à jour **réécrit le fichier sur place** quand elle le peut, après
+  avoir posé une copie de secours `…v<ancienne>-backup.picasso.html` **à côté**
+  de lui, puis la page se recharge dans la nouvelle version avec le planning
+  ouvert. Sans descripteur de fichier (un fichier ouvert par double-clic n'en
+  donne aucun), le sélecteur s'ouvre pré-rempli du nom du fichier ouvert et
+  aucune copie de secours n'est écrite : l'original survit de lui-même.
+- Le travail non enregistré part **dans** la mise à jour, et le dialogue le dit
+  avant ; mais une **copie armée** (« éditer une copie », pas encore
+  enregistrée) la **refuse**, parce que l'écriture irait dans le fichier
+  original sous l'identité de l'original.
+- La clé privée de signature ne vit jamais dans le dépôt ni en CI, et n'est
+  **jamais** renouvelée : la renouveler orpheline tous les fichiers déjà
+  distribués, qui continueraient d'interroger le canal et refuseraient tout ce
+  qu'il répond. Un test épingle la clé publique contre la signature de la
+  première release publiée (`picasso/tests/release-key.test.ts`).
 
 ## 7. Aller-retour avec une IA
 
@@ -102,8 +157,11 @@ exécutable transitant par le format.
 
 ## 8. i18n
 
-Un `t()` minimal, clé = chaîne anglaise ou française selon la langue
-source choisie pour le code, dégradation silencieuse sur clé manquante. Pas
+Un `t()` minimal, clé = la chaîne **anglaise** source, dégradation silencieuse
+sur clé manquante ; un catalogue français (`picasso/src/locale-fr.ts`) et un
+sélecteur Français · English dans À propos, retenu dans `picasso-lang` sur
+cette machine et jamais dans le document. Un navigateur réglé sur une langue
+sans catalogue lit l'anglais, ce qui ne demande aucun code. Pas
 besoin, à ce stade, de l'infrastructure de packs de langues signés que
 Bento a construite pour huit langues — un planning scout est probablement
 mono ou bilingue. Voir `kernel/src/i18n.ts`.

@@ -116,8 +116,22 @@ chrome/      — l'enveloppe de l'écran, rien du Board : la première rangée
               données ; icons.ts les dessine)
 steps.ts    — le nom d'une étape d'annulation, lu entre deux documents
 gate.ts     — la question posée en entrant en Édition (jamais éditée ici, ou
-              pas depuis 21 jours) ; messages.ts — ce que l'app dit, et si
-              le message reste ; about.ts — version, licence, liens
+              pas depuis 21 jours) : est-ce le même planning ou un nouveau,
+              et ce que chaque réponse engage ; pure
+new-planning.ts — ce que les deux portes demandent (« Nouveau picasso… »,
+              « Éditer une copie… ») et ce que la réponse fabrique ; pure.
+              Le flux, ses dialogues et le sélecteur de fichier sont
+              chrome/new-planning.ts
+model/seed.ts — toute la table de ce qui passe d'un planning au suivant :
+              `newPlanningFrom`, `copyPlanningFrom`, `withoutCollab` ; pure
+update.ts   — ce que « Mettre à jour » DÉCIDE : la version mise de côté, ce
+              que le bouton dit, le nom de la copie de secours, où vont les
+              « Nouveautés », et si ce build est trop vieux pour dessiner le
+              planning qu'il vient d'ouvrir ; pure (chrome/update.ts fait le
+              reste)
+messages.ts — ce que l'app dit, si le message reste, et les pages ou les
+              actions qu'il peut offrir ; about.ts — version, canal, licence,
+              liens, langues
 board/bloc-landing.ts — où tombe un bloc déposé ; board/markdown.ts — le
               sous-ensemble de markdown des Notes, en arbre de données
 mode.ts     — en quel mode un document s'ouvre, et où ce choix est retenu
@@ -565,13 +579,48 @@ Déjà implémentée, app-agnostique, dans `kernel/src/sync/`. Voir
   qui pointait sur une activité supprimée par un autre appareil, où placer
   la présence d'un collaborateur sur la grille.
 
-## 8. Mise à jour signée
+## 8. Mise à jour signée, et le canal
 
-Déjà implémentée, app-agnostique, dans `kernel/src/update.ts`. Un fichier
-distribué vérifie une signature ECDSA P-384 / SHA-384 contre une clé publique
-embarquée, exige une version strictement croissante, et télécharge la
-nouvelle version en gardant l'originale comme filet de secours. Voir
-[RELEASING.md](RELEASING.md) pour ce qu'il reste à reconstruire côté
-outillage (génération de clé, signature du manifeste — le pipeline
-`scripts/` de Bento a été retiré car trop spécifique à sa structure
-multi-apps).
+**Construit, et publié** depuis `0.10.0` (2026-12-13). La moitié dangereuse est
+app-agnostique dans `kernel/src/update.ts` — vérifier la signature ECDSA
+P-384 / SHA-384 contre la clé que la coquille porte, refuser tout ce qui n'est
+pas strictement plus récent, épingler le `sha256` du nouveau shell, y recoller
+ce document, écrire le fichier avec une copie de secours à côté. Les
+invariants qu'un fichier déjà distribué tient pour acquis sont dans
+[PLATFORM.md](PLATFORM.md) §6 ; la manœuvre est dans
+[RELEASING.md](RELEASING.md).
+
+Ce que l'app ajoute est `picasso/src/update.ts` — pur, et testé, parce que
+chacune de ses réponses peut être fausse d'une façon que relire la page ne
+rattrape pas : quelle version « Plus tard » fait taire (une seule clé,
+`picasso-update-later` : « pas celle-ci »), laquelle des deux choses le bouton
+s'apprête à faire, comment s'appellera la copie de secours (composée comme le
+noyau la compose, avec un test qui lit la ligne du noyau et échoue si elle
+bouge), où vont les « Nouveautés », et si le fichier qu'on vient d'ouvrir a été
+écrit par un Picasso plus récent que celui-ci.
+
+### La fabrique
+
+```
+scripts/keygen.mjs   la paire de clés, une fois, par le mainteneur. Refuse
+                     d'écrire dans le dépôt, refuse d'écraser une clé
+                     existante (ce serait orpheliner tous les fichiers déjà
+                     distribués), n'imprime jamais la moitié privée
+scripts/release.mjs  construit, hache, signe, assemble l'arbre de publication
+                     dans une copie de travail de la branche orpheline
+                     gh-pages — et S'ARRÊTE. Le mainteneur lit le `git diff`
+                     et pousse. Tourne sous tsx, parce que la table des
+                     raccourcis du site est GÉNÉRÉE depuis commands.ts
+scripts/pages.ts     la moitié pure de la précédente : le changelog en page,
+                     la table des raccourcis, les gabarits remplis ; testée
+site/                les pages écrites à la main (accueil, aide, navigateurs,
+                     changelog, une feuille de style) — aucun script, aucune
+                     image
+```
+
+Le canal est **GitHub Pages** et ne peut pas être GitHub Releases : un asset de
+release redirige vers un hôte dont la réponse ne porte aucun
+`Access-Control-Allow-Origin`, et un picasso ouvert en `file://` a une origine
+opaque, donc le `fetch` meurt en CORS. Et l'adresse du manifeste est
+**permanente** : un fichier ne peut être mis à jour qu'en atteignant celle avec
+laquelle il est né.

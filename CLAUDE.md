@@ -15,10 +15,13 @@ single self-contained HTML file, in the spirit of the
 opens a real timetable, reads and validates the planning it carries,
 lets you build and rearrange the planning on the board, name its activities
 and set their Category, Responsible and Team, and writes itself back to disk.
-A file still opens read-only unless *this* machine last left *that* document
-in edit mode. In edit mode you can create, delete, move, copy, resize, select,
-name, cut and paste activities, from the pointer, the keyboard or a context
-menu.
+A file always opens read-only, and entering edit mode asks whether this is the same
+planning or a new one when this machine has not edited it for three weeks. In edit
+mode you can create, delete, move, copy, resize, select, name, cut and paste
+activities, from the pointer, the keyboard or a context menu. It starts a new
+planning or a copy from the one on screen, into a file of the leader's choosing, and
+**it updates itself** from a signed channel on request — `0.10.0` is published and a
+file built from it has made that trip.
 
 - `picasso/` — the app. `src/model/` is the `picasso/planning` document
   model (types, mutations, validation) — pure, and compiled without DOM
@@ -241,6 +244,32 @@ pass of the whole slice was run by Julien (2026-11-26) and everything was fine**
 `main.ts` (handles on a note, the drag clone, the card, the dotted outline) is still not testable
 without a browser.
 
+**The twelfth slice is in** (on `main`, 2026-12-01 to 2026-12-13): a new picasso, the
+document's identity, and « Mettre à jour » — **and the first signed release is published**
+(`0.10.0`, on GitHub Pages, 2026-12-13; a `0.9.0` file on a disk updated itself from the
+published channel with its planning, history and identity intact). Fichier has four
+commands: **« Nouveau picasso… »** and **« Éditer une copie… »** both ask one dialog
+(title, start date, Days for the first, five unticked carry-over boxes / one « vider le
+planning » box), write a file of their own and **turn this window into that planning** —
+clean, in Édition, with no identity question about a document it just minted; and
+**« Enregistrer sous… » is gone**, because a save that keeps the identity gives two files
+one `docId`. The 21-day guard stopped asking « this file or a copy? » and asks **is this
+the same planning, or a new one?** — three first-person buttons, the middle one
+re-identifying the open file (and **replacing it at the next save**: the slice's one
+accepted risk). « Mettre à jour… » lives in **Aide**, checks at launch (off in À propos),
+offers *Mettre à jour · Plus tard · Nouveautés*, writes a rollback copy beside your file,
+rewrites the file and reloads; a build that opens a file written by a newer Picasso says
+so in a notice that does not fade. One version in the file at last (`package.json` →
+`__PICASSO_VERSION__` → `configureApp`) — the kernel had been comparing against `'0.0.0'`
+and **would have accepted any manifest at all**. A Français · English picker joined À
+propos. The factory is `scripts/keygen.mjs`, `scripts/release.mjs` (assembles and
+**stops**) and `site/`. **Signing moved to ECDSA P-384 / SHA-384** after the NSA advisory
+of 2026-12-02, and **Bento's inherited key is gone from the kernel** — a build handed no
+`publicKeyJwk` now verifies nothing at all. The decisions are the 2026-12-13 entry of
+`docs/DECISIONS.md` (**read its « Écarts »**: five reversals, four amendments from
+Julien's hand-trials, and the accepted risk in its own paragraph); the log is
+`.scratch/picasso-new-and-update/notes.md` (decisions 384–422). No format version moved.
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -249,13 +278,14 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps.** The print slice is closed but for its hand pass; what remains,
-roughly in order: **the activity library** (and its own Categories — its entries are only
-*deleted* with a Category today), **past-midnight limits** (its own model and geometry
-slice, a format bump), **cross-document paste** — and after those, phone mode,
-live collaboration — the « start a new planning from this one » flow and
-« Mettre à jour » are built (twelfth slice), the latter waiting only on the
-Picasso keypair. A durable answer to the colourless print (the 1 px box
+**The next steps.** In order, and the first one is settled: **live collaboration**
+(several leaders on the SAME file, while there is a network — read the « Avant de
+brancher » section of `docs/collab-design.md` first: fifteen points, three of them
+decisions to take before writing a line), then **the activity library** (and its own
+Categories — its entries are only *deleted* with a Category today), **past-midnight
+limits** (its own model and geometry slice, a format bump), **cross-document paste**,
+and phone mode. The « start a new planning from this one » flow and « Mettre à jour »
+are built and published (twelfth slice). A durable answer to the colourless print (the 1 px box
 border is provisional by Julien's own words) belongs to whoever next prints on a
 black-and-white machine. The trees under `.scratch/` have the decision logs and
 their "Decided now, built later" tables: most of the above is already *designed*
@@ -335,10 +365,23 @@ presentation) was removed.
 
 - The relay host in `server/sync-worker/` stays `sync.bento.page` until
   Picasso deploys its own.
-- **The update-signing key in `kernel/src/update.ts` is still Bento's.**
-  A Picasso keypair must be generated before any first release, or a
-  distributed Picasso file would accept a manifest signed by Bento. See
-  `docs/DECISIONS.md` (2026-09-09) and `docs/RELEASING.md`.
+- ~~The update-signing key is still Bento's.~~ **Settled on 2026-12-13**: the
+  kernel embeds **no** key any more (Bento's went with the move to P-384), and
+  Picasso's own public JWK is handed to `configureApp()` in
+  `picasso/src/main.ts`, pinned by `picasso/tests/release-key.test.ts` against
+  the signature of the first published release. A build handed none verifies
+  nothing. The private half is Julien's, lives outside this repository, never
+  goes near a CI, and is **never rotated** — rotating it orphans every file
+  already distributed. An agent does not run `scripts/release.mjs` with it and
+  does not publish what it assembles (`docs/PARALLEL-WORK.md` §6).
+- **Live collaboration is « the same file, live »** and nothing else: merging
+  two files that diverged is **off the roadmap** (2026-12-06, decision 385), and
+  the kernel's offline machinery (`fork`, `mergeSnapshot`, `heal`, the compacted
+  log in `collab.sync`) stays in place and **dormant** — the decision is
+  revisable, and throwing away working code for a preference that may change
+  would be absurd. The kernel's offline switch is likewise unexposed by any
+  interface (decision 394) while `startNetGuard()` still runs. See
+  `docs/collab-design.md`'s non-goals.
 - **Bento's kernel fixes since the fork were reviewed on 2026-12-01** and four taken
   (`docs/DECISIONS.md`, 2026-12-01 — read its « Écarts » for what was *not* taken and why):
   an edit made while the file is being written stays unsaved (`markSaved(doc, sent)`);
@@ -417,7 +460,10 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
    Breaking one doesn't break the build, it bricks files already on
    someone's disk.
 3. [docs/DECISIONS.md](docs/DECISIONS.md) — append-only log, most
-   recently the 2026-11-26 entry of the annotations (a new object, format 3,
+   recently the 2026-12-13 entry of the identity slice (« Enregistrer sous… »
+   removed, the guard's question, the channel on Pages, the permanent manifest
+   URL, P-384, and the accepted risk of re-identifying an open file), before it
+   the 2026-11-26 entry of the annotations (a new object, format 3,
    the « Texte » alias, the right-to-left drag, the card's keys and the
    `Shift+Enter` reversal), before it the 2026-11-20 entry of the print slice (the aperçu as the print
    surface, §6 rewritten, the annexe and its accepted risk), before it the

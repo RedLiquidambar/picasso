@@ -198,3 +198,38 @@ A touch-oriented display adaptation of the same document — not a separate
 document state or a per-activity flag. For its first version it is view-only;
 limited editing is deliberately deferred to a later design round.
 _Avoid_: Read-only mode, locked activity
+
+**Identité du document** (« document identity », `docId`):
+The uuid a planning is born with and never regenerated. **One `docId` means one
+planning means one file**, and three mechanisms rely on that: the autosave
+history in this browser, the 21-day question when Édition is entered, and (next
+slice) the live-collaboration room. Only two acts mint a new one — duplicating
+as a new planning (« Nouveau picasso… », « Éditer une copie… »), and declaring
+an opened file to be a planning of its own at the guard. No *save* ever mints
+one, which is why « Enregistrer sous… » was removed rather than wired. A minted
+identity never inherits the collaboration keys.
+_Avoid_: document id (ambiguous with the file's name), file id — the identity
+travels inside the file and survives being renamed, moved, or mailed
+
+**Copie** (« copy »):
+Two different things, and the difference is the slice's whole subject. A copy
+made **by the app** — « Éditer une copie… » — is a new planning: its own
+identity, its own history, no collaboration keys, and the file it came from is
+untouched. A copy made **outside the app**, by duplicating the file in a file
+manager, is the same planning twice: two files claiming one identity, which is
+what the guard exists to catch and resolve. The guard's three answers are
+exactly the three things a leader can mean by it.
+_Avoid_: duplicate / backup (a backup is the rollback file an update leaves
+beside yours, named `…v<version>-backup.picasso.html`), version (a version is
+an entry in the local history)
+
+**Canal de publication** (« release channel »):
+The one address a shipped picasso will ask, forever, whether a newer Picasso
+exists: a signed `manifest.json` served by GitHub Pages, beside the shell it
+pins by hash, a `changelog.html` and the help pages. It is Pages and not GitHub
+Releases because a release asset answers without
+`Access-Control-Allow-Origin`, which a file opened from the disk cannot read.
+The address is permanent: a file can only be updated by reaching the one it was
+born with.
+_Avoid_: server, backend (nothing is hosted — it is a static answer to a bare
+GET), auto-update (nothing is ever fetched or applied without being asked)

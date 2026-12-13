@@ -95,7 +95,11 @@ test('a changelog with no release heading at all produces nothing rather than ev
 
 test('the real CHANGELOG.md goes through it, and carries no markup of its own', () => {
   const html = changelogHtml(readFileSync(path.join(import.meta.dirname, '..', '..', 'CHANGELOG.md'), 'utf8'))
-  assert.match(html, /<h2>\[Unreleased\]<\/h2>/)
+  // the first thing on the page is a release heading — `[Unreleased]` while a
+  // slice is open, `[0.10.0] - 2026-12-06` once it is published. The heading's
+  // TEXT is the changelog's business; what this pins is that the page starts
+  // there and not in the file's note to whoever writes it
+  assert.match(html, /^<h2>\[[^\]]+\][^<]*<\/h2>\n/)
   // the only tags are the ones this module writes
   const tags = new Set([...html.matchAll(/<\/?([a-z0-9]+)/g)].map((m) => m[1]))
   assert.deepEqual([...tags].sort(), ['a', 'code', 'em', 'h2', 'h3', 'li', 'p', 'strong', 'ul'].filter((t) => tags.has(t)).sort())
