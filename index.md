@@ -1,3 +1,0 @@
-# Picasso
-
-Site en construction.

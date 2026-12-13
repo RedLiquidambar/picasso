@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: MIT
+   The whole stylesheet of the Picasso site. One column, no JavaScript, no
+   images, no framework, no web font — the same discipline as the app, for
+   the same reason: a page that leans on nothing keeps working.
+
+   The tokens and the type scale are the app's own (picasso/src/style.css),
+   copied and not imported: the app's stylesheet is inlined into a file that
+   must open from a USB stick, and the site is served from a host. Two files,
+   one palette, so the page and the program look related. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf7;
+  --fg: #1d1c1a;
+  --muted: #6a6660;
+  --line: #e2ded6;
+  --chrome: #ebe8e1;
+  --link: #2f6fd0;
+  --fs-sm: 0.8rem;
+  --fs-md: 0.85rem;
+  --fs-lg: 0.9rem;
+  --fs-title: 1.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1917;
+    --fg: #ece9e3;
+    --muted: #9a948b;
+    --line: #34322e;
+    --chrome: #121110;
+    --link: #8fb6f0;
+  }
+}
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0 auto;
+  padding: 2rem 1rem 4rem;
+  max-width: 38rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.5rem;
+}
+
+header a { color: inherit; text-decoration: none; }
+header .name { font-size: var(--fs-title); font-weight: 600; }
+header .version { color: var(--muted); font-size: var(--fs-md); }
+
+nav { margin: 0.75rem 0 2rem; font-size: var(--fs-lg); }
+nav a { margin-right: 1rem; }
+
+h1 { font-size: var(--fs-title); margin: 2rem 0 0.5rem; }
+h2 { font-size: 1.1rem; margin: 2rem 0 0.5rem; }
+h3 { font-size: 1rem; margin: 1.5rem 0 0.4rem; }
+
+a { color: var(--link); }
+
+code { background: var(--chrome); border-radius: 3px; padding: 0 0.25em; font-size: 0.95em; }
+
+.download {
+  display: inline-block;
+  margin: 0.5rem 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--chrome);
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.stub { color: var(--muted); font-style: italic; }
+
+dl.keys { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 1rem; margin: 0.4rem 0 1.2rem; }
+dl.keys dt { font-size: var(--fs-lg); }
+dl.keys dd { margin: 0; color: var(--muted); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+
+footer {
+  margin-top: 3rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
