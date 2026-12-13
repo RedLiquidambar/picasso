@@ -87,6 +87,21 @@ configureApp({
   appName: 'Picasso',
   manifestUrl: MANIFEST_URL,
   version: VERSION,
+  // Picasso's release-signing PUBLIC key, and the only place it is written.
+  // The kernel embeds none any more (Bento's went with the move to P-384,
+  // notes 422), so THIS is what every file built here will accept a manifest
+  // from — and nothing else, for as long as that file exists. A test pins it
+  // against the signature of the first published release
+  // (`tests/release-key.test.ts`), so a rebase or a careless revert cannot
+  // quietly change it. The private half is Julien's, lives outside this
+  // repository, and is never rotated: rotating it orphans every file already
+  // distributed (docs/RELEASING.md).
+  publicKeyJwk: {
+    kty: 'EC',
+    crv: 'P-384',
+    x: 'mfQWuQh77mhL3cWQEa5l6KDph9f4KOYKPHqHTBTavcQZ9chvP_BO3EQ5M7aFpxgJ',
+    y: 'MguXikXfAGV3bzddiQ0sHoK4cwTuL5G1_deX19_7izxDYDOvAdY9sATg1KvgUUPT',
+  },
 })
 
 // 2. The network's chokepoint starts watching. There is no offline switch in

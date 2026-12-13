@@ -6,7 +6,7 @@ entries under `Added` / `Changed` / `Fixed` / `Removed` for a release, and
 lead each entry with what it means for someone using the app, not the name of
 the commit.
 
-## [Unreleased]
+## [0.10.0] - 2026-12-06
 
 - « Nouveau picasso… » works. It asks for a title, a start date and a number
   of days, offers to bring over the parts of the planning you have open that
