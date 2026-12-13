@@ -84,12 +84,19 @@ Lire, dans l'ordre :
 
 1. [CLAUDE.md](CLAUDE.md) — l'état du projet, ce qui a été gardé/retiré, et
    les prochaines étapes.
-2. [docs/PLATFORM.md](docs/PLATFORM.md) — les invariants à respecter dès que
-   le format de document existera.
+2. [docs/PLATFORM.md](docs/PLATFORM.md) — les invariants du format : les
+   casser ne casse pas la construction, ça abîme les fichiers déjà sur le
+   disque de quelqu'un.
 3. [docs/architecture.md](docs/architecture.md) — comment un fichier
-   `.picasso.html` sera construit, et les techniques reprises de Bento
-   (sauvegarde, export PDF, édition par glisser-déposer).
-4. [docs/format.md](docs/format.md) — brouillon du modèle de document.
+   `.picasso.html` est construit, ce que possède chaque module, et le canal de
+   publication.
+4. [docs/format.md](docs/format.md) — le modèle de document tel que le code le
+   produit, avec un exemple qu'un test garde honnête.
+5. [.scratch/README.md](.scratch/README.md) — le brouillon de travail de chaque
+   tranche : la spec, le journal des décisions, les tickets et ce que leur
+   auteur a trouvé en les faisant. Ce n'est pas de la documentation, et
+   `docs/DECISIONS.md` fait foi quand les deux divergent — mais c'est là qu'on
+   trouve *pourquoi*.
 
 ## Licence
 

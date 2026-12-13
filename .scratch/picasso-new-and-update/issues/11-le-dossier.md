@@ -111,8 +111,8 @@ Both are done; ticket 10's own Comments carry the detail.
   the window switches planning; the launch check re-runs on each planning switch.
 - The live-head window between re-identifying a file and its first save
   (ticket 05).
-- `tuto-julien.md` still holds a local absolute path; Julien's three acts are
-  done, so it can go.
+- `tuto-julien.md` is deleted (2026-12-13), its three acts being done; what
+  outlives it is in `docs/RELEASING.md`.
 - A process slip worth remembering: ticket 07's kernel change (`notesUrl`) rode
   in on an application branch, which `docs/PARALLEL-WORK.md` §1 forbids. The
   curve change did not repeat it (`kernel/release-curve`).

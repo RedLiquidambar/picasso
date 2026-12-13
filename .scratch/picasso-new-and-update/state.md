@@ -12,8 +12,8 @@ tickets 10 et 11, et dans l'entrée du journal des décisions.*
   validée avant la question, écouteurs de l'ancienne vue, vérification au
   lancement rejouée à chaque changement de planning) ; la fenêtre de la tête
   vive du ticket 05 — tous repris dans les Comments du ticket 11.
-- `tuto-julien.md` porte encore un chemin absolu local : les trois gestes de
-  Julien sont faits, il peut partir.
+- `tuto-julien.md` est supprimé (2026-12-13) : ses trois gestes sont faits, il
+  portait un chemin local, et ce qui lui survit est dans `docs/RELEASING.md`.
 - **Attention à la branche `gh-pages`** : `git switch --orphan gh-pages` dans le
   dépôt principal VIDE l'arbre de travail de tout ce qui est suivi (arrivé deux
   fois le 2026-12-06 ; rien n'a été perdu). La forme juste est

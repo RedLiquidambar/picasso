@@ -97,6 +97,6 @@ anchored to the property's own line now.
 - **No test proves the built shell carries that key** — `release.mjs` checks it
   at assembly (`shell.includes(x) && shell.includes(y)`) and refuses otherwise,
   which is the moment it matters. A test would have to run the build.
-- `.scratch/picasso-new-and-update/tuto-julien.md` still carries a local
-  absolute path and is addressed to Julien; his three acts are done, so it can
-  go whenever he likes.
+- `tuto-julien.md`, the step-by-step written for his three acts, is **deleted**
+  (2026-12-13): the acts are done and it carried a local absolute path. What it
+  said that outlives it is in `docs/RELEASING.md`.

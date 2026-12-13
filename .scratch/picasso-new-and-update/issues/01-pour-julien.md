@@ -1,7 +1,8 @@
 # 01: Pour Julien — dépôt public, branche `gh-pages`, clé de signature
 
 **What to build:** nothing, by an agent. These are the three acts only the
-maintainer can perform, and the step-by-step is `../tuto-julien.md`. The ticket
+maintainer can perform; the step-by-step was `../tuto-julien.md`, written for
+Julien and deleted once he had done them (it carried a local path). The ticket
 exists so the table shows why ticket 10 waits, and so nobody starts it by mistake.
 
 1. **Make the repository public.** Nothing to purge: the five real camps'

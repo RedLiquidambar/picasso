@@ -354,7 +354,9 @@ n'est pas un risque : le fichier marche, et il dit `0.10.0`.
 **420.** Les trois gestes que Julien seul peut faire — rendre le dépôt public et
 créer la branche orpheline, activer Pages, générer la clé — sont le **ticket 01**,
 « ce ticket est pour Julien », avec le tutoriel pas à pas dans
-`tuto-julien.md`. Seul le **dernier** ticket en dépend : tout le reste, jusqu'à
+`tuto-julien.md` (supprimé le 2026-12-13, une fois les trois gestes faits : il
+portait un chemin local, et ce qui lui survit est dans `docs/RELEASING.md`).
+Seul le **dernier** ticket en dépend : tout le reste, jusqu'à
 « le manifeste est signé et vérifié, localement », n'en a pas besoin. Les agents
 prennent le 02 tout de suite.
 
