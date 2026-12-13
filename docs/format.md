@@ -100,7 +100,7 @@ sorte, une équipe de responsables et une Team :
       "end": "22:00",
       "label": "Feu de camp",
       "categoryId": "cdf",
-      "responsibleIds": ["resp-jg", "resp-etheme"]
+      "responsibleIds": ["resp-nc", "resp-etheme"]
     },
     {
       "id": "act-6",
@@ -149,13 +149,13 @@ sorte, une équipe de responsables et une Team :
     }
   ],
   "responsibles": [
-    { "id": "resp-jg", "abbrev": "JG", "name": "Julien Gasser", "role": "Chef de camp" },
+    { "id": "resp-nc", "abbrev": "NC", "name": "Noémie Charrière", "role": "Chef de camp" },
     { "id": "resp-ml", "abbrev": "ML", "name": "Marie Lefèvre" },
     {
       "id": "resp-etheme",
       "abbrev": "EThème",
       "name": "Équipe Thème",
-      "members": ["resp-jg", "resp-ml"]
+      "members": ["resp-nc", "resp-ml"]
     }
   ],
   "teams": [
@@ -175,7 +175,7 @@ sorte, une équipe de responsables et une Team :
       "id": "field-cdj",
       "type": "responsible",
       "name": "Chef de jour",
-      "content": { "day-1": { "track-1b": "resp-jg", "track-2b": "resp-ml" } }
+      "content": { "day-1": { "track-1b": "resp-nc", "track-2b": "resp-ml" } }
     }
   ],
   "planningFields": [

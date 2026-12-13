@@ -868,42 +868,42 @@ test('computeActivityPrefix is null for plain categories and uncategorized activ
 })
 
 test('addResponsible stores a curated person in the document', () => {
-  const planning = addResponsible(createPlanning('Camp', { dayCount: 1 }), { abbrev: 'JG', name: 'Julien Gasser' })
+  const planning = addResponsible(createPlanning('Camp', { dayCount: 1 }), { abbrev: 'NC', name: 'Noémie Charrière' })
   assert.equal(planning.responsibles.length, 1)
   const person = planning.responsibles[0]
   assert.match(person.id, /^[0-9a-f-]{36}$/i)
-  assert.equal(person.abbrev, 'JG')
-  assert.equal(person.name, 'Julien Gasser')
+  assert.equal(person.abbrev, 'NC')
+  assert.equal(person.name, 'Noémie Charrière')
 })
 
 test('a Responsible’s abbreviation is the leader’s choice, and a camp role is optional', () => {
   let planning = addResponsible(createPlanning('Camp', { dayCount: 1 }), {
     abbrev: 'CdJ', name: 'Chef de jour', role: 'Intendance',
   })
-  planning = addResponsible(planning, { abbrev: 'JG', name: 'Julien Gasser' })
-  const [cdj, jg] = planning.responsibles
+  planning = addResponsible(planning, { abbrev: 'NC', name: 'Noémie Charrière' })
+  const [cdj, nc] = planning.responsibles
   assert.deepEqual(cdj, { id: cdj.id, abbrev: 'CdJ', name: 'Chef de jour', role: 'Intendance' })
   // no role given → no role key, not one holding undefined
-  assert.ok(!('role' in jg))
+  assert.ok(!('role' in nc))
 
   // a role is set, changed and cleared through the same rename
-  planning = renameResponsible(planning, jg.id, { role: 'Chef de camp' })
+  planning = renameResponsible(planning, nc.id, { role: 'Chef de camp' })
   assert.equal(planning.responsibles[1].role, 'Chef de camp')
-  planning = renameResponsible(planning, jg.id, { abbrev: 'JuG' })
-  assert.deepEqual(planning.responsibles[1], { id: jg.id, abbrev: 'JuG', name: 'Julien Gasser', role: 'Chef de camp' })
-  planning = renameResponsible(planning, jg.id, { role: null })
+  planning = renameResponsible(planning, nc.id, { abbrev: 'NoC' })
+  assert.deepEqual(planning.responsibles[1], { id: nc.id, abbrev: 'NoC', name: 'Noémie Charrière', role: 'Chef de camp' })
+  planning = renameResponsible(planning, nc.id, { role: null })
   assert.ok(!('role' in planning.responsibles[1]))
   assert.deepEqual(validatePlanning(planning), { ok: true, problems: [] })
 })
 
 test('a Responsible with members is a team of leaders, assigned like a person', () => {
   const { doc, monday } = twoDayCamp()
-  let planning = addResponsible(doc, { abbrev: 'JG', name: 'Julien Gasser' })
+  let planning = addResponsible(doc, { abbrev: 'NC', name: 'Noémie Charrière' })
   planning = addResponsible(planning, { abbrev: 'ML', name: 'Marie Lefèvre' })
-  const [jg, ml] = planning.responsibles.map((r) => r.id)
-  planning = addResponsible(planning, { abbrev: 'EThème', name: 'Équipe Thème', members: [jg, ml] })
+  const [nc, ml] = planning.responsibles.map((r) => r.id)
+  planning = addResponsible(planning, { abbrev: 'EThème', name: 'Équipe Thème', members: [nc, ml] })
   const team = planning.responsibles[2]
-  assert.deepEqual(team.members, [jg, ml])
+  assert.deepEqual(team.members, [nc, ml])
 
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '20:00', end: '22:00', label: 'Veillée', responsibleIds: [team.id],
@@ -920,20 +920,20 @@ test('a Responsible with members is a team of leaders, assigned like a person', 
   assert.throws(() => addResponsible(planning, { abbrev: 'X', name: 'X', members: ['nope'] }), /no Responsible/)
   assert.throws(() => setResponsibleMembers(planning, team.id, ['nope']), /no Responsible/)
   assert.throws(() => setResponsibleMembers(planning, team.id, [team.id]), /itself/)
-  assert.throws(() => setResponsibleMembers(planning, 'nope', [jg]), /no Responsible/)
+  assert.throws(() => setResponsibleMembers(planning, 'nope', [nc]), /no Responsible/)
   // …and is listed once
-  assert.throws(() => setResponsibleMembers(planning, team.id, [jg, jg]), /twice/)
+  assert.throws(() => setResponsibleMembers(planning, team.id, [nc, nc]), /twice/)
   assert.throws(() => addResponsible(planning, { abbrev: 'X', name: 'X', members: [ml, ml] }), /twice/)
 })
 
 test('removing a Responsible also drops them from every team of leaders', () => {
-  let planning = addResponsible(createPlanning('Camp', { dayCount: 1 }), { abbrev: 'JG', name: 'Julien Gasser' })
+  let planning = addResponsible(createPlanning('Camp', { dayCount: 1 }), { abbrev: 'NC', name: 'Noémie Charrière' })
   planning = addResponsible(planning, { abbrev: 'ML', name: 'Marie Lefèvre' })
-  const [jg, ml] = planning.responsibles.map((r) => r.id)
-  planning = addResponsible(planning, { abbrev: 'EThème', name: 'Équipe Thème', members: [jg, ml] })
-  planning = addResponsible(planning, { abbrev: 'CdJ', name: 'Chefs de jour', members: [jg] })
+  const [nc, ml] = planning.responsibles.map((r) => r.id)
+  planning = addResponsible(planning, { abbrev: 'EThème', name: 'Équipe Thème', members: [nc, ml] })
+  planning = addResponsible(planning, { abbrev: 'CdJ', name: 'Chefs de jour', members: [nc] })
 
-  const after = removeResponsible(planning, jg)
+  const after = removeResponsible(planning, nc)
   assert.deepEqual(after.responsibles[1].members, [ml])
   // a team left with nobody is an entry with no members, not an empty list
   assert.ok(!('members' in after.responsibles[2]))
@@ -1011,26 +1011,26 @@ test('team functions never touch their input document', () => {
 
 test('an Activity can be assigned a Responsible, and unassigned', () => {
   const { doc, monday } = twoDayCamp()
-  let planning = addResponsible(doc, { abbrev: 'JG', name: 'Julien Gasser' })
-  const jg = planning.responsibles[0].id
+  let planning = addResponsible(doc, { abbrev: 'NC', name: 'Noémie Charrière' })
+  const nc = planning.responsibles[0].id
 
   // at creation…
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
-    label: 'Constructions', responsibleIds: [jg],
+    label: 'Constructions', responsibleIds: [nc],
   })
   const activityId = planning.activities[0].id
-  assert.deepEqual(planning.activities[0].responsibleIds, [jg])
+  assert.deepEqual(planning.activities[0].responsibleIds, [nc])
 
   // …and after the fact, including clearing
   planning = setActivityResponsible(planning, [activityId], [])
   assert.equal(planning.activities[0].responsibleIds, undefined)
-  planning = setActivityResponsible(planning, [activityId], [jg])
-  assert.deepEqual(planning.activities[0].responsibleIds, [jg])
+  planning = setActivityResponsible(planning, [activityId], [nc])
+  assert.deepEqual(planning.activities[0].responsibleIds, [nc])
 
   // dangling references are refused, as everywhere in the model
   assert.throws(() => setActivityResponsible(planning, [activityId], ['nope']), /no Responsible/)
-  assert.throws(() => setActivityResponsible(planning, ['nope'], [jg]), /no Activity/)
+  assert.throws(() => setActivityResponsible(planning, ['nope'], [nc]), /no Activity/)
   assert.throws(
     () => addActivity(planning, {
       dayId: monday.id, trackId: monday.track, start: '11:00', end: '12:00', label: 'X', responsibleIds: ['nope'],
@@ -1056,40 +1056,40 @@ test('a Responsible can be added on the fly and assigned in one flow', () => {
 
 test('renaming a Responsible shows through every referencing Activity', () => {
   const { doc, monday, tuesday } = twoDayCamp()
-  let planning = addResponsible(doc, { abbrev: 'JG', name: 'Julien Gasser' })
-  const jg = planning.responsibles[0].id
+  let planning = addResponsible(doc, { abbrev: 'NC', name: 'Noémie Charrière' })
+  const nc = planning.responsibles[0].id
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
-    label: 'Constructions', responsibleIds: [jg],
+    label: 'Constructions', responsibleIds: [nc],
   })
   planning = addActivity(planning, {
     dayId: tuesday.id, trackId: tuesday.track1, start: '14:00', end: '16:00',
-    label: 'Grand jeu', responsibleIds: [jg],
+    label: 'Grand jeu', responsibleIds: [nc],
   })
 
-  const renamed = renameResponsible(planning, jg, { abbrev: 'JuG', name: 'Julien Gasser-Martin' })
+  const renamed = renameResponsible(planning, nc, { abbrev: 'NoC', name: 'Noémie Charrière-Baumann' })
   // identity survives; nothing about the person is duplicated onto activities
-  assert.deepEqual(renamed.responsibles, [{ id: jg, abbrev: 'JuG', name: 'Julien Gasser-Martin' }])
+  assert.deepEqual(renamed.responsibles, [{ id: nc, abbrev: 'NoC', name: 'Noémie Charrière-Baumann' }])
   for (const a of renamed.activities) {
-    assert.deepEqual(a.responsibleIds, [jg])
+    assert.deepEqual(a.responsibleIds, [nc])
     assert.deepEqual(Object.keys(a).filter((k) => k.includes('name') || k.includes('abbrev')), [])
     // resolving through the reference yields the NEW name, for both
-    assert.equal(renamed.responsibles.find((r) => r.id === a.responsibleIds![0])?.name, 'Julien Gasser-Martin')
+    assert.equal(renamed.responsibles.find((r) => r.id === a.responsibleIds![0])?.name, 'Noémie Charrière-Baumann')
   }
   assert.throws(() => renameResponsible(planning, 'nope', { name: 'X' }), /no Responsible/)
 })
 
 test('responsible functions never touch their input document', () => {
   const { doc, monday } = twoDayCamp()
-  let planning = addResponsible(doc, { abbrev: 'JG', name: 'Julien Gasser' })
-  const jg = planning.responsibles[0].id
+  let planning = addResponsible(doc, { abbrev: 'NC', name: 'Noémie Charrière' })
+  const nc = planning.responsibles[0].id
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
-    label: 'Constructions', responsibleIds: [jg],
+    label: 'Constructions', responsibleIds: [nc],
   })
   const snapshot = structuredClone(planning)
   addResponsible(planning, { abbrev: 'ML', name: 'Marie Lefèvre' })
-  renameResponsible(planning, jg, { name: 'Autre' })
+  renameResponsible(planning, nc, { name: 'Autre' })
   setActivityResponsible(planning, [planning.activities[0].id], [])
   assert.deepEqual(planning, snapshot)
 })
@@ -1099,12 +1099,12 @@ test('responsible functions never touch their input document', () => {
 function fullCamp() {
   const camp = campWithCategories()
   const { doc, monday, tuesday } = camp
-  let planning = addResponsible(doc, { abbrev: 'JG', name: 'Julien Gasser' })
-  const jg = planning.responsibles[0].id
+  let planning = addResponsible(doc, { abbrev: 'NC', name: 'Noémie Charrière' })
+  const nc = planning.responsibles[0].id
   planning = addLibraryEntry(planning, { label: 'Déjeuner', categoryId: 'repas', defaultDurationMinutes: 45 })
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '12:00', end: '12:45',
-    label: 'Déjeuner', categoryId: 'repas', responsibleIds: [jg],
+    label: 'Déjeuner', categoryId: 'repas', responsibleIds: [nc],
   })
   planning = addActivity(planning, {
     dayId: tuesday.id, trackId: tuesday.track1, start: '00:00', end: '11:00',
@@ -1157,7 +1157,7 @@ test('validatePlanning reports a malformed entry inside a collection', () => {
     days: [{ ...doc.days[0], hiddenTrackIds: 'toutes' }, { id: 7 }],
     tracks: [{ id: doc.tracks[0].id }, doc.tracks[1]],
     categories: [{ ...doc.categories[0], name: 7 }, doc.categories[1]],
-    responsibles: [{ id: doc.responsibles[0].id, abbrev: 'JG' }],
+    responsibles: [{ id: doc.responsibles[0].id, abbrev: 'NC' }],
     library: [{ ...doc.library[0], defaultDurationMinutes: '45' }],
   }
   const paths = validatePlanning(broken).problems.map((p) => p.path)
@@ -1240,8 +1240,8 @@ test('validatePlanning reports every dangling reference', () => {
 
 test('validatePlanning reports a dangling Team, a dangling member and a team listing itself', () => {
   const { doc } = fullCamp()
-  const jg = doc.responsibles[0].id
-  let planning = addResponsible(doc, { abbrev: 'EThème', name: 'Équipe Thème', members: [jg] })
+  const nc = doc.responsibles[0].id
+  let planning = addResponsible(doc, { abbrev: 'EThème', name: 'Équipe Thème', members: [nc] })
   planning = addTeam(planning, { name: 'Lynx' })
   planning = setActivityTeam(planning, [planning.activities[0].id], [planning.teams[0].id])
   assert.deepEqual(validatePlanning(planning), { ok: true, problems: [] })
@@ -1249,7 +1249,7 @@ test('validatePlanning reports a dangling Team, a dangling member and a team lis
   const team = planning.responsibles[1]
   const broken = {
     ...planning,
-    responsibles: [planning.responsibles[0], { ...team, members: [jg, 'parti', team.id] }],
+    responsibles: [planning.responsibles[0], { ...team, members: [nc, 'parti', team.id] }],
     activities: [{ ...planning.activities[0], teamIds: ['dissoute'] }, planning.activities[1]],
     teams: [{ id: planning.teams[0].id }],
   }
@@ -1263,7 +1263,7 @@ test('validatePlanning reports a dangling Team, a dangling member and a team lis
   assert.match(problems.find((p) => p.path === 'activities[0].teamIds[0]')!.message, /no Team/)
 
   // a member listed twice, and an empty list — the model writes neither
-  const repeated = { ...planning, responsibles: [planning.responsibles[0], { ...team, members: [jg, jg] }] }
+  const repeated = { ...planning, responsibles: [planning.responsibles[0], { ...team, members: [nc, nc] }] }
   assert.deepEqual(validatePlanning(repeated).problems.map((p) => p.path), ['responsibles[1].members[1]'])
   assert.match(validatePlanning(repeated).problems[0].message, /twice/)
   const empty = { ...planning, responsibles: [planning.responsibles[0], { ...team, members: [] }] }
@@ -1372,12 +1372,12 @@ test('validatePlanning reads an explicit null on an optional field as absent', (
 
 test('removeResponsible drops the person and unassigns their activities', () => {
   const { doc, monday, tuesday } = twoDayCamp()
-  let planning = addResponsible(doc, { abbrev: 'JG', name: 'Julien Gasser' })
+  let planning = addResponsible(doc, { abbrev: 'NC', name: 'Noémie Charrière' })
   planning = addResponsible(planning, { abbrev: 'ML', name: 'Marie Lefèvre' })
-  const [jg, ml] = planning.responsibles.map((r) => r.id)
+  const [nc, ml] = planning.responsibles.map((r) => r.id)
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
-    label: 'Constructions', responsibleIds: [jg],
+    label: 'Constructions', responsibleIds: [nc],
   })
   planning = addActivity(planning, {
     dayId: tuesday.id, trackId: tuesday.track1, start: '14:00', end: '16:00',
@@ -1385,10 +1385,10 @@ test('removeResponsible drops the person and unassigns their activities', () => 
   })
   planning = addActivity(planning, {
     dayId: tuesday.id, trackId: tuesday.track2, start: '14:00', end: '16:00',
-    label: 'Atelier', responsibleIds: [jg],
+    label: 'Atelier', responsibleIds: [nc],
   })
 
-  const after = removeResponsible(planning, jg)
+  const after = removeResponsible(planning, nc)
   assert.deepEqual(after.responsibles.map((r) => r.abbrev), ['ML'])
   // every activity that pointed at JG is now simply unassigned — the field
   // is gone, not left holding an id nothing answers to
@@ -1407,14 +1407,14 @@ test('removeResponsible drops the person and unassigns their activities', () => 
 
 test('removeResponsible never touches its input document', () => {
   const { doc, monday } = twoDayCamp()
-  let planning = addResponsible(doc, { abbrev: 'JG', name: 'Julien Gasser' })
-  const jg = planning.responsibles[0].id
+  let planning = addResponsible(doc, { abbrev: 'NC', name: 'Noémie Charrière' })
+  const nc = planning.responsibles[0].id
   planning = addActivity(planning, {
     dayId: monday.id, trackId: monday.track, start: '09:00', end: '10:30',
-    label: 'Constructions', responsibleIds: [jg],
+    label: 'Constructions', responsibleIds: [nc],
   })
   const snapshot = structuredClone(planning)
-  removeResponsible(planning, jg)
+  removeResponsible(planning, nc)
   assert.deepEqual(planning, snapshot)
 })
 
