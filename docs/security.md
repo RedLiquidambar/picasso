@@ -51,7 +51,11 @@ indépendantes sont générées :
    `doc.collab.key`, dans le fichier, chaque copie la porte.
 2. **Une paire de clés ECDSA P-256 séparée** — la capacité d'ÉCRITURE. La
    moitié publique voyage dans chaque copie ; la moitié privée
-   uniquement dans les copies avec droit d'écriture.
+   uniquement dans les copies avec droit d'écriture. **P-256 ici, et toujours
+   P-256 : ce n'est pas un oubli.** La signature de release est passée en P-384
+   le 2026-12-13 (décision 422) ; ces clés-ci sont un autre système, pas encore
+   branché, et leur courbe se décidera avec le reste — section « Avant de
+   brancher » de [collab-design.md](collab-design.md).
 
 Les deux sont générées par WebCrypto dans le navigateur. **Aucune ne quitte
 jamais le fichier ou la machine.**
