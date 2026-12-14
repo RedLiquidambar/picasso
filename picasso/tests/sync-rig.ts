@@ -214,11 +214,27 @@ export function createRoom(count: number, planning: PlanningDoc, seed: number, o
 
 /** What a person would compare: the planning, minus the stamp of its last save. */
 export function content(doc: PlanningDoc): string {
-  const { modified: _modified, ...rest } = doc
-  return JSON.stringify(rest, (_key, value: unknown) =>
+  const { modified: _modified, view, ...rest } = doc
+  // a person's own screen (which blocs are shown, where, the panels' sizes) is
+  // theirs and differs between replicas by design; the camp's part must agree
+  const shared = sharedViewOnly(view)
+  return JSON.stringify(shared === undefined ? rest : { ...rest, view: shared }, (_key, value: unknown) =>
     typeof value === 'object' && value !== null && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
       : value)
+}
+
+function sharedViewOnly(view: PlanningDoc['view']): PlanningDoc['view'] {
+  if (view === undefined) return undefined
+  const { blocks, panels: _panels, ...plain } = view
+  void _panels
+  const kept: Record<string, unknown> = {}
+  for (const [name, own] of Object.entries(blocks ?? {})) {
+    const facts = { ...(own.printOn === undefined ? {} : { printOn: own.printOn }), ...(own.paperPlace === undefined ? {} : { paperPlace: own.paperPlace }) }
+    if (Object.keys(facts).length > 0) kept[name] = facts
+  }
+  const out = { ...plain, ...(Object.keys(kept).length > 0 ? { blocks: kept } : {}) }
+  return Object.keys(out).length === 0 ? undefined : out as PlanningDoc['view']
 }
 
 /** The column that holds an activity — where a click on it would land. */

@@ -235,6 +235,16 @@ L'ordre du tableau (`ord`, indexation fractionnaire) : chez Picasso l'ordre dans
 ne dépende de l'ordre du tableau (départage de deux activités à la même heure, ordre
 de lecture de `Ctrl+Entrée`), sinon deux répliques afficheront deux ordres.
 
+> **Résolu le 2026-12-15** (ticket 02) : tout ce qui est une liste d'objets à identifiants
+> voyage comme des nœuds — les sept genres du ticket 01, la bibliothèque, et les trois
+> listes de champs d'en-tête (`wire.ts`). Deux ajouts simultanés de Catégorie, de
+> Responsable, d'Équipe, de Piste, de Jour, de champ ou d'annotation sont tous gardés (la
+> salle de répliques, y compris son test aléatoire, le vérifie). Le *contenu* d'un champ
+> est une propriété par cellule : deux cellules saisies à la fois, deux valeurs gardées.
+> Aucune lecture de l'ordre d'un tableau d'activités ne subsiste (audit de `DECISIONS.md`,
+> décision 437 : voies, numéros, lasso, `N`, rapport hors-heures). L'ordre des Jours, des
+> Pistes et des listes de référence est du contenu, rangé par le moteur.
+
 **4. Les propriétés d'un objet se fusionnent séparément — et un déplacement en a
 plusieurs.** Une activité qu'on déplace change `dayId`, `trackId`, `start`, `end` ; une
 qu'on redimensionne change `end`. Deux personnes, l'une déplace et l'autre redimensionne
@@ -302,6 +312,12 @@ la bonne réponse n'est pas « le dernier gagne ». À décider (voir 5) : soit 
 bouge plus quand on ajoute en tête (la date du Jour devient une donnée du Jour), soit
 l'ajout en tête n'est pas permis pendant une session partagée.
 
+> **Résolu le 2026-12-15** (ticket 02) : `startDate` et l'insertion du Jour sont deux
+> registres indépendants et **rien n'est bloqué**. Un seul ajout en tête garde les dates
+> de tous les Jours existants chez tous. Deux ajouts en tête simultanés gardent les deux
+> Jours mais `startDate` ne recule que d'un jour : les Jours d'origine se décalent d'un jour,
+> sans erreur, et les répliques s'accordent — coût accepté, un test le nomme.
+
 **8. Ce que le fichier partage, et ce qu'il ne partage pas.** Tout champ de premier niveau
 qui n'est ni `parents` ni dans `skipDoc` est **synchronisé**. `view` (largeurs, paper,
 impression, disposition des blocs) et `theme` y sont : deux personnes qui règlent le
@@ -313,6 +329,13 @@ copié, ou propre au poste ») qui n'est pas dans le noyau de Picasso. À repren
 on aura décidé champ par champ — **c'est un choix de produit, pas un détail** (et le
 mode Lecture/Édition, le zoom, le thème clair/sombre vivent déjà hors du fichier : on
 n'en parle pas ici).
+
+> **Résolu le 2026-12-15** (ticket 02) : `view` est partagé pour ce qui fait le papier
+> (`paper`, `print`, format de date, compteurs, largeur de l'axe, hauteur de ligne, fond,
+> et `printOn` / `paperPlace` de chaque bloc) et reste propre à chacun pour sa disposition
+> d'écran (`show`, `place`, `order`, `panels`) : `src/sync/shared-view.ts`. Le zoom, le thème
+> clair/sombre et le mode ne sont pas dans le document. Point faible connu : un bloc jamais
+> placé sur le papier suit la place de l'écran de chacun (décision 433).
 
 **9. Un geste, une fiche, une cellule en cours pendant qu'une édition distante arrive.**
 Le magasin tient `gesture`, `session` (la fiche), `noteSession`, `cell`, et `canEdit()`
@@ -326,6 +349,13 @@ n'existe plus. La sélection et le curseur de colonne se rattachent *par identif
 comme `markSaved` le fait déjà.
 
 ### B. Le fichier, l'identité et la sécurité
+
+> **Résolu le 2026-12-15** (ticket 02), côté magasin : `applyRemote` annule un geste dont
+> le sujet a disparu ou dont les colonnes ont changé, garde une fiche ouverte avec
+> `removed` (et n'écrit jamais dans ce qui n'existe plus), ferme une cellule dont la cible
+> a disparu, et rattache la sélection et le curseur par identifiant (`src/remote.ts`).
+> Le dessin de l'avertissement de la fiche et le rendu après un geste annulé sont du DOM,
+> à essayer dans un navigateur.
 
 **10. Le fichier change sous vos pieds — et c'est voulu.** La garde « fichier modifié sur
 le disque » (2026-12-01) refuse d'écraser un fichier qu'un autre programme a changé. Avec

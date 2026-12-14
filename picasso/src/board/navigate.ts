@@ -17,6 +17,7 @@
 //
 // Pure and DOM-free, like the rest of `board/`: boxes in, a step out.
 
+import { compareId } from '../model/order.ts'
 import { footprintOf } from './hit.ts'
 import type { Footprint } from './hit.ts'
 import type { BoardLayout } from './layout.ts'
@@ -48,7 +49,7 @@ const columnOf = (layout: BoardLayout, cursor: BoardCursor): number =>
 
 /** One stop on a column's path: an activity's box or an annotation, with the
  *  geometry the walk reads off either. */
-type Stop = Footprint & { id: string; annotation: boolean }
+type Stop = Footprint & { id: string; annotation: boolean; text: string }
 
 /**
  * What one column reads from top to bottom: the boxes on its Track AND the
@@ -64,12 +65,12 @@ type Stop = Footprint & { id: string; annotation: boolean }
  */
 function inColumn(layout: BoardLayout, column: number): Stop[] {
   const stops: Stop[] = [
-    ...layout.boxes.map((box): Stop => ({ ...box, id: box.activityId, annotation: false })),
-    ...layout.annotations.map((note): Stop => ({ ...footprintOf(layout, note.annotationId)!, id: note.annotationId, annotation: true })),
+    ...layout.boxes.map((box): Stop => ({ ...box, id: box.activityId, annotation: false, text: box.label })),
+    ...layout.annotations.map((note): Stop => ({ ...footprintOf(layout, note.annotationId)!, id: note.annotationId, annotation: true, text: note.text })),
   ]
   return stops
     .filter((stop) => stop.column <= column && column < stop.column + stop.span)
-    .sort((a, b) => a.offset - b.offset || Number(a.annotation) - Number(b.annotation) || a.height - b.height || (a.id < b.id ? -1 : 1))
+    .sort((a, b) => a.offset - b.offset || Number(a.annotation) - Number(b.annotation) || a.height - b.height || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0) || compareId(a, b))
 }
 
 /**

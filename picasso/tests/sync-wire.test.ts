@@ -40,10 +40,36 @@ test('an activity\'s place is one value on the wire; the rest are properties of 
 
 test('what stays on this computer is not on the wire', () => {
   const { doc } = sample()
-  const wire = toWire({ ...doc, collab: { room: 'x', key: 'y' }, view: { dateFormat: 'Monday' } } as typeof doc)
+  const wire = toWire({ ...doc, collab: { room: 'x', key: 'y' }, view: { blocks: { legend: { place: 'left', show: false, order: 2 } }, panels: { left: 20 } } } as typeof doc)
   for (const key of ['collab', 'view', 'format', 'version', 'modified']) assert.equal(key in wire, false, key)
-  const back = fromWire(wire, { ...doc, view: { dateFormat: 'dd/mm/yyyy' } } as typeof doc)
-  assert.deepEqual(back.view, { dateFormat: 'dd/mm/yyyy' }, 'this person\'s layout is kept')
+  assert.deepEqual(Object.keys(wire).filter((k) => k.startsWith('view')), [], 'no part of this person\'s screen is on the wire')
+  const mine = { blocks: { legend: { place: 'right', show: true } }, panels: { right: 30 } }
+  const back = fromWire(wire, { ...doc, view: mine } as typeof doc)
+  assert.deepEqual(back.view, mine, 'this person\'s layout is kept')
+})
+
+test('the wire holds the camp and the paper, and nothing of a reader\'s comfort', () => {
+  const { doc } = sample()
+  const full = {
+    ...doc, startDate: '2027-07-10', notes: 'x', theme: { accent: '#123456' },
+    view: {
+      dateFormat: 'Monday', responsibleCounts: true, axisWidth: 6, rowHeight: 2, background: '#ffffff',
+      paper: { size: 'A3' }, print: { band: 'first-row' },
+      blocks: { legend: { show: false, place: 'left', order: 3, printOn: 'none', paperPlace: 'top' } },
+      panels: { left: 20 },
+    },
+  } as unknown as typeof doc
+  const keys = Object.keys(toWire(full)).sort()
+  assert.deepEqual(keys, [
+    'docId', 'grid', 'nodes', 'notes', 'startDate', 'theme', 'title',
+    'view:axisWidth', 'view:background', 'view:bloc:legend:paperPlace', 'view:bloc:legend:printOn', 'view:dateFormat',
+    'view:paper:size', 'view:print:band', 'view:responsibleCounts', 'view:rowHeight',
+  ])
+  assert.equal(toWire(full)['view:bloc:legend:printOn'], 'none')
+  // and it comes back whole where the screen's own parts were already
+  const back = fromWire(toWire(full), full)
+  assert.deepEqual(back, full)
+  assert.equal(back.view, full.view)
 })
 
 test('the order of Days and Tracks is the order of the nodes', () => {

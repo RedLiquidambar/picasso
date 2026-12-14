@@ -32,6 +32,10 @@ export type Item = string | { readonly create: string }
 
 export interface EditorSession {
   readonly activityIds: readonly string[]
+  /** Subjects another person has deleted since the card opened (sync, ticket
+   *  02): the card stays open and says so, and writes nothing to them. Absent
+   *  = none. */
+  readonly removed?: readonly string[]
   /** Opened by a create: Escape removes the activity too (notes 151). */
   readonly created: boolean
   readonly field: EditorField

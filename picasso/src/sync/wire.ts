@@ -17,19 +17,27 @@
 // their edit.
 //
 // What does NOT travel: `format`, `version`, `modified` (the file's own),
-// `collab` (the file carries none — spec, « Rooms and keys »), and `view`,
-// which holds the layout of this person's blocs and is theirs (story 48); the
-// shared parts of `view` (paper, print) join in ticket 02.
+// `collab` (the file carries none — spec, « Rooms and keys »), and the part of
+// `view` that is this person's own screen (which blocs are shown, where, in
+// what order, the panels' sizes — story 48). The camp's part of `view` (paper,
+// print, date format, sizes, the sheets a bloc prints on) travels: see
+// `shared-view.ts`, which says which is which.
 
 import type { PlanningDoc } from '../model/types.ts'
+import { clone, same } from './equal.ts'
+import { mergeSharedView, sharedViewToWire } from './shared-view.ts'
 
-/** The seven lists of objects with identifiers that travel as nodes. */
-const KINDS = ['day', 'track', 'activity', 'annotation', 'category', 'responsible', 'team'] as const
+/** The lists of objects with identifiers that travel as nodes: the seven of the camp, the library, and the three of header fields. */
+const KINDS = [
+  'day', 'track', 'activity', 'annotation', 'category', 'responsible', 'team',
+  'library', 'dayfield', 'trackfield', 'planningfield',
+] as const
 export type Kind = (typeof KINDS)[number]
 
 const LISTS = {
   day: 'days', track: 'tracks', activity: 'activities', annotation: 'annotations',
   category: 'categories', responsible: 'responsibles', team: 'teams',
+  library: 'library', dayfield: 'dayFields', trackfield: 'trackFields', planningfield: 'planningFields',
 } as const satisfies Record<Kind, keyof PlanningDoc>
 
 /** The keys that make an Activity's or Annotation's place. */
@@ -49,9 +57,14 @@ export interface WireDoc {
 }
 
 /** The document-level properties that travel, one register each. */
-const SHARED = ['title', 'grid', 'startDate', 'theme', 'notes', 'library', 'dayFields', 'trackFields', 'planningFields'] as const
+const SHARED = ['title', 'grid', 'startDate', 'theme', 'notes'] as const
 
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+/** A header field's values are not one value: each Day's (a Track field: each
+ *  Day-and-Track's) is a property of its own on the field's node, named
+ *  `c:<json key>`, so two people typing in different cells keep both. */
+const CELL = 'c:'
+const hasCells = (k: Kind): boolean => k === 'dayfield' || k === 'trackfield'
+
 
 const hasPlace = (k: Kind): boolean => k === 'activity' || k === 'annotation'
 
@@ -100,6 +113,14 @@ export function toWire(doc: PlanningDoc, orderOf?: OrderOf): WireDoc {
         node.geo = clone(geo)
         for (const key of GEO_KEYS) delete rest[key]
       }
+      if (hasCells(k)) {
+        const content = (rest.content ?? {}) as Record<string, unknown>
+        delete rest.content
+        for (const [day, value] of Object.entries(content)) {
+          if (k === 'dayfield') node[`${CELL}${JSON.stringify([day])}`] = clone(value)
+          else for (const [track, v] of Object.entries(value as Record<string, unknown>)) node[`${CELL}${JSON.stringify([day, track])}`] = clone(v)
+        }
+      }
       for (const [key, value] of Object.entries(rest)) if (value !== undefined) node[key] = clone(value)
       nodes.push(node)
     }
@@ -107,16 +128,10 @@ export function toWire(doc: PlanningDoc, orderOf?: OrderOf): WireDoc {
   const wire: WireDoc = { docId: doc.docId, nodes: orderOf === undefined ? nodes : arranged(nodes, orderOf) }
   const source = doc as unknown as Record<string, unknown>
   for (const key of SHARED) if (source[key] !== undefined) wire[key] = clone(source[key])
+  Object.assign(wire, sharedViewToWire(doc.view))
   return wire
 }
 
-/** Equal as data, whatever the order their keys were written in. */
-const canonical = (v: unknown): string =>
-  JSON.stringify(v, (_key, value: unknown) =>
-    typeof value === 'object' && value !== null && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
-      : value)
-const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
 
 /**
  * The planning `wire` describes, built on `base` for everything that does not
@@ -128,13 +143,23 @@ const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b)
 export function fromWire(wire: WireDoc, base: PlanningDoc): PlanningDoc {
   const built: Record<Kind, Record<string, unknown>[]> = {
     day: [], track: [], activity: [], annotation: [], category: [], responsible: [], team: [],
+    library: [], dayfield: [], trackfield: [], planningfield: [],
   }
   for (const node of wire.nodes) {
     const { id, k, geo, ...rest } = node
     if (!(KINDS as readonly string[]).includes(k)) continue // a kind a newer build adds
     const entry: Record<string, unknown> = { id: String(id).slice(k.length + 1) }
     if (hasPlace(k) && typeof geo === 'object' && geo !== null) Object.assign(entry, clone(geo))
-    Object.assign(entry, clone(rest))
+    if (hasCells(k)) {
+      const content: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(rest)) {
+        if (!key.startsWith(CELL)) { entry[key] = clone(value); continue }
+        const [day, track] = JSON.parse(key.slice(CELL.length)) as [string, string?]
+        if (k === 'dayfield') content[day] = clone(value)
+        else ((content[day] ??= {}) as Record<string, unknown>)[track as string] = clone(value)
+      }
+      entry.content = content
+    } else Object.assign(entry, clone(rest))
     built[k].push(entry)
   }
   const next: Record<string, unknown> = { ...base }
@@ -151,5 +176,8 @@ export function fromWire(wire: WireDoc, base: PlanningDoc): PlanningDoc {
     if (wire[key] === undefined) delete next[key]
     else next[key] = same((base as unknown as Record<string, unknown>)[key], wire[key]) ? (base as unknown as Record<string, unknown>)[key] : clone(wire[key])
   }
+  const view = mergeSharedView(base.view, wire)
+  if (view === undefined) delete next.view
+  else next.view = view
   return next as unknown as PlanningDoc
 }

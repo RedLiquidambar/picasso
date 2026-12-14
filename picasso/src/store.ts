@@ -69,6 +69,7 @@ import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, mo
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
 import { isAnnotation, placedItem } from './model.ts'
 import type { Placed } from './model.ts'
+import { cellSurvives, cursorReattached, gestureSurvives, withRemoved } from './remote.ts'
 import { footprintOf } from './board/hit.ts'
 import { addActivity, addAnnotation, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, activitiesToAnnotations, annotationsToActivities, setActivityTeam, setAnnotation, removeAnnotations, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
@@ -528,6 +529,10 @@ export interface EditorStore {
    *  first point, because a gesture that has not been told where the pointer
    *  is has nothing yet to describe. */
   readonly preview: GesturePreview | null
+  /** A gesture is in flight — which a remote deletion of its subject can end
+   *  without the hand letting go: the adapter drops its clone and its pointer
+   *  capture when this turns false (sync, ticket 02). */
+  readonly gesturing: boolean
   /** Take hold of whatever the gesture is about — several activities for a
    *  move, one for an edge, a place on the grid for a create, nothing for a
    *  lasso (notes 85). `metrics` is read off the board ONCE, here, and `at`
@@ -650,14 +655,18 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** The selection as it stands, minus whatever `next` no longer holds: a
    *  document taken from outside (a save, a restore, someone else's batch)
    *  must not leave a ring on an activity that is gone. */
-  const reselected = (next: PlanningDoc): Selection => {
+  const reselected = (next: PlanningDoc, from?: PlanningDoc): Selection => {
     const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
     const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
+    const ids = selection.ids.filter((id) => alive.has(id))
     return {
-      ids: selection.ids.filter((id) => alive.has(id)),
-      cursor: selection.cursor,
-      anchorId: kept(selection.anchorId),
-      headId: kept(selection.headId),
+      ids,
+      // a column that is gone (another person deleted its Day or Track) is
+      // replaced by the one standing where it stood
+      cursor: from === undefined ? selection.cursor : cursorReattached(selection.cursor, from, next),
+      // the walk's two ends stay on what is still selected
+      anchorId: kept(selection.anchorId) ?? (ids.length > 0 && selection.anchorId !== null ? ids[0] : null),
+      headId: kept(selection.headId) ?? (ids.length > 0 && selection.headId !== null ? ids[ids.length - 1] : null),
     }
   }
 
@@ -992,6 +1001,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       return commitChange(() => ({ ...current, title: trimmed })) === 'changed'
     },
     get preview() { return preview },
+    get gesturing() { return gesture !== null },
 
     subscribe(listener) {
       listeners.add(listener)
@@ -1031,9 +1041,22 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     applyRemote(next) {
+      const before = current
       current = next
       revision += 1
-      selection = reselected(next)
+      selection = reselected(next, before)
+      // What the hands were in the middle of meets the change (sync, ticket
+      // 02, remote.ts): a gesture whose subject is gone is dropped, a card
+      // stays open and says what went, a cell that can no longer be written
+      // is closed. Nothing is ever written into an object that is gone.
+      if (gesture !== null && !gestureSurvives(gesture, before, next, currentMode)) {
+        pressedInside = null
+        gesture = null
+        preview = null
+      }
+      if (session !== null) session = withRemoved(session, next)
+      if (noteSession !== null) noteSession = withRemoved(noteSession, next)
+      if (cell !== null && !cellSurvives(cell, next)) cell = null
       announce()
     },
 
@@ -1396,7 +1419,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       let next: PlanningDoc
       try { next = addHeaderField(current, scope, { name, type }) } catch { return null }
       commit(next, selection)
-      return (scope === 'day' ? next.dayFields : next.trackFields).at(-1)!.id
+      return { day: next.dayFields, track: next.trackFields, planning: next.planningFields }[scope].at(-1)!.id
     },
 
     renameField(fieldId, name) {
@@ -2343,15 +2366,20 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     return true
   }
 
+  /** What breaks a tie between two items ending together: name, then identifier. */
+  function tieKey(item: Placed): string { return `${'label' in item ? item.label : item.text}\u0000${item.id}` }
+
   /** The last-ENDING of the selected activities, which is the one `N`
    *  follows: with one selected it is that one, and with several the key
-   *  still means one thing (notes 104). Ties go to the one the document
-   *  lists first — arbitrary, but the same answer every time. */
+   *  still means one thing (notes 104). Ties go to the one named first, then to the
+   *  smaller identifier — the same answer on every replica, whatever order
+   *  they list the activities in (sync, ticket 02). */
   function lastEnding(ids: readonly string[]): Placed | undefined {
     let latest: Placed | undefined
     for (const activity of [...current.activities, ...current.annotations]) {
       if (!ids.includes(activity.id)) continue
-      if (latest === undefined || minutesOf(activity.end) > minutesOf(latest.end)) latest = activity
+      if (latest === undefined || minutesOf(activity.end) > minutesOf(latest.end)
+        || (minutesOf(activity.end) === minutesOf(latest.end) && tieKey(activity) < tieKey(latest))) latest = activity
     }
     return latest
   }

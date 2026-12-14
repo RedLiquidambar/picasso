@@ -102,7 +102,8 @@ test('a whole-Day annotation spans the Day, a hidden Track hides its annotations
   const { doc, day, lynx, grizzlis } = twoTracks()
   let next = addAnnotation(doc, { dayId: day.id, start: '06:00', end: '07:30', text: 'Titre' })
   next = addAnnotation(next, { dayId: day.id, trackId: grizzlis.id, start: '09:00', end: '09:30', text: 'Caché' })
-  const shown = layoutBoard(next, SHOW).annotations
+  // read by column: the board's own order is by identifier (sync, ticket 02)
+  const shown = [...layoutBoard(next, SHOW).annotations].sort((a, b) => a.column - b.column)
   assert.deepEqual(shown.map(({ annotationId: _, ...rest }) => rest), [
     { column: 0, span: 2, common: true, offset: 0, height: 30, text: 'Titre', align: 'left' },
     { column: 1, span: 1, common: false, offset: 120, height: 30, text: 'Caché', align: 'left' },
