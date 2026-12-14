@@ -14,6 +14,7 @@ import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } fro
 
 import { MANIFEST_URL, SITE_URL, VERSION } from './about.ts'
 import { UNTITLED, planningFrom } from './boot.ts'
+import { diskEqualsScreen } from './disk-same.ts'
 import { createHistory, withLiveIdentity } from './history.ts'
 import { createBar } from './chrome/bar.ts'
 import { createDialogs } from './chrome/dialogs.ts'
@@ -3333,6 +3334,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       // the planning the write starts from: the leader may go on editing while
       // the file is written, and only THIS is what the file will hold
       const sent = store.doc
+      const sentRevision = store.revision
       // An armed save MINTS an identity, so it leaves the collaboration keys
       // behind like every other minting path (notes 408): a copy must never
       // end up in the original's room. The paths that mint in the model drop
@@ -3352,7 +3354,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
         docId = identity
         armed = false
         onDisk = result.doc
-        store.markSaved(result.doc, sent)
+        store.markSaved(result.doc, sent, sentRevision)
         told = { doc: store.doc, dirty: store.dirty }
         if (wasArmed) rememberEdit(modeMemory, docId, Date.now())
         sayState()
@@ -3370,14 +3372,46 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       messages.say(saveMessage(result.outcome))
     } catch (err) {
       if (err instanceof FileChangedOnDiskError) {
-        messages.say(diskChangedMessage())
-        askDiskChanged(err.fileName)
+        // a colleague's save that left exactly what is on screen is no conflict
+        if (await adoptDiskIfSame()) {
+          messages.say(saveMessage('saved'))
+        } else {
+          messages.say(diskChangedMessage())
+          askDiskChanged(err.fileName)
+        }
       } else {
         messages.say(saveFailure(err))
       }
     } finally {
       saving = false
       bar.setSaving(false)
+    }
+  }
+
+  /** The kernel refused a write because the file changed on disk. If it changed
+   *  to exactly the planning on screen (a collaborator's save, the usual case
+   *  once several people share a file), the disk's file is the new baseline:
+   *  no dialog, nothing to write, the screen is clean. Anything else, or any
+   *  doubt, is the dialog as ever. */
+  async function adoptDiskIfSame(): Promise<boolean> {
+    try {
+      // the screen as it was when the guard fired: an edit made while the disk
+      // is read must not be taken for what the file says
+      const screen = store.doc
+      const disk = await readDiskVersion()
+      const same = diskEqualsScreen(embeddedDocText(disk.html), screen, t(UNTITLED))
+      if (same === null) return false
+      if (store.doc !== screen) return false // it moved meanwhile: the dialog decides
+      disk.accept()
+      onDisk = same
+      store.markSaved(same, screen)
+      told = { doc: store.doc, dirty: store.dirty }
+      sayState()
+      try { await history.saved(same) } catch { /* no history: the file still works */ }
+      return true
+    } catch {
+      // any doubt (unreadable disk, a throwing history) is the dialog, as before
+      return false
     }
   }
 

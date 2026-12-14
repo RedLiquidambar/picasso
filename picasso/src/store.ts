@@ -26,11 +26,12 @@
 // the selection as it was so that undoing puts the reader back looking at
 // what changed back (notes 5-9). It holds this session only — nothing of it
 // reaches the file, and it cannot reach back past the moment the file was
-// opened. And "unsaved work" is a POSITION in that stack compared with the
-// position at the last save, never a flag: undo your way back to what you
-// saved and the document is honestly clean again. It could not be object
-// identity either, since `savePlanning` stamps `modified` and the saved
-// document is therefore never the one on screen.
+// opened. And "unsaved work" is the planning's CONTENT compared with what the
+// file holds, never a flag and never a stack position (others' changes arrive
+// off the stack): undo your way back to what you saved and the document is
+// honestly clean again. It could not be object identity either, since
+// `savePlanning` stamps `modified` and the saved document is therefore never
+// the one on screen.
 
 import { minutesOf, timeOf } from './board/clock.ts'
 import { beginGesture, gestureAt } from './drag.ts'
@@ -58,6 +59,7 @@ import { addAnnexe, hoursProblem, placeBloc, placeOnAnnexe, placeOnPaper, remove
 import type { BlockPlace, HoursProblem, PrintOn, ViewBlock } from './model.ts'
 import { addHeaderField, headerFieldValueCount, moveHeaderField, removeHeaderField, renameHeaderField, setHeaderFieldType } from './model.ts'
 import type { FieldScope, FieldType } from './model.ts'
+import { sameContent } from './model/same-content.ts'
 import { describeStep } from './steps.ts'
 import type { StepLabel } from './steps.ts'
 import type { Numbering } from './model.ts'
@@ -136,9 +138,9 @@ export interface EditorStore {
   readonly doc: PlanningDoc
   readonly mode: BoardMode
   readonly selection: Selection
-  /** Work done since the last save — a position in the undo stack compared
-   *  with the position that save was made at, so that undoing back to it is
-   *  clean again (notes 8). */
+  /** Work the file does not hold: the planning's CONTENT compared with what
+   *  the file holds (`modified` and a legacy `collab` aside), so that undoing
+   *  back to it is clean again and a colleague's change is unsaved. */
   readonly dirty: boolean
   /** Whether there is anything left to undo, and to redo: what a bar or a
    *  menu would grey out. */
@@ -204,11 +206,14 @@ export interface EditorStore {
    *
    *  `sent` is the document the write was started FROM — `store.doc` as it
    *  was when the save began. The write is asynchronous, and the hand does
-   *  not stop while it runs: when the planning has moved on since, what is
-   *  clean is `sent`'s place on the stack and not the present, and the
-   *  present is kept as it is (the new edit is not on disk, nor lost). Left
-   *  out, the planning is taken to be what was written. */
-  markSaved(doc: PlanningDoc, sent?: PlanningDoc): void
+   *  not stop while it runs: when the planning has moved on since, what the
+   *  file holds is `sent` and not the present, and the present is kept as it
+   *  is (the new edit is not on disk, nor lost); it is unsaved unless it still
+   *  says the same as `sent`, whatever the stack or the other people did.
+   *  `sentRevision` is `revision` as it was when the write began: equal to
+   *  the present one, nothing moved and the planning is taken to be what was
+   *  written. Left out, the content comparison alone decides. */
+  markSaved(doc: PlanningDoc, sent?: PlanningDoc, sentRevision?: number): void
   /** A counter that only grows: it advances on every local mutation (an edit,
    *  an undo, a redo, a restore, a save taking a new document) and on every
    *  remote application. Two reads that return the same number saw the same
@@ -564,11 +569,6 @@ const UNDO_LIMIT = 100
  *  `N` is for filling a Track quickly, not for being precise. */
 const NEW_ACTIVITY_MINUTES = 60
 
-/** A save point that can no longer be returned to: its branch was undone
- *  away, or it fell off the end of the capped stack. No stack length ever
- *  equals it, so the document stays honestly dirty. */
-const NEVER = -1
-
 /** A state brought back by undo or redo, under the identity of the planning on
  *  screen: its `docId` and its `collab` (the room, its keys, the capability to
  *  write) are the live ones. Undo moves CONTENT, never identity — otherwise
@@ -624,9 +624,12 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   let past: Snapshot[] = []
   /** What was undone, newest first — discarded by the next edit. */
   let future: Snapshot[] = []
-  /** The length `past` had when the document was last written to disk.
-   *  NEVER when that state can no longer be returned to. */
-  let savedAt = 0
+  /** The planning the file holds — what the last save sent, or what was
+   *  opened. « Unsaved » is a difference of CONTENT from it (`dirty`), not a
+   *  position in the undo stack: other people's changes arrive without ever
+   *  being on the stack (sync, ticket 03). */
+  let saved = doc
+  let dirtyFor: { current: PlanningDoc; saved: PlanningDoc; dirty: boolean } | null = null
   /** See `EditorStore.revision`. */
   let revision = 0
   /** The gesture in flight, and what it would do. Store state rather than
@@ -685,7 +688,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  or null with none open. */
   let menuTicks: number | null = null
   /** What a menu session's first edit would clear, kept for a cancel. */
-  let before: { future: Snapshot[]; savedAt: number } | null = null
+  let before: readonly Snapshot[] | null = null
 
   function commit(next: PlanningDoc, nextSelection: Selection): void {
     // the state as it was, so that undo restores what was selected at the
@@ -694,15 +697,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     // an open menu or dialog counts every step it takes, to fold them into one
     if (menuTicks !== null) menuTicks += 1
     // a new edit after an undo abandons the branch that was undone — and if
-    // the saved state was on it, it can never be returned to, so the document
-    // is dirty from here on whatever the stack's length says (notes 8)
-    if (future.length > 0 && savedAt > past.length - 1) savedAt = NEVER
     future = []
-    if (past.length > UNDO_LIMIT) {
-      past.shift()
-      // the save point moved with it, and off the end if that is where it was
-      savedAt = savedAt === NEVER ? NEVER : savedAt - 1
-    }
+    if (past.length > UNDO_LIMIT) past.shift()
     current = next
     revision += 1
     selection = nextSelection
@@ -918,7 +914,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     get revision() { return revision },
     get mode() { return currentMode },
     get selection() { return selection },
-    get dirty() { return past.length !== savedAt },
+    get dirty() {
+      // the answer for one pair of documents is computed once: announcements
+      // ask it far more often than the planning changes
+      if (dirtyFor === null || dirtyFor.current !== current || dirtyFor.saved !== saved) {
+        dirtyFor = { current, saved, dirty: !sameContent(current, saved, { withoutCollab: true }) }
+      }
+      return dirtyFor.dirty
+    },
     get canUndo() { return past.length > 0 },
     get canRedo() { return future.length > 0 },
     get undoLabel() { return past.length === 0 ? null : labelOf(past[past.length - 1].doc, current) },
@@ -1008,16 +1011,14 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       announce()
     },
 
-    markSaved(next, sent) {
-      if (sent !== undefined && sent !== current) {
-        // an edit, an undo or a redo came while the file was being written.
-        // The file holds `sent`: clean is wherever that state sits on the
-        // stack, and nowhere when it was undone away and written over —
-        // honestly dirty. `current` stays, or the edit would be thrown out
-        // by a save that never saw it.
-        const inPast = past.findIndex((snapshot) => snapshot.doc === sent)
-        const inFuture = future.findIndex((snapshot) => snapshot.doc === sent)
-        savedAt = inPast >= 0 ? inPast : inFuture >= 0 ? past.length + (future.length - inFuture) : NEVER
+    markSaved(next, sent, sentRevision) {
+      if (sent !== undefined && sent !== current && (sentRevision === undefined || sentRevision !== revision)) {
+        // the planning moved while the file was being written — an edit, an
+        // undo, a redo or someone else's change. The file holds `sent`: the
+        // screen is clean only if it still says the same, and `current` stays
+        // either way, or what arrived would be thrown out by a save that never
+        // saw it.
+        saved = sent
         announce()
         return
       }
@@ -1025,7 +1026,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       revision += 1
       selection = reselected(next)
       // this is now what is on disk, so this is where clean is
-      savedAt = past.length
+      saved = next
       announce()
     },
 
@@ -1619,7 +1620,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
     beginMenu() {
       menuTicks = 0
-      before = { future, savedAt }
+      before = future
     },
 
     cancelMenu() {
@@ -1628,8 +1629,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       store.endMenu()
       if (steps === 0 || !store.undo()) return
       // as if the session had never been: what was to redo is again, and the
-      // saved state is where it was (the session's first edit cleared both)
-      if (was !== null) { future = was.future; savedAt = was.savedAt }
+      if (was !== null) future = [...was]
       else future.pop()
     },
 

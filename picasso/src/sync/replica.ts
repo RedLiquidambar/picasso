@@ -74,7 +74,10 @@ export function attachSync(store: EditorStore): PlanningSync {
     },
     emit(event) { for (const fn of [...(listeners.get(event) ?? [])]) fn() },
     commit(fn) { fn() },
-    setDirty() { /* what a remote change does to « saved » is ticket 03's */ },
+    // The kernel's hook is called after a remote batch, and its name lies here:
+    // « unsaved » is not a flag. `store.dirty` is computed from the planning's
+    // content against the file's, so `applyRemote` already did the work.
+    setDirty() { /* nothing to set */ },
   }
 
   /** Where the engine has put a node: its position key, for the mirror's order. */
