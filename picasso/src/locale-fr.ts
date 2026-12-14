@@ -367,6 +367,15 @@ export const FR: Record<string, string> = {
   'The choice stays on this computer and never enters the planning.':
     'Le choix reste sur cet ordinateur et n’entre jamais dans le planning.',
   'Check for updates when a file opens': 'Vérifier les mises à jour à l’ouverture',
+  'When a picasso opens, it contacts an encrypted relay to find out whether others have the same file open. The relay sees a name derived from the file’s identity and encrypted data, never the planning. Nothing a colleague sends is applied until you agree.':
+    'À l’ouverture, un picasso contacte un relais chiffré pour savoir si d’autres ont le même fichier ouvert. ' +
+    'Le relais voit un nom dérivé de l’identité du fichier et des données chiffrées, jamais le planning. ' +
+    'Rien de ce qu’un collègue envoie n’est appliqué sans votre accord.',
+  'Live collaboration unreachable': 'Collaboration en direct injoignable',
+  'Someone here has a newer Picasso: update yours to work together':
+    'Quelqu’un a un Picasso plus récent : mettez le vôtre à jour pour travailler ensemble',
+  'Someone here has an older Picasso: they must update to work together':
+    'Quelqu’un a un Picasso plus ancien : cette personne doit le mettre à jour pour travailler ensemble',
   'The Picasso site': 'Le site de Picasso',
   'Built from Bento': 'Construit à partir de Bento',
   'Next or previous cell of a header row': 'Cellule suivante ou précédente d’une ligne d’en-tête',

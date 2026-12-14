@@ -364,6 +364,12 @@ d'un autre projet. Les surcharges de développement (`picasso-sync-url`) ne sont
 depuis une vraie origine. Pour tester : `wrangler dev` sur `server/sync-worker/`, avec
 l'hôte pointé dessus.
 
+> **Résolu le 2026-12-15** (tranche `picasso-sync`, ticket 05) : `configureApp({ syncHost })`
+> reçoit `PICASSO_RELAY_HOST` (`picasso/src/sync/room.ts`, un nom en `.invalid` jusqu'au
+> déploiement du ticket 10) et `relayHost()` (`sync/relay.ts`) **refuse** de répondre si
+> l'application n'a rien configuré, au lieu de retomber sur Bento. Le noyau garde sa
+> constante par défaut, intacte. Voir `DECISIONS.md`, 2026-12-15, décisions 450–459.
+
 **15. Format et versions.** Le moteur marque les clés `format`/`version` comme jamais
 synchronisées, mais **l'état CRDT stampé dans le fichier (`collab.sync`) est indexé par
 identifiants** : un changement de format qui déplace des objets d'un tableau à l'autre
@@ -372,6 +378,14 @@ que le document. Règle : une montée de format qui touche les identifiants ou l
 **jette `collab.sync`** (le salon, lui, reste) et le dit, ou bien refuse de monter un
 fichier dont un pair est resté à l'ancienne version. Deux postes à deux versions du
 format dans un même salon est le cas à ne pas laisser se produire sans rien dire.
+
+> **Résolu le 2026-12-15** (ticket 05) : toute trame sortante porte `fv`, la version du
+> format du planning ; toute trame entrante dont `fv` diffère de celle du poste (ou
+> qui n'en porte pas) est **ignorée entière** avant que la session la lise —
+> `picasso/src/sync/gate.ts`. Aucun document ni opération ne circule donc entre deux
+> versions, et la première rangée dit lequel doit mettre à jour. La montée de format qui
+> jette `collab.sync` n'est pas nécessaire tant que l'état n'est pas écrit dans le
+> fichier (il ne l'est pas : l'adaptateur donne à la session des identifiants vides).
 
 ### C. Reprises du noyau, déjà faites ou à faire au branchement
 

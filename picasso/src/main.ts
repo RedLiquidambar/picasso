@@ -15,6 +15,7 @@ import { clearVersions, deleteVersions, listVersions, pruneOld, putVersion } fro
 import { MANIFEST_URL, SITE_URL, VERSION } from './about.ts'
 import { UNTITLED, planningFrom } from './boot.ts'
 import { createHistory, withLiveIdentity } from './history.ts'
+import { PICASSO_RELAY_HOST } from './sync/room.ts'
 import { createBar } from './chrome/bar.ts'
 import { createDialogs } from './chrome/dialogs.ts'
 import { el } from './chrome/dom.ts'
@@ -102,6 +103,10 @@ configureApp({
     x: 'mfQWuQh77mhL3cWQEa5l6KDph9f4KOYKPHqHTBTavcQZ9chvP_BO3EQ5M7aFpxgJ',
     y: 'MguXikXfAGV3bzddiQ0sHoK4cwTuL5G1_deX19_7izxDYDOvAdY9sATg1KvgUUPT',
   },
+  // Picasso's OWN relay, never Bento's: the kernel's built-in default is
+  // another project's and is never reached (src/sync/relay.ts refuses it).
+  // A placeholder that cannot resolve until the relay is deployed.
+  syncHost: PICASSO_RELAY_HOST,
 })
 
 // 2. The network's chokepoint starts watching. There is no offline switch in

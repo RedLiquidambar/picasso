@@ -12,8 +12,9 @@ qui l'utilisera) n'existe pas encore.*
 **Le fichier est la frontière de sécurité.** La collaboration en direct
 est une couche optionnelle et chiffrée de bout en bout à côté de ce
 fichier, et chaque copie sauvegardée s'ouvre seule, pour toujours, sans
-rien savoir d'un serveur. Sans activer le partage, rien du planning ne
-touche jamais le réseau.
+rien savoir d'un serveur. Rien du planning ne touche jamais le réseau en
+clair. *(Renversé le 2026-12-15 : ouvrir un picasso contacte le relais, chiffré
+et en présence seule — voir « La salle dérivée du fichier » plus bas.)*
 
 ## Ce que le relais voit — et ne voit pas
 
@@ -40,6 +41,29 @@ une clé que le relais ne reçoit jamais.
 - la clé de salle elle-même — créée dans le navigateur, jamais envoyée ;
 - toute structure ou métadonnée du document — pas de titre, pas de nom de
   fichier sur le fil.
+
+## La salle dérivée du fichier (2026-12-15, ticket 05 de `picasso-sync`)
+
+Ce qui suit **remplace** le « cycle de vie des clés » ci-dessous pour Picasso : le
+fichier ne porte plus de clé, et la clé n'est plus tirée au hasard à la création.
+
+- La salle et sa clé sont deux SHA-256 du `docId` sous deux étiquettes
+  (`picasso/src/sync/room.ts`). Deux postes qui ouvrent le même fichier tombent dans la
+  même salle sans rien se dire ; deux fichiers n'en partagent jamais. Rien n'est écrit
+  dans le fichier.
+- **Le relais voit** un nom de salle (`d` + hachage : il ne remonte ni au `docId` ni à la
+  clé), un jeton qui prouve la possession de la clé, l'adresse IP, l'heure, la taille et
+  le nombre des trames — **dès l'ouverture, sans qu'on ait rien demandé**. Il ne voit
+  ni le planning, ni un pseudonyme, ni le `docId`. Un test (`tests/sync-relay.test.ts`)
+  échoue si le `docId` apparaît dans ce qui part autrement que haché.
+- **Qui a le fichier a la clé** : le `docId` est le secret. Qui reçoit un picasso par
+  courriel peut entrer dans sa salle. C'est le modèle, et la raison pour laquelle le
+  picasso n'applique rien de ce qu'il entend avant l'accord de la personne.
+- **Présence seule à l'ouverture** : seules les trames `hello`, `p`, `bye` passent, en
+  entrée comme en sortie, jusqu'à l'acceptation. Les trames portent la version du format ;
+  une trame d'une autre version est ignorée.
+- L'hôte du relais est celui de Picasso (`PICASSO_RELAY_HOST`, un nom qui ne se résout
+  pas tant que le relais n'est pas déployé), jamais celui de Bento.
 
 ## Cycle de vie des clés
 
@@ -90,7 +114,8 @@ vérifie sans faire confiance au client qui la présente — pas de
 
 ## Mode hors ligne — rien ne quitte cette machine
 
-Un interrupteur côté visionneuse bloque toute sollicitation réseau :
+*(2026-12-15 : cet interrupteur n'est exposé par aucune interface de Picasso — décision 394 —
+et l'ouverture d'un picasso contacte le relais.)* Un interrupteur côté visionneuse bloque toute sollicitation réseau :
 vérification de mise à jour et transport du relais. La synchro entre
 onglets d'un même appareil (BroadcastChannel) n'est pas du réseau et reste
 active. Aucune télémétrie, aucun témoin d'utilisation, aucun appel

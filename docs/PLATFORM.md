@@ -96,10 +96,24 @@ Design complet : [collab-design.md](collab-design.md). Non négociable :
 
 - Le relais ne stocke/relaie que du **texte chiffré** (AES-GCM ; la clé ne
   quitte jamais le navigateur).
-- **Le fichier sauvegardé est la capacité** : ouvrir une copie rejoint la
-  session. Une copie « lecture seule » n'a pas la clé d'écriture.
-- Les identifiants de collaboration sont créés à la création du document
-  mais restent dormants tant que le partage n'est pas activé.
+- **Le fichier ne porte ni clé ni nom de salle.** *(Renversé le 2026-12-15, ticket 05
+  de la tranche `picasso-sync` ; l'ancienne règle était « le fichier sauvegardé est la
+  capacité : les identifiants de collaboration sont créés à la création du document
+  mais dormants tant que le partage n'est pas activé ».)* La salle et sa clé sont deux
+  hachages à sens unique du `docId`, sous deux étiquettes différentes, recalculés à
+  chaque ouverture ; rien n'est créé, rien n'est stocké dans le fichier. Le fichier
+  reste la capacité — qui a le `docId` a la clé — mais il n'écrit plus rien de
+  secret. Le nom de la salle commence par `d` (salle non signée) : un nom en `w` est
+  la salle signée du relais.
+- **Ouvrir un picasso contacte le relais** (renversé : l'ancien texte disait que rien
+  ne partait sans action explicite, et que le partage était dormant). Le picasso
+  rejoint sa salle en **présence seule** : il dit qu'il est là, il n'applique rien de
+  ce qu'il entend, et n'envoie ni document ni opération, tant que la personne n'a pas
+  accepté (`picasso/src/sync/gate.ts`). Une salle injoignable est une marque dans la
+  première rangée, jamais une erreur : le picasso reste entièrement utilisable.
+- Deux postes à deux versions du format ne se synchronisent pas : chaque trame porte
+  la version du format, et une trame d'une autre version est ignorée avant que la
+  session la lise.
 - Tout changement dans `kernel/src/sync/crdt.ts` doit passer un crible de
   convergence avant merge (à réintroduire — voir RELEASING.md).
 
