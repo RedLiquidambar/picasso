@@ -402,9 +402,12 @@ presentation) was removed.
 
 - **One file, forever.** No backend, no account, works from `file://`.
 - **Readable data.** The schedule is plain JSON in the file.
-- **Local first.** Nothing goes over the network except by explicit
-  action (update, sharing). Collaboration is an option alongside the
-  file, never a dependency.
+- **Local first.** The file works fully with no network and nothing
+  depends on one. The one exception, decided 2026-12-14 (DECISIONS.md,
+  sync slice, ticket 05): an open picasso joins, by itself, a room only
+  its own `docId` can name, on Picasso's relay (encrypted, 24 h, counters
+  only) — presence first, nothing applied before the leader agrees. It
+  reverses « nothing over the network without explicit action ».
 - **The file updates itself**, on request, via a signed channel — never
   a silent automatic update.
 - **Phone mode is a consultation mode first.** Editing there is
