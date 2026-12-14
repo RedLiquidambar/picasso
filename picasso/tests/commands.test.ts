@@ -30,10 +30,11 @@ test('the six groups come in the ruban’s order, each with one big button', () 
     ['Planning fields…', 'Start date', 'Hours', 'Number of days'])
   assert.deepEqual(group(groups, 'display').commands.map((c) => c.label),
     ['Blocks', 'Background', 'Time scale', 'Row height', 'Axis width', 'Date format', 'Theme'])
-  // Aide ends at four: « Mettre à jour… » acts on the PROGRAM, which is why
-  // it is here and not in Fichier (notes 393, ticket 07)
+  // Aide holds what acts on the PROGRAM and not on the planning — which is
+  // why « Mettre à jour… » is here and not in Fichier (notes 393, ticket 07),
+  // and why the language has a button of its own beside it (notes 423)
   assert.deepEqual(group(groups, 'help').commands.map((c) => c.label),
-    ['Help', 'Update…', 'Shortcuts', 'About'])
+    ['Help', 'Update…', 'Language', 'Shortcuts', 'About'])
 })
 
 test('a command is data: label, icon, enabled, action and binding — no markup', () => {
@@ -213,7 +214,7 @@ test('folding is pure: the inputs are never touched', () => {
 test('while the sheets are on screen, only the file, the theme, the print settings, the way out and the help stay live', () => {
   const groups = commandGroups({ mode: 'edit', selected: 1, previewing: true })
   const live = groups.flatMap((g) => g.commands).filter((c) => c.enabled).map((c) => c.id).sort()
-  assert.deepEqual(live, ['about', 'edit-copy', 'fit-days', 'fit-hours', 'footer', 'header', 'help', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'shortcuts', 'theme', 'update'].sort())
+  assert.deepEqual(live, ['about', 'edit-copy', 'fit-days', 'fit-hours', 'footer', 'header', 'help', 'language', 'new-planning', 'orientation', 'print', 'print-now', 'save', 'shortcuts', 'theme', 'update'].sort())
   assert.equal(command(groups, 'create').reason, 'Leave the preview first')
 })
 

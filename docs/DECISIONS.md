@@ -3590,6 +3590,54 @@ encore l'ancienne (ticket 05, `## Comments`) ; la première sauvegarde referme l
   éternelle.
 
 
+## 2026-12-13 — Trois corrections : la langue, le clavier dans les listes, le titre
+
+**La langue sort d'À propos** : son bouton dans le ruban (Aide, icône globe)
+et son dialogue, « Langue de l'interface ». On cherche la langue sous son
+propre nom. `about.ts` et ses tests ne bougent pas — seul l'endroit où le
+picker s'affiche change.
+
+**Les dialogues de listes se parcourent comme un tableur** (les trois à la
+fois : c'est `chrome/list-dialog.ts`, générique). Tab longe les cellules puis
+passe à la ligne, ligne vierge comprise ; ↑/↓ vont à la même colonne une ligne
+plus loin, la colonne visée étant mémorisée le temps du déplacement ; Entrée
+descend d'une ligne ; **Ctrl+↑/Ctrl+↓ déplacent la ligne et Ctrl+Suppr la
+supprime** (choix de Julien). Deux choses à savoir avant d'y toucher : les
+trois outils d'une ligne (↑ ↓ ✕) sont **hors de l'ordre de tabulation**, sans
+quoi Tab s'arrête sur des boutons qui n'existent que sous le pointeur — d'où
+les touches ci-dessus, seule façon de les atteindre au clavier ; et l'écoute
+est **un seul `keydown` en phase de capture**, parce que chaque champ arrête
+les touches qu'il a traitées et qu'un écouteur en bouillonnement ne les
+entendrait jamais.
+
+**Un clic dans le planning écrit le titre.** Le champ s'écrivait sur `blur`,
+ce qui couvrait tout sauf le tableau : sa pression supprime son défaut pour
+tenir le geste, donc le focus ne bougeait pas et le nom tapé était perdu. La
+pression écrit le titre **et n'est que ça** — la règle déjà écrite au-dessus
+pour une note en cours de frappe. Pas dans l'écouteur `pointerdown` global de
+`window` : il tourne avant que le geste existe, et écrire repeint le tableau
+sous la main.
+
+## 2026-12-14 — Le trait de l'axe des heures, et les notifications
+
+**Le trait qui montre la future largeur de l'axe se dessine contre l'axe qu'on
+voit.** Deux suppositions fausses, toutes deux dans l'adaptateur DOM :
+`grabEdge` posait `edgeX: 0` (« le bord droit de l'axe est là où les colonnes
+commencent »), ce qui a cessé d'être vrai avec les **jours fantômes** — un
+talon de Jour se tient entre les deux en Édition, donc `edgeX` vaut
+`-largeurDuTalon` ; et l'axe est **`position: sticky`**, donc sur un planning
+défilé il n'est plus où la mise en page l'a laissé et son trait ajoute le
+défilement. Le trait d'une colonne de piste ne colle à rien et reste en espace
+de contenu. C'est le danger inter-tranche annoncé le 2026-11-04 : non pas
+`measure` qui lit le fantôme de travers, mais un bord qui faisait comme s'il
+n'existait pas.
+
+**Les notifications se voient** : un cran de plus sur l'échelle de type, un
+contour de 2 px, un peu plus de marge, et surtout une **entrée en glissant
+depuis la droite** (280 ms) — le mouvement attrape un œil posé sur le tableau,
+un fondu non. Sous `prefers-reduced-motion` le message apparaît sans voyager.
+CSS seul : l'élément est créé puis inséré, l'animation part toute seule.
+
 ## 2026-12-14 — Synchronisation, ticket 01 : deux répliques convergent sur les activités
 
 *Tranche `picasso-sync` (spec et tickets : `.scratch/picasso-sync/`). Ce ticket pose

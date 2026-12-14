@@ -363,6 +363,9 @@ export const FR: Record<string, string> = {
   // « English » are NOT here: a language's name is written in its own
   // language, so the picker shows both words whatever the interface speaks.
   'Language': 'Langue',
+  'Interface language': 'Langue de l’interface',
+  'The choice stays on this computer and never enters the planning.':
+    'Le choix reste sur cet ordinateur et n’entre jamais dans le planning.',
   'Check for updates when a file opens': 'Vérifier les mises à jour à l’ouverture',
   'The Picasso site': 'Le site de Picasso',
   'Built from Bento': 'Construit à partir de Bento',

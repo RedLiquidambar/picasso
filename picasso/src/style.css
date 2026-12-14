@@ -1807,26 +1807,51 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.4rem;
-  max-width: min(26rem, calc(100vw - 1.5rem));
+  gap: 0.5rem;
+  max-width: min(28rem, calc(100vw - 1.5rem));
   pointer-events: none;
 }
+/* A message is read from the corner of the eye, over a board full of
+   colour: one step up the type scale, a little more room and a ring of two
+   pixels, so « enregistré » is noticed without being shouted
+   (DECISIONS 2026-12-14). */
 .picasso-message {
   display: flex;
   align-items: flex-start;
-  gap: 0.6rem;
-  padding: 0.45rem 0.75rem;
-  font-size: var(--fs-md);
+  gap: 0.7rem;
+  padding: 0.6rem 0.9rem;
+  font-size: var(--fs-lg);
   color: var(--fg);
   background: var(--surface);
-  border-radius: 6px;
-  box-shadow: 0 0 0 1px var(--day-edge), 0 4px 16px rgb(0 0 0 / 0.25);
+  border-radius: 7px;
+  box-shadow: 0 0 0 2px var(--day-edge), 0 4px 18px rgb(0 0 0 / 0.28);
   pointer-events: auto;
   transition: opacity 0.3s;
   overflow-wrap: anywhere;
 }
-.picasso-message-persistent { box-shadow: 0 0 0 1.5px var(--alarm), 0 4px 16px rgb(0 0 0 / 0.25); }
+.picasso-message-persistent { box-shadow: 0 0 0 2.5px var(--alarm), 0 4px 18px rgb(0 0 0 / 0.28); }
 .picasso-message-fading { opacity: 0; }
+
+/* It ARRIVES: a slide in from the right edge, because movement catches an eye
+   a fade does not — and a leader's eye is on the board, not on this corner
+   (DECISIONS 2026-12-14). The curve overshoots a hair at the end, so it reads
+   as something that came to a stop rather than something that was faded up.
+   The area is `position: fixed`, so a message starting off the window's edge
+   adds nothing to scroll. */
+@keyframes picasso-message-in {
+  from { transform: translateX(calc(100% + 1rem)); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.picasso-message { animation: picasso-message-in 280ms cubic-bezier(0.2, 0.9, 0.3, 1.12); }
+/* Asked for stillness: the message still has to appear, so it appears without
+   travelling. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes picasso-message-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  .picasso-message { animation-duration: 200ms; animation-timing-function: ease-out; }
+}
 .picasso-message-close {
   flex: none;
   font: inherit;
@@ -1939,9 +1964,12 @@ h3.board-md-heading { font-size: var(--fs-2xl); }
 .picasso-sheet-rows dt { margin: 0; }
 .picasso-sheet-rows dd { margin: 0; justify-self: end; font-family: ui-monospace, monospace; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 .picasso-about-dialog a { color: var(--selected); }
-/* À propos's own rows: the language, picked here and remembered on this
-   machine, and the launch check. */
+/* The rows of À propos and of Langue: the launch check, and the picker that
+   is remembered on this machine. */
 .picasso-about-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin: 0 0 var(--sp-2); font-size: var(--fs-md); }
+/* the picker alone in its dialog: centred under the sentence, not pushed to
+   one edge by the space-between that À propos's rows want */
+.picasso-language-dialog .picasso-about-row { justify-content: center; margin-bottom: var(--sp-3); }
 .picasso-about-label { color: var(--muted); }
 .picasso-segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .picasso-segment {

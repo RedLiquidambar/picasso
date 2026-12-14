@@ -196,6 +196,7 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     sort.disabled = items.length < 2
     paintDetail()
     syncHints()
+    takeFocusBack()
   }
 
   /** Each section's advice shows while its list fits and goes when it scrolls.
@@ -246,20 +247,17 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
 
     const tools = el('span', 'pl-tools')
     const at = sectionIndex(item.id)
-    const up = tool('M4 10l4-4 4 4', t('Move up'))
-    const down = tool('M4 6l4 4 4-4', t('Move down'))
-    const out = tool('M4.5 4.5l7 7M11.5 4.5l-7 7', t('Remove'), 'pl-tool-out')
+    const up = tool('M4 10l4-4 4 4', `${t('Move up')} (Ctrl+↑)`)
+    const down = tool('M4 6l4 4 4-4', `${t('Move down')} (Ctrl+↓)`)
+    const out = tool('M4.5 4.5l7 7M11.5 4.5l-7 7', `${t('Remove')} (Ctrl+Delete)`, 'pl-tool-out')
     up.disabled = at <= 0
     down.disabled = at >= peersOf(item.id).length - 1
-    up.addEventListener('click', () => { selected = item.id; kind.move(item.id, at - 1); paint() })
-    down.addEventListener('click', () => { selected = item.id; kind.move(item.id, at + 1); paint() })
-    out.addEventListener('click', () => {
-      ask(kind.removeTitle(item.name), kind.removeText(item.id), t('Remove'), () => {
-        if (!kind.removeItem(item.id)) return
-        if (selected === item.id) selected = null
-        paint()
-      })
-    })
+    up.addEventListener('click', () => { moveRow(item.id, -1, null) })
+    down.addEventListener('click', () => { moveRow(item.id, 1, null) })
+    out.addEventListener('click', () => { removeRow(item, null) })
+    // the three tools appear under the pointer and are the pointer's: Tab
+    // walks the cells a hand types in, and the keys below do what they do
+    for (const button of [up, down, out]) button.tabIndex = -1
     tools.append(up, down, out)
     main.append(tools)
     li.append(main)
@@ -294,6 +292,9 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
     // the blank field takes the width of every column from its own to the last:
     // what it says is longer than a narrow cell
     input.style.gridColumn = `${nameCol + 1} / ${columns.length + 1}`
+    // ↑ and ↓ come down into it from the column it stands under, and leave it
+    // for that same column: the row has one field where the others have three
+    input.dataset.col = String(nameCol)
     main.append(...columns.slice(0, nameCol).map(() => el('span', '')), input)
     li.append(main)
     return li
@@ -313,6 +314,150 @@ export function openListDialog(host: ListHost, kind: ListKind): void {
   }
 
   sort.addEventListener('click', () => { kind.sort(); paint() })
+
+  // ── the keyboard ─────────────────────────────────────────────────────────
+  // The list is a table of fields and is walked like one: Tab along a row and
+  // on to the next (the row's three tools are out of the tab order, so Tab
+  // never stops on a button a hand reaches for instead), ↑ and ↓ to the same
+  // column one row away, Enter down a row — and the two verbs the tools hold
+  // under the pointer on Ctrl+↑ / Ctrl+↓ and Ctrl+Suppr, which is the only
+  // way to reach them without one.
+  //
+  // It is ONE listener, in the capture phase, because every field stops the
+  // keys it has handled from going any further: a listener in the bubbling
+  // phase would never hear them.
+
+  /** Every row the keyboard walks, in reading order: each section's entries
+   *  and then its blank row. */
+  const walkRows = (): HTMLElement[] => [...lists.querySelectorAll<HTMLElement>('.pl-row')]
+
+  /** A row's cells — what a hand types in. The count and the tools sit on the
+   *  same line and are neither, and a second line (a team's members) is its
+   *  own business, reached by Tab in the document's own order. */
+  const cellsOf = (row: HTMLElement): HTMLElement[] =>
+    [...row.querySelectorAll<HTMLElement>('.pl-main > input, .pl-main > button, .pl-main > select')]
+
+  /** Which column a cell stands in: its place on the line, unless it says
+   *  otherwise (the blank row's one field stands under the name's column). */
+  const colOf = (cell: HTMLElement, cells: HTMLElement[]): number =>
+    cell.dataset.col === undefined ? cells.indexOf(cell) : Number(cell.dataset.col)
+
+  /** The cell of `row` in column `col`, or the nearest it has. */
+  function cellAt(row: HTMLElement, col: number): HTMLElement | null {
+    const cells = cellsOf(row)
+    if (cells.length === 0) return null
+    return cells.find((c) => c.dataset.col !== undefined && Number(c.dataset.col) === col)
+      ?? cells[Math.min(col, cells.length - 1)]
+  }
+
+  /** The column a vertical move keeps while it lasts: leaving a long row for
+   *  a short one and coming back must not lose the column, so the column
+   *  asked for is remembered rather than read back off the cell landed on. */
+  let goal: number | null = null
+  /** A focus this code asked for, which is the one that does not forget the
+   *  column — any other (a click, a Tab) is the hand choosing a cell. */
+  let asked = false
+  lists.addEventListener('focusin', () => { if (!asked) goal = null })
+
+  function focusCell(cell: HTMLElement | null): boolean {
+    if (cell === null) return false
+    asked = true
+    cell.focus()
+    if (cell instanceof HTMLInputElement) cell.select()
+    asked = false
+    return true
+  }
+
+  /** `by` rows away, in the same column. */
+  function step(from: HTMLElement, by: -1 | 1): boolean {
+    const row = from.closest<HTMLElement>('.pl-row')
+    if (row === null) return false
+    const rows = walkRows()
+    const index = rows.indexOf(row)
+    const next = rows[index + by]
+    if (index < 0 || next === undefined) return false
+    const col = goal ?? colOf(from, cellsOf(row))
+    goal = col
+    return focusCell(cellAt(next, col))
+  }
+
+  /** The row and column the keyboard should be put back on once the list is
+   *  painted again — a row that moved or a row that took a deleted one's
+   *  place is a new element, and the focus went with the old one. */
+  let coming: { id: string; col: number } | null = null
+
+  function takeFocusBack(): void {
+    const next = coming
+    coming = null
+    if (next === null) return
+    const row = lists.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(next.id)}"]`)
+    if (row !== null) focusCell(cellAt(row, next.col))
+  }
+
+  /** Move a row inside its own section, from a tool or from Ctrl+↑ / Ctrl+↓.
+   *  `col` is the column the keyboard was in, and null from the pointer,
+   *  which has no column to keep. */
+  function moveRow(id: string, by: -1 | 1, col: number | null): void {
+    const to = sectionIndex(id) + by
+    if (to < 0 || to >= peersOf(id).length) return
+    selected = id
+    if (!kind.move(id, to)) return
+    if (col !== null) coming = { id, col }
+    paint()
+  }
+
+  /** Delete a row, with the question that says what it costs. The keyboard
+   *  stays in the list: on the row that takes this one's place, or on the one
+   *  above when the list ends there. */
+  function removeRow(item: ListItem, col: number | null): void {
+    const peers = peersOf(item.id)
+    const at = peers.findIndex((x) => x.id === item.id)
+    const after = peers[at + 1] ?? peers[at - 1]
+    ask(kind.removeTitle(item.name), kind.removeText(item.id), t('Remove'), () => {
+      if (!kind.removeItem(item.id)) return
+      if (selected === item.id) selected = null
+      if (col !== null && after !== undefined) coming = { id: after.id, col }
+      paint()
+    })
+  }
+
+  lists.addEventListener('keydown', (event) => {
+    const cell = event.target instanceof HTMLElement ? event.target : null
+    const row = cell?.closest<HTMLElement>('.pl-row') ?? null
+    // a field of a row and nothing else: the members' chips and the select
+    // beside them keep every key they have
+    if (cell === null || row === null || !cellsOf(row).includes(cell)) return
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+    const held = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+    const stop = (): void => { event.preventDefault(); event.stopPropagation() }
+    const id = row.dataset.itemId
+    const item = id === undefined ? undefined : kind.items().find((x) => x.id === id)
+
+    if (plain && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      if (step(cell, event.key === 'ArrowUp' ? -1 : 1)) stop()
+      return
+    }
+    // Enter writes the cell and goes down a row, as a spreadsheet does. On the
+    // last row there is nowhere to go and the field's own Enter stands: it
+    // leaves the field, which writes it.
+    if (plain && event.key === 'Enter' && cell instanceof HTMLInputElement && item !== undefined) {
+      if (step(cell, 1)) stop()
+      return
+    }
+    if (held && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && item !== undefined) {
+      stop()
+      moveRow(item.id, event.key === 'ArrowUp' ? -1 : 1, colOf(cell, cellsOf(row)))
+      return
+    }
+    if (held && event.key === 'Delete' && item !== undefined) {
+      stop()
+      removeRow(item, colOf(cell, cellsOf(row)))
+      return
+    }
+    // anything else is typing, and the column a vertical move was keeping is
+    // no longer what the hand is doing
+    goal = null
+  }, true)
 
   // ── the drag ─────────────────────────────────────────────────────────────
   // A press commits nothing until the hand has travelled; then the pointer is

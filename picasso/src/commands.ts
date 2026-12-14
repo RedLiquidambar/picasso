@@ -25,7 +25,8 @@ export type GroupId = (typeof GROUP_IDS)[number]
 export type IconName =
   | 'new' | 'save' | 'copy' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
   | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'blocks' | 'scale'
-  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'header' | 'footer' | 'fit-hours' | 'fit-days' | 'orientation' | 'help' | 'update' | 'keyboard' | 'info' | 'palette'
+  | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'header' | 'footer' | 'fit-hours' | 'fit-days' | 'orientation'
+  | 'help' | 'update' | 'language' | 'keyboard' | 'info' | 'palette'
 
 /** What running a command asks of the shell. One kind per command, so the
  *  shell's dispatch is a switch the compiler checks for completeness. */
@@ -38,7 +39,7 @@ export type CommandAction =
   | { kind: 'axis-width' } | { kind: 'date-format' } | { kind: 'theme' }
   | { kind: 'print' } | { kind: 'print-now' } | { kind: 'header' } | { kind: 'footer' }
   | { kind: 'fit-hours' } | { kind: 'fit-days' } | { kind: 'orientation' }
-  | { kind: 'help' } | { kind: 'update' } | { kind: 'shortcuts' } | { kind: 'about' }
+  | { kind: 'help' } | { kind: 'update' } | { kind: 'language' } | { kind: 'shortcuts' } | { kind: 'about' }
 
 export type CommandId = CommandAction['kind']
 
@@ -93,7 +94,7 @@ const LEAVE_PREVIEW = 'Leave the preview first'
 /** What stays live while the sheets are on screen: the file, the theme, the
  *  way out and the help. Everything else acts on the board that is not there. */
 const IN_PREVIEW: ReadonlySet<CommandId> = new Set<CommandId>([
-  'new-planning', 'save', 'edit-copy', 'theme', 'print', 'print-now', 'header', 'footer', 'help', 'update', 'shortcuts', 'about',
+  'new-planning', 'save', 'edit-copy', 'theme', 'print', 'print-now', 'header', 'footer', 'help', 'update', 'language', 'shortcuts', 'about',
   'fit-hours', 'fit-days', 'orientation',
 ])
 
@@ -175,6 +176,10 @@ export function commandGroups(state: CommandState): CommandGroup[] {
         // here and not in Fichier, and Aide is where someone goes to ask
         // what version they are running (notes 393).
         live('update', 'Update…', 'update', 'small'),
+        // the interface's language, which is a fact about this machine and
+        // not about the planning: its own button and its own dialog, because
+        // someone looking for it was looking in À propos (DECISIONS 2026-12-13, « Trois corrections »).
+        live('language', 'Language', 'language', 'small'),
         live('shortcuts', 'Shortcuts', 'keyboard', 'small'),
         live('about', 'About', 'info', 'small'),
       ],

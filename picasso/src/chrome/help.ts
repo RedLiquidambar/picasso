@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: MIT
-// Aide's two dialogs (ruban slice, ticket 10): the shortcut sheet, which is a
-// projection of the command table and the keymap and so cannot be out of
-// date, and À propos. The Aide button beside them is not a dialog at all — it
-// opens the published site in a new tab, from `main.ts` (ticket 09).
+// Aide's three dialogs (ruban slice, ticket 10): the shortcut sheet, which is
+// a projection of the command table and the keymap and so cannot be out of
+// date, the language picker, and À propos. The Aide button beside them is not
+// a dialog at all — it opens the published site in a new tab, from `main.ts`
+// (ticket 09).
 //
-// À propos is also where the app says what it is: its version, the language it
-// speaks and whether it looks for a newer version when a file opens. All three
-// are facts about the program and about THIS machine, so none of them is
-// written into a planning (docs/PLATFORM.md §3).
+// À propos is where the app says what it is: its version and whether it looks
+// for a newer one when a file opens. The language has a button and a dialog of
+// its OWN, because someone changing it went looking for it under its own name
+// and not under À propos (DECISIONS 2026-12-13, « Trois corrections »). All
+// of them are facts about the program and about THIS machine, so none of them
+// is written into a planning (docs/PLATFORM.md §3).
 
 import { autoCheckEnabled, setAutoCheck } from '../../../kernel/src/update.ts'
 import { LICENCE, LINKS, VERSION, languageRows } from '../about.ts'
@@ -18,6 +21,8 @@ import type { Dialogs } from './dialogs.ts'
 
 export interface Help {
   shortcuts(): void
+  /** The interface's language, on its own. */
+  language(): void
   about(): void
 }
 
@@ -41,9 +46,10 @@ export function createHelp(dialogs: Dialogs, host: HelpHost): Help {
   /** The language picker: one button per language this file carries, the one
    *  being read lit. A click switches the interface and brings the dialog
    *  back in the new language — it is itself written in the old one. */
-  function picker(dialog: HTMLDialogElement): HTMLElement {
+  function picker(dialog: HTMLDialogElement, again: () => void): HTMLElement {
+    // no label beside it: the dialog's title is the label, and a second
+    // « Langue » under it says nothing twice
     const row = el('div', 'picasso-about-row')
-    row.append(el('span', 'picasso-about-label', t('Language')))
     const group = el('div', 'picasso-segmented')
     group.setAttribute('role', 'group')
     group.setAttribute('aria-label', t('Language'))
@@ -57,7 +63,7 @@ export function createHelp(dialogs: Dialogs, host: HelpHost): Help {
         setLocale(language.code)
         host.relabel()
         dialog.close()
-        help.about()
+        again()
       })
       group.append(button)
     }
@@ -98,12 +104,22 @@ export function createHelp(dialogs: Dialogs, host: HelpHost): Help {
       dialogs.showDialog(dialog)
     },
 
+    language() {
+      const dialog = dialogs.newDialog('picasso-language-dialog')
+      dialog.append(el('h2', 'picasso-dialog-title', t('Interface language')))
+      // what the choice does and does not reach: a planning carries nobody's
+      // preferences (docs/PLATFORM.md §3)
+      dialog.append(el('p', 'picasso-dialog-text', t('The choice stays on this computer and never enters the planning.')))
+      dialog.append(picker(dialog, () => { help.language() }), closing(dialog))
+      dialogs.showDialog(dialog)
+    },
+
     about() {
       const dialog = dialogs.newDialog('picasso-about-dialog')
       dialog.append(el('h2', 'picasso-dialog-title', t('About Picasso')))
       const rows = el('dl', 'picasso-sheet-rows')
       rows.append(el('dt', '', t('Version')), el('dd', '', VERSION), el('dt', '', t('Licence')), el('dd', '', LICENCE))
-      dialog.append(rows, picker(dialog), launchCheck())
+      dialog.append(rows, launchCheck())
       const links = el('p', 'picasso-dialog-text')
       for (const link of LINKS) {
         const a = el('a', '', t(link.label)) as HTMLAnchorElement

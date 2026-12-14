@@ -380,6 +380,16 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       typing.blur()
       return
     }
+    // the planning's name, typed in row one, is written by a press on the board
+    // and the press is then ONLY that — the note's rule exactly. Everywhere
+    // else the field's own `blur` writes it, because everywhere else the press
+    // keeps its default; here that default is suppressed to hold the gesture,
+    // so a name typed and then clicked away from was simply never written
+    // (DECISIONS 2026-12-13, « Trois corrections »).
+    if (typing instanceof HTMLInputElement && typing.classList.contains('picasso-title-input') && !at?.closest('.picasso-title-holder')) {
+      bar.commitTitle()
+      return
+    }
     // The blocs and the panels are arranged where they stand, in Édition: the ✕
     // hides a bloc, its title takes it, a panel's inner edge resizes it. None of
     // these is on the planning, so none of them starts a gesture on it
@@ -534,9 +544,13 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     if (!(chPx > 0)) return
     let subject: GestureSubject
     if (grip.dataset.trackId === undefined) {
-      // the axis: its right edge is where the columns begin
+      // The axis: its right edge used to be where the columns begin, and is
+      // not any more — in Édition a stub of Day stands between the two, so
+      // the edge sits that stub's width to the LEFT of the columns' origin,
+      // which is the space every `edgeX` is said in (DECISIONS 2026-12-14).
       const widthPx = grip.closest('.board-corner')?.getBoundingClientRect().width ?? 0
-      subject = { kind: 'width', trackId: null, edgeX: 0, widthPx, chPx }
+      const stub = board.querySelector<HTMLElement>('.board-body > .board-phantom-before')
+      subject = { kind: 'width', trackId: null, edgeX: -(stub?.offsetWidth ?? 0), widthPx, chPx }
     } else {
       const edges = metrics.columnEdges
       const at = Number(grip.dataset.column)
@@ -1326,7 +1340,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     // the activity it would make, which is the whole of it
     if (shown.kind === 'create') { showCreating(grab, shown.outline, shown.landing, shown.note); return }
     if (shown.kind === 'lasso') { showSweeping(grab, shown.rect, shown.ids); return }
-    if (shown.kind === 'width') { showGuide(grab, shown.guideX, shown.width); return }
+    if (shown.kind === 'width') { showGuide(grab, shown.guideX, shown.width, shown.trackId === null); return }
     // the only kind left is a move, and it carries a BLOCK: a clone of every
     // activity in hand at the same free offset, and an outline at each of
     // their landings
@@ -1406,8 +1420,14 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
    * handle sits in the very band a live reflow would repaint, and replacing it
    * would kill the pointer capture (notes 68, 232). The line goes in the
    * body, above the time axis, since the axis's own edge may sit under it.
+   *
+   * `axis` says the edge held is the time axis's, which is drawn differently
+   * for one reason: the axis is STICKY at the scrollport's left edge, so on a
+   * board scrolled sideways it is no longer where the layout left it. Its
+   * line belongs against the axis a leader can SEE, not against the one the
+   * content space remembers (DECISIONS 2026-12-14).
    */
-  function showGuide(held: Grab, guideX: number, width: number): void {
+  function showGuide(held: Grab, guideX: number, width: number, axis: boolean): void {
     let guide = held.outlines[0]
     if (!guide) {
       guide = el('div', 'board-guide')
@@ -1415,7 +1435,8 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       held.cols.parentElement?.append(guide)
       held.outlines[0] = guide
     }
-    guide.style.left = `${(held.cols as HTMLElement).offsetLeft + guideX}px`
+    const x = (held.cols as HTMLElement).offsetLeft + guideX
+    guide.style.left = `${axis ? scrolledX() + x : x}px`
     const said = t('{n} characters', { n: width })
     guide.firstElementChild!.textContent = said
     readout.textContent = t('Column width: {n} characters', { n: width })
@@ -3278,6 +3299,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       case 'blocks': openBlocksMenu(anchor); break
       case 'background': openBackground(); break
       case 'shortcuts': help.shortcuts(); break
+      case 'language': help.language(); break
       case 'about': help.about(); break
       // the site, in a new tab, with no opener and no referrer — the About
       // dialog's own pattern, and the only navigation the ruban does
@@ -3419,7 +3441,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['new-planning', 'edit-copy', 'help', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'about', 'update', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['new-planning', 'edit-copy', 'help', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'language', 'about', 'update', 'teams', 'categories', 'responsibles'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

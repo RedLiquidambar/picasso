@@ -50,6 +50,12 @@ export interface Bar {
   /** The slider is frozen — while a recovery is on offer, the mode is not
    *  the leader's to choose. */
   lockMode(locked: boolean): void
+  /** A press landed somewhere that is not the title: the name is written, as
+   *  leaving the field writes it. The shell calls this because a press on the
+   *  BOARD never blurs the field — the board's gesture suppresses the press's
+   *  default, focus included — so `blur` alone misses the one place a leader
+   *  clicks most (DECISIONS 2026-12-13, « Trois corrections »). */
+  commitTitle(): void
 }
 
 const step = (label: StepLabel): string => t(label.key, label.n === undefined ? {} : { n: String(label.n) })
@@ -186,6 +192,7 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
       mode.disabled = locked
     },
     setSaving(next) { saving = next; save.disabled = saving },
+    commitTitle() { finish(true) },
     relabel() { labelTools() },
     lockMode(next) { locked = next; mode.disabled = next },
   }
