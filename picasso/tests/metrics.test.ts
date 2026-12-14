@@ -49,7 +49,8 @@ test('a lasso and the nearest box read the real edges', () => {
   const row = { top: 0, bottom: 2000 }
   // x 110..140 is wholly inside the 50-wide middle column
   assert.deepEqual(hitRect(layout, UNEVEN, { left: 110, right: 140, ...row }), [id[1]])
-  assert.deepEqual(hitRect(layout, UNEVEN, { left: 90, right: 160, ...row }), id)
+  // the board's own order is by identifier, not the list's (sync, ticket 02)
+  assert.deepEqual(hitRect(layout, UNEVEN, { left: 90, right: 160, ...row }).sort(), [...id].sort())
   assert.equal(nearestBox(layout, UNEVEN, id, { x: 160, y: 200 }), id[2])
   assert.equal(nearestBox(layout, UNEVEN, id, { x: 120, y: 200 }), id[1])
 })

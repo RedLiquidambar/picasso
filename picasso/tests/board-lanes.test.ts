@@ -30,9 +30,23 @@ test('two overlapping activities halve the column, side by side', () => {
 })
 
 test('three and four concurrent activities divide the column evenly', () => {
-  assert.deepEqual(lanes([['09:00', '10:00'], ['09:00', '10:00'], ['09:30', '10:00']]), [[0, 3], [1, 3], [2, 3]])
+  // two identical spans take lanes 0 and 1; which is which is the next test's
+  const [first, second, third] = lanes([['09:00', '10:00'], ['09:00', '10:00'], ['09:30', '10:00']])
+  assert.deepEqual([first, second].sort(), [[0, 3], [1, 3]])
+  assert.deepEqual(third, [2, 3])
   assert.deepEqual(lanes([['09:00', '12:00'], ['09:15', '10:00'], ['09:30', '10:00'], ['09:45', '11:00']]),
     [[0, 4], [1, 4], [2, 4], [3, 4]])
+})
+
+test('two identical spans: the one named first is on the left, whatever the list says', () => {
+  const doc = camp(1, [''])
+  const at = { dayId: doc.days[0].id, trackId: doc.tracks[0].id, start: '09:00', end: '10:00' }
+  const [d1, zebre] = place(doc, { ...at, label: 'Zèbre' })
+  const [d2, atelier] = place(d1, { ...at, label: 'Atelier' }) // listed second
+  assert.equal(boxOf(d2, atelier).lane, 0)
+  assert.equal(boxOf(d2, zebre).lane, 1)
+  const reversed = { ...d2, activities: [...d2.activities].reverse() }
+  assert.equal(boxOf(reversed, atelier).lane, 0)
 })
 
 test('touching is not overlapping: one ending as the next starts', () => {

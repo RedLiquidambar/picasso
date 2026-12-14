@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 
 import { validatePlanning } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
+import type { EditorStore } from '../src/store.ts'
 import { camp, place } from './board-fixtures.ts'
 import { columnOf, content, createRoom, select } from './sync-rig.ts'
 
@@ -218,6 +219,53 @@ test('the revision advances on every local mutation and every remote application
   assert.ok(a.store.revision > r5, 'a restore')
 })
 
+/** The steps of ticket 02: every other list, the header fields, the notes, the
+ *  references an activity holds, and the paper — all as a leader's hands take them. */
+function listStep(store: EditorStore, op: number, pick: <T>(list: readonly T[]) => T, chosen: string | undefined, random: () => number): void {
+  const doc = store.doc
+  const name = () => `n${Math.floor(random() * 1000)}`
+  switch (op) {
+    case 12: store.addCategory(name()); break
+    case 13: if (doc.categories.length > 0) store.removeCategory(pick(doc.categories).id); break
+    case 14: store.addResponsible(name(), random() < 0.2); break
+    case 15: if (doc.responsibles.length > 0) store.removeResponsible(pick(doc.responsibles).id); break
+    case 16: store.addTeam(name()); break
+    case 17: if (doc.teams.length > 0) store.removeTeam(pick(doc.teams).id); break
+    case 18:
+      if (chosen !== undefined && select(store, chosen)) {
+        const field = pick(['responsible', 'team', 'category'] as const)
+        const list = field === 'responsible' ? doc.responsibles : field === 'team' ? doc.teams : doc.categories
+        if (list.length === 0) break
+        if (field === 'category') store.setReference('category', pick(list).id)
+        else store.toggleReference(field, pick(list).id, random() < 0.7)
+      }
+      break
+    case 19: store.addField(pick(['day', 'track', 'planning'] as const), name(), 'text'); break
+    case 20: {
+      const fields = [...doc.dayFields, ...doc.trackFields]
+      if (fields.length === 0 || random() < 0.15) { if (fields.length > 0) store.removeField(pick(fields).id); break }
+      const field = pick(fields)
+      const day = pick(doc.days).id
+      const target = doc.dayFields.includes(field as never)
+        ? { kind: 'day' as const, fieldId: field.id, dayId: day }
+        : { kind: 'track-field' as const, fieldId: field.id, dayId: day, trackId: pick(doc.tracks).id }
+      if (store.openCell(target)) { store.cellPress({ kind: 'text', value: random() < 0.2 ? '' : name() }); store.commitCell() }
+      break
+    }
+    case 21:
+      if (chosen !== undefined && select(store, chosen) && store.createNoteAfterSelection()) {
+        store.notePress({ kind: 'text', value: name() })
+        store.commitNote()
+      }
+      break
+    case 22:
+      store.setPaper({ size: pick(['A3', 'A4', 'A5'] as const) })
+      store.setPrint({ band: pick(['every-row', 'first-row'] as const) })
+      break
+    default: store.moveBloc(pick(['legend', 'responsibles', 'metadata'] as const), pick(['top', 'bottom', 'left', 'right'] as const), 0)
+  }
+}
+
 /** One random step of editing, as a leader's hands would take it. */
 function step(room: ReturnType<typeof createRoom>): void {
   const { random, replicas } = room
@@ -226,7 +274,7 @@ function step(room: ReturnType<typeof createRoom>): void {
   const store = r.store
   const doc = store.doc
   const chosen = doc.activities.length === 0 ? undefined : pick(doc.activities).id
-  const op = Math.floor(random() * 12)
+  const op = Math.floor(random() * 24)
   if (op <= 2 && chosen !== undefined) {
     if (select(store, chosen) && store.createAfterSelection()) store.commitEditor()
   } else if (op <= 5 && chosen !== undefined) {
@@ -240,19 +288,32 @@ function step(room: ReturnType<typeof createRoom>): void {
   } else if (op === 10) {
     if (random() < 0.5 && doc.tracks.length > 1) store.removeTrack(pick(doc.tracks).id)
     else store.addTrack('Piste', Math.floor(random() * (doc.tracks.length + 1)))
+  } else if (op === 11) {
+    if (random() < 0.5) store.addDay(pick(['start', 'end'] as const))
+    else if (doc.days.length > 1) store.removeDay(pick(['start', 'end'] as const))
   } else {
-    if (random() < 0.5) store.addDay('end')
-    else if (doc.days.length > 1) store.removeDay('end')
+    listStep(store, op, pick, chosen, random)
   }
   r.sync.flush()
 }
 
 test('random concurrent sequences, from fixed seeds, end identical and always valid', async () => {
-  for (const seed of [11, 12, 13, 14, 15, 16, 17, 18]) {
+  for (const seed of Array.from({ length: 14 }, (_, i) => 11 + i)) {
     const { doc } = sample()
     const room = createRoom(3, doc, seed, { duplicate: 0.2, maxDelay: 6 })
+    // what each list held, to know what a step created and what it deleted
+    const listsOf = (d: PlanningDoc) => [d.days, d.tracks, d.categories, d.responsibles, d.teams, d.dayFields, d.trackFields, d.planningFields]
+      .flatMap((list, n) => (list as { id: string }[]).map((x) => `${n}:${x.id}`))
+    const created = new Set<string>()
+    const deleted = new Set<string>()
     for (let i = 0; i < 120; i++) {
+      const before = room.replicas.map((r) => new Set(listsOf(r.store.doc)))
       step(room)
+      room.replicas.forEach((r, n) => {
+        const after = new Set(listsOf(r.store.doc))
+        for (const x of after) if (!before[n].has(x)) created.add(x)
+        for (const x of before[n]) if (!after.has(x)) deleted.add(x)
+      })
       if (room.random() < 0.3) room.net.tick()
       if (room.random() < 0.04) room.net.cut(Math.floor(room.random() * 3))
       if (room.random() < 0.06) room.reconnect(Math.floor(room.random() * 3))
@@ -261,5 +322,10 @@ test('random concurrent sequences, from fixed seeds, end identical and always va
     const [a, ...others] = room.replicas
     for (const r of others) assert.equal(content(r.store.doc), content(a.store.doc), `seed ${seed}: replica ${r.index} differs`)
     for (const r of room.replicas) assert.deepEqual(r.invalid, [], `seed ${seed}: replica ${r.index} held an invalid planning`)
+    // two people adding at the same moment both keep theirs: whatever was created
+    // and that nobody deleted is there at the end
+    const end = new Set(listsOf(a.store.doc))
+    for (const x of created) if (!deleted.has(x)) assert.ok(end.has(x), `seed ${seed}: ${x} was created, never deleted, and is gone`)
+    assert.ok(created.size > 10, `seed ${seed}: the sequence created too little to mean anything`)
   }
 })

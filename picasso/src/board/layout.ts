@@ -13,6 +13,7 @@
 // the blocks have their own modules beside this one; this is the only
 // entry point.
 
+import { compareActivity, compareAnnotation, compareId, sortedBy } from '../model/order.ts'
 import { computeActivityPrefix, isWidth, resolveView, visibleTracks } from '../model.ts'
 import type { Alignment, BlockPlace, PlanningDoc, TimeOfDay } from '../model.ts'
 import { annexeBlocks, boardBlocks } from './blocks.ts'
@@ -296,7 +297,10 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
   const dayOf = new Map(days.map((d) => [d.dayId, d]))
   const boxes: BoardBox[] = []
   const outOfBounds: OutOfBounds[] = []
-  for (const activity of doc.activities) {
+  // by content then identifier (model/order.ts), not in the order the document lists them: two replicas may
+  // hold the same activities in two orders, and the board must not show it
+  // (sync, ticket 02 — lanes, drawing order and every walk read this order)
+  for (const activity of sortedBy(doc.activities, compareActivity)) {
     const day = dayOf.get(activity.dayId)
     // One on a Track its Day hides has no column: kept in the document,
     // drawn nowhere — and so nothing to report either. A common one (no
@@ -348,7 +352,16 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
     })
   }
   // in the order the picasso reads: by Day, then by time
-  outOfBounds.sort((a, b) => a.dayOrdinal - b.dayOrdinal || minutesOf(a.start) - minutesOf(b.start))
+  // then the column, then the identifier: never the document's own order
+  const reportedColumn = new Map<string, number>()
+  for (const o of outOfBounds) {
+    const own = doc.activities.find((a) => a.id === o.activityId)
+    const c = own?.trackId == null ? undefined : columnOf.get(JSON.stringify([own.dayId, own.trackId]))
+    reportedColumn.set(o.activityId, c ?? -1)
+  }
+  outOfBounds.sort((a, b) => a.dayOrdinal - b.dayOrdinal || minutesOf(a.start) - minutesOf(b.start)
+    || reportedColumn.get(a.activityId)! - reportedColumn.get(b.activityId)!
+    || compareId({ id: a.activityId }, { id: b.activityId }))
 
   // then the overlaps, settled within each group that shares a width: a
   // timeline's own boxes, or a Day's bands
@@ -380,7 +393,7 @@ export function layoutBoard(doc: PlanningDoc, options: ViewOptions): BoardLayout
 
   // the annotations, which join nothing above: no lane, no inset, no number
   const annotations: BoardAnnotation[] = []
-  for (const annotation of doc.annotations) {
+  for (const annotation of sortedBy(doc.annotations, compareAnnotation)) {
     const day = dayOf.get(annotation.dayId)
     const column = annotation.trackId == null ? undefined : columnOf.get(JSON.stringify([annotation.dayId, annotation.trackId]))
     const shown = annotation.trackId == null ? (day?.columnCount ?? 0) > 0 : column !== undefined

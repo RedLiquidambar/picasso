@@ -18,6 +18,8 @@ import type { Alignment, Annotation } from './model.ts'
 export interface NoteSession {
   /** What the card is about, in the order the document lists them. */
   readonly ids: readonly string[]
+  /** Notes another person has deleted since the card opened: see `EditorSession.removed`. */
+  readonly removed?: readonly string[]
   /** The one the card is drawn beside, and the one a chain leaves from. */
   readonly id: string
   /** What is in the text field now. Empty, with `textMixed`, when the notes

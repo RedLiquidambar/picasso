@@ -4,6 +4,7 @@
 // never leave a stale number (DECISIONS.md 2026-09-06). The strategies and
 // scopes are closed sets the Board knows how to draw.
 
+import { compareActivity } from './order.ts'
 import type { Activity, PlanningDoc } from './types.ts'
 
 /** How a Category counts: per Day in digits (`AC 6.2`) or letters
@@ -76,9 +77,10 @@ function fromAnchor(index: number, anchor: number): number {
  * one source of truth.
  *
  * Activities are counted in the order the picasso reads: by Day, then by
- * start time — "HH:MM" strings compare correctly as text — then in document
- * order for a tie. Days count from the Category's starting Day; so does a
- * camp-wide count, and what comes before it counts backwards, never through
+ * start time — "HH:MM" strings compare correctly as text — then by name, Category and identifier
+ * for a tie (never document order: two replicas may list the same
+ * activities in two orders). Days count from the Category's starting Day; so
+ * does a camp-wide count, and what comes before it counts backwards, never through
  * zero.
  */
 export function computeActivityPrefix(doc: PlanningDoc, activityId: string): string | null {
@@ -103,7 +105,7 @@ export function computeActivityPrefix(doc: PlanningDoc, activityId: string): str
     .filter((a) => a.categoryId === category.id
       && (!perDay || a.dayId === activity.dayId)
       && (!perTrack || trackCountedOn(doc, a) === track))
-    .sort((a, b) => dayIndex(a.dayId) - dayIndex(b.dayId) || (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
+    .sort((a, b) => dayIndex(a.dayId) - dayIndex(b.dayId) || (a.start < b.start ? -1 : a.start > b.start ? 1 : 0) || compareActivity(a, b))
   // camp-wide, the count splits at the starting Day; per Day, the whole Day
   // is on one side of it
   const before = peers.filter((a) => dayIndex(a.dayId) < anchor).length

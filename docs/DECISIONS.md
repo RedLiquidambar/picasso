@@ -3695,3 +3695,153 @@ qui retarde, double, désordonne et coupe. Tout l'aléa vient d'une graine, y co
 identifiants d'acteur et ceux que le modèle crée : un échec se rejoue. Les tests
 d'atomicité et de réparation ont été vérifiés en cassant le code (valeur de position
 éclatée ; réparation désactivée) : ils échouent.
+
+## 2026-12-15 — Synchronisation, ticket 02 : toutes les listes, et ce qui est partagé
+
+*Tranche `picasso-sync`, suite du ticket 01. Décisions 430 à 439. Rien n'est encore
+branché à l'application (c'est le travail des tickets 05 et 07) : tout ce qui suit est
+vérifié par la salle de répliques et par le magasin, pas dans un navigateur.*
+
+**Décision 430 — toutes les listes à identifiants voyagent comme des nœuds.** Aux sept
+genres du ticket 01 s'ajoutent la bibliothèque (`library`) et les trois listes de
+champs d'en-tête (`dayfield`, `trackfield`, `planningfield`) : plus aucune liste
+d'objets à identifiants ne voyage comme une valeur entière, donc plus aucune ne perd,
+en silence, ce que l'autre vient d'y ajouter. La bibliothèque n'est pas dans la
+demande du ticket (aucune interface ne l'édite encore) ; elle est dans la liste parce
+que la laisser en registre entier aurait été le seul reste du défaut qu'on retire, et que
+c'est une ligne. Le fichier et la mémoire gardent leurs tableaux.
+
+**Décision 431 — la règle de fusion du contenu d'un champ : une cellule, un registre.**
+Un champ de Jour ou de Piste porte ses valeurs dans `content`, une table (Jour →
+valeur ; Jour → Piste → valeur). Sur le fil, chaque cellule est une propriété du nœud du
+champ (`c:["<jour>"]`, `c:["<jour>","<piste>"]`) : deux personnes qui saisissent deux
+cellules gardent chacune la leur ; deux qui saisissent la *même* cellule, la dernière
+écriture gagne (la règle du reste des registres) ; vider une cellule la retire chez tous.
+Le nom et le type du champ sont deux autres registres. Un champ de planning n'a qu'une
+valeur (`content`), un registre comme les autres.
+
+**Décision 432 — ce que `view` partage et ce qu'il garde.** `view` mêle deux choses. Le
+*papier* est le planning : ce qui sort de l'imprimante doit être le même pour deux
+animateurs. Voyagent : `paper`, `print` (répétitions, ajustements, échelle, en-têtes et
+pieds, annexe, tailles des panneaux de papier), `dateFormat`, `responsibleCounts`,
+`axisWidth`, `rowHeight`, `background`, et pour chaque bloc `printOn` et `paperPlace`.
+Chaque réglage est un registre : `view:<nom>` pour un scalaire, `view:paper:<clé>` et
+`view:print:<clé>` pour chaque clé de premier niveau, `view:bloc:<bloc>:<fait>` pour
+`printOn` et `paperPlace`. Changer la taille du papier et l'orientation en même temps
+garde les deux ; un même réglage modifié des deux côtés, le dernier gagne (`margins` et
+`annexe` sont chacun une valeur). Restent à chacun : `show`,
+`place`, `order` de chaque bloc et `panels` — *sa* disposition d'écran, que déplacer
+chez l'un ne touche pas chez l'autre. `fromWire` fusionne la part partagée dans la
+`view` locale (le même objet si rien n'a changé) ; la liste blanche est dans
+`src/sync/shared-view.ts`, dans l'application et non dans le noyau. Le zoom, le thème
+clair/sombre et le mode Lecture/Édition ne sont pas dans le document : ils ne voyagent
+pas, et un test fige la liste exacte des clés du fil. Le thème du *planning* (`theme`,
+couleurs) voyage déjà depuis le ticket 01 : c'est le camp, pas le confort du lecteur.
+
+**Décision 433 — un point faible connu du papier : `paperPlace` absent.** Tant qu'un
+bloc n'a pas été placé sur le papier, `paperPlace` est absent et se lit comme sa place
+*à l'écran* (`resolveView`) : deux animateurs qui ont disposé leur écran autrement
+imprimeraient ce bloc dans deux panneaux. Non traité : cela suppose d'écrire `paperPlace`
+dans le fichier sans que personne l'ait choisi, ou de changer la lecture ; à reprendre
+si un animateur le constate. Un bloc placé sur le papier (la planche d'impression le fait
+à chaque dépôt) est partagé comme il faut.
+
+**Décision 434 — « ajouter un Jour en tête » avec d'autres présents n'est pas bloqué
+(point 7).** `startDate` et l'insertion du Jour sont deux registres indépendants, donc
+l'un seul qui ajoute en tête donne, chez tous, les mêmes dates qu'avant pour les Jours
+existants. Deux qui ajoutent en tête *en même temps* : les deux Jours restent, mais
+`startDate` n'est qu'un registre et ne recule que d'un jour — les Jours d'origine ont
+une date de plus que ce que chacun voyait. Ce n'est pas un état invalide et les
+répliques s'accordent ; c'est le coût accepté plutôt que d'interdire le geste, et un test
+le dit. Un changement de `startDate` pendant qu'un autre ajoute en tête : le dernier
+écrit gagne, sans erreur.
+
+**Décision 435 — les coches de Responsables et d'Équipes : au pire une perdue.**
+`responsibleIds` et `teamIds` d'une activité sont chacun une valeur entière (ticket
+01). Deux personnes qui cochent deux personnes différentes en même temps : l'une des deux
+coches est perdue, jamais les deux, et jamais une valeur invalide. Un test le fige.
+Éclater la liste en un registre par élément (qui ne perdrait aucune coche) reste possible
+plus tard ; la liste est courte, la collision rare, et la perte se voit.
+
+**Décision 436 — supprimer une Catégorie suit la règle de la suppression locale.** Une
+Catégorie supprimée à un endroit pendant qu'un autre la donne à une activité : après la
+fusion l'activité n'a plus de Catégorie et n'est pas supprimée (`repairPlanning`, ticket
+01) — exactement ce que fait `removeCategory` en local. Idem pour un Responsable ou une
+Équipe cochés.
+
+**Décision 437 — l'audit de ce qui dépendait de l'ordre d'un tableau.** Deux répliques
+peuvent tenir les mêmes activités dans deux ordres tant que le moteur n'a pas tout
+rangé ; rien de ce que voit une personne ne doit en dépendre. **Changement assumé, y
+compris pour quelqu'un qui travaille seul :** l'ordre de création n'est plus connu du
+planning. Une égalité (même colonne, mêmes heures) se départage par des clés de contenu
+— le nom, puis la Catégorie, puis seulement l'identifiant (`src/model/order.ts`) — et
+non plus par l'ordre dans lequel on a créé les activités. Exemple : « Veillée » créée
+avant « Atelier », tous deux de 20 h à 21 h dans la même colonne : « Atelier » est
+désormais à gauche, et reçoit le numéro de rang le plus petit s'ils sont de la même
+Catégorie numérotée. Deux activités identiques en tout (même nom) restent départagées
+par identifiant, arbitrairement mais pareil partout. Lu un par un :
+
+| Lecture | Était | Est |
+|---|---|---|
+| Voies d'activités simultanées (`assignLanes`, via `layoutBoard`) | égalité départagée par l'ordre de la liste | `layoutBoard` parcourt les activités **par nom, Catégorie, identifiant** : plus aucune égalité ne dépend de la liste |
+| Rapport « hors des heures » (`outOfBounds`) | égalité jour + heure : ordre de la liste | jour, heure, colonne, identifiant |
+| Ordre de dessin / `layout.boxes` | ordre de la liste | nom, Catégorie, identifiant (bandes d'abord) |
+| Lasso (`hitRect`) et sa tête (`nearestBox`) | ordre de `boxes` | idem : donc indépendant de la liste |
+| Marche des flèches, `Ctrl+Entrée` (`columnPath`, `chainTarget`) | heure, annotation, durée, identifiant | heure, annotation, durée, nom, identifiant |
+| Numéro d'une activité (`computeActivityPrefix`) | égalité d'heure : « ordre du document » | nom, Catégorie, identifiant |
+| `N` après plusieurs activités qui finissent ensemble (`lastEnding`) | la première de la liste | le nom le plus petit, puis l'identifiant |
+| Ordre des Jours, des Pistes, des Catégories, des Responsables, des Équipes, des champs | l'ordre du tableau | **inchangé, voulu** : c'est le contenu (le moteur range chaque genre par position, et deux ajouts simultanés donnent un ordre commun) |
+| Ordre des `ids` d'une sélection, d'une fiche, du presse-papiers | l'ordre de la liste | inchangé : propre à une personne, jamais écrit ; un collage crée de nouveaux identifiants |
+| Suggestions de noms | clé distincte puis tri total | inchangé |
+
+Un test (`order-independence.test.ts`) met le même planning, plein d'égalités, sous sept
+ordres et compare la planche, les numéros, le lasso, la marche, la chaîne et `N`.
+Deux tests existants lisaient dans l'ordre de la liste des résultats dont l'ordre n'est
+plus celui-là : ils lisent maintenant par colonne ou triés ; un troisième supposait
+que deux activités identiques prennent les voies dans l'ordre de la liste.
+
+**Décision 438 — ce que devient ce qu'on a en main quand un lot distant arrive** (point
+9). La logique est dans le magasin et pure (`src/remote.ts`, appelée par `applyRemote`) ;
+le DOM n'a rien à décider. Un **geste** dont le sujet a disparu (les activités qu'on déplace
+ou dont on tire un bord, la Piste d'une création ou d'une largeur) est annulé — rien
+n'était écrit —, et il l'est aussi quand les *colonnes* de la planche ne sont plus celles
+sur lesquelles les mesures ont été prises (un indice de colonne dirait autre chose) ;
+`store.gesturing` repasse à faux. Une **fiche** (activité ou annotation) reste ouverte :
+`editor.removed` / `note.removed` nomme les sujets supprimés ; la fermer n'écrit que sur
+ceux qui restent (le code écrivait déjà par `alive`) et ne lève rien. Une fiche ouverte par
+une création n'est plus « annulable par Échap en revenant au cliché » dès qu'un lot distant
+est passé (`created` retombe à faux) : **Échap n'enlève plus l'activité créée** une fois un lot
+distant arrivé — la carte se ferme et l'activité reste, parce que restaurer un cliché périmé
+effacerait le travail des autres. C'est le territoire du ticket 04 (annulation par rebasage),
+et ce garde-fou n'attend pas. Une **cellule** dont le
+Jour, la Piste ou le champ n'existe plus est fermée. La **sélection** perd les identifiants
+disparus ; la tête et l'ancre passent à ce qui reste sélectionné ; le **curseur de colonne**
+va sur le Jour et la Piste qui se tiennent à la place de ceux qui sont partis.
+
+**Décision 439 — le banc.** Le test aléatoire du ticket 01 (`sync-room.test.ts`, `step`)
+joue maintenant aussi les ajouts et suppressions de Catégories, de Responsables, d'Équipes
+et de champs, les coches, la saisie de cellules, les annotations, le papier et le
+déplacement des blocs ; 14 graines (60 essayées une fois, sans échec) ; l'égalité des
+répliques (`content`) ne compare de `view` que la part partagée ; le test **affirme** que
+tout ce qui a été créé dans les listes et jamais supprimé par personne est là à la fin. Vérifié en cassant le code :
+champs en valeur entière, `view` partagé en entier ou pas du tout, `layoutBoard` dans
+l'ordre de la liste, annulation de geste désactivée : chaque fois un test échoue.
+
+**Ajouts hors demande.** La bibliothèque comme genre de nœud (430) ; la correction d'un
+défaut trouvé en chemin, `store.addField('planning', …)`, qui lisait le dernier champ de
+la mauvaise liste et levait (**correctif hors ticket**, épinglé par un test) ; `store.gesturing` (en lecture seule) pour que le DOM sache
+qu'un geste a été annulé.
+
+**Écarts.** La spec laissait les Catégories, Responsables et Équipes accepter d'abord une
+perte « en le disant » : elle ne s'applique pas, ils voyagent. Le point 8 de
+`collab-design.md` proposait une liste blanche par champ à la façon de Bento : elle est ici
+dans `shared-view.ts`, pas dans le noyau.
+
+**À essayer dans un navigateur (le DOM n'est pas testable ici).** Un geste en cours (déplacer,
+tirer un bord, créer, lasso, tirer une largeur) quand l'autre supprime l'activité ou la Piste :
+le clone disparaît, la capture du pointeur est rendue (surveiller `store.gesturing`), la
+planche se repeint, rien n'est écrit. Une fiche ouverte dont l'activité est supprimée par
+l'autre : la fiche reste, l'avertissement (à dessiner : `editor.removed`, `note.removed`) est
+visible, Entrée et Échap ferment sans erreur, la fiche ne s'ancre pas sur une boîte absente.
+Une cellule fermée sous la main de celui qui tapait. L'anneau de sélection et le curseur après
+qu'un Jour ou une Piste a disparu.
