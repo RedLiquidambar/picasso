@@ -1,0 +1,23 @@
+{
+  // The relay's tests. The relay itself is plain JavaScript (the Worker is
+  // bundled by wrangler as written) and is not checked here; its tests are
+  // TypeScript and only need node's types, which — like the kernel's — live in
+  // picasso/node_modules because the repository has one toolchain.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM"],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": ["node"],
+    "typeRoots": ["../../picasso/node_modules/@types"]
+  },
+  "include": ["src"]
+}

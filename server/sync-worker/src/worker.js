@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 The Bento authors
-// bento-sync relay — the first (and only) Bento server code. One Durable
-// Object per docId room. The relay is BLIND by design:
+// Picasso's relay. One Durable Object (`Room`) per room, one more (`Stats`)
+// for the daily counters. Carried over from Bento's relay (MIT) and cut down.
+// The relay is BLIND by design:
 //
 //   - every frame body is AES-GCM ciphertext produced by the clients; the
-//     room key lives in the document file and never reaches this server
+//     room key never reaches this server
 //   - auth is possession-proof: ?tok= is a hash of the room key. The first
 //     client to open a room sets its token; everyone else must match it
 //   - persisted state is an append-only list of encrypted op frames plus
 //     the latest client-produced encrypted snapshot (the server cannot make
 //     one — it can't read anything)
-//   - rooms expire after ~30 idle days (the FILE is the durable artifact;
-//     expiry costs convenience, never data)
+//   - EPHEMERAL: everything a room keeps is erased 24 hours after its last
+//     connection (every connection pushes that back). The FILE is the durable
+//     artifact; expiry costs convenience, never data
+//   - the only thing kept beyond that is `Stats`: five daily aggregate
+//     counters (rooms, peak people, people per room, frames, bytes) that hold
+//     no room name, token, address or pseudonym. Logging is off (wrangler.toml)
+//
+// Rooms: a name starting with 'w' is SIGNED (below). Every other name is an
+// UNSIGNED room: no signatures, no roles — whoever holds the name and the
+// token reads and writes. Picasso's rooms are derived from the file and use
+// names starting with 'd', so a hash can never be mistaken for a signed room.
 //
 // Envelope (JSON text frames, ≤ MAX_FRAME):
 //   client → server:  { k? }               OPTIONAL client frame id, emitted FIRST
@@ -23,44 +33,40 @@
 //   server → clients: same frames fanned out, ops stamped with { q: seq };
 //                     on join: snapshot (if any) + ops since ?since= then
 //                     { ctl:'ready', q: latest }
+//
+// Seam for tests: `new Room(state, env, { now, byteCap, stats })` and
+// `room.join(url, socket)` need no network and no Cloudflare runtime.
 
-const IDLE_TTL_MS = 30 * 24 * 60 * 60 * 1000
+// What a room keeps, it keeps for this long after its LAST connection.
+const IDLE_TTL_MS = 24 * 60 * 60 * 1000
 // The binding constraint is DURABLE OBJECT STORAGE, not the WebSocket message
-// size. The platform raised WS messages to 32 MiB (2025-10-31), but a single
-// stored value still caps around 2 MB — measured against workerd: 2 MB stores,
-// 2.5 MB throws inside storage.put(). So a frame larger than the storage limit
-// is worse than useless: it passes every check, then disappears.
-//
-// 1.9 MB keeps "accepted" and "storable" the same thing, and still nearly
-// doubles the old 1 MB. An asset costs ~1.78x its binary size on the wire
-// (base64 twice — data URI, then the ciphertext), so this carries roughly
-// 1.05 MB of binary — photos, not video.
-//
-// MEDIA_EMBED_BUDGET is 8 MB, so media collaboration is NOT fixed by this
-// constant and cannot be: it needs chunked ops or content-addressed blobs
-// (docs/relay-design.md, "Wire efficiency").
+// size. A single stored value caps around 2 MB — measured against workerd:
+// 2 MB stores, 2.5 MB throws inside storage.put(). So a frame larger than the
+// storage limit is worse than useless: it passes every check, then disappears.
+// 1.9 MB keeps "accepted" and "storable" the same thing.
 const MAX_FRAME = 1_900_000
 const RATE_BURST = 200 // frames per window per socket
 const RATE_WINDOW_MS = 10_000
 // Bytes a single socket may persist per window. Frame COUNT alone is not a
 // budget when a single frame can approach 2 MB.
 const RATE_BYTES = 8 * 1024 * 1024
-// Hard ceiling on persisted bytes per room (ops + snapshot). Bounds the cost
+// Hard ceiling on the persisted JOURNAL per room (op bytes). Bounds the cost
 // of any one room regardless of frame size — the actual protection against an
-// unbounded bill, since room creation is unauthenticated by design.
-const ROOM_BYTE_CAP = 96 * 1024 * 1024
-// Ceiling for one uploaded blob. Clients chunk above this: WebCrypto has NO
-// streaming AES-GCM (one-shot only) and a round trip costs ~5x the payload in
-// memory, so a browser encrypting a 64MB asset in one call would need ~320MB.
-// Chunking is a MEMORY requirement, not just resumability.
-const MAX_BLOB = 8 * 1024 * 1024
-// Total blob bytes one room may hold. Frames have ROOM_BYTE_CAP; without the
-// equivalent here, blob storage is an unmetered write endpoint behind nothing
-// but a trust-on-first-use token — the same unbounded-bill shape we closed for
-// frames. Counted in the DO, which is the only component that knows the room.
-const ROOM_BLOB_CAP = 256 * 1024 * 1024
-const BKEY = (k) => `b:${k}`
+// unbounded bill, since room creation is unauthenticated by design. A planning
+// is small: 8 MiB is far more than a day's edits. A snapshot supersedes the
+// operations it covers and gives their bytes back.
+const ROOM_BYTE_CAP = 8 * 1024 * 1024
+// Volume is reported to Stats in batches, not per frame.
+const FLUSH_FRAMES = 50
+const FLUSH_BYTES = 256 * 1024
+const STATS_KEEP_DAYS = 400
+// /d/<room>
+const ROOM_PATH = /^\/d\/([A-Za-z0-9._-]{1,80})$/
 const OP_KEY = (seq) => `op:${String(seq).padStart(10, '0')}`
+
+const dayOf = (t) => new Date(t).toISOString().slice(0, 10)
+const PEOPLE_BUCKETS = ['1', '2', '3', '4', '5+']
+const bucket = (n) => (n >= 5 ? '5+' : String(Math.max(1, n)))
 
 /** Tell the sender why a frame was refused, ECHOING its client-supplied id
  *  (`k`) so the sender knows exactly WHICH frame died. Without the echo a
@@ -73,6 +79,11 @@ const OP_KEY = (seq) => `op:${String(seq).padStart(10, '0')}`
  *  permanent resend loop. 'rate-limited' is transient — retry it. */
 function refuse(ws, code, detail) {
   try { ws.send(JSON.stringify({ ctl: 'refused', code, ...detail })) } catch { /* gone */ }
+}
+
+/** Storage refused a write: say so, naming the frame. */
+function refuseStorage(ws, e, bytes, k) {
+  return refuse(ws, 'storage-failed', { bytes, k, detail: String((e && e.message) || e).slice(0, 120) })
 }
 
 /** Recover a frame id from a RAW frame without parsing it. The size check
@@ -91,8 +102,8 @@ const rawFrameId = (raw) =>
 // substitute their own) and thereafter requires a valid signature `g` over
 // `${i}.${d}` on every persisted frame (op batch / snapshot). Viewers hold the
 // pubkey but not the private half — their writes are dropped, so read-only is
-// ENFORCED here while the relay stays blind to content. 'r' rooms are legacy
-// and stay permissive.
+// ENFORCED here while the relay stays blind to content. Every other room is
+// unsigned and permissive. Picasso's derived rooms are unsigned.
 const b64uDec = (s) => {
   const b = atob(s.replace(/-/g, '+').replace(/_/g, '/'))
   const out = new Uint8Array(b.length)
@@ -110,47 +121,39 @@ async function sha256b64u(bytes) {
   return b64uEnc(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
 }
 
-/** CORS for the blob routes. A PUT with a content-type is not a "simple"
- *  request, so browsers preflight it — OPTIONS must answer before any upload
- *  can start. max-age keeps the preflight off the hot path for repeat uploads. */
-const CORS = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET, HEAD, PUT, OPTIONS',
-  'access-control-allow-headers': 'content-type',
-  'access-control-max-age': '86400',
+/** String comparison for the stats token: no early exit on content (it does
+ *  return early on a length mismatch, which reveals only the length). */
+function sameSecret(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
 }
+
+/** The one Stats object. */
+const statsStub = (env) => env.STATS.get(env.STATS.idFromName('all'))
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url)
-    // --- encrypted asset blobs (docs/blob-offload.md) ----------------------
-    // Assets are too big for the op log: a DO storage value caps near 2MB, so
-    // an 8MB video can never travel as an op. They go here instead, and the op
-    // carries only a reference. The relay pipes ciphertext straight through —
-    // it never buffers a blob (verified: 32MB streams with no memory growth)
-    // and cannot read one. Keys are opaque to us: the client derives them as
-    // HMAC(roomKey, sha256(plaintext)), so the same image in two rooms yields
-    // different keys and nothing correlates.
-    const b = url.pathname.match(/^\/b\/([A-Za-z0-9._-]{1,80})\/([A-Za-z0-9_-]{16,64})$/)
-    if (b) {
-      // A .picasso.html runs from file:// or from ANY origin someone serves it
-      // on, so blob fetches are always cross-origin and need CORS — without it
-      // the browser rejects them before the request is even sent, and the
-      // offload silently never happens. (WebSockets aren't subject to CORS,
-      // which is why live sync worked while only blobs failed.)
-      // Allowing any origin is safe here: the token is the capability, the
-      // bytes are ciphertext, and there are no cookies or credentials to ride
-      // along on a fetch the relay never treats as authenticated by origin.
-      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-      const res = await blob(req, env, b[1], b[2])
-      const h = new Headers(res.headers)
-      for (const [k, v] of Object.entries(CORS)) h.set(k, v)
-      return new Response(res.body, { status: res.status, headers: h })
+
+    // The owner's counters. Closed unless a STATS_TOKEN secret is set, and then
+    // only to whoever presents it. Never reachable through a room.
+    if (url.pathname === '/stats') {
+      if (!env.STATS || !env.STATS_TOKEN) return new Response('not found', { status: 404 })
+      const given = (req.headers.get('authorization') || '').replace(/^Bearer /, '')
+      if (!sameSecret(given, env.STATS_TOKEN)) return new Response('forbidden', { status: 403 })
+      return statsStub(env).fetch(new Request('https://do/dump'))
     }
 
-    const m = url.pathname.match(/^\/d\/([A-Za-z0-9._-]{1,80})$/)
+    // Picasso has no assets to offload: clients treat 501 as « inline instead ».
+    if (url.pathname.startsWith('/b/')) {
+      return new Response('blob storage not configured on this relay', { status: 501 })
+    }
+
+    const m = url.pathname.match(ROOM_PATH)
     if (!m) {
-      return new Response('bento-sync relay — see https://bento.page', {
+      return new Response('picasso relay', {
         status: 200,
         headers: { 'content-type': 'text/plain' },
       })
@@ -170,80 +173,66 @@ export default {
   },
 }
 
-/** Blob store: PUT to upload, GET to fetch, HEAD to test existence (which is
- *  how a client skips re-uploading an asset a peer already sent — content
- *  addressing means an identical asset has an identical key).
- *
- *  Auth is the room token, same possession proof as the socket. That is
- *  deliberately no stronger than the room itself: anyone who can read the
- *  room's frames can already read its assets, and the bytes are ciphertext
- *  either way.
- *
- *  R2 is OPTIONAL. Without the binding these routes answer 501 and clients
- *  keep inlining small assets, so a self-hoster who hasn't set up a bucket
- *  still has a working relay. */
-async function blob(req, env, room, key) {
-  if (!env.BLOBS) {
-    return new Response('blob storage not configured on this relay', { status: 501 })
+/** The daily counters, one record per UTC day:
+ *    rooms   rooms opened that day (a room is counted once per day it is used)
+ *    peak    the most people at once in any single room
+ *    people  rooms by the most people they held at once (1, 2, 3, 4, 5+)
+ *    frames, bytes   what was relayed
+ *  Nothing else can enter: `record` copies these fields and ignores the rest. */
+export class Stats {
+  constructor(state, _env) {
+    this.state = state
   }
-  const tok = new URL(req.url).searchParams.get('tok') || ''
-  if (!/^[A-Za-z0-9_-]{10,64}$/.test(tok)) return new Response('bad token', { status: 400 })
-  // The DO owns the room's token; ask it rather than duplicating the check.
-  const idc = env.ROOM.idFromName(room)
-  const authzUrl = (extra = '') => `https://do/authz?tok=${encodeURIComponent(tok)}${extra}`
 
-  const path = `${room}/${key}`
-  // reads: token only
-  if (req.method !== 'PUT') {
-    const ok = await env.ROOM.get(idc).fetch(new Request(authzUrl()))
-    if (ok.status !== 200) return new Response('forbidden', { status: 403 })
-  }
-  if (req.method === 'HEAD') {
-    const head = await env.BLOBS.head(path)
-    return new Response(null, { status: head ? 200 : 404, headers: head ? { 'content-length': String(head.size) } : {} })
-  }
-  if (req.method === 'GET') {
-    const obj = await env.BLOBS.get(path)
-    if (!obj) return new Response('not found', { status: 404 })
-    // streamed, never materialised in the worker
-    return new Response(obj.body, {
-      headers: { 'content-type': 'application/octet-stream', 'cache-control': 'private, max-age=31536000, immutable' },
-    })
-  }
-  if (req.method === 'PUT') {
-    const len = parseInt(req.headers.get('content-length') || '0', 10)
-    if (!len || len > MAX_BLOB) {
-      return new Response(JSON.stringify({ error: 'too-large', max: MAX_BLOB, got: len }), {
-        status: 413, headers: { 'content-type': 'application/json' },
-      })
+  /** `delta`: { day, rooms?, peak?, people?: { from?, to? }, frames?, bytes? } */
+  async record(delta) {
+    const num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
+    if (!delta || typeof delta.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(delta.day)) return
+    const key = `day:${delta.day}`
+    const cur = (await this.state.storage.get(key)) || {
+      rooms: 0, peak: 0, people: Object.fromEntries(PEOPLE_BUCKETS.map((b) => [b, 0])), frames: 0, bytes: 0,
     }
-    // Reserve quota BEFORE writing — the DO checks the token and meters in one
-    // call, so a full room cannot be filled further even by a valid writer.
-    const res0 = await env.ROOM.get(idc).fetch(
-      new Request(authzUrl(`&size=${len}&bkey=${encodeURIComponent(key)}`)),
-    )
-    if (res0.status === 403) return new Response('forbidden', { status: 403 })
-    if (res0.status === 507) {
-      return new Response(await res0.text(), { status: 507, headers: { 'content-type': 'application/json' } })
-    }
-    if (res0.status !== 200) return new Response('room error', { status: 500 })
-    // Content-addressed, so an existing key is the same bytes — skip the write
-    // and let the client move on. This is the dedupe path.
-    const existing = await env.BLOBS.head(path)
-    if (existing) return new Response(JSON.stringify({ deduped: true, size: existing.size }), { headers: { 'content-type': 'application/json' } })
-    await env.BLOBS.put(path, req.body, {
-      httpMetadata: { cacheControl: 'private, max-age=31536000, immutable' },
-    })
-    return new Response(JSON.stringify({ stored: len }), { headers: { 'content-type': 'application/json' } })
+    cur.rooms += num(delta.rooms)
+    cur.peak = Math.max(cur.peak, num(delta.peak))
+    cur.frames += num(delta.frames)
+    cur.bytes += num(delta.bytes)
+    const { from, to } = delta.people || {}
+    if (PEOPLE_BUCKETS.includes(from)) cur.people[from] = Math.max(0, cur.people[from] - 1)
+    if (PEOPLE_BUCKETS.includes(to)) cur.people[to] += 1
+    await this.state.storage.put(key, cur)
+    // keep a bounded history
+    const old = await this.state.storage.list({ prefix: 'day:', end: `day:${dayOf(Date.parse(delta.day) - STATS_KEEP_DAYS * 86_400_000)}` })
+    if (old.size) await this.state.storage.delete([...old.keys()])
   }
-  return new Response('method not allowed', { status: 405 })
+
+  async fetch(req) {
+    const u = new URL(req.url)
+    if (u.pathname === '/record' && req.method === 'POST') {
+      await this.record(await req.json().catch(() => null))
+      return new Response(null, { status: 204 })
+    }
+    if (u.pathname === '/dump') {
+      const days = Object.fromEntries(await this.state.storage.list({ prefix: 'day:' }))
+      return new Response(JSON.stringify(days), { headers: { 'content-type': 'application/json' } })
+    }
+    return new Response('not found', { status: 404 })
+  }
 }
 
 export class Room {
-  constructor(state, env) {
+  /** `opts` is the test seam: { now, byteCap, stats: { record(delta) } }. */
+  constructor(state, env, opts = {}) {
     this.state = state
     this.env = env
-    this.verifyKey = null // imported writer pubkey, cached for this wake
+    this.now = opts.now || Date.now
+    this.byteCap = opts.byteCap || ROOM_BYTE_CAP
+    this.stats = opts.stats || (env && env.STATS
+      ? {
+        record: (delta) => statsStub(env).fetch(
+          new Request('https://do/record', { method: 'POST', body: JSON.stringify(delta) }),
+        ),
+      }
+      : null)
     // Keepalive: auto-reply "pong" to a client "ping" WITHOUT waking the DO, so
     // idle connections aren't reaped by edge/proxy idle timeouts — the usual
     // cause of "connects and drops" on hibernated WebSockets. Costs no active
@@ -253,7 +242,16 @@ export class Room {
     } catch { /* older runtime without auto-response — clients still reconnect */ }
   }
 
-  /** Valid writer signature over `${i}.${d}` for a signed room? */
+  /** Push the expiry back a full 24 hours from now. */
+  async touch() {
+    await this.state.storage.setAlarm(this.now() + IDLE_TTL_MS)
+  }
+
+  /** Counting must never break relaying. */
+  async report(delta) {
+    try { await this.stats?.record(delta) } catch { /* counters are best effort */ }
+  }
+
   /** Import-and-cache a raw P-256 pubkey (b64url) for this wake. */
   async pubKey(pubB64) {
     this.keyCache ??= new Map()
@@ -265,6 +263,7 @@ export class Room {
     return k
   }
 
+  /** Valid writer signature over `text` for a signed room? */
   async verifyWith(pubB64, sigB64, text) {
     try {
       return await crypto.subtle.verify(
@@ -284,46 +283,28 @@ export class Room {
   }
 
   async fetch(req) {
-    // Token check for the blob routes — the DO is the only holder of the
-    // room's token, so blob auth asks it rather than duplicating the rule.
-    // Never CREATES a room: an unknown room 403s instead of claiming a token,
-    // otherwise blob PUTs would become a way to squat room names.
-    const u0 = new URL(req.url)
-    if (u0.pathname === '/authz') {
-      const saved = await this.state.storage.get('tok')
-      const given = u0.searchParams.get('tok') || ''
-      if (saved === undefined || saved !== given) return new Response(null, { status: 403 })
-      // Blob accounting rides on the same call the blob route already makes.
-      // `size` present = a PUT asking to reserve quota; absent = a read.
-      const size = parseInt(u0.searchParams.get('size') || '0', 10) || 0
-      const bkey = u0.searchParams.get('bkey') || ''
-      if (!size || !bkey) return new Response(null, { status: 200 })
-      // Already counted? Then this is a re-upload of identical content
-      // (content-addressed keys) — admit it without double-charging.
-      if (await this.state.storage.get(BKEY(bkey))) {
-        return new Response(JSON.stringify({ deduped: true }), { status: 200 })
-      }
-      const used = (await this.state.storage.get('blobBytes')) || 0
-      if (used + size > ROOM_BLOB_CAP) {
-        return new Response(JSON.stringify({ error: 'room-blobs-full', cap: ROOM_BLOB_CAP, used }), {
-          status: 507, headers: { 'content-type': 'application/json' },
-        })
-      }
-      await this.state.storage.put(BKEY(bkey), size)
-      await this.state.storage.put('blobBytes', used + size)
-      // touch the expiry clock: blobs keep a room alive the same way ops do
-      await this.state.storage.setAlarm(Date.now() + IDLE_TTL_MS)
-      return new Response(JSON.stringify({ reserved: size }), { status: 200 })
-    }
     if (req.headers.get('Upgrade') !== 'websocket') {
       return new Response('expected websocket', { status: 426 })
     }
-    const url = new URL(req.url)
+    const pair = new WebSocketPair()
+    const [client, server] = Object.values(pair)
+    const refused = await this.join(new URL(req.url), server)
+    if (refused) return refused
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  /** Admit `server` (the relay's end of a socket) to this room, or return the
+   *  Response that refuses it. Everything `fetch` does but the WebSocketPair. */
+  async join(url, server) {
     const tok = url.searchParams.get('tok') || ''
     if (!/^[A-Za-z0-9_-]{10,64}$/.test(tok)) return new Response('bad token', { status: 400 })
     const saved = await this.state.storage.get('tok')
-    if (saved === undefined) await this.state.storage.put('tok', tok)
-    else if (saved !== tok) return new Response('forbidden', { status: 403 })
+    if (saved === undefined) {
+      await this.state.storage.put('tok', tok)
+      // A first connection that is refused further down still leaves a token
+      // behind: it expires like everything else.
+      await this.touch()
+    } else if (saved !== tok) return new Response('forbidden', { status: 403 })
 
     // Signed rooms: the room name commits to a pubkey (v1.0.2: the shared
     // writer key; v1.0.3: the OWNER key). A writer socket presents ?w= (the key
@@ -331,7 +312,7 @@ export class Room {
     // commitment — owner / legacy shared writer) or via a CHAIN (member: the
     // owner-signed invite + the invite-signed delegation of the member key).
     // The verified key is pinned PER SOCKET; no ?w= at all = read-only socket.
-    const name = url.pathname.match(/^\/d\/([A-Za-z0-9._-]{1,80})$/)?.[1] || ''
+    const name = url.pathname.match(ROOM_PATH)?.[1] || ''
     if ((await this.state.storage.get('name')) === undefined) await this.state.storage.put('name', name)
     const signed = name[0] === 'w'
     let sockW = null
@@ -353,7 +334,7 @@ export class Room {
           const dg = url.searchParams.get('dg') || ''
           ok = !!(o && ivp && ivs && dg)
             && ivr === 'writer'
-            && (!ive || Date.now() < ive)
+            && (!ive || this.now() < ive)
             && !rev.includes(ivp)
             && 'w' + (await sha256b64u(b64uDec(o))) === name
             && (await this.verifyWith(o, ivs, `inv.${ivp}.${ivr}.${ive}`))
@@ -365,8 +346,6 @@ export class Room {
     }
 
     const since = Math.max(0, parseInt(url.searchParams.get('since') || '0', 10) || 0)
-    const pair = new WebSocketPair()
-    const [client, server] = Object.values(pair)
     // WebSocket Hibernation: the runtime owns the socket, so the Durable Object
     // can be evicted from memory while connections stay open — it accrues no
     // active duration while idle. This is what keeps a live relay within the DO
@@ -375,21 +354,61 @@ export class Room {
     // Per-socket rate-limit state rides on the socket's serialized attachment
     // (in-memory Maps don't survive hibernation).
     this.state.acceptWebSocket(server)
-    server.serializeAttachment({ count: 0, windowStart: Date.now(), signed, w: sockW })
+    server.serializeAttachment({ count: 0, windowStart: this.now(), signed, w: sockW })
 
     await this.replay(server, since)
-    await this.state.storage.setAlarm(Date.now() + IDLE_TTL_MS)
-    return new Response(null, { status: 101, webSocket: client })
+    // Every connection pushes the expiry back a full 24 hours.
+    await this.touch()
+    await this.countArrival()
+    return null
+  }
+
+  /** Daily room/people counters: a room is « opened » the first time it is
+   *  used on a given day, and moves up a bucket when its peak grows. The room
+   *  keeps its own day and peak; only anonymous numbers go to Stats. */
+  async countArrival() {
+    const today = dayOf(this.now())
+    const people = this.state.getWebSockets().length
+    const seen = await this.state.storage.get('day')
+    if (!seen || seen.d !== today) {
+      await this.state.storage.put('day', { d: today, peak: people })
+      await this.report({ day: today, rooms: 1, peak: people, people: { to: bucket(people) } })
+    } else if (people > seen.peak) {
+      await this.state.storage.put('day', { d: today, peak: people })
+      const from = bucket(seen.peak)
+      const to = bucket(people)
+      await this.report({ day: today, peak: people, people: from === to ? undefined : { from, to } })
+    }
+  }
+
+  /** Send the volume accumulated since the last flush. */
+  async flushVolume() {
+    const vol = await this.state.storage.get('vol')
+    if (!vol || (!vol.frames && !vol.bytes)) return
+    await this.state.storage.put('vol', { frames: 0, bytes: 0 })
+    await this.report({ day: dayOf(this.now()), frames: vol.frames, bytes: vol.bytes })
   }
 
   // --- hibernation handlers (fire on wake; replace addEventListener) ---------
   async webSocketMessage(ws, data) {
     await this.onMessage(ws, data).catch(() => {})
   }
-  webSocketClose(ws) {
+  async webSocketClose(ws) {
     try { ws.close() } catch { /* already closed */ }
+    await this.afterDeparture(ws)
   }
-  webSocketError() { /* the runtime drops the socket; nothing to clean up */ }
+  async webSocketError(ws) {
+    await this.afterDeparture(ws) // a dropped connection is a departure too
+  }
+  async afterDeparture(ws) {
+    // The runtime may still list the closing socket; do not count it.
+    const others = this.state.getWebSockets().filter((p) => p !== ws)
+    if (others.length === 0) {
+      // The last person left: the 24 hours start now.
+      await this.touch()
+      await this.flushVolume()
+    }
+  }
 
   async replay(ws, since) {
     const seq = (await this.state.storage.get('seq')) || 0
@@ -427,8 +446,8 @@ export class Room {
     // us — reply "pong" so a pinging client never mistakes a live socket for dead.
     if (data === 'ping') { try { ws.send('pong') } catch { /* gone */ } return }
     // rate-limit window lives on the socket attachment (survives hibernation)
-    const meta = ws.deserializeAttachment() || { count: 0, windowStart: Date.now(), bytes: 0 }
-    const now = Date.now()
+    const meta = ws.deserializeAttachment() || { count: 0, windowStart: this.now(), bytes: 0 }
+    const now = this.now()
     if (now - meta.windowStart > RATE_WINDOW_MS) {
       meta.windowStart = now
       meta.count = 0
@@ -487,8 +506,8 @@ export class Room {
       // what bounds what one room can cost. Refuse loudly: a client that keeps
       // retrying into a full room is the resend loop all over again.
       const used = (await this.state.storage.get('bytes')) || 0
-      if (used + weight > ROOM_BYTE_CAP) {
-        return refuse(ws, 'room-full', { cap: ROOM_BYTE_CAP, used, k: f.k })
+      if (used + weight > this.byteCap) {
+        return refuse(ws, 'room-full', { cap: this.byteCap, used, k: f.k })
       }
       const seq = ((await this.state.storage.get('seq')) || 0) + 1
       // Storage can still refuse (platform value limits move); surface it
@@ -497,7 +516,7 @@ export class Room {
       try {
         await this.state.storage.put(OP_KEY(seq), { i: f.i, d: f.d })
       } catch (e) {
-        return refuse(ws, 'storage-failed', { bytes: weight, k: f.k, detail: String(e && e.message || e).slice(0, 120) })
+        return refuseStorage(ws, e, weight, f.k)
       }
       await this.state.storage.put('seq', seq)
       await this.state.storage.put('bytes', used + weight)
@@ -509,16 +528,19 @@ export class Room {
         /* gone */
       }
     } else if (f.snap === 1 && typeof f.q === 'number') {
-      // client-produced encrypted snapshot: keep the newest, prune covered ops
+      // client-produced encrypted snapshot: keep the newest, prune covered ops.
+      // One that claims to cover operations not yet issued is ignored: it
+      // would hide every later operation from anyone who joins afterwards.
+      const seq = (await this.state.storage.get('seq')) || 0
       const cur = await this.state.storage.get('snap')
-      if (!cur || f.q > cur.q) {
+      if (f.q <= seq && (!cur || f.q > cur.q)) {
         // A snapshot supersedes every op it covers, so it RELIEVES pressure —
         // admit it even in a full room (bounded: one snapshot ≤ MAX_FRAME),
         // otherwise a room that fills up can never prune its way out.
         try {
           await this.state.storage.put('snap', { q: f.q, i: f.i, d: f.d })
         } catch (e) {
-          return refuse(ws, 'storage-failed', { bytes: weight, k: f.k, detail: String(e && e.message || e).slice(0, 120) })
+          return refuseStorage(ws, e, weight, f.k)
         }
         const dead = await this.state.storage.list({ start: OP_KEY(1), end: OP_KEY(f.q + 1) })
         // Give the pruned bytes back, or the cap becomes a one-way ratchet and
@@ -529,6 +551,7 @@ export class Room {
         const used = (await this.state.storage.get('bytes')) || 0
         await this.state.storage.put('bytes', Math.max(0, used - freed))
       }
+      await this.countFrame(data)
       return // snapshots are storage-only, never fanned out
     }
 
@@ -539,27 +562,28 @@ export class Room {
         peer.send(text)
       } catch { /* runtime reaps dead sockets */ }
     }
-    await this.state.storage.setAlarm(Date.now() + IDLE_TTL_MS)
+    await this.countFrame(data)
+  }
+
+  /** Volume: frames and bytes relayed, flushed in batches. Sizes only. */
+  async countFrame(data) {
+    const vol = (await this.state.storage.get('vol')) || { frames: 0, bytes: 0 }
+    vol.frames += 1
+    vol.bytes += data.length
+    await this.state.storage.put('vol', vol)
+    if (vol.frames >= FLUSH_FRAMES || vol.bytes >= FLUSH_BYTES) await this.flushVolume()
   }
 
   async alarm() {
-    // ~30 days idle: the room evaporates. Files reopen fine — the document
-    // itself is the durable artifact; a fresh room re-forms on next join.
-    //
-    // Delete this room's BLOBS too. The DO is the only thing that knows which
-    // R2 objects belong to this room, so if it wipes its own state without
-    // clearing them, they are orphaned in the bucket forever and nobody is
-    // ever billed less. Best effort: if R2 errors we still wipe the DO rather
-    // than wedge the room, and the bucket lifecycle rule is the backstop.
-    try {
-      const name = await this.state.storage.get('name')
-      if (name && this.env?.BLOBS) {
-        const keys = [...(await this.state.storage.list({ prefix: 'b:' })).keys()]
-        for (const k of keys) {
-          try { await this.env.BLOBS.delete(`${name}/${k.slice(2)}`) } catch { /* best effort */ }
-        }
-      }
-    } catch { /* fall through to the wipe */ }
+    // Somebody is still here: the 24 hours have not started.
+    if (this.state.getWebSockets().length > 0) {
+      await this.touch()
+      return
+    }
+    // 24 hours after the last connection: the room evaporates. Files reopen
+    // fine — the document itself is the durable artifact; a fresh room re-forms
+    // on next join.
+    await this.flushVolume()
     await this.state.storage.deleteAll()
   }
 }
