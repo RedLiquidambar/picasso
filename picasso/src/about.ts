@@ -48,6 +48,16 @@ export const LICENCE = 'MIT'
 export const SITE_URL = 'https://redliquidambar.github.io/picasso/'
 export const MANIFEST_URL = 'https://redliquidambar.github.io/picasso/manifest.json'
 
+/**
+ * What À propos says about the network, as an English key for `t()`. Opening a
+ * picasso contacts an encrypted relay; this is where that is told, and it is
+ * the sentence the project's reversal of « nothing over the network without an
+ * explicit action » stands behind (docs/DECISIONS.md, 2026-12-15). It says what
+ * leaves (a name made from the file's identity, and encrypted frames), what does
+ * not (the planning, in the clear), and what the app does with what it hears.
+ */
+export const NETWORK_NOTICE = 'When a picasso opens, it contacts an encrypted relay to find out whether others have the same file open. The relay sees a name derived from the file’s identity and encrypted data, never the planning. Nothing a colleague sends is applied until you agree.'
+
 /** A link the dialog offers: opened on a click and never otherwise, in a new
  *  tab, with no opener and no referrer. Navigation, not a request the app
  *  makes — so it does not go through kernel/src/net.ts. */

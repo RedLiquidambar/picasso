@@ -8,6 +8,6 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["src/sync/replica.ts", "tests/sync-*.ts"],
+  "include": ["src/sync/replica.ts", "src/sync/relay.ts", "tests/sync-*.ts"],
   "exclude": []
 }

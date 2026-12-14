@@ -13,7 +13,7 @@
 // is written into a planning (docs/PLATFORM.md §3).
 
 import { autoCheckEnabled, setAutoCheck } from '../../../kernel/src/update.ts'
-import { LICENCE, LINKS, VERSION, languageRows } from '../about.ts'
+import { LICENCE, LINKS, NETWORK_NOTICE, VERSION, languageRows } from '../about.ts'
 import { commandGroups, shortcutSheet } from '../commands.ts'
 import { locale, localeChoices, setLocale, t } from '../i18n.ts'
 import { el } from './dom.ts'
@@ -119,7 +119,7 @@ export function createHelp(dialogs: Dialogs, host: HelpHost): Help {
       dialog.append(el('h2', 'picasso-dialog-title', t('About Picasso')))
       const rows = el('dl', 'picasso-sheet-rows')
       rows.append(el('dt', '', t('Version')), el('dd', '', VERSION), el('dt', '', t('Licence')), el('dd', '', LICENCE))
-      dialog.append(rows, launchCheck())
+      dialog.append(rows, launchCheck(), el('p', 'picasso-dialog-text', t(NETWORK_NOTICE)))
       const links = el('p', 'picasso-dialog-text')
       for (const link of LINKS) {
         const a = el('a', '', t(link.label)) as HTMLAnchorElement

@@ -26,6 +26,9 @@ import { SyncEngine, shape } from '../../../kernel/src/sync/crdt.ts'
 import { SyncSession } from '../../../kernel/src/sync/session.ts'
 import type { Frame, HostStore, SyncDoc, SyncHost, Transport } from '../../../kernel/src/sync/session.ts'
 import type { EditorStore } from '../store.ts'
+import { FORMAT_VERSION } from '../model/types.ts'
+import { createGate, installGate } from './gate.ts'
+import type { Gate } from './gate.ts'
 import { repairPlanning } from './repair.ts'
 import { fromWire, toWire } from './wire.ts'
 import type { WireDoc } from './wire.ts'
@@ -45,6 +48,9 @@ const NO_CREDENTIALS = { room: '', key: '' }
 
 export interface PlanningSync {
   readonly session: SyncSession
+  /** What may cross: presence only until `gate.accept()` (ticket 05; the dialog
+   *  that calls it is ticket 07), and nothing at all from another format. */
+  readonly gate: Gate
   /** Plug a transport in (the fake network of the tests; the relay's later). */
   connect(make: (docId: string, onFrame: (frame: Frame) => void) => Transport): Transport
   disconnect(transport: Transport): void
@@ -55,7 +61,15 @@ export interface PlanningSync {
   settled(): Promise<void>
 }
 
-export function attachSync(store: EditorStore): PlanningSync {
+export interface AttachOptions {
+  /** Start already accepted. Only the test rig does: production opens
+   *  in presence only, and the leader's answer is what accepts. */
+  accepted?: boolean
+  /** The format this replica speaks; defaults to this build's. */
+  formatVersion?: number
+}
+
+export function attachSync(store: EditorStore, options: AttachOptions = {}): PlanningSync {
   const withCredentials = (wire: WireDoc): WireDoc => ({ ...wire, collab: NO_CREDENTIALS })
   let mirror = withCredentials(toWire(store.doc))
   /** The planning the mirror was last built from or given to, to know a store
@@ -119,9 +133,17 @@ export function attachSync(store: EditorStore): PlanningSync {
   })
 
   const session = new SyncSession(host)
+  const gate = createGate(options.formatVersion ?? FORMAT_VERSION, { accepted: options.accepted ?? false })
+  installGate(session, gate)
+  // the hello the session sent while it was being built left before the gate
+  // could stamp it; say it again, stamped
+  session.hello()
+  // accepting is what lets the room's state flow: ask for it
+  gate.onChange(() => { if (gate.accepted) session.hello() })
 
   return {
     session,
+    gate,
     connect: (make) => session.addTransport(make),
     disconnect: (transport) => session.removeTransport(transport),
     flush: () => session.flush(),

@@ -58,6 +58,11 @@ function installBrowserStubs(): void {
 }
 
 export interface NetOptions {
+  /** Which replicas have already accepted, by index. Default: all. The app
+   *  itself opens in presence only (`accepted: false`). */
+  accepted?: boolean[]
+  /** The format version of each replica, by index (default: this build's). */
+  formats?: number[]
   /** Chance a frame is delivered twice. */
   duplicate?: number
   /** Largest delay, in ticks, a frame may be given: a later frame may overtake. */
@@ -77,8 +82,12 @@ export class Net {
 
   register(index: number, onFrame: (frame: Frame) => void): void { this.receivers[index] = onFrame }
 
+  /** Every frame ever handed to the network, as the relay would see it. */
+  readonly sent: string[] = []
+
   send(from: number, frame: Frame): void {
     if (this.down.has(from)) return // a cut replica is heard by no one
+    this.sent.push(JSON.stringify(frame))
     for (let to = 0; to < this.receivers.length; to++) {
       if (to === from || this.receivers[to] === undefined) continue
       const copies = this.random() < (this.options.duplicate ?? 0) ? 2 : 1
@@ -158,7 +167,7 @@ export function createRoom(count: number, planning: PlanningDoc, seed: number, o
   try {
     for (let index = 0; index < count; index++) {
       const store = createStore(structuredClone(planning), 'edit')
-      const sync = attachSync(store)
+      const sync = attachSync(store, { accepted: options.accepted?.[index] ?? true, formatVersion: options.formats?.[index] })
       const invalid: string[] = []
       const check = () => {
         const result = validatePlanning(store.doc)

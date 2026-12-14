@@ -9,7 +9,9 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { LINKS, MANIFEST_URL, SITE_URL, languageRows } from '../src/about.ts'
+import { LINKS, MANIFEST_URL, NETWORK_NOTICE, SITE_URL, languageRows } from '../src/about.ts'
+import { FR } from '../src/locale-fr.ts'
+import { syncMark } from '../src/sync/status.ts'
 import { createPlanning } from '../src/model.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -111,6 +113,22 @@ test('nothing about a language enters the document', () => {
   const keys = new Set<string>()
   JSON.parse(JSON.stringify(doc), (key) => { keys.add(key); return null })
   for (const key of keys) assert.doesNotMatch(key, /lang|locale/i)
+})
+
+test('À propos tells that opening a picasso contacts an encrypted relay, in both languages', () => {
+  // The project no longer promises « nothing over the network without an
+  // action » (docs/DECISIONS.md, 2026-12-15); what it promises instead is that
+  // this is SAID, here, in words a leader reads.
+  assert.match(NETWORK_NOTICE, /relay/)
+  assert.match(NETWORK_NOTICE, /encrypted/)
+  assert.match(NETWORK_NOTICE, /never the planning/)
+  assert.match(NETWORK_NOTICE, /until you agree/)
+  assert.match(FR[NETWORK_NOTICE] ?? '', /relais chiffré/)
+  // the box shows it
+  assert.match(readFileSync(path.join(root, 'src', 'chrome', 'help.ts'), 'utf8'), /t\(NETWORK_NOTICE\)/)
+  // and the marks the first row can show are translated too
+  const marks = [syncMark('closed', 'none'), syncMark('open', 'update-me'), syncMark('open', 'update-them')]
+  for (const mark of marks) assert.ok(mark !== null && FR[mark.text] !== undefined, mark?.kind)
 })
 
 /** The app's own sources that mention `pattern`, as repo-relative paths. The

@@ -3802,3 +3802,107 @@ ce qui est vrai de ce qu'il montre. (2) Le noyau n'a pas bougé ; `tests/disk-sa
 une mise à jour sur place (`checkFileOnDisk` de `update.ts`) n'applique pas la règle :
 seule la voie d'enregistrement le fait. (4) Le passage navigateur de la boîte « fichier
 modifié » et de l'adoption reste à faire à la main.
+
+## 2026-12-15 — Synchronisation, ticket 05 : une salle qui vient du fichier, et la présence
+
+La salle est nommée par le fichier lui-même ; un picasso qui s'ouvre dit qu'il est là et
+n'applique rien. Le ticket est celui où le projet **renverse deux règles, par écrit**.
+
+**Décision 450 — renversement : `docs/PLATFORM.md` §5 (« le fichier sauvegardé est la
+capacité, des identifiants créés à la création mais dormants »).** Le fichier ne porte plus
+ni clé ni nom de salle. Ils se **dérivent** du `docId` : le nom, `d` + SHA-256 de
+`picasso/sync/room-name/v1\n<docId>` ; la clé, SHA-256 de `picasso/sync/room-key/v1\n<docId>`
+(WebCrypto, asynchrone ; `picasso/src/sync/room.ts`). Raison : la règle ancienne obligeait à
+créer et à partager une salle ; la tranche veut que deux personnes qui ouvrent le même fichier
+tombent d'elles-mêmes dans la même salle, sans cérémonie et sans rien d'écrit dans un fichier
+qu'on imprime ou qu'on envoie. Le fichier reste la capacité (qui a le `docId` a la clé) : c'est
+écrit dans `PLATFORM.md` §5 et `security.md`, et c'est la raison de la présence seule (452). Le
+nom commence par `d` : le relais (ticket 06) lit un `w` comme une salle signée.
+
+**Décision 451 — renversement : « rien ne part sur le réseau sans action explicite » (*Product
+philosophy*, `CLAUDE.md`).** Ouvrir un picasso contacte maintenant le relais, sans qu'on ait
+rien demandé. Raison : on ne peut pas dire « un autre utilisateur a ouvert le même fichier »
+sans l'avoir cherché. Ce qui remplace la règle, et tient lieu de garde-fou : (a) le relais ne
+voit qu'un nom haché, un jeton, des trames chiffrées et l'IP — jamais le planning ni le
+`docId` — et un test échoue si le `docId` part autrement que haché ; (b) à l'ouverture, **présence
+seule** : rien d'entendu n'est appliqué, rien de sortant n'est un document ; (c) l'hôte est celui
+de Picasso, jamais Bento (455) ; (d) **À propos le dit** (`NETWORK_NOTICE`, `about.ts`, traduit)
+— c'est la contrepartie de la règle perdue. `CLAUDE.md` garde l'ancien énoncé : à reformuler par
+la session principale à la fusion de la tranche.
+
+**Décision 452 — la porte de présence est un module pur, `src/sync/gate.ts`.** Seuls `hello`,
+`p` et `bye` passent, **en entrée comme en sortie**, tant que `accept()` n'a pas été appelé
+(l'appel est celui de la boîte de dialogue du ticket 07 ; `PlanningSync.gate.accept()`).
+Une trame de document ou d'opérations reçue avant est ignorée ; ce que ce poste enverrait
+(`need`, `ops`, `snap`) n'est pas envoyé non plus, sinon le journal d'un poste partirait chez un
+inconnu. À l'acceptation, la porte fait redire `hello` pour que les autres répondent. Le
+`onSnap` et le `onReady` du relais sont gardés de la même façon (`sync/relay.ts`).
+
+**Décision 453 — la porte se pose sur la session sans éditer le noyau.** Les trames du
+canal local (`BroadcastChannel`, ouvert par la session elle-même) et celles de tout transport
+ajouté passent par `this.onFrame` et `this.send` de l'instance : `installGate` **masque ces deux
+méthodes privées sur l'instance**. Aucun changement dans `kernel/`. Le prix : on s'appuie sur
+deux noms privés ; `installGate` vérifie qu'ils existent et lève aussitôt sinon, et chaque test
+de la salle construit une session, donc un renommage casse bruyamment — jamais une porte
+qui laisse tout passer en silence. Si un troisième besoin apparaît, la réponse sera un crochet
+rétrocompatible dans la session, pas plus de masquage.
+
+**Décision 454 — la version du format voyage dans chaque trame (`fv`), et une version
+différente est refusée entière.** Pas seulement dans le `hello` : l'estampille est posée par la
+porte sur toute trame sortante, et toute trame entrante dont `fv` n'est pas celui du poste — ou
+est absent (une construction qui ne le dit pas) — est ignorée *avant* la session, quel que soit
+son type : ni document, ni opération, ni présence. Ce qui est gardé : *qu'il y a eu* un pair
+d'une autre version (`gate.mismatch()` : `update-me` s'il parle un format plus récent,
+`update-them` sinon), et la marque de la première rangée le dit (`syncMark`). Un `bye` l'efface.
+`fv` est au niveau de la trame, pas dans la charge de présence du noyau (`slide`/`sel` sont
+figés sur le fil) : le noyau n'a donc pas bougé.
+
+**Décision 455 — l'hôte est celui de Picasso, un nom qui ne se résout pas encore.**
+`PICASSO_RELAY_HOST = 'wss://sync.picasso-relay.invalid'` (`room.ts`), passé à `configureApp`
+dans `main.ts` ; le ticket 10 en change la valeur, c'est la seule ligne. `relayHost()` **refuse
+de répondre** si l'application n'a rien configuré (au lieu de retomber sur `DEFAULT_SYNC_HOST`,
+qui reste Bento dans le noyau, inchangé) et ne renvoie jamais cette valeur par défaut. `.invalid`
+(RFC 6761) : jamais Bento par accident, jamais un domaine qu'un tiers pourrait enregistrer.
+Le nom évite `picasso.invalid`, que le test d'`about` interdit dans les sources (c'est la
+garde de l'ancien canal de mise à jour).
+
+**Décision 456 — une salle injoignable est un état, pas une erreur.** `SyncStatus.relay`
+(`off`, `connecting`, `open`, `closed`) suit l'état du transport ; `syncMark(relay, mismatch)`
+dit ce que la première rangée affiche : rien tant qu'on se connecte (une marque qui clignote à
+chaque ouverture apprendrait à l'ignorer), « Collaboration en direct injoignable » à `closed`,
+et une version qui ne correspond pas **l'emporte** sur un réseau en panne. Le transport du
+noyau réessaie de lui-même. Aucune boîte de dialogue.
+
+**Décision 457 — ce qui n'est pas branché, exprès.** `main.ts` n'appelle ni `attachSync` ni
+`joinRoom` : la boîte de dialogue qui appellerait `accept()` est le ticket 07, la marque dans
+la rangée et les pastilles des autres sont le 08. Un picasso construit d'ici ne contacte donc
+encore rien ; seuls `configureApp({ syncHost })` et le texte d'À propos sont en place. **À
+propos annonce déjà le contact avec le relais** : il décrit ce que la tranche fera, et
+la tranche ne se livre pas sans le brancher — à relire si le ticket 07 devait glisser.
+**Ce texte n'est vrai qu'une fois le ticket 07 fait** (il demande à `main.ts` de rejoindre la salle) ; d'ici là, un picasso construit ne contacte rien. Le ticket demandait ce texte ici : il est écrit, et c'est la tranche, pas le ticket, qui le rend exact.
+
+**Décision 458 — le test du `docId`.** Dans la salle de répliques : toutes les trames que le
+réseau factice a portées, tout ce que le transport du relais a reçu (adresse, clé, nom) et
+toutes ses trames sont fouillés pour le `docId` ; il ne doit apparaître nulle part. Vérifié en
+cassant le code (le `docId` passé au transport à la place du nom : le test échoue).
+
+**Décision 459 — ajouts que le ticket ne demandait pas, à relire.** (a) `AttachOptions` sur
+`attachSync` (`accepted`, `formatVersion`) : la production ouvre non acceptée, le banc ouvre
+accepté pour que les tests du ticket 01 restent ce qu'ils étaient ; (b) `Net.sent` dans le
+banc, le journal de ce que le relais verrait ; (c) la traduction française de trois marques ;
+(d) `tsconfig.json` exclut `gate.ts`, `relay.ts` et deux tests de plus (ils veulent le DOM),
+`tsconfig.sync.json` inclut `relay.ts`.
+
+**Revue (2026-12-15).** (a) La `hello` que la session émet pendant sa construction part sans
+`fv` : un pair l'enregistre « sans format » puis l'efface en entendant la `hello` estampillée que
+l'adaptateur envoie aussitôt après avoir posé la porte ; aucune des deux n'est livrée comme document,
+et un test le fige. (b) `relayHost()` ne lit plus la réponse du noyau : l'hôte de l'application est
+la seule source ; la surcharge `picasso-sync-url` n'est lue que depuis une vraie origine et ne peut pas
+nommer Bento (testé, `file://` compris). (c) `base64url` de `room.ts` est gardé : le `b64u` du noyau
+n'est pas exporté, et le noyau reste intact.
+
+**Écarts.** Le ticket disait « deux onglets du même fichier se voient par le canal local » :
+c'est vrai de la session du noyau (`BroadcastChannel`, `session.peers()`), que la porte laisse
+passer pour la présence ; le banc n'a qu'un faux transport (le `BroadcastChannel` y est un
+leurre), le test est donc fait par ce faux transport, comme demandé. Le vrai canal local n'est
+pas essayé sans navigateur : à la passe de Julien.
