@@ -9,7 +9,7 @@
     "build:sample": "node build.mjs && tsx dev/build-sample.ts",
     "release": "tsx ../scripts/release.mjs",
     "dev": "tsx dev/serve.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json && tsc -p ../kernel && tsc -p ../kernel/tsconfig.test.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json && tsc -p tsconfig.sync.json && tsc -p ../kernel && tsc -p ../kernel/tsconfig.test.json",
     "test": "tsx --test tests/*.test.ts ../kernel/src/*.test.ts"
   },
   "devDependencies": {

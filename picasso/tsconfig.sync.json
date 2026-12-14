@@ -1,0 +1,13 @@
+{
+  // The sync adapter and its tests: the one place Picasso code meets the
+  // kernel's session, which wants `window` and a BroadcastChannel. The model's
+  // project stays DOM-free (tsconfig.json excludes these files), the shell's
+  // has no node types; this one has both, and only these files.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src/sync/replica.ts", "tests/sync-*.ts"],
+  "exclude": []
+}

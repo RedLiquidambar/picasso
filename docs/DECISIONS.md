@@ -3589,3 +3589,61 @@ encore l'ancienne (ticket 05, `## Comments`) ; la première sauvegarde referme l
   laquelle il est né, donc déménager le site est une release à soi seul, suivie d'une redirection
   éternelle.
 
+
+## 2026-12-14 — Synchronisation, ticket 01 : deux répliques convergent sur les activités
+
+*Tranche `picasso-sync` (spec et tickets : `.scratch/picasso-sync/`). Ce ticket pose
+le banc principal de la tranche — la « salle de répliques » — et les fondations de
+l'adaptateur. Rien n'est encore branché à l'application : `main.ts` ne connaît pas
+`attachSync`. Décisions numérotées à partir de 423.*
+
+**Décision 423 — l'adaptateur copie, puis remplace.** Le moteur ne sait que muter ; le
+magasin ne laisse jamais changer un instantané. La session reçoit donc un *miroir* du
+planning (`src/sync/wire.ts`) qu'elle mute à sa guise ; un lot distant donne, par
+`fromWire`, un planning **neuf** que le magasin prend par `applyRemote` : état courant,
+pas une entrée d'annulation, aucune pile touchée. Dans l'autre sens, chaque état local
+est recopié dans le miroir (`toWire`) et la session le diffe contre son ombre. La forme
+« fil » n'existe que sur le fil : le fichier et la mémoire gardent leurs tableaux. Le
+noyau (`kernel/src/sync/`) n'est pas modifié.
+
+**Décision 424 — la position d'une activité voyage d'un bloc.** `geo` = Jour, Piste,
+début, fin, une seule valeur, un seul registre : un déplacement et un
+redimensionnement simultanés donnent l'un des deux gestes entiers. Le reste (nom,
+Catégorie, listes de Responsables et d'Équipes) a chacun son registre, donc deux
+modifications de choses différentes survivent toutes les deux.
+
+**Décision 425 — la suppression l'emporte, et ce qui reste orphelin disparaît en
+silence.** C'est le moteur qui tranche la course ; `repairPlanning`
+(`src/sync/repair.ts`) rétablit ensuite ce que la fusion a laissé invalide, par les
+règles de suppression du modèle appliquées à des identifiants déjà partis. Aucun message :
+la planche ne se remplit pas de commentaires sur les décisions des autres.
+
+**Décision 426 — une réparation est déterministe.** Elle ne crée un identifiant que dans
+un cas — il ne reste plus aucune Piste, ou plus aucun Jour — et le dérive du `docId`,
+jamais d'un tirage. Deux répliques qui réparent en même temps font une seule chose ; la
+réparation part comme une modification ordinaire (réécrite dans le miroir, puis
+envoyée). Le planning que le magasin annonce est valide après chaque lot distant : le
+banc le vérifie à chaque annonce.
+
+**Décision 427 — le compteur de révision.** `store.revision` ne fait que croître : une
+mutation locale, un undo, un redo, une restauration, un `markSaved` qui prend un autre
+document, une application distante. Il servira (ticket 03) à dire si le document envoyé
+à l'écriture est encore le document courant, là où l'identité dans la pile d'annulation
+ne suffit plus dès que d'autres éditent.
+
+**Ce qui n'est pas fait ici, exprès.** Les champs d'en-tête, la bibliothèque et ce que
+`view` partage (papier, impression) voyagent comme valeurs entières ou pas du tout
+(`view` reste local) en attendant le ticket 02 ; « enregistrer » sous des éditions
+distantes est le 03 ; l'annulation par rebasage est le 04 — jusque-là, un undo après un
+lot distant restaure bien un instantané périmé, et c'est la raison pour laquelle le banc
+n'annule pas ; la présence et la salle dérivée sont le 05. L'adaptateur vit dans son
+propre projet TypeScript (`tsconfig.sync.json`, avec le DOM et les types de node)
+parce que la session du noyau veut `window` et un `BroadcastChannel` : le projet du modèle
+reste sans DOM, comme l'impose 2026-09-09.
+
+**Pourquoi un banc de répliques réelles.** Les tests parlent au magasin comme le fait le
+shell (clic, touche), avec la vraie session et le vrai adaptateur, par un réseau factice
+qui retarde, double, désordonne et coupe. Tout l'aléa vient d'une graine, y compris les
+identifiants d'acteur et ceux que le modèle crée : un échec se rejoue. Les tests
+d'atomicité et de réparation ont été vérifiés en cassant le code (valeur de position
+éclatée ; réparation désactivée) : ils échouent.

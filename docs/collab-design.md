@@ -190,6 +190,13 @@ planning tient en quelques dizaines de Ko : la copie par lot distant est sans
 conséquence. Ce qu'il ne faut pas, c'est « faire marcher » en mutant et laisser le
 test d'immuabilité tomber.
 
+> **Résolu le 2026-12-14** (tranche `picasso-sync`, ticket 01) : l'adaptateur
+> (`picasso/src/sync/replica.ts`) donne à la session un *miroir* du planning sous sa
+> forme de fil (`wire.ts`), que lui seul possède ; un lot distant s'applique au miroir,
+> `fromWire` en construit un planning **neuf**, et le magasin le prend par
+> `applyRemote` — état courant, jamais entrée d'annulation. Aucun instantané déjà dans
+> le magasin n'est touché (un test le fige). Voir `DECISIONS.md`, 2026-12-14.
+
 **2. L'annulation.** Le magasin annule en *revenant à un instantané entier*. Avec des
 éditions distantes dans l'état courant, revenir à l'instantané d'avant **efface le
 travail des autres** — et le différ, qui compare ce nouvel état à l'ancien, en fait
@@ -240,6 +247,14 @@ assume, mais il faut décider *quelles invariantes le réparateur (`heal`) réta
 `end > start`, l'activité dans les heures de sa Piste, un `dayId`/`trackId` qui existe
 encore.
 
+> **Résolu le 2026-12-14** (ticket 01) : la position d'une activité ou d'une annotation
+> (Jour, Piste, début, fin) est **une seule valeur** sur le fil (`geo`) : déplacer et
+> redimensionner en même temps donne l'un des deux gestes entiers, jamais un mélange
+> (un test avec une horloge truquée le montre, et échoue si on éclate la valeur).
+> Les listes `responsibleIds` / `teamIds` restent des valeurs entières : deux
+> personnes qui cochent en même temps, au pire l'une des deux coches est perdue —
+> c'est la règle, elle est connue.
+
 **5. Les invariants du modèle ne sont plus garantis par les mutations pures.** Aujourd'hui
 chaque mutation du modèle les maintient (`validatePlanning` le vérifie à l'ouverture).
 Une opération distante arrive *sans* passer par elles : une activité ajoutée sur une
@@ -252,6 +267,13 @@ références croisées. À prévoir : passer `validatePlanning` après chaque lo
 qui crée quelque chose avec un identifiant aléatoire fait que deux répliques qui
 réparent en même temps créent *deux* objets, et le CRDT garde les deux fidèlement. Tout
 identifiant créé par une réparation se dérive du contenu (`docId` + ce qu'on répare).
+
+> **Résolu le 2026-12-14** (ticket 01) : `picasso/src/sync/repair.ts`, après chaque lot
+> distant. Une activité sur un Jour ou une Piste disparus disparaît, en silence ; une
+> Catégorie, un Responsable ou une Équipe disparus sont lâchés par ce qui les tenait,
+> comme le fait la suppression locale ; le seul identifiant que la réparation crée (une
+> Piste ou un Jour quand il n'en reste aucun) se dérive du `docId`. La réparation est
+> réécrite dans le miroir et part comme n'importe quelle modification.
 
 **6. `markSaved(doc, sent)` suppose que seul ce poste modifie `store.doc`.** Le correctif
 du 2026-12-01 cherche `sent` *par identité* sur la pile. Une édition distante remplace

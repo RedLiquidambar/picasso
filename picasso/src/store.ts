@@ -209,6 +209,20 @@ export interface EditorStore {
    *  present is kept as it is (the new edit is not on disk, nor lost). Left
    *  out, the planning is taken to be what was written. */
   markSaved(doc: PlanningDoc, sent?: PlanningDoc): void
+  /** A counter that only grows: it advances on every local mutation (an edit,
+   *  an undo, a redo, a restore, a save taking a new document) and on every
+   *  remote application. Two reads that return the same number saw the same
+   *  document — which is what a write in flight needs in order to know whether
+   *  what it sent is still what is on screen, where identity on the undo
+   *  stack stops being a way to know once other people edit too. */
+  readonly revision: number
+  /** Put `next` — the planning after a batch of someone else's changes, already
+   *  valid — in place as the current state. NOT an undo entry: the stacks are
+   *  untouched and no existing snapshot changes, because the document that
+   *  arrives is a new object built from a copy (sync notes, ticket 01). Ids
+   *  `next` no longer has stop being selected. Allowed in every mode and
+   *  mid-gesture: a remote change waits for no one. */
+  applyRemote(next: PlanningDoc): void
   /** Take `doc` — a recovered state or an older version — as the planning,
    *  as ONE undoable step on top of what is there, so that a restore made by
    *  mistake is a Ctrl+Z and not a loss. Unlike an edit it is allowed in show
@@ -613,6 +627,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** The length `past` had when the document was last written to disk.
    *  NEVER when that state can no longer be returned to. */
   let savedAt = 0
+  /** See `EditorStore.revision`. */
+  let revision = 0
   /** The gesture in flight, and what it would do. Store state rather than
    *  adapter state (spec, story 54), which is what leaves the DOM adapter
    *  with nothing in it worth testing. */
@@ -674,6 +690,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       savedAt = savedAt === NEVER ? NEVER : savedAt - 1
     }
     current = next
+    revision += 1
     selection = nextSelection
     announce()
   }
@@ -884,6 +901,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
 
   const store: EditorStore = {
     get doc() { return current },
+    get revision() { return revision },
     get mode() { return currentMode },
     get selection() { return selection },
     get dirty() { return past.length !== savedAt },
@@ -990,6 +1008,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
         return
       }
       current = next
+      revision += 1
       const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
       const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
       selection = {
@@ -1000,6 +1019,20 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       }
       // this is now what is on disk, so this is where clean is
       savedAt = past.length
+      announce()
+    },
+
+    applyRemote(next) {
+      current = next
+      revision += 1
+      const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
+      const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
+      selection = {
+        ids: selection.ids.filter((id) => alive.has(id)),
+        cursor: selection.cursor,
+        anchorId: kept(selection.anchorId),
+        headId: kept(selection.headId),
+      }
       announce()
     },
 
@@ -1735,6 +1768,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       if (only !== null && closing.text.trim() === '') {
         if (beforeCreate !== undefined) {
           current = beforeCreate.doc
+          revision += 1
           selection = beforeCreate.selection
           announce()
         } else {
@@ -1779,6 +1813,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const beforeCreate = closing.created ? past.pop() : undefined
       if (beforeCreate !== undefined) {
         current = beforeCreate.doc
+        revision += 1
         selection = beforeCreate.selection
       }
       announce()
@@ -1881,6 +1916,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const beforeCreate = closing.created ? past.pop() : undefined
       if (beforeCreate !== undefined) {
         current = beforeCreate.doc
+        revision += 1
         selection = beforeCreate.selection
       }
       announce()
@@ -1897,6 +1933,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       copyRun = null
       future.push({ doc: current, selection })
       current = underLiveIdentity(back.doc, current)
+      revision += 1
       selection = back.selection
       announce()
       return true
@@ -1909,6 +1946,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       copyRun = null
       past.push({ doc: current, selection })
       current = underLiveIdentity(forward.doc, current)
+      revision += 1
       selection = forward.selection
       announce()
       return true
