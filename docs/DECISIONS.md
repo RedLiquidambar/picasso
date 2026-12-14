@@ -3748,3 +3748,57 @@ exige son secret.
   comparer deux étés.
 - **Un instantané dont `q` dépasse le dernier numéro émis est ignoré** : sinon un client (ou un bogue) qui
   l'envoie cache à tout nouvel arrivant les opérations suivantes, et la salle est cassée pour la journée.
+
+## 2026-12-15 — Synchronisation, ticket 03 : enregistrer sous des éditions distantes
+
+*Décisions 440–449. Spec et ticket : `.scratch/picasso-sync/`. Points 6, 10 et 12 de
+`collab-design.md`.*
+
+**Décision 440 — « non enregistré » est une différence de contenu, plus une position dans
+la pile.** Le magasin garde `saved`, le planning que le fichier tient (celui ouvert, puis
+celui que le dernier enregistrement a envoyé). `dirty` compare `store.doc` à `saved` sur
+le contenu : `modified` est mis de côté (un enregistrement l'estampille), l'ordre des clés
+aussi, et un `collab` hérité n'est pas du contenu — il est celui de la session. Le `docId`
+compte : une nouvelle identité (« c'est un nouveau planning ») rend le fichier non enregistré, puisque l'enregistrement suivant le remplace. Le résultat est calculé une fois par couple de documents. Une édition distante
+rend donc le fichier non enregistré en Lecture comme en Édition, et `beforeunload` suit
+sans y toucher.
+
+**Décision 441 — `markSaved(doc, sent, sentRevision?)`.** Le compteur de révision du 427
+est le chemin court : si rien n'a bougé depuis le début de l'écriture, le planning est pris
+pour ce qui a été écrit. Sinon (une édition, un undo, un redo, un lot distant) le fichier
+tient `sent`, l'écran reste ce qu'il est, et il est propre exactement quand il dit encore
+la même chose que `sent`. Le paramètre est facultatif : sans lui, la comparaison de contenu
+décide seule, et `markSaved(sent, sent)` de la mise à jour reste valable tel quel.
+
+**Décision 442 — `savedAt`, `NEVER` et la sauvegarde/restauration de `savedAt` par les
+menus disparaissent.** Tous les tests de saleté existants passent sans changement : revenir
+par undo à l'état enregistré est propre parce que le contenu égale celui du fichier, un état
+annulé puis écrasé reste sale parce que son contenu n'est plus nulle part. Conséquence
+assumée : une édition qui ne change rien au contenu ne rend plus sale.
+
+**Décision 443 — la garde « fichier modifié sur le disque » : le contenu égal à l'écran est
+la nouvelle baseline.** Une règle de l'application, pas du noyau (`kernel/` n'est pas touché ;
+`FileChangedOnDiskError` et ses trois choix non plus). Quand le noyau refuse une écriture,
+`main.ts` lit la version du disque et la passe à `diskEqualsScreen` (`src/disk-same.ts`,
+pur) : si elle se lit comme l'écran (`modified` ignoré, identité comprise) elle est adoptée
+(`accept()`, `markSaved`, historique) sans fenêtre ni écriture ; illisible, invalide ou
+différente, la fenêtre habituelle. **La règle du point 10 (sur-ensemble de `collab.sync`)
+est remplacée** : il n'y a plus d'état de synchronisation dans un fichier.
+
+**Décision 444 — un fichier enregistré ne porte rien de la synchronisation.** Le miroir de
+l'adaptateur n'est jamais écrit ; `store.doc` n'a ni clé, ni salle, ni état du moteur
+(testé sur des répliques d'une salle). Un `collab` hérité déjà dans un fichier traverse les
+lots distants intact (testé) et ne compte pas pour « non enregistré ».
+
+**Décision 445 — `setDirty` de l'hôte reste un point d'ancrage vide**, avec la raison écrite :
+la saleté se déduit du contenu, pas d'un drapeau que la session lèverait — un lot distant qui
+laisse le planning tel qu'il était n'a rien à enregistrer.
+
+**Écarts et limites.** (1) `undo` après un lot distant restaure encore un instantané
+périmé (ticket 04) : l'écran peut alors redevenir égal au fichier, et il est dit propre,
+ce qui est vrai de ce qu'il montre. (2) Le noyau n'a pas bougé ; `tests/disk-same.test.ts` et
+`tests/sync-saving.test.ts` sont les seuls ajouts d'essais (le second dans le projet
+`tsconfig.sync.json`, donc exclu de `tsconfig.json`). (3) `FileChangedOnDiskError` levée par
+une mise à jour sur place (`checkFileOnDisk` de `update.ts`) n'applique pas la règle :
+seule la voie d'enregistrement le fait. (4) Le passage navigateur de la boîte « fichier
+modifié » et de l'adoption reste à faire à la main.

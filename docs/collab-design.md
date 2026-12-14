@@ -285,6 +285,14 @@ dirty »). Il faudra une révision de ce genre, que l'édition distante incréme
 `isCurrent()` en lieu et place de la recherche sur la pile. Une édition distante *marque
 sale* même quand le document l'est déjà.
 
+> **Résolu le 2026-12-15** (tranche `picasso-sync`, ticket 03) : la recherche sur la pile
+> est partie. Le magasin garde le planning que le fichier tient (`saved`) et « non
+> enregistré » est une différence de **contenu** avec lui (`modified` mis de côté), donc
+> une édition distante marque sale dans tous les modes, et un enregistrement fait pendant
+> qu'elle arrive est propre si et seulement si l'écran dit encore ce qui a été envoyé.
+> `markSaved(doc, sent, sentRevision)` : `store.revision` sert de chemin court. Voir
+> `DECISIONS.md`, 2026-12-15, ticket 03.
+
 **7. Les dates dérivées et « ajouter un Jour au début » (`startDate`).** Ajouter un Jour
 en tête recule `startDate` pour que chaque Jour garde sa date (2026-11-04) : deux
 registres (`startDate` et l'insertion du Jour) qui doivent bouger *ensemble*. Concurremment
@@ -330,6 +338,14 @@ Une fusion automatique à la lecture (« charger la version du disque » = `merg
 au lieu de remplacer) serait ici bien meilleure que le remplacement. Jusque-là, la fenêtre
 reste correcte et sûre.
 
+> **Résolu le 2026-12-15** (ticket 03) — **la règle de ce point est REMPLACÉE.** Il n'y a
+> plus de `collab.sync` dans un fichier (le fichier ne porte rien de la synchronisation), donc
+> « sur-ensemble du nôtre » n'a plus de sens. La règle est : un fichier changé sur le
+> disque dont le **contenu égale l'écran** (`modified` ignoré, `docId` compris) devient
+> la nouvelle baseline sans fenêtre ; tout autre changement garde la fenêtre et ses trois
+> choix, inchangés. Dans la couche application (`picasso/src/disk-same.ts`, appelée par
+> `main.ts` avant la fenêtre) : le noyau n'a pas bougé.
+
 **11. L'identité d'un document n'est jamais celle d'un instantané.** Fait le 2026-12-02 :
 une restauration de l'historique, un Ctrl+Z, « charger la version du disque » reprennent
 le contenu, **jamais `docId` ni `collab`** du planning ouvert (`withLiveIdentity` dans
@@ -346,6 +362,12 @@ les clés écrivent `doc.collab` : ce n'est pas annulable, mais cela **doit allu
 « non enregistré »** (chez Bento, dash l'avait oublié : fermer la fenêtre perdait la
 révocation, sans avertissement — #597). « Renouveler les clés » est une révocation : elle
 ne vaut que quand le fichier contient les nouvelles clés.
+
+> **Résolu le 2026-12-15** (ticket 03) : sans objet pour Picasso. Il n'y a ni verbe de
+> partage ni clé à écrire — la salle et sa clé se dérivent du `docId` — et un fichier
+> enregistré depuis une réplique ne porte ni clé ni état du moteur (un test le fige) ; un
+> `collab` hérité déjà dans un fichier est laissé tel quel, et ne compte pas dans « non
+> enregistré » (session, pas contenu).
 
 **13. Une copie en lecture seule ne s'édite pas, quelle que soit la façon dont elle est
 arrivée.** Chez Bento, le verrou est **dérivé**, recalculé à chaque changement (`locked` =
