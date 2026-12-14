@@ -644,6 +644,20 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  plain click, and a plain click on a member collapses to it (notes 94). */
   let pressedInside: string | null = null
 
+  /** The selection as it stands, minus whatever `next` no longer holds: a
+   *  document taken from outside (a save, a restore, someone else's batch)
+   *  must not leave a ring on an activity that is gone. */
+  const reselected = (next: PlanningDoc): Selection => {
+    const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
+    const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
+    return {
+      ids: selection.ids.filter((id) => alive.has(id)),
+      cursor: selection.cursor,
+      anchorId: kept(selection.anchorId),
+      headId: kept(selection.headId),
+    }
+  }
+
   const announce = (): void => { for (const listener of [...listeners]) listener() }
 
   /** The board as it stands, which is the authority on which columns exist
@@ -1009,14 +1023,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       }
       current = next
       revision += 1
-      const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
-      const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
-      selection = {
-        ids: selection.ids.filter((id) => alive.has(id)),
-        cursor: selection.cursor,
-        anchorId: kept(selection.anchorId),
-        headId: kept(selection.headId),
-      }
+      selection = reselected(next)
       // this is now what is on disk, so this is where clean is
       savedAt = past.length
       announce()
@@ -1025,27 +1032,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     applyRemote(next) {
       current = next
       revision += 1
-      const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
-      const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
-      selection = {
-        ids: selection.ids.filter((id) => alive.has(id)),
-        cursor: selection.cursor,
-        anchorId: kept(selection.anchorId),
-        headId: kept(selection.headId),
-      }
+      selection = reselected(next)
       announce()
     },
 
     restoreDoc(next) {
       if (gesture !== null || session !== null || cell !== null) return
-      const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
-      const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
-      commit(next, {
-        ids: selection.ids.filter((id) => alive.has(id)),
-        cursor: selection.cursor,
-        anchorId: kept(selection.anchorId),
-        headId: kept(selection.headId),
-      })
+      commit(next, reselected(next))
     },
 
     clickBoard(hit) {

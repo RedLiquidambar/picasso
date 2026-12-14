@@ -5,7 +5,8 @@
 // the planning's own object under a composite id (`activity:<id>`), with a
 // `k` naming its kind. Nothing here touches the engine or the store: it is two
 // pure functions, `toWire` and `fromWire`, and what is true of them is that
-// `fromWire(toWire(p), p)` is `p`.
+// `fromWire(toWire(p), p)` is `p` (what does not travel is read back from the
+// base planning given to `fromWire`).
 //
 // What travels as ONE value matters more than what travels at all. An
 // Activity's or Annotation's place (Day, Track, start, end) is a single `geo`
@@ -23,7 +24,7 @@
 import type { PlanningDoc } from '../model/types.ts'
 
 /** The seven lists of objects with identifiers that travel as nodes. */
-export const KINDS = ['day', 'track', 'activity', 'annotation', 'category', 'responsible', 'team'] as const
+const KINDS = ['day', 'track', 'activity', 'annotation', 'category', 'responsible', 'team'] as const
 export type Kind = (typeof KINDS)[number]
 
 const LISTS = {

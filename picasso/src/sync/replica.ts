@@ -60,8 +60,8 @@ export function attachSync(store: EditorStore): PlanningSync {
   let mirror = withCredentials(toWire(store.doc))
   /** The planning the mirror was last built from or given to, to know a store
    *  announcement that changed nothing about the planning (a selection). */
-  let seen = store.doc
-  let remote = false
+  let lastDoc = store.doc
+  let applyingRemote = false
   const listeners = new Map<string, Set<() => void>>()
   let pendingRepair: Promise<void> = Promise.resolve()
 
@@ -82,7 +82,7 @@ export function attachSync(store: EditorStore): PlanningSync {
 
   const host: SyncHost = {
     store: hostStore,
-    heal() { return false }, // repairs are ours, below: see onRemote
+    heal() { return false }, // repairs are ours: see the 'remote' handler below
     clampView() { return false },
     presence() { return { at: '', sel: [...store.selection.ids] } },
     changeEvents: ['remote'],
@@ -94,8 +94,8 @@ export function attachSync(store: EditorStore): PlanningSync {
 
   // a local change: copy the planning into the mirror, tell the session
   store.subscribe(() => {
-    if (remote || store.doc === seen) return
-    seen = store.doc
+    if (applyingRemote || store.doc === lastDoc) return
+    lastDoc = store.doc
     mirror = withCredentials(toWire(store.doc, orderOf))
     hostStore.emit('doc')
   })
@@ -110,19 +110,18 @@ export function attachSync(store: EditorStore): PlanningSync {
       // once that has returned
       pendingRepair = pendingRepair.then(() => session.flush())
     }
-    remote = true
-    try { store.applyRemote(repaired) } finally { remote = false }
-    seen = store.doc
+    applyingRemote = true
+    try { store.applyRemote(repaired) } finally { applyingRemote = false }
+    lastDoc = store.doc
   })
 
-  let session!: SyncSession
-  session = new SyncSession(host)
+  const session = new SyncSession(host)
 
   return {
     session,
     connect: (make) => session.addTransport(make),
     disconnect: (transport) => session.removeTransport(transport),
     flush: () => session.flush(),
-    settled: async () => { await pendingRepair },
+    settled: () => pendingRepair,
   }
 }

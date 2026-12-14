@@ -125,6 +125,36 @@ test('an activity added on a Track another replica deletes disappears, silently'
   }
 })
 
+test('an activity added on a Day another replica deletes disappears, silently', async () => {
+  const { doc, id, days } = sample()
+  const room = createRoom(3, doc, 31, { maxDelay: 3 })
+  const [a, b, c] = room.replicas
+  select(a.store, id.marche) // on the last Day
+  assert.equal(a.store.createAfterSelection(), true)
+  a.store.commitEditor()
+  assert.equal(b.store.removeDay('end'), true)
+  await room.converge()
+  for (const r of [a, b, c]) {
+    assert.equal(r.store.doc.days.some((d) => d.id === days.day2), false)
+    assert.equal(r.store.doc.activities.some((x) => x.dayId === days.day2), false)
+    assert.equal(content(r.store.doc), content(a.store.doc))
+    assert.deepEqual(r.invalid, [])
+  }
+})
+
+test('a deletion beats a concurrent move of the same activity', async () => {
+  const { doc, id } = sample()
+  const room = createRoom(2, doc, 32, { maxDelay: 3 })
+  const [a, b] = room.replicas
+  select(a.store, id.montage)
+  a.store.deleteSelection()
+  select(b.store, id.montage)
+  b.store.moveSelection('down')
+  await room.converge()
+  for (const r of room.replicas) assert.equal(act(r.store.doc, id.montage), undefined)
+  assert.equal(content(a.store.doc), content(b.store.doc))
+})
+
 test('the same repair on two replicas makes one thing, not two', async () => {
   const { doc, tracks } = sample()
   // two leaders each delete a different Track of a two-Track camp: each is valid
@@ -176,7 +206,16 @@ test('the revision advances on every local mutation and every remote application
   assert.ok(b.store.revision > b0, 'a remote application advances it')
   const r2 = a.store.revision
   a.store.undo()
-  assert.ok(a.store.revision > r2)
+  const r3 = a.store.revision
+  assert.ok(r3 > r2, 'undo')
+  a.store.redo()
+  const r4 = a.store.revision
+  assert.ok(r4 > r3, 'redo')
+  a.store.markSaved({ ...a.store.doc, title: 'Camp enregistré' })
+  const r5 = a.store.revision
+  assert.ok(r5 > r4, 'a save that takes a new document')
+  a.store.restoreDoc({ ...a.store.doc, title: 'Camp restauré' })
+  assert.ok(a.store.revision > r5, 'a restore')
 })
 
 /** One random step of editing, as a leader's hands would take it. */

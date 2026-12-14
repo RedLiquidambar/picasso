@@ -26,7 +26,7 @@
 
 import type { Activity, Annotation, Day, PlanningDoc, Responsible } from '../model/types.ts'
 
-/** A short, stable hex digest of a string (FNV-1a, 32 bits ×2 with two seeds):
+/** A short, stable hex digest of a string (two FNV-1a-style passes with different primes):
  *  an identifier's uniqueness only has to hold within one planning. */
 function digest(text: string): string {
   let a = 0x811c9dc5
