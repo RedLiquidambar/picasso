@@ -3695,3 +3695,56 @@ qui retarde, double, désordonne et coupe. Tout l'aléa vient d'une graine, y co
 identifiants d'acteur et ceux que le modèle crée : un échec se rejoue. Les tests
 d'atomicité et de réparation ont été vérifiés en cassant le code (valeur de position
 éclatée ; réparation désactivée) : ils échouent.
+
+## 2026-12-14 — Le relais de Picasso : éphémère, 24 heures, cinq compteurs
+
+*Ticket 06 de la tranche de synchronisation (`.scratch/picasso-sync/`). Les numéros de décision se
+donneront quand le `notes.md` de la tranche sera écrit.*
+
+**Décision :** `server/sync-worker/` devient le relais de Picasso, construit et essayé en local
+(`wrangler dev`), **pas déployé** (ticket 10).
+
+- **Éphémère.** Le journal chiffré et le dernier instantané chiffré d'une salle disparaissent **24 heures
+  après la dernière connexion** (Bento : 30 jours d'inactivité). Chaque connexion repousse l'échéance de 24
+  heures pleines ; une salle où quelqu'un est connecté n'expire pas (l'alarme se reprogramme) ; l'échéance
+  repart quand la dernière personne s'en va. Les messages ne repoussent plus rien.
+- **Plafond d'octets** par salle : 8 Mio de journal (Bento : 96). Un instantané remplace les opérations qu'il
+  couvre, rend leurs octets et est admis même dans une salle pleine. **Ajout :** un instantané dont `q`
+  dépasse le dernier numéro émis est ignoré — il aurait caché à tout nouvel arrivant les opérations
+  suivantes.
+- **Salles non signées** : tout nom qui ne commence pas par `w`. Le chemin signé est inchangé. **Le contrat
+  pour le ticket 05 :** les salles dérivées du fichier portent le préfixe `d`, sinon un hash commençant par
+  `w` serait pris pour une salle signée.
+- **Cinq compteurs par jour (UTC)**, dans un second objet durable `Stats` : salles ouvertes (une salle compte
+  une fois par jour où elle sert), pic de personnes simultanées dans une salle, salles par taille (1, 2, 3, 4,
+  5+), trames, octets. Rien d'autre n'entre : `Stats.record` copie ces champs et ignore le reste ; aucun
+  identifiant de fichier, aucune adresse, aucun pseudonyme, et un test le vérifie. Lecture par
+  `GET /stats` avec un secret `STATS_TOKEN`, route fermée sans lui. Journalisation coupée dans
+  `wrangler.toml`. Historique borné à 400 jours.
+- **Retraits :** les routes et le stockage de blobs (R2) de Bento — Picasso n'a pas d'assets, `/b/…` répond
+  501 — et le domaine `sync.bento.page`. Le Worker s'appelle `picasso-sync`.
+- **Le second siège de test** est `server/sync-worker/src/relay.test.ts` : `Room` et `Stats` sur un
+  stockage en mémoire, une horloge et des sockets factices (`new Room(state, env, { now, byteCap, stats })`,
+  `room.join(url, socket)`). `npm test` et `npm run typecheck` l'atteignent.
+
+**Pourquoi :** le fichier est la capacité, le relais n'est qu'un facteur : il n'a aucune raison de garder
+quoi que ce soit plus d'un jour après le départ des gens, et des statistiques d'usage (la collaboration
+sert-elle ?) ne demandent que des nombres. Un compteur qui ne peut pas contenir d'identifiant par
+construction vaut mieux qu'une promesse de ne pas en mettre.
+
+**Écarts / risques assumés :** Cloudflare voit les adresses à sa frontière — limite de la plateforme,
+dite dans `security.md`. Un fichier rouvert plus de 24 heures après le départ de tout le monde ne retrouve
+pas de journal (voir les points de la spec sur le rattrapage). « Salles ouvertes » compte des salles-jours,
+pas des salles distinctes : le relais ne garde volontairement rien qui permette de dédupliquer au-delà du
+jour. **Non vérifié ici :** le déploiement ; l'expiration réelle (24 h) n'a été vue que sur horloge factice.
+`wrangler dev` a été essayé : deux clients échangent des trames, un client tardif reçoit le journal, `/stats`
+exige son secret.
+
+**Ajouts que le ticket 06 ne demandait pas** (dits ici pour qu'on puisse les contester) :
+- **`GET /stats`**, protégée par le secret `STATS_TOKEN` (fermée — 404 — sans lui) : des compteurs que personne ne
+  peut lire ne servent à rien, et il fallait un chemin de lecture qui ne passe par aucune salle.
+- **Conservation des compteurs : 400 jours** (`STATS_KEEP_DAYS`), élagage à chaque écriture : un historique
+  borné par construction plutôt que par une discipline ; la valeur est arbitraire, un peu plus d'un an pour
+  comparer deux étés.
+- **Un instantané dont `q` dépasse le dernier numéro émis est ignoré** : sinon un client (ou un bogue) qui
+  l'envoie cache à tout nouvel arrivant les opérations suivantes, et la salle est cassée pour la journée.

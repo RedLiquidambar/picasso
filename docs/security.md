@@ -2,10 +2,10 @@
 
 *Comment la collaboration en direct est chiffrée, ce que le relais peut et
 ne peut pas voir, comment les clés naissent et meurent. Le mécanisme décrit
-ici est celui de Bento, repris tel quel dans `kernel/` et
-`server/sync-worker/` — rien n'a été modifié, donc tout ce qui suit est
-déjà vrai du code présent dans ce dépôt, même si `picasso/` (l'application
-qui l'utilisera) n'existe pas encore.*
+ici est celui de Bento, repris dans `kernel/` et `server/sync-worker/` ;
+le relais est devenu celui de Picasso (éphémère, avec des compteurs — voir
+« Un relais éphémère »), le reste est inchangé. L'application ne s'y branche
+pas encore : la tranche de synchronisation (`.scratch/picasso-sync/`) le fait.*
 
 ## Le modèle en une phrase
 
@@ -17,10 +17,11 @@ touche jamais le réseau.
 
 ## Ce que le relais voit — et ne voit pas
 
-Quand le partage est actif, les trames passent par un relais (un objet
-durable Cloudflare par salle). Il est **aveugle par construction** : le
-navigateur chiffre chaque trame en AES-GCM avant qu'elle ne parte, avec
-une clé que le relais ne reçoit jamais.
+Les trames passent par un relais (un objet durable Cloudflare par
+salle) : **celui de Picasso**, dans `server/sync-worker/`, qui n'est plus
+celui de Bento. Il est **aveugle par construction** : le navigateur chiffre
+chaque trame en AES-GCM avant qu'elle ne parte, avec une clé que le
+relais ne reçoit jamais. Il est aussi **éphémère** (voir plus bas).
 
 **Le relais VOIT :**
 
@@ -30,7 +31,10 @@ une clé que le relais ne reçoit jamais.
 - des métadonnées réseau inévitables : horodatage, taille et nombre des
   trames, IP ;
 - pour une salle à écriture signée, la clé publique d'écriture — publique
-  par définition, déjà présente dans chaque copie du fichier.
+  par définition, déjà présente dans chaque copie du fichier ;
+- le nom de la salle (pour une salle dérivée du fichier : un hash, dont le
+  `docId` ne se déduit pas) — mais **jamais** la clé de chiffrement, qui est un
+  autre hash du même `docId`.
 
 **Le relais NE VOIT PAS :**
 
@@ -88,6 +92,36 @@ nom de la salle s'engage sur la clé publique d'écriture, donc le relais
 vérifie sans faire confiance au client qui la présente — pas de
 « premier arrivé, premier servi » exploitable.
 
+## Un relais éphémère, et ses compteurs
+
+**Ce que le relais garde.** Le journal chiffré d'une salle et son dernier
+instantané chiffré, et rien d'autre. **Tout disparaît 24 heures après la
+dernière connexion** : chaque connexion repousse l'échéance de 24 heures
+pleines, une salle où quelqu'un est connecté n'expire jamais, et l'échéance
+repart à la sortie de la dernière personne. Un plafond d'octets par salle
+(8 Mio de journal) borne le coût d'une salle : un instantané remplace les
+opérations qu'il couvre et libère leurs octets, donc il est admis même dans
+une salle pleine ; un instantané qui prétend couvrir des opérations qui
+n'existent pas encore est ignoré. Le fichier reste l'artefact durable : une
+expiration coûte du confort, jamais des données.
+
+**Ce que le relais compte.** Cinq compteurs agrégés par jour (UTC), dans un
+second objet durable : les salles ouvertes (une salle compte une fois par jour
+où elle sert), le plus grand nombre de personnes à la fois dans une salle, le
+nombre de salles par taille (1, 2, 3, 4, 5 et plus — de quoi voir si la
+collaboration est utilisée), et le volume (trames et octets relayés). **Ils ne
+contiennent ni identifiant de fichier, ni nom de salle, ni jeton, ni adresse, ni
+pseudonyme** : l'objet de comptage ne copie que ces cinq nombres, et un test
+vérifie qu'aucune chaîne propre à une salle ou à un client n'y entre. Ils ne se
+lisent que par `GET /stats` avec un secret `STATS_TOKEN` que seul le
+propriétaire connaît ; sans ce secret la route n'existe pas. La
+journalisation est coupée dans `wrangler.toml`.
+
+**Ce que Cloudflare voit quand même.** Le relais ne garde pas d'adresses,
+mais la plateforme qui l'héberge les voit à sa frontière (adresses IP,
+horodatage, taille des échanges). C'est une limite de la plateforme, pas du
+relais, et on ne peut pas la lever d'ici.
+
 ## Mode hors ligne — rien ne quitte cette machine
 
 Un interrupteur côté visionneuse bloque toute sollicitation réseau :
@@ -107,12 +141,14 @@ silencieux.
 - **La synchro entre onglets d'un même appareil est coopérative**, pas
   imposée par le relais — même domaine de confiance.
 - **Le relais voit des métadonnées** : horodatage, taille, nombre de
-  trames, IP. Le chiffrement de bout en bout cache le *quoi*, pas le *que
+  trames (il ne garde que des compteurs agrégés, mais l'IP reste visible de
+  Cloudflare à sa frontière). Le chiffrement de bout en bout cache le *quoi*, pas le *que
   vous collaborez* ni approximativement *combien*.
 
 ## Lire le code
 
-- `server/sync-worker/src/worker.js` — le relais complet (~300 lignes).
+- `server/sync-worker/src/worker.js` — le relais complet, et
+  `server/sync-worker/src/relay.test.ts` — ce qu'il garantit, testé sans réseau.
 - `kernel/src/sync/online.ts` — chiffrement côté client, création des
   clés, signature des trames.
 - [`collab-design.md`](collab-design.md) — le design complet.
