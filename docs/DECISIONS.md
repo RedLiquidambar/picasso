@@ -4155,3 +4155,128 @@ filtrage de la sélection (476) et la rebase de la pile mémorisée d'un menu ou
 et dit `undoLeftMessage(n)` ; la barre et la touche (`runKey`) y passent (le menu contextuel
 n'a pas d'annuler). Rien n'en est visible tant que l'application n'est pas reliée à la salle
 (ticket 07).
+
+## 2026-12-16 — Synchronisation, ticket 07 : une seule question, et ce que chaque réponse fait
+
+*L'application est enfin branchée : `main.ts` attache la réplique, rejoint la salle du fichier
+(en Lecture comme en Édition) et pose la question. Le texte de la salle des dernières 24 heures
+est un **crochet** pour le ticket 09, pas une fonction.*
+
+**Décision 480 — un seul dialogue, bloquant, à deux réponses ; celui qui est déjà synchronisé n'est
+jamais interrogé.** « Un autre utilisateur a ouvert le même fichier : voulez-vous synchroniser vos
+modifications ensemble ? » — *Oui, synchroniser* (avec le pseudonyme, pré-rempli) ou *Non, faire de
+ce document une copie*. Pas d'Échap, pas de croix : la question reste posée tant qu'on n'a pas
+répondu, ou que l'autre n'est pas parti (le dialogue se ferme alors tout seul). Le groupe synchronisé
+est l'ensemble de ceux qui ont dit oui : une personne déjà dedans n'est interrogée sur personne, c'est
+l'arrivant qui choisit — un troisième qui refuse ne touche donc pas les deux autres (test).
+*Écart avec l'énoncé :* le ticket dit « chacun des deux voit le dialogue » ; c'est vrai tant que
+personne n'a accepté, et seulement alors.
+
+**Décision 481 — la présence porte un cachet, pas le document.** Le noyau n'a qu'une chaîne libre
+dans la présence (`slide`, « où est la personne », sans objet pour un planning) : l'application y
+met un JSON `{h, o, a?, w?}` — empreinte du contenu **partagé** (ce que synchroniser échangerait :
+`toWire`, donc sans `modified` et sans l'écran propre de chacun), moment d'ouverture, moment du
+oui, « j'attends l'état de la salle ». Comparer des empreintes plutôt que des documents garde la
+promesse de la porte : rien de ce que contient le fichier ne sort avant l'accord. L'empreinte est deux
+FNV-1a de 32 bits et la longueur : une collision ferait taire une offre, jamais corrompre un
+planning. Le pseudonyme est le `name` de la présence — la clé `picasso-author` que le noyau lit déjà.
+
+**Décision 482 — le verdict « pareil / différent » est pris une fois par arrivée.** À la première
+présence entendue d'un pair : contenus égaux → on ne demande rien, **et on ne demandera plus rien
+pour cette arrivée**, même si l'un édite ensuite ; le départ du pair efface le verdict, son retour
+est une nouvelle arrivée. *Conséquence acceptée :* deux personnes qui ouvrent le même fichier
+identique ne sont pas synchronisées (le ticket : « rien n'est demandé ni fait ») — elles le seront
+si l'une rouvre le fichier après avoir divergé. La décision pure est `src/sync/offer.ts`
+(`decideOffer`), testée seule et à travers la salle de répliques pour **chaque combinaison**
+présence × contenu × réponse de l'autre × ma réponse.
+
+**Décision 483 — dire oui reprend l'état de la salle en repartant de lui.** Si quelqu'un de
+synchronisé est là, mon `join()` pose `w` (j'attends) et ouvre la porte ; il me tend un *instantané*
+(`snap`, le cadre que le noyau connaît : document + état du moteur) ; je le prends comme mon
+planning (`fromWire` sur le miroir, `applyRemote` : pas une entrée d'annulation) et **je redémarre
+le moteur sur cet état** — un fork de lui, sans journal à moi. Tant que j'attends, seule la présence
+circule, dans les deux sens : ce que j'ai fait avant le oui ne part pas en réponse à un `need`
+(défaut trouvé par un test), et ce que la salle dit n'est lu qu'après l'état. Si celui que j'attendais
+part avant de répondre, je cesse d'attendre et mon fichier reste le mien. Ma version part dans
+l'historique (`history.keep`, une entrée à elle, qu'aucune tête ne réécrit), avec le message
+« Votre version est dans l'historique » — **sauf contenu égal**, où rien n'est remplacé ni dit.
+Quand personne n'est synchronisé, mon oui garde mon fichier : le suivant qui dit oui le reprendra.
+*Deux méthodes de la session sont rendues publiques, dans un petit commit noyau à part
+(additif, rien d'autre ne change) :* `send` (tendre l'état à qui l'a demandé, dire au revoir) et
+`attach` (repartir du miroir). `replica.ts` les appelle sans conversion ; les tests d'adoption et
+de refus échouent le jour où l'une disparaît. Les `snap`
+reçus par quelqu'un qui n'attend pas sont jetés : fusionner deux documents n'est pas ce que fait
+cette application (décision 385).
+
+**Décision 484 — deux « oui » au même instant : le plus tardif reprend le plus ancien.** Chacun
+sans personne à qui reprendre, deux fichiers différents resteraient deux fichiers. Le cachet porte
+l'heure du oui ; celui qui apprend qu'un oui plus ancien (puis, à égalité, un acteur plus petit) tient un
+contenu différent attend à son tour et reprend. Seul celui qui a dit oui *dans cette session* sans
+rien reprendre est concerné : une réplique qui a repris, ou qui est arrivée déjà acceptée (les bancs
+d'essai), n'est jamais déplacée.
+
+**Décision 485 — dire non fabrique une copie qui quitte la salle.** Dans l'ordre : au revoir à la
+salle telle qu'elle est (le noyau déplace son canal de même machine **au moment** où le `docId`
+change — un au revoir envoyé après irait dans une salle vide), transports du relais retirés, puis
+la nouvelle identité (`copyPlanningFrom` : un nouveau `docId`, sans `collab`, titre suffixé « (copie) »,
+**un pas annulable, non enregistré**), puis la chronologie de l'ancienne identité **copiée**
+(`history.inherit` — jamais déplacée : deux onglets de la machine peuvent partager l'ancienne ; la
+copie elle-même est son entrée la plus récente), puis la salle de la nouvelle identité, où la copie
+est seule. Le mode n'est pas touché (Lecture reste Lecture). **La copie est ARMÉE, et non
+« remplace-le-fichier »** (corrigé à la revue) : contrairement à « C'est un nouveau planning »
+(2026-12-13, risque accepté, avertissement « saving replaces it »), un refus ne doit **jamais**
+écraser en silence le fichier d'origine — c'est celui que les autres tiennent encore. Le
+prochain enregistrement demande donc où ranger la copie, comme « Éditer une copie… », et la
+barre dit « Copie — non enregistrée ». Son identité étant déjà la sienne (il fallait quitter la
+salle tout de suite), cet enregistrement l'écrit telle quelle au lieu d'en frapper une seconde
+(`docId !== onDisk.docId`), et n'efface pas d'historique. *Écart voulu avec
+`becomeNewPlanning` :* la copie par refus **copie** la chronologie de l'ancienne identité (le
+ticket et la spec l'exigent : on continue un travail dont on garde la trace), alors que
+`becomeNewPlanning` ouvre une chronologie vide (notes 407 : un planning *nouveau*). Les deux
+partagent un seul corps (`takeNewIdentity` dans `main.ts` : `copyPlanningFrom`, `restoreDoc`,
+`docId`, `armed`, réouverture de l'historique).
+
+**Décision 486 — le pseudonyme est à l'ordinateur, jamais au fichier.** Clé `picasso-author` (celle
+que la présence du noyau lit : ce qu'un collègue voit est ce que cet ordinateur retient), pré-remplie
+au dialogue, enregistrée au oui, refusée si vide (le champ tremble). Un test vérifie qu'il n'est dans
+aucun octet du document. « Guest » (le défaut du noyau) vaut « pas de nom ».
+
+**Décision 487 — le dialogue attend les mains.** `store.busy` (nouveau, lecture seule) : un geste, une
+fiche, une note ou une cellule ouverts, **ou une visite de menu** (`beginMenu` / `endMenu`, qui
+enveloppent aussi le dialogue des Pistes et les dialogues de listes), dans **tous** les modes
+(`canEdit` en dérive : il y ajoute « mode Édition » et laisse la visite de menu, qui *est* de
+l'édition ; `endMenu` annonce désormais, pour qu'une offre retenue soit redemandée). Côté
+`main.ts`, l'offre regarde aussi, avant de paraître, un `<dialog>` modal ouvert et un champ de
+saisie qui a le focus (titre, bloc Notes, cellule, champ de fiche), et se redemande à la
+fermeture d'un dialogue et à la sortie d'un champ. L'offre est calculée sans cesse mais n'est
+*montrée* que lorsque les mains sont libres ; retenue, si l'autre part entre-temps elle n'est
+jamais montrée (test). Lecture comme Édition. *Reste pour la passe navigateur :* un Notes
+en cours de frappe, le titre en cours de frappe, le dialogue des Pistes, un dialogue de liste et
+le panneau Historique ouverts à l'arrivée de l'autre.
+
+**Décision 488 — le crochet du ticket 09.** `decideOffer` accepte `journalDiffers` (seul, sans
+personne dans la salle : le second texte, « un picasso de même identité a été modifié par d'autres ces
+24 dernières heures… ») ; `OfferingDeps.journalDiffers` n'est branché par personne. Le texte est dans
+le catalogue. Aucun rejeu de journal n'est écrit ici. Un cas que la 09 devra trancher : l'offre
+« journal » n'a pas de pair à qui reprendre l'état, donc ce que *Oui* fait alors lui appartient.
+
+**Décision 489 — ce que ce ticket ajoute sans qu'il l'ait demandé.** (1) `main.ts` branche
+`attachSync`, `joinRoom` et la **marque de la première rangée** (⚠, `bar.setSyncMark`) : relais
+injoignable (`.invalid` jusqu'au ticket 10), ou format qui ne correspond pas. (2) Le banc d'essai
+accepte `plannings` : les fichiers *au moment de l'ouverture* peuvent différer — sans cela l'arrivée
+n'a jamais deux contenus. (3) Le français des textes et des messages. (4) Des fichiers pures exclus
+du projet sans DOM (`tsconfig.json`) et inclus dans le projet sync. *Non vérifié sans navigateur :* le
+dialogue lui-même, le canal de même machine entre deux vrais onglets, le message à l'écran, la marque.
+
+*Limite connue, à soumettre à Julien (la lettre de la spec, histoires 18 et 22, la veut ainsi) :
+deux ouvertures de contenu identique ne demandent rien, donc **ne se synchronisent pas** ; et si
+ensuite chacune édite de son côté, personne n'est plus jamais interrogé pour cette arrivée (le
+verdict « pareil » est gardé jusqu'au départ de l'autre). Piste : redemander quand l'estampille de
+contenu du pair change après un verdict « pareil » — l'offre revient alors, une fois, à la première
+divergence ; elle coûte une interruption de plus et contredit un peu « une fois par arrivée ».*
+
+*Écarts et ajouts hors ticket, une ligne chacun.* (a) « Dire oui sans autre pair déjà accepté
+diffère l'adoption » : mon oui garde mon fichier et c'est le suivant qui reprend (décision 483).
+(b) « Deux oui simultanés : le plus tardif reprend le plus ancien » (décision 484) : un mécanisme
+que le ticket ne demandait pas. (c) La marque ⚠ de la première rangée et le câblage de `main.ts`
+(`attachSync`, `joinRoom`, l'offre) : le ticket 05 les avait laissés ; sans eux rien n'apparaît.

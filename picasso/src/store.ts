@@ -540,6 +540,11 @@ export interface EditorStore {
    *  without the hand letting go: the adapter drops its clone and its pointer
    *  capture when this turns false (sync, ticket 02). */
   readonly gesturing: boolean
+  /** The hands are in the middle of something — a gesture, an open card, a
+   *  note or a cell being typed, a menu visit in progress — in EVERY mode (unlike `canEdit`, which is
+   *  also false in Lecture). A question for the leader waits until this is
+   *  false (sync, ticket 07). */
+  readonly busy: boolean
   /** Take hold of whatever the gesture is about — several activities for a
    *  move, one for an edge, a place on the grid for a create, nothing for a
    *  lasso (notes 85). `metrics` is read off the board ONCE, here, and `at`
@@ -739,7 +744,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   }
 
   /** Whether the editor may change the planning now. */
-  const canEdit = (): boolean => currentMode === 'edit' && gesture === null && session === null && noteSession === null && cell === null
+  const handsFull = (): boolean => gesture !== null || session !== null || noteSession !== null || cell !== null
+  const canEdit = (): boolean => currentMode === 'edit' && !handsFull()
 
   /** The Day at one end of the camp. */
   const dayAt = (at: 'start' | 'end') => (at === 'start' ? current.days[0] : current.days[current.days.length - 1])
@@ -1066,6 +1072,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
     get preview() { return preview },
     get gesturing() { return gesture !== null },
+    get busy() { return handsFull() || menuTicks !== null },
 
     subscribe(listener) {
       listeners.add(listener)
@@ -1726,6 +1733,9 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // to, and the others are the stops on the way
       if (menuTicks !== null && menuTicks > 1) past.splice(past.length - (menuTicks - 1), menuTicks - 1)
       menuTicks = null
+      // the visit was one of the things that keeps the hands busy (`busy`): a
+      // question held for it is asked again now
+      announce()
     },
 
     get editor() { return session },

@@ -531,3 +531,45 @@ test('a file whose room state moved at every save is still the same file to the 
   const second = b.session()
   assert.equal((await second.open(two))?.kind, 'offer', 'work started from this file is still offered')
 })
+
+// --- giving a version up, and becoming a copy (sync, ticket 07) -------------
+
+test('a version given up by joining a room is kept as an entry, once, and the head never overwrites it', async () => {
+  const b = browser()
+  const first = b.session()
+  await first.open(file())
+  const mine = edited(file(), 'Ma version')
+  first.changed(mine, true)
+  b.advance(3_000)
+  await first.idle()
+  await first.keep(mine)
+  await first.keep(mine)
+  // the room's state arrives and is written as the new head
+  first.changed(edited(file(), 'Celle de la salle'), true)
+  b.advance(3_000)
+  await first.idle()
+  const labels = (await first.list()).map((e) => (JSON.parse(e.json) as PlanningDoc).activities[0]?.label)
+  assert.deepEqual(labels, ['Celle de la salle', 'Ma version'])
+})
+
+test('becoming a copy copies the timeline to the new identity and leaves the old one whole', async () => {
+  const b = browser()
+  const first = b.session()
+  await first.open(file())
+  const work = edited(file(), 'Montage')
+  first.changed(work, true)
+  b.advance(3_000)
+  await first.idle()
+  await first.saved(touchModified(work, '2026-10-18T09:30:00.000Z'))
+  const before = (await first.list()).length
+  assert.ok(before >= 1)
+
+  const copy = { ...work, docId: 'copie-0001', title: 'Camp (copie)' } as PlanningDoc
+  await first.inherit(copy)
+  const mine = await first.list() // the session now speaks for the copy
+  assert.ok(mine.length >= before, 'the copy has the timeline of the file it came from')
+  assert.ok(mine.every((e) => e.docId === 'copie-0001'))
+  assert.equal(mine[0].title, 'Camp (copie)', 'and the copy itself is the newest entry')
+  const original = await b.storage.list(file().docId)
+  assert.equal(original.length, before, 'the old identity keeps every entry it had')
+})

@@ -297,6 +297,24 @@ export const FR: Record<string, string> = {
   'Name the copy': 'Nommer la copie',
   'Title of the copy': 'Titre de la copie',
   '(copy)': '(copie)',
+
+  // The offer to work together (sync, ticket 07).
+  'Work together on this picasso?': 'Travailler ensemble sur ce picasso ?',
+  'Another user has opened the same file. Do you want to synchronise your changes together?':
+    'Un autre utilisateur a ouvert le même fichier. Voulez-vous synchroniser vos modifications ensemble ?',
+  'Other users have opened the same file. Do you want to synchronise your changes together?':
+    'D’autres utilisateurs ont ouvert le même fichier. Voulez-vous synchroniser vos modifications ensemble ?',
+  '{name}, opened at {time}': '{name}, ouvert à {time}',
+  'and {n} other(s) who have not chosen a name yet': 'et {n} autre(s) qui n’ont pas encore choisi de nom',
+  'A picasso with the same identity was edited by others in the last 24 hours, and your version does not match. Download their changes?':
+    'Un picasso de même identité a été modifié par d’autres ces dernières 24 heures, et votre version ne correspond pas. Télécharger leurs modifications ?',
+  'Your pseudonym — shown to the others': 'Votre pseudonyme — montré aux autres',
+  'Kept on this computer, never in the file. If you say yes, you take the others’ version and yours goes to the history.':
+    'Gardé sur cet ordinateur, jamais dans le fichier. Si vous dites oui, vous reprenez la version des autres et la vôtre va dans l’historique.',
+  'No, make this document a copy': 'Non, faire de ce document une copie',
+  'Yes, synchronise': 'Oui, synchroniser',
+  'Your version is in the history': 'Votre version est dans l’historique',
+  'This document becomes a copy': 'Ce document devient une copie',
   'Copy — unsaved': 'Copie — non enregistrée',
   'This is a copy: the next save asks where to put it, and the original is left as it is':
     'C’est une copie : le prochain enregistrement demande où la ranger, et l’original reste tel quel',

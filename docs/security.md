@@ -46,6 +46,14 @@ relais ne reçoit jamais. Il est aussi **éphémère** (voir plus bas).
 - toute structure ou métadonnée du document — pas de titre, pas de nom de
   fichier sur le fil.
 
+**Ce que voient les membres de la salle** (qui détiennent déjà la clé, donc le
+fichier) : avant même que quelqu'un ait accepté de synchroniser, la présence
+de chacun porte une **empreinte** du contenu partagé, l'**heure d'ouverture**
+du fichier et, une fois accepté, son pseudonyme et l'heure du oui
+(`picasso/src/sync/offer.ts`). L'empreinte ne livre pas le planning mais dit à
+qui est dans la salle si deux fichiers diffèrent. Le relais, lui, ne voit rien
+de cela : tout est dans le texte chiffré.
+
 ## La salle dérivée du fichier (2026-12-15, ticket 05 de `picasso-sync`)
 
 Ce qui suit **remplace** le « cycle de vie des clés » ci-dessous pour Picasso : le

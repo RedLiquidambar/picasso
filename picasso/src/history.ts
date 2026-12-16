@@ -97,6 +97,17 @@ export interface History {
   /** Refuse an offer: the file as it is becomes the newest entry, so the
    *  offer does not come back, and the refused work stays where it was. */
   discard(file: PlanningDoc): Promise<void>
+  /** Keep this planning as an entry of its own, now: a version somebody may
+   *  want back (the one a leader gave up by joining a room, sync ticket 07).
+   *  Not a head — nothing rewrites it — and not written twice when the newest
+   *  entry already says the same thing. */
+  keep(doc: PlanningDoc): Promise<void>
+  /** Start the timeline of `copy`, a planning that has just become a document
+   *  of its own (a new `docId`): every entry of this one is COPIED under the
+   *  new identity, and the old identity keeps all of its own — two tabs of
+   *  one computer may still be working on it. Then carries on as `open(copy)`
+   *  would, over the new identity. */
+  inherit(copy: PlanningDoc): Promise<void>
   /** Resolves when every write started so far has finished. */
   idle(): Promise<void>
   /** Whether the last write really stored; null before any was tried. */
@@ -416,6 +427,39 @@ export function createHistory(deps: HistoryDeps): History {
         say((await append(file, hash, hash)).id !== null)
         headId = undefined
         touched = false
+      })
+    },
+
+    keep(doc) {
+      return enqueue(async () => {
+        const hash = await hashOf(doc)
+        say((await append(doc, hash, base)).id !== null)
+        // whatever head was being rewritten is not this entry: it must never
+        // be overwritten by the planning that replaces it
+        headId = undefined
+        touched = true
+      })
+    },
+
+    inherit(copy) {
+      stopPause()
+      pending = null
+      return enqueue(async () => {
+        const from = docId
+        const entries = await storage.list(from)
+        // oldest first, so the copies keep their order in the new timeline
+        for (const entry of [...entries].reverse()) {
+          const { id: _id, ...rest } = entry
+          await storage.put({ ...rest, docId: copy.docId })
+        }
+        docId = copy.docId
+        base = await hashOf(copy)
+        headId = undefined
+        touched = false
+        await trim()
+        const [newest] = await storage.list(docId)
+        if (newest === undefined || newest.hash !== base) say((await append(copy, base, base)).id !== null)
+        else say(true)
       })
     },
 

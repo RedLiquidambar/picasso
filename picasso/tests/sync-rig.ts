@@ -67,6 +67,9 @@ export interface NetOptions {
   duplicate?: number
   /** Largest delay, in ticks, a frame may be given: a later frame may overtake. */
   maxDelay?: number
+  /** Each replica's own file, by index, when the files of one picasso differ
+   *  at the moment of opening (ticket 07). Same `docId`; default: `planning`. */
+  plannings?: PlanningDoc[]
 }
 
 interface InFlight { to: number; frame: Frame; due: number; order: number }
@@ -166,7 +169,7 @@ export function createRoom(count: number, planning: PlanningDoc, seed: number, o
   const replicas: Replica[] = []
   try {
     for (let index = 0; index < count; index++) {
-      const store = createStore(structuredClone(planning), 'edit')
+      const store = createStore(structuredClone(options.plannings?.[index] ?? planning), 'edit')
       const sync = attachSync(store, { accepted: options.accepted?.[index] ?? true, formatVersion: options.formats?.[index] })
       const invalid: string[] = []
       const check = () => {
