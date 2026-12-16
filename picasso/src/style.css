@@ -535,6 +535,15 @@ body {
 .picasso-saved { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--fs-md); color: var(--muted); }
 .picasso-saved-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #3aa86b; }
 .picasso-saved-unsaved .picasso-saved-dot { background: #d9962b; }
+/* live collaboration, only when it has something to say (sync, ticket 05/07) */
+.picasso-sync-mark { color: #d9962b; font-size: var(--fs-md); cursor: help; }
+.picasso-sync-mark[hidden] { display: none; }
+
+/* the offer to work together (sync, ticket 07) */
+.picasso-sync-dialog form { display: flex; flex-direction: column; gap: 0.75rem; min-width: 22rem; max-width: 30rem; }
+.picasso-sync-dialog label { display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-md); color: var(--muted); }
+.picasso-sync-person { margin: 0.25rem 0 0 1rem; font-weight: 600; }
+.picasso-sync-note { color: var(--muted); font-size: var(--fs-md); margin: 0; }
 
 .picasso-tool {
   display: inline-flex;
@@ -861,6 +870,8 @@ body {
 }
 .picasso-field-dialog input:focus,
 .picasso-field-dialog select:focus { outline: 2px solid var(--selected); outline-offset: 1px; }
+.picasso-sync-dialog input { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0.3rem 0.5rem; }
+.picasso-sync-dialog input:focus { outline: 2px solid var(--selected); outline-offset: 1px; }
 
 /* The Tracks dialog: the camp's columns as a list, reordered by hand */
 .picasso-tracks-dialog { min-width: 17.5rem; }

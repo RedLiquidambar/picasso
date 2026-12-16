@@ -31,6 +31,12 @@ import type { Message } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
 import type { ListHost } from './chrome/list-dialog.ts'
 import { createHistoryPanel } from './chrome/history-panel.ts'
+import { createOfferDialog } from './chrome/sync-offer.ts'
+import { createOffering } from './sync/offering.ts'
+import { attachSync } from './sync/replica.ts'
+import { PSEUDONYM_KEY } from './sync/offer.ts'
+import { joinRoom } from './sync/relay.ts'
+import { createSyncStatus, syncMark } from './sync/status.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
 import { GATE_WEEKS, copyTitle, gateOutcome, gateReason, needsGate, rememberEdit } from './gate.ts'
@@ -145,6 +151,13 @@ const browserHistory = () => createHistory({
     return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
   },
 })
+
+/** A field is being typed in: the title, the Notes bloc, a header cell, a card's field. */
+function isTyping(): boolean {
+  const active = document.activeElement
+  return active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement
+    || (active instanceof HTMLElement && active.isContentEditable)
+}
 
 /** The planning on screen: two rows of chrome — the bar and the ruban — and
  *  the Board below them. */
@@ -365,6 +378,36 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     if (opening?.kind === 'offer') historyUi.showOffer(opening.entry)
     else if (opening?.kind === 'changed-elsewhere') historyUi.showChangedElsewhere()
   }).catch(() => { /* no history: the file still works */ })
+
+  // Live collaboration (sync, tickets 05 and 07). The file joins the room its
+  // identity names, in Lecture as in Édition, and says only « I am here » until
+  // its leader answers the offer. An unreachable relay is a mark in the first
+  // row, never an error; two tabs of one computer still meet over the kernel's
+  // same-machine channel.
+  const sync = attachSync(store)
+  const syncStatus = createSyncStatus()
+  const showSyncMark = (): void => { bar.setSyncMark(syncMark(syncStatus.relay, sync.gate.mismatch())) }
+  syncStatus.subscribe(showSyncMark)
+  sync.gate.onChange(showSyncMark)
+  const joinRelay = (): void => { joinRoom(sync, store.doc.docId, syncStatus).catch(() => { syncStatus.set('closed') }) }
+  joinRelay()
+  const offering = createOffering({
+    sync, store, ui: createOfferDialog(dialogs),
+    // what the store cannot know: a modal dialog (the Tracks', a list's, the
+    // history's) or a field being typed in (title, Notes, a cell) keeps the hands
+    busy: () => view.querySelector('dialog[open]') !== null || isTyping(),
+    // the kernel's presence reads this very key: what a colleague sees is what
+    // this computer remembers, and the file never holds it
+    pseudonym: { get: () => lsGet(PSEUDONYM_KEY) ?? '', set: (name) => { lsSet(PSEUDONYM_KEY, name) } },
+    // what saying yes gave up goes to the history, as an entry of its own
+    keepVersion: (previous) => { history.keep(previous).then(() => { historyUi.refresh() }).catch(() => { /* no history: the file still works */ }) },
+    becomeCopy: becomeRoomCopy,
+    afterLeave: joinRelay,
+    say: (message) => { messages.say(message) },
+  })
+  // the store says nothing when a dialog closes or a field is left: ask again
+  view.addEventListener('close', () => { offering.recheck() }, true)
+  view.addEventListener('focusout', () => { setTimeout(() => { offering.recheck() }, 0) })
 
   // One listener for the life of the planning, on the container rather than
   // the board: the board is replaced on every repaint, and a listener per
@@ -2651,17 +2694,32 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   function becomeNewPlanning(title: string): void {
     const named = title.trim() === '' ? store.doc.title : title.trim()
     const minted = copyPlanningFrom(store.doc, { title: named, startDate: store.doc.startDate })
-    store.restoreDoc(minted)
-    docId = minted.docId
-    // no picker, no second file: the save ahead is an ordinary one
-    armed = false
+    // no picker, no second file: the save ahead is an ordinary one. The old
+    // identity's entries are left alone — the original file, wherever it is,
+    // keeps its own timeline (notes 407) — and this identity opens an empty one.
+    takeNewIdentity(minted, { arm: false, inherit: false })
     startEditing(gateOutcome('new-planning'))
     sayState()
-    // The old identity's entries are left alone — the original file, wherever
-    // it is, keeps its own timeline (notes 407) — and this identity opens an
-    // empty one. `open` cancels the write the restore just scheduled under the
-    // old id, so the live head is asked for again under the new one.
-    history.open(minted)
+    messages.say({ key: 'This file is now a planning of its own — saving replaces it.', persistent: false })
+  }
+
+  /**
+   * The one body of every « this window now holds a planning of its own »: the
+   * identity minted on the document on screen is put in place as one undoable,
+   * dirty step; this session's `docId` is pointed at it (undo moves content,
+   * never identity); and the history is re-opened under it — empty, or with
+   * the old identity's entries COPIED (never moved: another tab of this
+   * computer may still work under the old one). `arm` says whether the next
+   * save must pick a file of its own.
+   */
+  function takeNewIdentity(minted: PlanningDoc, how: { arm: boolean; inherit: boolean }): void {
+    store.restoreDoc(minted)
+    docId = minted.docId
+    armed = how.arm
+    // `open` / `inherit` cancel the write the restore just scheduled under the
+    // old id, so the live head is asked for again under the new one
+    const reopened: Promise<unknown> = how.inherit ? history.inherit(minted) : history.open(minted)
+    reopened
       .then(() => {
         // the panel, if it is open, is listing a timeline that is no longer
         // this planning's
@@ -2669,7 +2727,25 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
         history.changed(store.doc, store.dirty)
       })
       .catch(() => { /* no history: the file still works */ })
-    messages.say({ key: 'This file is now a planning of its own — saving replaces it.', persistent: false })
+  }
+
+  /**
+   * The leader declined to work together (sync, ticket 07): this document is a
+   * copy from now on, a new `docId` and no `collab`. Unlike « c'est un nouveau
+   * planning », which says « saving replaces it », a copy made by refusing must
+   * NEVER silently overwrite the file it came from — that file is what the
+   * others still hold — so the copy is ARMED: its next save asks where to put
+   * it, as « Éditer une copie » does, and the bar says « Copy — unsaved ». Its
+   * identity is already its own (the room had to be left now), so that save
+   * writes it as it is and does not mint a second one. The history is COPIED
+   * (the spec asks for the timeline of the work being continued), where a new
+   * planning starts empty. The mode is left as it is. Leaving the room is the
+   * caller's.
+   */
+  function becomeRoomCopy(): void {
+    const minted = copyPlanningFrom(store.doc, { title: copyTitle(store.doc.title, t('(copy)')), startDate: store.doc.startDate })
+    takeNewIdentity(minted, { arm: true, inherit: true })
+    sayState()
   }
 
   /** « En faire une copie »: the copy is named at once and the change applied
@@ -3335,7 +3411,9 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       // an armed copy picks a file and mints its own identity; every other
       // save keeps the one this session has
       const wasArmed = armed
-      const identity = wasArmed ? crypto.randomUUID() : docId
+      // a copy made by refusing a room already holds its identity (it had to leave the room at once)
+      const preMinted = wasArmed && docId !== onDisk.docId
+      const identity = wasArmed && !preMinted ? crypto.randomUUID() : docId
       // the planning the write starts from: the leader may go on editing while
       // the file is written, and only THIS is what the file will hold
       const sent = store.doc
@@ -3364,7 +3442,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
         if (wasArmed) rememberEdit(modeMemory, docId, Date.now())
         sayState()
         try {
-          if (wasArmed) {
+          if (wasArmed && !preMinted) {
             // the copy's edits were kept under the original's id: the original's
             // history goes back to the file as it is, so opening it never offers
             // them, and the copy starts a history of its own

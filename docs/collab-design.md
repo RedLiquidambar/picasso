@@ -387,6 +387,14 @@ salon de son choix. L'historique n'écrit plus `collab` dans IndexedDB (clés de
 clé privée d'écriture) et le hachage de contenu l'ignore : `collab.sync` change à chaque
 enregistrement, et sans cela le bandeau « travail récupéré » s'offrirait à tort.
 
+> **Résolu le 2026-12-16** (ticket 07) : l'identité ne change que par **un geste de la
+> personne**, jamais par la salle. Dire oui garde le `docId` (la salle est celle du
+> fichier ; l'état de la salle remplace le contenu, pas l'identité) et met l'ancienne
+> version dans l'historique (`history.keep`). Dire non fabrique une copie : un **nouveau**
+> `docId`, sans `collab`, hors de la salle, et la chronologie de l'ancienne identité y est
+> **copiée** (`history.inherit`, jamais déplacée : deux onglets de la machine peuvent
+> encore travailler sous l'ancienne). Voir `DECISIONS.md`, 2026-12-16, décisions 480–489.
+
 **12. Les verbes de partage ne sont pas des éditions.** Démarrer, arrêter, renouveler
 les clés écrivent `doc.collab` : ce n'est pas annulable, mais cela **doit allumer le point
 « non enregistré »** (chez Bento, dash l'avait oublié : fermer la fenêtre perdait la
@@ -408,6 +416,12 @@ sans la clé privée d'écriture qui ne doit pas pouvoir dériver du salon sans 
 éditions locales n'atteindraient jamais les autres, mais seraient écrites dans le
 fichier. Les commits du moteur lui-même (qui écrit les images d'un pair) passent avec
 `system: true`.
+
+> **Résolu le 2026-12-16** (ticket 07), pour la part « copie » du point : il n'y a pas de
+> copie en lecture seule. Refuser l'offre fait de ce document une copie **ordinaire** —
+> modifiable, avec son identité et sa propre salle (où elle est seule jusqu'à ce que
+> quelqu'un ouvre *ce* fichier) — et le message « Ce document devient une copie » le dit.
+> Voir `DECISIONS.md`, 2026-12-16, décisions 480–489.
 
 **14. Le relais, la clé, l'hôte.** Le relais est celui de Bento (`sync.bento.page`),
 et `online.ts` lit encore Bento comme hôte par défaut. Posez `appConfig().syncHost`

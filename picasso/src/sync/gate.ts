@@ -32,7 +32,7 @@ import { createEmitter } from './status.ts'
 import type { FormatMismatch } from './status.ts'
 
 /** The frames that carry no document: who is here, and who left. */
-const PRESENCE_KINDS: ReadonlySet<string> = new Set(['hello', 'p', 'bye'])
+export const PRESENCE_KINDS: ReadonlySet<string> = new Set(['hello', 'p', 'bye'])
 
 /** A frame as it travels: the kernel's, plus the format version we stamp. */
 export type GatedFrame = Frame & { fv?: number }

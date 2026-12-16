@@ -10,6 +10,7 @@
 
 import { t } from '../i18n.ts'
 import type { StepLabel } from '../steps.ts'
+import type { SyncMark } from '../sync/status.ts'
 import { el } from './dom.ts'
 import { icon } from './icons.ts'
 import type { GlyphName } from './glyphs.ts'
@@ -50,6 +51,9 @@ export interface Bar {
   /** The slider is frozen — while a recovery is on offer, the mode is not
    *  the leader's to choose. */
   lockMode(locked: boolean): void
+  /** What live collaboration has to say, if anything (sync, ticket 05): a
+   *  mark beside the saved state — never a dialog, the app works without it. */
+  setSyncMark(mark: SyncMark | null): void
   /** A press landed somewhere that is not the title: the name is written, as
    *  leaving the field writes it. The shell calls this because a press on the
    *  BOARD never blurs the field — the board's gesture suppresses the press's
@@ -159,7 +163,11 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   }
   labelTools()
 
-  node.append(heading, mode, saved, undo, redo, save, print)
+  // ── live collaboration, only when it has something to say ──
+  const syncMark = el('span', 'picasso-sync-mark')
+  syncMark.hidden = true
+
+  node.append(heading, mode, saved, syncMark, undo, redo, save, print)
 
   let saving = false
   let locked = false
@@ -195,5 +203,13 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
     commitTitle() { finish(true) },
     relabel() { labelTools() },
     lockMode(next) { locked = next; mode.disabled = next },
+    setSyncMark(mark) {
+      syncMark.hidden = mark === null
+      syncMark.dataset.kind = mark?.kind ?? ''
+      syncMark.textContent = mark === null ? '' : '⚠'
+      syncMark.title = mark === null ? '' : t(mark.text)
+      syncMark.setAttribute('role', 'img')
+      syncMark.ariaLabel = mark === null ? null : t(mark.text)
+    },
   }
 }
