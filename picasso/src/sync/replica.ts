@@ -27,7 +27,7 @@ import { SyncSession } from '../../../kernel/src/sync/session.ts'
 import type { Frame, HostStore, SyncDoc, SyncHost, Transport } from '../../../kernel/src/sync/session.ts'
 import type { EditorStore } from '../store.ts'
 import { FORMAT_VERSION } from '../model/types.ts'
-import { createGate, installGate } from './gate.ts'
+import { createGate } from './gate.ts'
 import type { Gate } from './gate.ts'
 import { repairPlanning } from './repair.ts'
 import { fromWire, toWire } from './wire.ts'
@@ -134,7 +134,7 @@ export function attachSync(store: EditorStore, options: AttachOptions = {}): Pla
 
   const session = new SyncSession(host)
   const gate = createGate(options.formatVersion ?? FORMAT_VERSION, { accepted: options.accepted ?? false })
-  installGate(session, gate)
+  session.frameFilter = gate
   // the hello the session sent while it was being built left before the gate
   // could stamp it; say it again, stamped
   session.hello()

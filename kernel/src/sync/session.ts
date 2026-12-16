@@ -201,6 +201,18 @@ export type Frame = (HelloFrame | OpsFrame | NeedFrame | PresFrame | ByeFrame | 
   pv?: number
 }
 
+/**
+ * An app's door-keeper, optional: sees every frame in either direction, on
+ * every transport (the same-machine channel the session opens by itself
+ * included). `inbound` false drops the frame before the session reads it;
+ * `outbound` returns the frame to send, or null to send nothing. Unset, frames
+ * pass untouched — what every existing app gets.
+ */
+export interface FrameFilter {
+  inbound(frame: Frame): boolean
+  outbound(frame: Frame): Frame | null
+}
+
 export interface Transport {
   readonly kind: string
   send(frame: Frame): void
@@ -294,6 +306,8 @@ export class SyncSession {
   private makeExtraTransports: Array<(docId: string, onFrame: (f: Frame) => void) => Transport> = []
 
   private readonly host: SyncHost
+  /** Set by an app that must hold frames back (see `FrameFilter`). */
+  frameFilter?: FrameFilter
   /** the app's store — every call site below predates the host and still reads
    *  `this.store`, which is exactly the point: the move changed the seam, not
    *  the session's logic */
@@ -604,6 +618,7 @@ export class SyncSession {
   // --- remote frames --------------------------------------------------------
 
   private onFrame(f: Frame) {
+    if (this.frameFilter && !this.frameFilter.inbound(f)) return
     if (f.pv !== SYNC_V) return // old-protocol frame (bare-id keys) — ignore
     if (f.a === this.actor) return
     switch (f.t) {
@@ -883,7 +898,9 @@ export class SyncSession {
   // --- plumbing -------------------------------------------------------------
 
   private send(frame: Frame) {
-    const stamped = { ...frame, pv: SYNC_V }
+    const out = this.frameFilter ? this.frameFilter.outbound(frame) : frame
+    if (out === null) return
+    const stamped = { ...out, pv: SYNC_V }
     for (const tr of this.transports) tr.send(stamped)
   }
 

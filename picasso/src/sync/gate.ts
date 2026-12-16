@@ -24,10 +24,9 @@
 // frames (pinned by a test). A real old build is the same case without the
 // second frame, and stays recorded: that is the point.
 //
-// This module is pure. `installGate` is the one place that touches the kernel's
-// session, and it does so without editing it: see its comment.
+// This module is pure. The session consults it through its optional
+// `frameFilter` (kernel/src/sync/session.ts): a `Gate` is one.
 
-import type { SyncSession } from '../../../kernel/src/sync/session.ts'
 import type { Frame } from '../../../kernel/src/sync/session.ts'
 import { createEmitter } from './status.ts'
 import type { FormatMismatch } from './status.ts'
@@ -99,37 +98,4 @@ export function createGate(formatVersion: number, options: { accepted?: boolean 
     onChange: subscribe,
   }
   return gate
-}
-
-/** The two private methods of the session this adapter stands in front of. */
-interface Gateable {
-  onFrame(frame: Frame): void
-  send(frame: Frame): void
-}
-
-/**
- * Put the gate in front of EVERY door of the session: the same-machine channel
- * the session opens by itself, and any transport added later, both of which
- * call `this.onFrame` / `this.send` on the instance.
- *
- * Without editing the kernel (a shared zone), by shadowing those two methods on
- * this one instance. It leans on two private names, so it checks they exist and
- * throws at once if a kernel change ever renames them — a test builds a session
- * on every run, so the break is loud, never a gate that quietly lets all through.
- * If this ever needs more than two methods, the answer is a small
- * backward-compatible hook in the kernel's session, not more shadowing.
- */
-export function installGate(session: SyncSession, gate: Gate): void {
-  const target = session as unknown as Gateable
-  const proto = Object.getPrototypeOf(session) as Gateable
-  if (typeof proto.onFrame !== 'function' || typeof proto.send !== 'function') {
-    throw new Error('the sync session no longer has onFrame/send: the presence gate cannot be installed')
-  }
-  const onFrame = proto.onFrame
-  const send = proto.send
-  target.onFrame = (frame) => { if (gate.inbound(frame)) onFrame.call(session, frame) }
-  target.send = (frame) => {
-    const out = gate.outbound(frame)
-    if (out !== null) send.call(session, out)
-  }
 }
