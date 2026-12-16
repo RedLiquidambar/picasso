@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { validatePlanning } from '../src/model.ts'
+import { resolveView, validatePlanning } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
 import { toWire } from '../src/sync/wire.ts'
 import { sample } from './sync-sample.ts'
@@ -265,3 +265,14 @@ test('two Days added at the front at once both stay; the original Days\' dates m
 
 void act
 void select
+
+test('a bloc nobody placed on the paper prints in the same panel for everyone, whatever their screens look like', async () => {
+  const { doc } = sample()
+  const room = createRoom(2, doc, 51, { maxDelay: 3 })
+  const [a, b] = room.replicas
+  assert.equal(a.store.moveBloc('legend', 'left', 0), true)
+  assert.equal(b.store.moveBloc('legend', 'top', 0), true)
+  await room.converge()
+  assert.notEqual(resolveView(a.store.doc).blocks.legend.place, resolveView(b.store.doc).blocks.legend.place)
+  assert.equal(resolveView(a.store.doc).blocks.legend.paperPlace, resolveView(b.store.doc).blocks.legend.paperPlace)
+})

@@ -413,9 +413,10 @@ test('a bloc prints where the paper says, not where the screen puts it', () => {
   doc = setBlockView(doc, 'legend', { place: 'bottom', paperPlace: 'right', printOn: 'every-page' })
   assert.equal(layoutBoard(doc, { mode: 'show' }).blocks.find((b) => b.kind === 'legend')!.place, 'bottom')
   assert.equal(layoutPaper(doc).blocks.find((b) => b.kind === 'legend')!.place, 'right')
-  // and with no paper place, it follows the screen
-  const followed = setBlockView(withLegend(1), 'legend', { place: 'left', printOn: 'every-page' })
-  assert.equal(layoutPaper(followed).blocks.find((b) => b.kind === 'legend')!.place, 'left')
+  // and with no paper place it keeps the bloc's own default, never this screen's layout:
+  // each person arranges their screen, and the paper is the same for everyone
+  const unplaced = setBlockView(withLegend(1), 'legend', { place: 'left', printOn: 'every-page' })
+  assert.equal(layoutPaper(unplaced).blocks.find((b) => b.kind === 'legend')!.place, 'bottom')
 })
 
 test('a bloc hidden on screen but printed is on the paper, and one shown but not printed is not', () => {

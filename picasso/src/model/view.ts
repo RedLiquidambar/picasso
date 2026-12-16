@@ -157,7 +157,9 @@ export function resolveView(doc: PlanningDoc): ResolvedView {
       show: own.show ?? fallback.show,
       place: own.place ?? fallback.place,
       printOn: own.printOn ?? fallback.printOn,
-      paperPlace: own.paperPlace ?? own.place ?? fallback.place,
+      // never from `own.place`: that is the layout of THIS screen, and each person keeps
+      // their own, so reading it would print one block in two panels on two computers
+      paperPlace: own.paperPlace ?? fallback.place,
       order: typeof own.order === 'number' && Number.isFinite(own.order) ? own.order : index,
     }
   })

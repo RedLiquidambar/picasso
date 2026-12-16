@@ -67,7 +67,7 @@ test('a block records only what was set, and reads with the rest defaulted', () 
   const doc = createPlanning('Camp', { dayCount: 1, startDate: '2026-07-01' })
   const beside = setBlockView(doc, 'legend', { place: 'right' })
   assert.deepEqual(beside.view, { blocks: { legend: { place: 'right' } } })
-  assert.deepEqual(resolveView(beside).blocks.legend, { show: true, place: 'right', printOn: 'every-page', paperPlace: 'right', order: 0 })
+  assert.deepEqual(resolveView(beside).blocks.legend, { show: true, place: 'right', printOn: 'every-page', paperPlace: 'bottom', order: 0 })
   // the other blocks are untouched defaults
   assert.deepEqual(resolveView(beside).blocks.metadata, resolveView(doc).blocks.metadata)
 
@@ -76,7 +76,7 @@ test('a block records only what was set, and reads with the rest defaulted', () 
   const both = setBlockView(hidden, 'responsibles', { printOn: 'every-page' })
   assert.deepEqual(resolveView(both).blocks.responsibles,
     { show: true, place: 'right', printOn: 'every-page', paperPlace: 'right', order: 1 })
-  assert.deepEqual(resolveView(both).blocks.legend, { show: false, place: 'right', printOn: 'none', paperPlace: 'right', order: 0 })
+  assert.deepEqual(resolveView(both).blocks.legend, { show: false, place: 'right', printOn: 'none', paperPlace: 'bottom', order: 0 })
 })
 
 test('setBlockView refuses a value outside its closed set, and an unknown block', () => {
@@ -140,7 +140,7 @@ test('a document with no view block, or one spelled null, is valid and reads wit
   assert.deepEqual(validatePlanning(inner), { ok: true, problems: [] })
   assert.deepEqual(resolveView(inner as unknown as typeof doc), resolveView(doc))
   assert.deepEqual(resolveView(setBlockView(inner as unknown as typeof doc, 'legend', { place: 'top' })).blocks.legend,
-    { show: true, place: 'top', printOn: 'every-page', paperPlace: 'top', order: 0 })
+    { show: true, place: 'top', printOn: 'every-page', paperPlace: 'bottom', order: 0 })
 })
 
 test('validatePlanning reports every out-of-set view value with its path, in one pass', () => {

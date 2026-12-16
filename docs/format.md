@@ -410,7 +410,11 @@ défaut à la lecture.
   (`em`, 2 à 40). Absente = celle de la feuille de style.
 
 - `blocks.<bloc>.paperPlace` ∈ `top` | `bottom` | `left` | `right` : le panneau où le
-  bloc s'imprime, **indépendant** de `place` (l'écran). Absent = la place de l'écran.
+  bloc s'imprime, **indépendant** de `place` (l'écran). Absent = la place par défaut du
+  bloc (légende en bas, responsables à droite, métadonnées en haut…), jamais celle de
+  l'écran de quelqu'un : deux ordinateurs impriment le même papier (DECISIONS 2026-12-16).
+  Un fichier ancien dont un bloc a été déplacé à l'écran sans jamais toucher au papier
+  peut donc s'imprimer à un autre endroit qu'avant.
   Jamais un numéro de feuille.
 - `paper` : `{ size?, orientation?, margins? }` — `size` ∈ `A1` … `A5`, `orientation` ∈
   `landscape` | `portrait`, `margins` = `{ top?, right?, bottom?, left? }` en
