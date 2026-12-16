@@ -362,7 +362,11 @@ export class SyncSession {
     this.explicitShare = true
   }
 
-  private attach() {
+  /** Start over from the document now in the store (re-key to its `docId`, rebuild the
+   *  engine state and the transports, say hello). Called by the session itself when the
+   *  `docId` changes; an app may call it when it has replaced the document or the
+   *  engine state under the session (Picasso: adopting a room). Was private. */
+  attach() {
     this.docId = this.store.doc.docId
     const doc = this.store.doc
     // Auto-connect eligibility: a doc that ARRIVED carrying collab creds was
@@ -897,7 +901,10 @@ export class SyncSession {
 
   // --- plumbing -------------------------------------------------------------
 
-  private send(frame: Frame) {
+  /** Send a frame on every transport, through the frame filter and stamped with the
+   *  protocol version. Was private; an app uses it for a frame the session did not
+   *  mint itself (a goodbye, a state handed to someone who asked). */
+  send(frame: Frame) {
     const out = this.frameFilter ? this.frameFilter.outbound(frame) : frame
     if (out === null) return
     const stamped = { ...out, pv: SYNC_V }
