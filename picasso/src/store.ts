@@ -68,9 +68,11 @@ import { PREFIX_MAX } from './model.ts'
 import { addCategory, categoryLibraryCount, categoryNameTaken, categoryUsage, moveCategory, nextCategoryColor, removeCategory, sortCategories, updateCategory } from './model.ts'
 import { mergeTeam, moveTeam, removeTeam, renameTeam, sortTeams, teamNameTaken, teamUsage } from './model.ts'
 import { isAnnotation, placedItem } from './model.ts'
+import type { Shadow } from './sync/rebase.ts'
 import type { Placed } from './model.ts'
 import { cellSurvives, cursorReattached, gestureSurvives, withRemoved } from './remote.ts'
 import { footprintOf } from './board/hit.ts'
+import { countLeft, leftAlone, rebaseSnapshot, remoteDiff } from './sync/rebase.ts'
 import { addActivity, addAnnotation, addResponsible, addTeam, copyActivity, moveActivity, removeActivity, resizeActivity, setActivityCategory, setActivityLabel, setActivityResponsible, activitiesToAnnotations, annotationsToActivities, setActivityTeam, setAnnotation, removeAnnotations, setAxisWidth, setRowHeight, setSlotMinutes, setTrackWidth, toggleActivityResponsible, toggleActivityTeam } from './model.ts'
 import type { Activity, PlanningDoc } from './model.ts'
 
@@ -229,6 +231,11 @@ export interface EditorStore {
    *  `next` no longer has stop being selected. Allowed in every mode and
    *  mid-gesture: a remote change waits for no one. */
   applyRemote(next: PlanningDoc): void
+  /** After an undo or a redo: how many properties it LEFT as someone else set
+   *  them, because they changed after my step (sync, ticket 04; rebase.ts). 0
+   *  alone, and 0 when nothing was left. The shell reads it right after the
+   *  call and says so (`undoLeftMessage`). */
+  readonly lastStepLeft: number
   /** Take `doc` — a recovered state or an older version — as the planning,
    *  as ONE undoable step on top of what is there, so that a restore made by
    *  mistake is a Ctrl+Z and not a loss. Unlike an edit it is allowed in show
@@ -559,10 +566,16 @@ const NOTHING: Selection = { ids: [], cursor: null, anchorId: null, headId: null
 
 /** One undoable state. Snapshots share structure — a mutation copies the
  *  lists it touches and nothing else — so a hundred of them cost about one
- *  document (notes 9). */
+ *  document (notes 9) — until a remote batch: rebasing (`rebaseStacks`) gives
+ *  every snapshot a new document, so structure is no longer shared across
+ *  them and a batch costs O(stack × document). */
 interface Snapshot {
   doc: PlanningDoc
   selection: Selection
+  /** What restoring this snapshot would leave as other people changed it
+   *  (`rebase.ts`'s `leftAlone`): only ever set by a remote batch, and
+   *  counted afresh when the step is taken. */
+  shadowed?: ReadonlyMap<string, Shadow>
 }
 
 /** How far back undo reaches. A cap costs one line and removes the
@@ -603,6 +616,16 @@ function same(a: Selection, b: Selection): boolean {
   if (a.anchorId !== b.anchorId || a.headId !== b.headId) return false
   if (a.cursor === null || b.cursor === null) return a.cursor === b.cursor
   return a.cursor.dayId === b.cursor.dayId && a.cursor.trackId === b.cursor.trackId
+}
+
+const stacks = new WeakMap<EditorStore, () => { past: readonly PlanningDoc[]; future: readonly PlanningDoc[] }>()
+/** The documents the undo and redo stacks hold (the redo stack's next-to-redo
+ *  last). FOR TESTS ONLY — the sync suite asserts every one stays valid; the
+ *  shell has no use for it, and it is not on `EditorStore`. */
+export function stacksOf(store: EditorStore): { past: readonly PlanningDoc[]; future: readonly PlanningDoc[] } {
+  const read = stacks.get(store)
+  if (read === undefined) throw new Error('not a store made by createStore')
+  return read()
 }
 
 /**
@@ -655,7 +678,8 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
   /** The selection as it stands, minus whatever `next` no longer holds: a
    *  document taken from outside (a save, a restore, someone else's batch)
    *  must not leave a ring on an activity that is gone. */
-  const reselected = (next: PlanningDoc, from?: PlanningDoc): Selection => {
+  const reselected = (next: PlanningDoc, from?: PlanningDoc, of: Selection = selection): Selection => {
+    const selection = of
     const alive = new Set([...next.activities, ...next.annotations].map((a) => a.id))
     const kept = (id: string | null): string | null => (id !== null && alive.has(id) ? id : null)
     const ids = selection.ids.filter((id) => alive.has(id))
@@ -670,7 +694,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     }
   }
 
-  const announce = (): void => { for (const listener of [...listeners]) listener() }
+  const announce = (): void => { lastStepLeft = 0; for (const listener of [...listeners]) listener() }
 
   /** The board as it stands, which is the authority on which columns exist
    *  and what is drawn where. Laid out per click and per arrow press rather
@@ -697,7 +721,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  or null with none open. */
   let menuTicks: number | null = null
   /** What a menu session's first edit would clear, kept for a cancel. */
-  let before: readonly Snapshot[] | null = null
+  let before: Snapshot[] | null = null
 
   function commit(next: PlanningDoc, nextSelection: Selection): void {
     // the state as it was, so that undo restores what was selected at the
@@ -918,9 +942,49 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     return label
   }
 
+  /** See `EditorStore.lastStepLeft`; any other announcement puts it back to 0. */
+  let lastStepLeft = 0
+
+  /** Write what a remote batch changed into every snapshot of both stacks
+   *  (`rebase.ts`) — the stacks' slots are rewritten with NEW snapshots — and
+   *  note what each would now leave alone. Alone (no batch, or one that
+   *  changed nothing the wire carries) nothing is touched and the snapshots
+   *  stay the same objects. The menu's remembered stack is skipped when it IS
+   *  `future` (it was just rewritten); it differs once an edit emptied `future`. */
+  function rebaseStacks(was: PlanningDoc, now: PlanningDoc): void {
+    if (past.length === 0 && future.length === 0 && before === null) return
+    const diff = remoteDiff(was, now)
+    if (diff === null) return
+    const rebased = new Map<Snapshot, Snapshot>()
+    const rebase = (s: Snapshot, shadow: Map<string, Shadow>): Snapshot => {
+      const kept = rebased.get(s)
+      if (kept !== undefined) return kept
+      const doc = rebaseSnapshot(s.doc, diff)
+      const shadowed = new Map([...shadow, ...(s.shadowed ?? [])]) // the oldest `was` is the truest
+      const out: Snapshot = {
+        doc,
+        selection: reselected(doc, undefined, s.selection),
+        ...(shadowed.size > 0 ? { shadowed } : {}),
+      }
+      rebased.set(s, out)
+      return out
+    }
+    // the steps are read on the stacks as they were: past[i] → past[i + 1] (the
+    // last → the present), and the present → future[last] → … → future[0]
+    const undoing = past.map((s, i) => leftAlone(s.doc, i + 1 < past.length ? past[i + 1].doc : was, s.doc, diff))
+    const redoing = future.map((s, j) => leftAlone(j === future.length - 1 ? was : future[j + 1].doc, s.doc, s.doc, diff))
+    const nextPast = past.map((s, i) => rebase(s, undoing[i]))
+    const nextFuture = future.map((s, j) => rebase(s, redoing[j]))
+    for (let i = 0; i < past.length; i++) past[i] = nextPast[i]
+    for (let j = 0; j < future.length; j++) future[j] = nextFuture[j]
+    // a menu's remembered redo stack (cancelMenu puts it back) is rebased as well
+    if (before !== null && before !== future) for (let j = 0; j < before.length; j++) before[j] = rebase(before[j], new Map())
+  }
+
   const store: EditorStore = {
     get doc() { return current },
     get revision() { return revision },
+    get lastStepLeft() { return lastStepLeft },
     get mode() { return currentMode },
     get selection() { return selection },
     get dirty() {
@@ -1041,15 +1105,16 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
     },
 
     applyRemote(next) {
-      const before = current
+      const was = current
+      rebaseStacks(was, next)
       current = next
       revision += 1
-      selection = reselected(next, before)
+      selection = reselected(next, was)
       // What the hands were in the middle of meets the change (sync, ticket
       // 02, remote.ts): a gesture whose subject is gone is dropped, a card
       // stays open and says what went, a cell that can no longer be written
       // is closed. Nothing is ever written into an object that is gone.
-      if (gesture !== null && !gestureSurvives(gesture, before, next, currentMode)) {
+      if (gesture !== null && !gestureSurvives(gesture, was, next, currentMode)) {
         pressedInside = null
         gesture = null
         preview = null
@@ -1947,11 +2012,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const back = past.pop()
       if (back === undefined) return false
       copyRun = null
+      const left = back.shadowed === undefined ? 0 : countLeft(back.shadowed, current)
       future.push({ doc: current, selection })
       current = underLiveIdentity(back.doc, current)
       revision += 1
       selection = back.selection
       announce()
+      lastStepLeft = left
       return true
     },
 
@@ -1960,11 +2027,13 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       const forward = future.pop()
       if (forward === undefined) return false
       copyRun = null
+      const left = forward.shadowed === undefined ? 0 : countLeft(forward.shadowed, current)
       past.push({ doc: current, selection })
       current = underLiveIdentity(forward.doc, current)
       revision += 1
       selection = forward.selection
       announce()
+      lastStepLeft = left
       return true
     },
 
@@ -2074,6 +2143,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
       // when it is let go of
     },
   }
+  stacks.set(store, () => ({ past: past.map((s) => s.doc), future: future.map((s) => s.doc) }))
   return store
 
   /**

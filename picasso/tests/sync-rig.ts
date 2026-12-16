@@ -15,7 +15,7 @@
 import { layoutBoard } from '../src/board/layout.ts'
 import { validatePlanning } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
-import { createStore } from '../src/store.ts'
+import { createStore, stacksOf } from '../src/store.ts'
 import type { EditorStore } from '../src/store.ts'
 import { attachSync } from '../src/sync/replica.ts'
 import type { PlanningSync } from '../src/sync/replica.ts'
@@ -172,6 +172,12 @@ export function createRoom(count: number, planning: PlanningDoc, seed: number, o
       const check = () => {
         const result = validatePlanning(store.doc)
         if (!result.ok) invalid.push(result.problems.map((p) => `${p.path}: ${p.message}`).join('; '))
+        // and so is every snapshot of the undo and redo stacks, at every announcement
+        const { past, future } = stacksOf(store)
+        for (const snapshot of [...past, ...future]) {
+          const verdict = validatePlanning(snapshot)
+          if (!verdict.ok) invalid.push(`a stacked snapshot: ${verdict.problems.map((p) => `${p.path}: ${p.message}`).join('; ')}`)
+        }
       }
       store.subscribe(check)
       const replica: Replica = {

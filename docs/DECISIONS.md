@@ -4081,3 +4081,77 @@ elle voit toutes les trames sur tous les transports, y compris le canal local qu
 ouvre elle-même. Le changement du noyau est d'une quinzaine de lignes (surtout le commentaire), compatible, sans conséquence pour
 un appelant qui ne s'en sert pas. `installGate` et son masquage de `onFrame` / `send` sont
 supprimés : un changement futur du noyau ne peut plus laisser passer des trames en silence.
+
+## 2026-12-16 — Synchronisation, ticket 04 : annuler en rebasant les piles
+
+*Entrée en ajout seulement. Numéros 470 à 479.*
+
+**Décision 470 — Ctrl+Z annule ce que *j'ai* fait, jamais ce qu'un autre a fait : on rebase
+les piles à chaque lot distant.** `applyRemote` appelle `rebaseStacks` : ce que le document
+courant a adopté est écrit dans **chaque instantané** de `past` et de `future` (et de la pile
+mémorisée d'un menu). Aucune règle de conflit n'est rejouée sur un instantané : les valeurs
+sont copiées. Annuler redevient alors une édition ordinaire — l'adaptateur compare l'état
+restauré à l'état courant et envoie la différence comme n'importe quelle autre.
+
+**Décision 471 — « ce qui a changé » se lit sur le fil, par nœud et par propriété
+(`sync/rebase.ts`).** `remoteDiff(avant, après)` compare `toWire` des deux documents : nœuds
+créés (avec leur prédécesseur du même genre), supprimés, propriétés changées par nœud (un
+lieu est la seule propriété `geo`, une cellule d'en-tête la sienne), propriétés du document
+(titre, grille, vue partagée…), genres réordonnés. `rebaseSnapshot` corrige le fil de
+l'instantané, le relit par `fromWire` et le passe par `repairPlanning`. Une propriété
+qu'un autre a changée *et que j'avais touchée* est donc, par construction, déjà égale dans
+l'instantané : l'annulation la laisse. Le « après » est le document **réparé** que le magasin
+reçoit : une réparation est une adoption comme une autre.
+
+**Décision 472 — chaque instantané reste un planning valide : `repairPlanning` y est
+rejoué.** Une suppression distante de Piste laisse, dans un instantané, une activité sur une
+Piste qui n'existe plus ; le critère « tous les instantanés de toutes les piles de toutes les
+répliques valides après chaque lot » l'exige. Ce n'est pas une règle de *conflit* rejouée
+(les valeurs adoptées sont copiées) mais la mise en ordre déterministe déjà utilisée sur le
+document fusionné. Le test aléatoire échoue dès la graine 13 si on la retire.
+
+**Décision 473 — annuler la création d'une activité que d'autres ont éditée depuis la
+supprime, avec leur travail ; Ctrl+Y la remet avec leur travail.** Pas d'exception : c'est le
+prix d'une annulation qui ne fait que « revenir à ce que j'avais ». Un test le fige, redo
+compris (l'instantané de la pile de rétablissement reçoit, lui aussi, les lots suivants).
+
+**Décision 474 — dire ce qu'une annulation a laissé : `store.lastStepLeft`.** À la rebase, pour
+chaque pas de la ligne du temps (`past[i]` → `past[i+1]` → présent → `future` …), on note sur
+l'instantané restauré les propriétés que *mon pas* avait touchées, qu'*un lot distant* a
+changées ensuite, et dont la valeur restaurée différait de la valeur adoptée
+(`Snapshot.shadowed`). `undo()`/`redo()` posent leur nombre dans `lastStepLeft` (0 sinon, et
+toujours 0 seul). Le magasin ne dit rien de plus : la coque lit `lastStepLeft` juste après
+l'appel et, s'il est positif, dit `undoLeftMessage(n)` (« Annulé, sauf N modifications que
+quelqu'un d'autre a faites depuis », transitoire, traduit). Compté en propriétés, non en
+objets : « 2 modifications » peut être une seule boîte.
+
+**Décision 475 — seul, rien ne bouge.** `remoteDiff` rend `null` pour un lot qui ne change
+rien du fil, et la rebase sort aussitôt quand les deux piles sont vides : les instantanés
+restent les mêmes objets, et les tests d'annulation existants passent sans changement. Le
+coût d'une rebase est celui de `toWire` par instantané (cache par document, les documents
+étant immuables) : cent instantanés au plus, un lot à la fois.
+
+**Décision 476 — la sélection d'un instantané perd les identifiants qui n'existent plus dans
+sa version rebasée.** Sinon l'annulation rendrait un anneau sur une boîte absente.
+
+**Décision 477 — `stacksOf(store)` existe pour les tests.** Une fonction exportée (appuyée sur
+une WeakMap, hors de l'interface `EditorStore`) rendant les documents des deux piles ; le banc
+de la salle de répliques s'en sert pour valider chaque instantané à **chaque annonce** du
+magasin. Non destinée à la coque.
+
+**Décision 478 — `markSaved` et `dirty` n'ont pas bougé et restent justes.** « Non enregistré »
+est une différence de *contenu* entre le courant et le fichier (ticket 03) ; rebaser les
+instantanés ne les touche pas, et l'annulation étant une édition ordinaire, elle rend le
+document sale ou propre selon son contenu.
+
+**Décision 479 — reste ouvert, et dit.** (a) Le `created = false` posé par `withRemoved` sur
+tout lot distant (ticket 02) n'est pas repris : un Échap sur une fiche tout juste créée ne
+supprime plus l'activité si un lot distant est arrivé pendant qu'elle était ouverte. (b)
+Le partage de structure entre instantanés n'est plus garanti après une rebase (coût
+O(pile × document) par lot distant). (c) Ajouté sans que le ticket le demande : la traduction française du message, le
+filtrage de la sélection (476) et la rebase de la pile mémorisée d'un menu ouvert.
+
+*La coque est branchée* (`main.ts`) : un petit `step('undo' | 'redo')` lit `store.lastStepLeft`
+et dit `undoLeftMessage(n)` ; la barre et la touche (`runKey`) y passent (le menu contextuel
+n'a pas d'annuler). Rien n'en est visible tant que l'application n'est pas reliée à la salle
+(ticket 07).

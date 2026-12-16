@@ -212,6 +212,17 @@ mais vexant) ; (c) pas d'annulation pendant une session partagée. **C'est la
 décision la plus lourde de la tranche** ; elle touche `store.ts`, ses 1013 tests, et
 `markSaved` (point 6). Voir aussi `underLiveIdentity` (déjà fait, plus bas).
 
+> **Résolu le 2026-12-16** (ticket 04) : une quatrième piste, **la rebase des piles**
+> (`picasso/src/sync/rebase.ts`, appelée par `applyRemote`). À chaque lot distant, ce que
+> le document courant a *réellement adopté* (différence des deux fils avant/après, par
+> nœud et par propriété) est écrit dans **chaque** instantané des deux piles là où le
+> nœud existe ; les créations distantes y sont ajoutées, les suppressions retirées, l'ordre
+> d'un genre repris s'il a été changé ; aucune règle de conflit n'est rejouée, puis
+> `repairPlanning` garde chaque instantané valide. Annuler redevient une édition ordinaire,
+> envoyée par le différ : ce qu'un autre a changé depuis est déjà égal dans l'instantané et
+> reste (`store.lastStepLeft` le compte au moment de l'annulation, `undoLeftMessage` le dit). Seul, rien n'est
+> touché. Voir `DECISIONS.md`, 2026-12-16, décisions 470 à 479.
+
 **3. La forme du document : un seul tableau « parent », et tout le reste en registres.**
 `DocShape` désigne **un** tableau d'objets à identifiants (`parents`) fusionné objet
 par objet, et au plus un niveau d'enfants. Tout autre clé de premier niveau est un
