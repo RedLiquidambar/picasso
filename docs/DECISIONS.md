@@ -4056,3 +4056,28 @@ l'autre : la fiche reste, l'avertissement (à dessiner : `editor.removed`, `note
 visible, Entrée et Échap ferment sans erreur, la fiche ne s'ancre pas sur une boîte absente.
 Une cellule fermée sous la main de celui qui tapait. L'anneau de sélection et le curseur après
 qu'un Jour ou une Piste a disparu.
+
+## 2026-12-16 — Synchronisation : deux reprises après la revue (papier des blocs, crochet de la porte)
+
+*Ce journal est en ajout seulement : cette entrée corrige deux décisions des tickets 02 et 05
+sans réécrire leur texte.*
+
+**Décision 460 — le papier d'un bloc ne lit plus jamais l'écran de quelqu'un (reprend la 433).**
+La décision 433 laissait un défaut connu : un bloc jamais posé sur le papier s'imprimait là où
+l'écran de chacun le mettait, donc dans deux panneaux sur deux ordinateurs — contraire à
+« nous imprimons la même chose ». Variante retenue : `resolveView` lit `paperPlace`, et à
+défaut **le défaut du bloc** (légende en bas, responsables à droite, métadonnées en haut…),
+jamais `place`. Rien n'est écrit dans le fichier. *Conséquence acceptée :* un fichier dont un
+bloc a été déplacé à l'écran sans jamais toucher au papier peut s'imprimer à un autre endroit
+qu'avant (la place papier ne suit plus l'écran). Trois tests qui figeaient l'ancien repli ont
+été adaptés (`print`, `view` ×2) ; un test de la salle de répliques pose deux écrans
+différents et vérifie que le papier est le même.
+
+**Décision 461 — la porte passe par un crochet du noyau, plus par des méthodes masquées
+(remplace le mécanisme de la 452).** `SyncSession` a une propriété facultative `frameFilter`
+(`inbound(frame)` : faux = la trame est jetée avant lecture ; `outbound(frame)` : la trame à
+envoyer, ou `null`). Non posée, rien ne change : c'est le cas de toute autre application. Posée,
+elle voit toutes les trames sur tous les transports, y compris le canal local que la session
+ouvre elle-même. Le changement du noyau est d'une quinzaine de lignes (surtout le commentaire), compatible, sans conséquence pour
+un appelant qui ne s'en sert pas. `installGate` et son masquage de `onFrame` / `send` sont
+supprimés : un changement futur du noyau ne peut plus laisser passer des trames en silence.
