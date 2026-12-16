@@ -274,8 +274,12 @@ function step(room: ReturnType<typeof createRoom>): void {
   const store = r.store
   const doc = store.doc
   const chosen = doc.activities.length === 0 ? undefined : pick(doc.activities).id
-  const op = Math.floor(random() * 24)
-  if (op <= 2 && chosen !== undefined) {
+  const op = Math.floor(random() * 28)
+  if (op >= 24) {
+    // Ctrl+Z / Ctrl+Y (ticket 04): an undo is an ordinary edit, sent like any other
+    if (op <= 26) store.undo()
+    else store.redo()
+  } else if (op <= 2 && chosen !== undefined) {
     if (select(store, chosen) && store.createAfterSelection()) store.commitEditor()
   } else if (op <= 5 && chosen !== undefined) {
     if (select(store, chosen)) store.moveSelection(pick(['up', 'down', 'left', 'right'] as const))
@@ -309,12 +313,12 @@ test('random concurrent sequences, from fixed seeds, end identical and always va
     for (let i = 0; i < 120; i++) {
       const before = room.replicas.map((r) => new Set(listsOf(r.store.doc)))
       step(room)
+      if (room.random() < 0.3) room.net.tick()
       room.replicas.forEach((r, n) => {
         const after = new Set(listsOf(r.store.doc))
         for (const x of after) if (!before[n].has(x)) created.add(x)
         for (const x of before[n]) if (!after.has(x)) deleted.add(x)
       })
-      if (room.random() < 0.3) room.net.tick()
       if (room.random() < 0.04) room.net.cut(Math.floor(room.random() * 3))
       if (room.random() < 0.06) room.reconnect(Math.floor(room.random() * 3))
     }

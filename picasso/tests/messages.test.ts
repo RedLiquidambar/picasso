@@ -106,3 +106,10 @@ test('a file changed on disk is a persistent message: nothing was written, and i
   const { diskChangedMessage } = await import('../src/messages.ts')
   assert.equal(diskChangedMessage().persistent, true)
 })
+
+test('an undo that left what someone else changed says how many, and fades', async () => {
+  const { undoLeftMessage } = await import('../src/messages.ts')
+  assert.equal(undoLeftMessage(1).persistent, false)
+  assert.equal(undoLeftMessage(1).key, 'Undone, except 1 change that someone else made since')
+  assert.equal(undoLeftMessage(3).params!.n, '3')
+})

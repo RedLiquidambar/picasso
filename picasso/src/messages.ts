@@ -174,6 +174,20 @@ export function mergeMessage(loser: string, winner: string, activities: number):
   }
 }
 
+/** After an undo or a redo that left `n` properties as someone else set them
+ *  (`store.lastStepLeft`; sync, ticket 04): the step came back, these did not,
+ *  because they changed after it. Transient; the shell says it only when `n` is
+ *  more than 0. */
+export function undoLeftMessage(n: number): Message {
+  return {
+    key: n === 1
+      ? 'Undone, except 1 change that someone else made since'
+      : 'Undone, except {n} changes that someone else made since',
+    params: { n: String(n) },
+    persistent: false,
+  }
+}
+
 // ── keeping the app up to date ───────────────────────────────────────────
 //
 // Two notices and the three things that can go wrong on the way, all of them

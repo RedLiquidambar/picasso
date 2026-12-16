@@ -26,7 +26,7 @@ import { createUpdater } from './chrome/update.ts'
 import { createMessages } from './chrome/messages.ts'
 import { createNewPlanning } from './chrome/new-planning.ts'
 import { copyPlanningForm, copyPlanningOf } from './new-planning.ts'
-import { boardNotices, diskChangedMessage, noSavePickerMessage, printReadout, saveFailure, saveMessage } from './messages.ts'
+import { boardNotices, diskChangedMessage, noSavePickerMessage, printReadout, saveFailure, saveMessage, undoLeftMessage } from './messages.ts'
 import type { Message } from './messages.ts'
 import { openCategoriesDialog, openResponsiblesDialog, openTeamsDialog } from './chrome/list-kinds.ts'
 import type { ListHost } from './chrome/list-dialog.ts'
@@ -165,12 +165,17 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   const bar = createBar({
     rename: (title) => { store.setTitle(title) },
     setMode: (editing) => { if (editing) requestEdit(); else store.setMode('show') },
-    undo: () => { store.undo() },
-    redo: () => { store.redo() },
+    undo: () => { step('undo') },
+    redo: () => { step('redo') },
     save: () => { void run() },
     print: () => { runCommand({ kind: 'print-now' }, bar.node) },
   }, { inPlace: canWriteInPlace() })
   const messages = createMessages()
+  /** Undo or redo, and say so when it left what someone else changed since. */
+  const step = (which: 'undo' | 'redo'): void => {
+    store[which]()
+    if (store.lastStepLeft > 0) messages.say(undoLeftMessage(store.lastStepLeft))
+  }
 
   // Row two. It asks what the commands are, and which the shell can run.
   const ruban = createRuban({
@@ -341,7 +346,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     if (!made && store.mode === 'edit') messages.say({ key: 'Select one activity or annotation, then press T.', persistent: false })
     return made
   }
-  mounted = { store, save: run, abandon: escape, keyed, previewing: () => previewing, leave: leavePreview, createNote }
+  mounted = { store, step, save: run, abandon: escape, keyed, previewing: () => previewing, leave: leavePreview, createNote }
   // What the history was last told, so that a selection click — which the
   // store announces too — does not push the pause back and rewrite nothing.
   let told = { doc: store.doc, dirty: store.dirty }
@@ -3597,6 +3602,7 @@ interface Opening {
 
 interface Mounted {
   store: EditorStore
+  step: (which: 'undo' | 'redo') => void
   save: () => Promise<void>
   /** Give up the gesture in flight, if there is one: Escape, or the window
    *  losing focus. */
@@ -3703,8 +3709,8 @@ function runKey(app: NonNullable<typeof mounted>, intent: KeyIntent): boolean {
     case 'hold': return false
     case 'abandon': app.abandon(); return false
     case 'save': void app.save(); return true
-    case 'undo': store.undo(); return true
-    case 'redo': store.redo(); return true
+    case 'undo': app.step('undo'); return true
+    case 'redo': app.step('redo'); return true
     case 'cut': return store.cutSelection()
     case 'copy': return store.copySelection()
     case 'paste': return store.pasteClipboard()

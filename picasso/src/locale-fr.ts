@@ -144,6 +144,8 @@ export const FR: Record<string, string> = {
   'This team is on 1 activity, which loses it.': 'Cette équipe est sur 1 activité, qui la perdra.',
   'This team is on {n} activities, which lose it.': 'Cette équipe est sur {n} activités, qui la perdront.',
   '{n} activity': '{n} activité',
+  'Undone, except 1 change that someone else made since': 'Annulé, sauf 1 modification que quelqu’un d’autre a faite depuis',
+  'Undone, except {n} changes that someone else made since': 'Annulé, sauf {n} modifications que quelqu’un d’autre a faites depuis',
   '“{loser}” merged into “{winner}” — 1 activity reassigned': '« {loser} » fusionnée dans « {winner} » — 1 activité réaffectée',
   '“{loser}” merged into “{winner}” — {n} activities reassigned': '« {loser} » fusionnée dans « {winner} » — {n} activités réaffectées',
   'Remove the column?': 'Retirer la piste ?',
