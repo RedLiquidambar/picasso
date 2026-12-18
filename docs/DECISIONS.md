@@ -4441,3 +4441,50 @@ stockée BRUTE* pour sa présence sortante : une valeur trop longue ou piégée,
 limites, est réécrite nettoyée une fois au démarrage (`tidyStoredPseudonym`, testé) ; le noyau n'est
 pas touché. *Duplication à signaler :* `chrome/bar.ts` refait un test sur `''` / « Guest » sur un
 nom déjà nettoyé par `peerName` ; elle est inoffensive et hors de ce périmètre.
+
+## 2026-12-18 — Synchronisation, ticket 08 : les pastilles et la palette vive
+
+*Deux demandes de Julien après ses essais ; elles remplacent la liste « Qui est là » et la palette
+sombre de l'entrée précédente.*
+
+**Décision 510 — les présents sont des pastilles rondes tout à droite de la première rangée.** Chacune
+est de la couleur de la personne et porte les **deux premières lettres** de son pseudonyme, en capitales
+(`peer-badges.ts`, pur et testé) : coupées par caractère perçu et non par unité UTF-16 (un caractère
+astral ou une lettre et son accent ne sont jamais coupés), les signes et espaces de tête sautés
+(« J-P » → « JP »), un nom d'une lettre → une lettre, « Guest » / vide → « Invité ». Deux personnes de
+mêmes initiales se distinguent par la couleur (la palette en donne deux différentes) et par la liste.
+Sa propre pastille est montrée même seul dans la salle (dès qu'on a dit oui, pas avant). La zone est posée en absolu dans la place que la barre lui garde (`--peers-w`) : elle reste sur la rangée du titre même en fenêtre étroite, au lieu de passer à la ligne, et elle est au-dessus de la zone des messages. L'ordre est celui de la salle : soi d'abord, puis par arrivée.
+
+**Décision 511 — la liste complète est flottante, au survol ou au focus clavier.** Une liste verticale
+semi-transparente (`color-mix` sur `--bg`, flou d'arrière-plan) avec la puce de couleur, le **nom complet**
+(« (vous) » sur soi, atténué si l'onglet est en arrière-plan). Elle est **en CSS seul** (`:hover`,
+`:focus-within`), en position absolue sous la zone et **ancrée à droite** : elle ne décale rien, ne peut
+pas déborder à droite, et une bande invisible comble l'intervalle pour que le pointeur passe de la
+pastille à la liste sans la perdre. La zone prend le focus (`tabindex=0`) et son nom accessible liste les
+noms. Les noms sont posés par `textContent`, toujours. **La règle du ruban qui se replie n'est pas
+touchée :** le ruban est un nœud à part, sous la première rangée, dont la largeur ne dépend pas d'elle ;
+les pastilles sont `flex: none` au bout de la rangée, donc prioritaires sur le titre, qui rétrécit.
+
+**Décision 512 — palette vive, sans gris, attribuée dans l'ordre d'arrivée ; les couleurs sont
+LOCALES à chaque écran.** *Renverse la décision 490 sur le hachage :* le n-ième arrivant prend la
+première place libre d'une liste ordonnée (rouge, vert, violet, ambre, cyan, magenta, orange,
+turquoise, indigo, citron vert, bleu, rose), de sorte que les trois premières personnes sont très
+contrastées et que chaque place est loin de la précédente (test, ΔE de Lab). La couleur est **gardée
+tant que la personne est présente** (`createColorBook`) : un départ ne change la couleur de personne,
+et la place libérée va à la prochaine arrivée. **Julien a explicitement renoncé à l'accord entre
+écrans** (la spec le voulait ; il préfère la simplicité et peu de code) : le livre est celui de
+*cet* écran, deux écrans peuvent montrer un même collègue en deux couleurs, et **rien ne promet « la
+même couleur partout »** ; les noms, les initiales et les anneaux disent qui est qui. Hachage et repli
+supprimés : à partir de la treizième personne, les couleurs se répètent (place modulo douze). La
+palette : douze teintes **vives, aucun gris** (test de saturation), chacune dans une bande de
+luminance étroite — assez claire pour un anneau sur le plateau sombre (≥ 3), assez foncée pour un
+anneau sur le blanc (≥ 3) — ce qui borne la vivacité du jaune et du citron, qui sont un ambre et un
+olive ; chaque paire à ΔE ≥ 15. **Le texte d'une bulle est noir ou blanc selon la meilleure
+lisibilité** (`inkFor`, pur, testé) : ≥ 4,5 avec l'encre choisie, calcul WCAG. **Majuscules des
+initiales :** `toUpperCase`, indépendant de la langue de la machine (« ilker » → « IL » partout), fait
+avant la coupe (« ß » → « SS » : deux lettres au plus), accent décomposé gardé avec sa lettre.
+
+**Décision 513 — non vérifié sans navigateur.** Le rendu des pastilles et de la liste flottante sur les
+thèmes clair et sombre, le flou d'arrière-plan, la bande de survol, le focus clavier, la place des
+pastilles quand la rangée est étroite et que ses éléments passent à la ligne, et le vif des teintes
+à l'œil (un ambre et un olive à luminance bornée ne seront jamais un jaune citron).

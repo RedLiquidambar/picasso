@@ -11,7 +11,7 @@
 import { t } from '../i18n.ts'
 import type { StepLabel } from '../steps.ts'
 import type { SyncMark } from '../sync/status.ts'
-import { GUEST_NAME } from '../sync/offer.ts'
+import { peersBar } from '../sync/peer-badges.ts'
 import type { PersonView } from '../sync/peers-on-board.ts'
 import { el } from './dom.ts'
 import { icon } from './icons.ts'
@@ -173,12 +173,19 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   const syncMark = el('span', 'picasso-sync-mark')
   syncMark.hidden = true
 
-  const peers = el('ul', 'picasso-peers')
+  // the people here: round badges at the far right, and a floating list that
+  // shows on hover or keyboard focus (CSS only; it takes no room in the row)
+  const peers = el('div', 'picasso-peers')
   peers.hidden = true
-  peers.ariaLabel = t('Who is here')
+  peers.tabIndex = 0
+  peers.setAttribute('role', 'group')
+  const badgeRow = el('div', 'picasso-badges')
+  badgeRow.setAttribute('aria-hidden', 'true')
+  const peerList = el('ul', 'picasso-peers-list')
+  peers.append(badgeRow, peerList)
   let peersKey = ''
 
-  node.append(heading, mode, saved, syncMark, peers, undo, redo, save, print)
+  node.append(heading, mode, saved, syncMark, undo, redo, save, print, peers)
 
   let saving = false
   let locked = false
@@ -215,19 +222,27 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
     relabel() { labelTools() },
     lockMode(next) { locked = next; mode.disabled = next },
     setPeers(people) {
-      // nobody to show when alone; and a beat that says nothing new touches nothing
-      const shown = people.length > 1 ? people : []
-      const key = JSON.stringify(shown)
+      const view = peersBar(people, { guest: t('Guest'), you: t('you'), away: t('tab in the background') })
+      // a beat that says nothing new touches nothing
+      const key = JSON.stringify(view)
       if (key === peersKey) return
       peersKey = key
-      peers.hidden = shown.length === 0
-      peers.replaceChildren(...shown.map((p) => {
-        const item = el('li', p.away ? 'picasso-peer picasso-peer-away' : 'picasso-peer')
+      peers.hidden = view.badges.length === 0
+      // the room the bar keeps for them: a badge and its gap, and a little air
+      node.style.setProperty('--peers-w', view.badges.length === 0 ? '0px' : `${view.badges.length * 1.95 + 0.5}rem`)
+      peers.ariaLabel = `${t('Who is here')} : ${view.rows.map((r) => r.label).join(', ')}`
+      badgeRow.replaceChildren(...view.badges.map((b) => {
+        const badge = el('span', b.away ? 'picasso-badge picasso-peer-away' : 'picasso-badge', b.initials)
+        badge.style.background = b.color
+        badge.style.color = b.ink
+        return badge
+      }))
+      peerList.replaceChildren(...view.rows.map((r) => {
+        const item = el('li', r.away ? 'picasso-peer picasso-peer-away' : 'picasso-peer')
         const dot = el('span', 'picasso-peer-dot')
-        dot.style.background = p.color
-        const name = p.name === '' || p.name === GUEST_NAME ? t('Guest') : p.name
-        item.append(dot, el('span', 'picasso-peer-name', p.me ? `${name} (${t('you')})` : name))
-        item.title = p.away ? `${name} — ${t('tab in the background')}` : name
+        dot.style.background = r.color
+        item.append(dot, el('span', 'picasso-peer-name', r.label))
+        item.title = r.title
         return item
       }))
     },
