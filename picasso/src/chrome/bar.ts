@@ -10,7 +10,7 @@
 
 import { t } from '../i18n.ts'
 import type { StepLabel } from '../steps.ts'
-import type { SyncMark } from '../sync/status.ts'
+import type { RelayChip, SyncMark } from '../sync/status.ts'
 import { GUEST_NAME } from '../sync/offer.ts'
 import type { PersonView } from '../sync/peers-on-board.ts'
 import { el } from './dom.ts'
@@ -56,6 +56,8 @@ export interface Bar {
   /** What live collaboration has to say, if anything (sync, ticket 05): a
    *  mark beside the saved state — never a dialog, the app works without it. */
   setSyncMark(mark: SyncMark | null): void
+  /** The developer's-relay chip: null hides it. */
+  setRelayChip(chip: RelayChip | null): void
   /** Who is in the room, each in their colour — nothing when this person is
    *  alone. A colleague whose tab is in the background is dimmed, not gone
    *  (sync, ticket 08). */
@@ -172,13 +174,15 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   // ── live collaboration, only when it has something to say ──
   const syncMark = el('span', 'picasso-sync-mark')
   syncMark.hidden = true
+  const relayChipNode = el('span', 'picasso-relay-chip')
+  relayChipNode.hidden = true
 
   const peers = el('ul', 'picasso-peers')
   peers.hidden = true
   peers.ariaLabel = t('Who is here')
   let peersKey = ''
 
-  node.append(heading, mode, saved, syncMark, peers, undo, redo, save, print)
+  node.append(heading, mode, saved, syncMark, relayChipNode, peers, undo, redo, save, print)
 
   let saving = false
   let locked = false
@@ -230,6 +234,12 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
         item.title = p.away ? `${name} — ${t('tab in the background')}` : name
         return item
       }))
+    },
+    setRelayChip(chip) {
+      relayChipNode.hidden = chip === null
+      relayChipNode.dataset.kind = chip?.kind ?? ''
+      relayChipNode.textContent = chip === null ? '' : t(chip.text)
+      relayChipNode.title = chip?.title ?? ''
     },
     setSyncMark(mark) {
       syncMark.hidden = mark === null

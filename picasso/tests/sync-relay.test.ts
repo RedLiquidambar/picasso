@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 
 import { configureApp } from '../../kernel/src/app.ts'
 import type { Frame } from '../../kernel/src/sync/session.ts'
-import { joinRoom, relayHost } from '../src/sync/relay.ts'
+import { acceptableRelay, adoptRelayFromAddress, joinRoom, relayHost, relayOverride } from '../src/sync/relay.ts'
 import { FR } from '../src/locale-fr.ts'
-import { createSyncStatus, syncMark } from '../src/sync/status.ts'
+import { createSyncStatus, relayChip, syncMark } from '../src/sync/status.ts'
 import type { MakeLink, RelayHooks, RelayLink } from '../src/sync/relay.ts'
 import { PICASSO_RELAY_HOST } from '../src/sync/room.ts'
 import { camp, place } from './board-fixtures.ts'
@@ -165,4 +165,69 @@ test('a snapshot or a ready signal from the room is not acted on before I accept
   a.sync.gate.accept()
   wire.hooks().onSnap(offered.doc, offered.state)
   assert.notEqual(JSON.stringify(a.store.doc), before)
+})
+
+test('only a loopback websocket can be a developer’s relay, whatever the string says', () => {
+  for (const ok of ['ws://127.0.0.1:8787', 'ws://localhost:8787', 'ws://[::1]:8787', 'wss://localhost', 'ws://127.0.0.1:8787/']) {
+    assert.ok(acceptableRelay(ok) !== null, ok)
+  }
+  assert.equal(acceptableRelay('ws://127.0.0.1:8787/'), 'ws://127.0.0.1:8787')
+  for (const bad of [
+    'wss://attaquant.example', 'ws://attaquant.example:8787', 'wss://sync.bento.page', 'http://127.0.0.1:8787',
+    'ws://127.0.0.1.attaquant.example', 'ws://user@attaquant.example', 'ws://127.0.0.1@attaquant.example', 'ws://localhost.attaquant.example', '', 'junk',
+  ]) assert.equal(acceptableRelay(bad), null, bad)
+  // a path that says « bento » is only a path, and the host is what decides
+  assert.equal(acceptableRelay('ws://127.0.0.1:8787/?h=bento.page'), 'ws://127.0.0.1:8787')
+})
+
+test('?relay= is adopted once, only from a real origin, only for a loopback address', () => {
+  configureApp({ appId: 'picasso', appName: 'Picasso', manifestUrl: 'https://example.invalid/m.json', version: 'dev', syncHost: PICASSO_RELAY_HOST })
+  const g = globalThis as unknown as Record<string, unknown>
+  const stored: Record<string, string> = {}
+  g.localStorage = { getItem: (k: string) => stored[k] ?? null, setItem: (k: string, v: string) => { stored[k] = v }, removeItem() { /* unused */ } }
+  const at = (origin: string, search: string) => { g.location = { protocol: origin.split(':')[0] + ':', origin, search } }
+  try {
+    // on file:// the address is ignored and nothing is remembered
+    g.location = { protocol: 'file:', origin: 'null', search: '?relay=ws://127.0.0.1:8787' }
+    adoptRelayFromAddress()
+    assert.deepEqual(stored, {})
+    assert.equal(relayHost(), PICASSO_RELAY_HOST)
+    // asking for the host changes nothing, even with the address in place
+    at('http://127.0.0.1:5173', '?relay=ws://127.0.0.1:8787')
+    assert.equal(relayHost(), PICASSO_RELAY_HOST)
+    assert.deepEqual(stored, {})
+    // adopted at startup: remembered, and then no parameter is needed
+    adoptRelayFromAddress()
+    assert.equal(relayHost(), 'ws://127.0.0.1:8787')
+    at('http://127.0.0.1:5173', '')
+    assert.equal(relayHost(), 'ws://127.0.0.1:8787')
+    assert.equal(relayOverride(), 'ws://127.0.0.1:8787')
+    // a remote host, Bento's or junk is neither used nor stored
+    for (const bad of ['wss://attaquant.example', 'wss://sync.bento.page', 'http://evil.example']) {
+      at('https://camp.example', `?relay=${encodeURIComponent(bad)}`)
+      adoptRelayFromAddress()
+      assert.equal(stored['picasso-sync-url'], 'ws://127.0.0.1:8787', bad)
+    }
+    // even something already stored by other means is not followed off the machine
+    stored['picasso-sync-url'] = 'wss://attaquant.example'
+    assert.equal(relayOverride(), null)
+    assert.equal(relayHost(), PICASSO_RELAY_HOST)
+    // `?relay=` forgets
+    stored['picasso-sync-url'] = 'ws://localhost:8787'
+    at('http://127.0.0.1:5173', '?relay=')
+    adoptRelayFromAddress()
+    assert.equal(relayHost(), PICASSO_RELAY_HOST)
+  } finally {
+    delete g.localStorage
+    delete g.location
+  }
+})
+
+test('the first row shows a chip for the developer’s relay, and only then', () => {
+  assert.equal(relayChip('open', null), null)
+  assert.equal(relayChip('closed', null), null)
+  assert.equal(relayChip('off', 'ws://127.0.0.1:8787'), null)
+  assert.deepEqual(relayChip('connecting', 'ws://127.0.0.1:8787'), { kind: 'connecting', text: 'Local relay: connecting…', title: 'ws://127.0.0.1:8787' })
+  assert.equal(relayChip('open', 'ws://127.0.0.1:8787')?.text, 'Local relay: connected')
+  assert.equal(relayChip('closed', 'ws://127.0.0.1:8787')?.text, 'Local relay: unreachable')
 })

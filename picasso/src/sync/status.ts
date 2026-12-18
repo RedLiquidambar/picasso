@@ -77,3 +77,17 @@ export function syncMark(relay: RelayState, mismatch: FormatMismatch, wasOpen = 
   if (relay === 'closed') return { kind: 'unreachable', text: 'Live collaboration unreachable' }
   return null
 }
+
+/** The small chip the first row shows while a developer's relay is in use. */
+export interface RelayChip { kind: 'connecting' | 'open' | 'closed'; text: string; title: string }
+
+/** Only when an override is ACTIVE (a developer's loopback relay): « Local
+ *  relay: connecting… / connected / unreachable », the address in the tooltip.
+ *  It also makes a remembered override visible, so it cannot be forgotten.
+ *  Null otherwise: with Picasso's own relay a healthy connection says nothing. */
+export function relayChip(relay: RelayState, override: string | null): RelayChip | null {
+  if (override === null || relay === 'off') return null
+  const kind = relay === 'open' ? 'open' : relay === 'closed' ? 'closed' : 'connecting'
+  const text = kind === 'open' ? 'Local relay: connected' : kind === 'closed' ? 'Local relay: unreachable' : 'Local relay: connecting…'
+  return { kind, text, title: override }
+}

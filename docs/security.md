@@ -74,6 +74,9 @@ fichier ne porte plus de clé, et la clé n'est plus tirée au hasard à la cré
 - **Présence seule à l'ouverture** : seules les trames `hello`, `p`, `bye` passent, en
   entrée comme en sortie, jusqu'à l'acceptation. Les trames portent la version du format ;
   une trame d'une autre version est ignorée.
+- **La surcharge de développement du relais (`?relay=`, `picasso-sync-url`) est limitée à la boucle
+  locale** (`127.0.0.1`, `localhost`, `[::1]`), jamais lue depuis `file://` : un lien ne peut pas
+  re-pointer la collaboration vers un serveur distant.
 - L'hôte du relais est celui de Picasso (`PICASSO_RELAY_HOST`, un nom qui ne se résout
   pas tant que le relais n'est pas déployé), jamais celui de Bento.
 

@@ -35,8 +35,8 @@ import { createOfferDialog } from './chrome/sync-offer.ts'
 import { createOffering } from './sync/offering.ts'
 import { attachSync } from './sync/replica.ts'
 import { PSEUDONYM_KEY } from './sync/offer.ts'
-import { joinRoom } from './sync/relay.ts'
-import { createSyncStatus, syncMark } from './sync/status.ts'
+import { adoptRelayFromAddress, joinRoom, relayOverride } from './sync/relay.ts'
+import { createSyncStatus, relayChip, syncMark } from './sync/status.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
 import { GATE_WEEKS, copyTitle, gateOutcome, gateReason, needsGate, rememberEdit } from './gate.ts'
@@ -406,7 +406,23 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   }
   sync.onPeopleChange(paintPeers)
   const syncStatus = createSyncStatus()
-  const showSyncMark = (): void => { bar.setSyncMark(syncMark(syncStatus.relay, sync.gate.mismatch(), syncStatus.wasOpen)) }
+  // `?relay=` is read ONCE, here; what it set (or what was remembered) is a
+  // developer's loopback relay, and while it is in use the first row says so,
+  // with its state — a healthy connection to Picasso's own says nothing.
+  adoptRelayFromAddress()
+  const relayInUse = relayOverride()
+  let lastRelay = ''
+  const traceRelay = (): void => {
+    if (relayInUse === null || syncStatus.relay === lastRelay) return
+    lastRelay = syncStatus.relay
+    document.documentElement.dataset.relay = lastRelay
+    console.info(`[picasso] relay: ${lastRelay} (${relayInUse})`)
+  }
+  const showSyncMark = (): void => {
+    traceRelay()
+    bar.setRelayChip(relayChip(syncStatus.relay, relayInUse))
+    bar.setSyncMark(syncMark(syncStatus.relay, sync.gate.mismatch(), syncStatus.wasOpen))
+  }
   syncStatus.subscribe(showSyncMark)
   sync.gate.onChange(showSyncMark)
   const joinRelay = (): void => { joinRoom(sync, store.doc.docId, syncStatus).catch(() => { syncStatus.set('closed') }) }
