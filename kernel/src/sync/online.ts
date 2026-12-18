@@ -354,7 +354,9 @@ export class OnlineTransport implements Transport {
     ws.onmessage = (ev) => {
       const data = String(ev.data)
       if (data === 'pong') { this.awaitingPong = false; return } // keepalive reply
-      this.onEnvelope(data).catch(() => {})
+      // in arrival order: an envelope is decrypted asynchronously, and a `ready`
+      // (which has nothing to decrypt) must not overtake the replay before it
+      this.inbox = this.inbox.then(() => this.onEnvelope(data)).catch(() => {})
     }
     const drop = () => {
       if (this.ws !== ws) return
@@ -560,6 +562,9 @@ export class OnlineTransport implements Transport {
   }
 
   private inReplay = true
+
+  /** envelopes are handled one after the other, in the order they arrived */
+  private inbox: Promise<unknown> = Promise.resolve()
 
   private snapInFlight = false
 
