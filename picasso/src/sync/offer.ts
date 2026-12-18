@@ -106,6 +106,8 @@ export interface OfferInput {
   peers: readonly PeerView[]
   /** Ticket 09: the room's journal, replayed on a copy, differs from this file. */
   journalDiffers?: boolean
+  /** Lecture or Édition, as the leader has it now (decision 502). */
+  mode: 'show' | 'edit'
 }
 
 const isUnnamed = (name: string): boolean => name === '' || name === 'Guest'
@@ -117,7 +119,10 @@ export function decideOffer(memory: OfferMemory, input: OfferInput): { memory: O
     const kept = memory.verdicts[peer.actor]
     const verdict = kept ?? (peer.stamp !== null && peer.stamp.h === input.hash ? 'same' : 'differs')
     verdicts[peer.actor] = verdict
-    if (verdict === 'differs') asking.push(peer)
+    // In Lecture only a different file asks; in Édition anyone present who is
+    // not synchronised with me does, whatever they hold: to edit beside
+    // someone without working together is the one thing to avoid.
+    if (verdict === 'differs' || input.mode === 'edit') asking.push(peer)
   }
   const next: OfferMemory = { verdicts }
   if (input.accepted) return { memory: next, offer: null }

@@ -62,12 +62,13 @@ function differing(doc: PlanningDoc, differ: number[], count: number): PlanningD
 const quiet = (room: Room): Promise<void> => room.net.quiet(() => Promise.resolve())
 
 /** A room of `count` people who have only opened the file. */
-async function met(count: number, options: { accepted?: boolean[]; differ?: number[]; seed?: number } = {}) {
+async function met(count: number, options: { accepted?: boolean[]; differ?: number[]; seed?: number; mode?: 'show' | 'edit' } = {}) {
   const { doc, id } = sample()
   const room = createRoom(count, doc, options.seed ?? 31, {
     accepted: options.accepted ?? Array(count).fill(false),
     plannings: differing(doc, options.differ ?? [], count),
   })
+  for (const r of room.replicas) r.store.setMode(options.mode ?? 'edit')
   const people = room.replicas.map((r) => person(room, r))
   await room.converge()
   return { room, people, id, doc }
@@ -91,19 +92,65 @@ test('someone else with another version: each of the two is asked, once, and the
   for (const p of people) assert.equal(p.ui.shown.length, 1)
 })
 
-test('two people holding the same content are asked nothing, even when one then edits', async () => {
-  const { room, people, id } = await met(2)
+test('two people reading the same content are asked nothing, even when one then edits elsewhere', async () => {
+  const { room, people } = await met(2, { mode: 'show' })
   assert.equal(people[0].ui.shown.length + people[1].ui.shown.length, 0)
-  select(room.replicas[0].store, id)
-  room.replicas[0].store.moveSelection('down')
   await room.converge()
   assert.equal(people[0].ui.shown.length + people[1].ui.shown.length, 0)
+})
+
+test('two people in Édition on identical content are asked, both: they would edit apart', async () => {
+  const { people } = await met(2, { mode: 'edit' })
+  for (const p of people) assert.deepEqual(p.ui.shown[0], { kind: 'present', named: [], unnamed: 1 })
+})
+
+test('I am in Édition, identical content, and the other arrives later: I am asked', async () => {
+  const { doc } = sample()
+  const room = createRoom(2, doc, 39, { accepted: [false, false] })
+  const [ra, rb] = room.replicas
+  rb.store.setMode('show')
+  const a = person(room, ra)
+  const b = person(room, rb)
+  await room.converge()
+  assert.equal(a.ui.shown.length, 1)
+  assert.equal(b.ui.shown.length, 0, 'in Lecture, identical: nothing')
+  rb.store.setMode('edit')
+  assert.equal(b.ui.shown.length, 1, 'the switch asks about those already here')
+})
+
+test('a dialog the browser closes by itself comes back while the question stands, and not once the other has gone', async () => {
+  const { room, people } = await met(2, { differ: [1] })
+  const [me, other] = people
+  me.ui.answers!.dismissed()
+  assert.equal(me.ui.shown.length, 2)
+  assert.equal(me.ui.open, true)
+  other.ui.answers!.decline()
+  await quiet(room)
+  me.ui.answers!.dismissed()
+  assert.equal(me.ui.shown.length, 2, 'nobody left to ask about')
+})
+
+test('after a refusal the copy is in another room: the one it left coming back does not reach it', async () => {
+  const { room, people } = await met(2, { differ: [1], mode: 'edit' })
+  const [me, other] = people
+  const before = me.replica.store.doc.docId
+  me.ui.answers!.decline()
+  await quiet(room)
+  assert.notEqual(me.replica.store.doc.docId, before)
+  assert.equal(me.replica.sync.peerViews().length, 0, 'the copy knows nobody')
+  // the test network keeps delivering to everyone; a real room is keyed by the docId
+  room.net.cut(me.replica.index)
+  other.replica.sync.session.hello()
+  await quiet(room)
+  assert.equal(me.ui.open, false)
+  assert.equal(me.ui.shown.length, 1, 'asked once, never again')
 })
 
 test('content that differs only in what each person keeps to themselves is the same content', async () => {
   const { doc } = sample()
   const own = { ...doc, modified: '2026-12-16T10:00:00.000Z', view: { blocks: { legend: { show: false } } } } as PlanningDoc
   const room = createRoom(2, doc, 32, { accepted: [false, false], plannings: [doc, own] })
+  for (const r of room.replicas) r.store.setMode('show')
   const people = room.replicas.map((r) => person(room, r))
   await room.converge()
   assert.equal(people[0].ui.shown.length + people[1].ui.shown.length, 0)
@@ -270,7 +317,7 @@ test('across presence, content, whether the other has accepted and my answer (I 
         for (const answer of ['none', 'accept', 'decline'] as const) {
           const label = JSON.stringify({ present, differs, otherAccepted, answer })
           const count = present ? 2 : 1
-          const { room, people } = await met(count, { accepted: [false, otherAccepted], differ: differs ? [1] : [], seed: seed++ })
+          const { room, people } = await met(count, { accepted: [false, otherAccepted], differ: differs ? [1] : [], seed: seed++, mode: 'show' })
           const [me, other] = people
           const mine = me.replica.store.doc
           // asked exactly when someone is here AND holds another version
@@ -323,6 +370,32 @@ test('a peer with a pseudonym stored on the computer who has not accepted is « 
   }
 })
 
+test('a hostile pseudonym on the wire is bounded and cleaned wherever a peer\'s name is read', async () => {
+  const hostile = `Admin‮${'x'.repeat(10_000)}`
+  const store = new Map<string, string>([['picasso-author', hostile]])
+  const g = globalThis as unknown as { localStorage?: unknown }
+  g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v) }, removeItem: (k: string) => { store.delete(k) } }
+  try {
+    const { people } = await met(2, { accepted: [true, true], differ: [1] })
+    const seen = people[0].replica.sync.peerViews()[0].name
+    assert.equal(Array.from(seen).length, 30)
+    assert.ok(!seen.includes('‮'))
+    const listed = people[0].replica.sync.people().map((p) => p.name)
+    assert.equal(listed.length, 2)
+    for (const name of listed) assert.ok(Array.from(name).length <= 30 && !name.includes('‮'), name)
+  } finally {
+    delete g.localStorage
+  }
+})
+
+test('the pseudonym typed in the dialog is cleaned before it is remembered', async () => {
+  const { people } = await met(2, { differ: [1] })
+  assert.equal(people[0].ui.answers!.accept('  ‮  '), false, 'nothing left after cleaning: refused')
+  assert.equal(people[0].ui.answers!.accept(`Tom​${'y'.repeat(60)}`), true)
+  assert.equal(Array.from(people[0].log.stored).length, 30)
+  assert.ok(people[0].log.stored.startsWith('Tomyyy'))
+})
+
 test('someone already synchronised is asked nothing, whoever arrives', async () => {
   const { people } = await met(3, { accepted: [true, false, false], differ: [1, 2] })
   assert.equal(people[0].ui.shown.length, 0)
@@ -371,6 +444,56 @@ test('a menu visit holds the offer too, until it ends; so does what the shell re
   assert.equal(a.ui.shown.length, 0)
   room.replicas[0].store.endMenu()
   assert.equal(a.ui.shown.length, 1)
+})
+
+test('the state rule across presence x content x mode x the other\'s acceptance x my answer', async () => {
+  let seed = 300
+  for (const present of [false, true]) {
+    for (const differs of [false, true]) {
+      for (const mode of ['show', 'edit'] as const) {
+        for (const otherAccepted of [false, true]) {
+          for (const answer of ['none', 'accept', 'decline'] as const) {
+            const label = JSON.stringify({ present, differs, mode, otherAccepted, answer })
+            const { room, people } = await met(present ? 2 : 1, { accepted: [false, otherAccepted], differ: differs ? [1] : [], seed: seed++, mode })
+            const [me, other] = people
+            // asked: someone is here, and in Lecture the file differs / in Édition whatever it holds
+            const asked = present && (differs || mode === 'edit')
+            assert.equal(me.ui.open, asked, label)
+            assert.equal(me.ui.shown.length, asked ? 1 : 0, label)
+            if (present) assert.equal(other.ui.open, !otherAccepted && asked, `${label} (the other)`)
+            // identical content in Lecture: the switch to Édition is what asks
+            if (present && mode === 'show' && !differs) {
+              me.replica.store.setMode('edit')
+              assert.equal(me.ui.open, true, `${label} (switch)`)
+              me.replica.store.setMode('show')
+              assert.equal(me.ui.open, false, `${label} (back to Lecture withdraws it)`)
+              me.replica.store.setMode('edit')
+            }
+            if (!present || (!asked && mode === 'show' && !differs && me.ui.shown.length === 0)) continue
+            if (answer === 'none') continue
+            const mine = me.replica.store.doc
+            if (answer === 'accept') {
+              assert.equal(me.ui.answers!.accept('Léa'), true, label)
+              await room.converge()
+              assert.equal(me.ui.open, false, label)
+              if (otherAccepted && differs) assert.deepEqual(me.log.kept, [mine], label)
+              if (!differs) assert.deepEqual(me.log.kept, [], `${label}: nothing to give up`)
+            } else {
+              me.ui.answers!.decline()
+              await quiet(room)
+              assert.equal(me.ui.open, false, label)
+              assert.notEqual(me.replica.store.doc.docId, mine.docId, label)
+            }
+            // answered: going to Lecture and back asks nothing more
+            const shown = me.ui.shown.length
+            me.replica.store.setMode('show')
+            me.replica.store.setMode('edit')
+            assert.equal(me.ui.shown.length, shown, `${label} (answered)`)
+          }
+        }
+      }
+    }
+  }
 })
 
 test('someone who comes back after leaving is a new arrival and is asked again', async () => {
