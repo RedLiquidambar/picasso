@@ -24,6 +24,7 @@ import { usageKey } from '../messages.ts'
 import { icon } from '../chrome/icons.ts'
 import { BLOCK_NAMES } from '../menu.ts'
 import type { BlockPlace } from '../model.ts'
+import { inkFor } from '../sync/peer-colors.ts'
 import type { BoxMark } from '../sync/peers-on-board.ts'
 import { parseMarkdown } from './markdown.ts'
 import type { Block, Inline } from './markdown.ts'
@@ -395,6 +396,7 @@ export function markPeers(root: HTMLElement, boxes: ReadonlyMap<string, BoxMark>
     mark.bubbles.forEach((bubble, i) => {
       const chip = el('div', 'board-peer-bubble', bubble.name || t('Guest'))
       chip.style.background = bubble.color
+      chip.style.color = inkFor(bubble.color)
       chip.style.setProperty('--stack', String(i))
       overlay.append(chip)
     })
