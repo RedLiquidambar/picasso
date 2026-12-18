@@ -10,7 +10,7 @@
 
 import { t } from '../i18n.ts'
 import type { StepLabel } from '../steps.ts'
-import type { SyncMark } from '../sync/status.ts'
+import type { RelayChip, SyncMark } from '../sync/status.ts'
 import { peersBar } from '../sync/peer-badges.ts'
 import type { PersonView } from '../sync/peers-on-board.ts'
 import { el } from './dom.ts'
@@ -56,6 +56,8 @@ export interface Bar {
   /** What live collaboration has to say, if anything (sync, ticket 05): a
    *  mark beside the saved state — never a dialog, the app works without it. */
   setSyncMark(mark: SyncMark | null): void
+  /** The developer's-relay chip: null hides it. */
+  setRelayChip(chip: RelayChip | null): void
   /** Who is in the room, each in their colour — nothing when this person is
    *  alone. A colleague whose tab is in the background is dimmed, not gone
    *  (sync, ticket 08). */
@@ -172,6 +174,8 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   // ── live collaboration, only when it has something to say ──
   const syncMark = el('span', 'picasso-sync-mark')
   syncMark.hidden = true
+  const relayChipNode = el('span', 'picasso-relay-chip')
+  relayChipNode.hidden = true
 
   // the people here: round badges at the far right, and a floating list that
   // shows on hover or keyboard focus (CSS only; it takes no room in the row)
@@ -185,7 +189,7 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   peers.append(badgeRow, peerList)
   let peersKey = ''
 
-  node.append(heading, mode, saved, syncMark, undo, redo, save, print, peers)
+  node.append(heading, mode, saved, syncMark, relayChipNode, undo, redo, save, print, peers)
 
   let saving = false
   let locked = false
@@ -245,6 +249,12 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
         item.title = r.title
         return item
       }))
+    },
+    setRelayChip(chip) {
+      relayChipNode.hidden = chip === null
+      relayChipNode.dataset.kind = chip?.kind ?? ''
+      relayChipNode.textContent = chip === null ? '' : t(chip.text)
+      relayChipNode.title = chip?.title ?? ''
     },
     setSyncMark(mark) {
       syncMark.hidden = mark === null

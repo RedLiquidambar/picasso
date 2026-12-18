@@ -542,6 +542,9 @@ body {
 /* live collaboration, only when it has something to say (sync, ticket 05/07) */
 .picasso-sync-mark { color: #d9962b; font-size: var(--fs-md); cursor: help; }
 .picasso-sync-mark[hidden] { display: none; }
+.picasso-relay-chip { font-size: var(--fs-sm, 0.8em); padding: 0 0.5em; border-radius: 1em; border: 1px solid currentColor; opacity: 0.75; cursor: help; }
+.picasso-relay-chip[hidden] { display: none; }
+.picasso-relay-chip[data-kind="closed"] { color: #d9962b; opacity: 1; }
 
 /* Who is here, and where (sync, ticket 08). Nothing moves, fades or blinks:
    a colleague's change is visible as itself, so there is no animation to

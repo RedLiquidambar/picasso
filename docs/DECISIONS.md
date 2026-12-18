@@ -4488,3 +4488,69 @@ avant la coupe (« ß » → « SS » : deux lettres au plus), accent décompos�
 thèmes clair et sombre, le flou d'arrière-plan, la bande de survol, le focus clavier, la place des
 pastilles quand la rangée est étroite et que ses éléments passent à la ligne, et le vif des teintes
 à l'œil (un ambre et un olive à luminance bornée ne seront jamais un jaune citron).
+
+## 2026-12-18 — Synchronisation : essayer contre le relais local
+
+Julien a lancé `wrangler dev --port 8787`, posé `picasso-sync-url` dans la console, rechargé, et ne
+voyait pas de connexion.
+
+**Décision 520 — ce qui a été mesuré, et la cause.** Contre un vrai `wrangler dev` (Node 22), le
+script `picasso/tests/relay-live.integration.ts` joue `attachSync` + `joinRoom` + le vrai
+`OnlineTransport` sur un vrai socket, deux clients, une salle dérivée `d…` : les deux passent à
+`open`, se voient avant tout accord, et une modification de l'un arrive chez l'autre. Le relais de
+Julien (8787, IPv4 et IPv6) accepte aussi une poignée de main avec un en-tête `Origin` de navigateur
+(101) : pas de limite d'origine, pas de problème de chemin `/d/d…`, de jeton ni de date de
+compatibilité. Le chemin « surcharge → URL » est juste (test unitaire, origine réelle). **Je n'ai pas
+pu reproduire une panne de connexion** ; la cause la plus probable est que la connexion marchait **sans
+rien montrer** : un relais ouvert n'affiche aucune marque (par construction), et le relais a
+`observability` coupée, donc `wrangler dev` n'écrit presque rien. Ce qui restait possible côté
+saisie : une valeur qui n'est pas exactement `ws://…` ou un fichier ouvert en `file://` (la surcharge
+y est ignorée, exprès). Je n'ai pas pu essayer dans un navigateur (pas de pilote disponible ici).
+
+**Décision 521 — `?relay=` : le moyen sans console.** `http://127.0.0.1:5173/?relay=ws://127.0.0.1:8787`
+(`relayHost()`, `sync/relay.ts`). Lu **uniquement depuis une vraie origine** (jamais `file://`),
+refuse tout ce qui n'est pas `ws://` ou `wss://` et tout hôte de Bento, est mémorisé sous la clé
+`picasso-sync-url` (la même que la surcharge du noyau, non préfixée), si bien que le rechargement
+suivant n'a plus besoin du paramètre ; `?relay=` seul l'oublie. Testé (origine réelle / `file://`,
+Bento, schéma, oubli).
+
+**Décision 522 — une trace discrète de l'état.** `main.ts` écrit `<html data-relay="connecting|open|
+closed">` et une ligne `[picasso] relay: …` dans la console à chaque changement. La marque ⚠ de la
+première rangée n'apparaît que sur `closed` (ou après une déconnexion) et disparaît dès `open`.
+
+**Procédure d'essai, deux navigateurs.** (1) Node ≥ 22.19 : `cd server/sync-worker && npx wrangler dev
+--port 8787`. (2) `cd picasso && npm run dev`. (3) Dans Chrome, ouvrir
+`http://127.0.0.1:5173/?relay=ws://127.0.0.1:8787` ; dans Firefox, la **même adresse** et **le même
+fichier** (même `docId` : charger le même picasso, p. ex. celui de l'exemple), car la salle vient du
+`docId`. (4) Vérifier : console `[picasso] relay: open`, devtools → Réseau → WS : une connexion
+`/d/d…`, trames `hello`/`p` ; pas de ⚠. (5) Chaque navigateur affiche l'autre dans la liste des
+présents ; accepter l'offre des deux côtés, puis modifier une activité. Pour tester le ⚠ : arrêter
+wrangler (le ⚠ « Déconnecté » apparaît) puis le relancer (il disparaît). Sans wrangler :
+`RELAY=ws://127.0.0.1:8787 npx tsx tests/relay-live.integration.ts` sous Node ≥ 22 (hors `npm test`).
+
+**Décision 523 — revue : `?relay=` est limité à la boucle locale.** Tel que livré (521), un *lien*
+`…/?relay=wss://attaquant.example` aurait re-pointé la collaboration de l'application, pour de bon
+(mémorisé), vers le serveur d'un inconnu : fuite silencieuse du hachage de salle, des tailles, de l'IP et
+de la présence, ou déni de service. Désormais (`acceptableRelay`, `sync/relay.ts`) l'adresse n'est
+retenue que si c'est un `ws://` ou `wss://` dont l'**hôte analysé** (`new URL`, pas une recherche dans la
+chaîne) est `127.0.0.1`, `localhost` ou `[::1]`, sans identifiants ; elle est ramenée à schéma + hôte +
+port. Le reste est ignoré : ni utilisé, ni mémorisé — et une valeur déjà présente dans `localStorage`
+qui n'est pas locale n'est pas suivie non plus. Bento n'est pas sur la boucle locale, donc exclu par
+construction ; un chemin qui dit « bento » n'est qu'un chemin. Jamais depuis `file://`. Remplace la
+première phrase de 521 (« refuse tout ce qui n'est pas `ws://` ou `wss://` et tout hôte de Bento »).
+
+**Décision 524 — la lecture n'écrit plus.** `relayHost()` n'a plus d'effet de bord ;
+`adoptRelayFromAddress()` lit `?relay=` et mémorise, **une fois**, au démarrage (`main.ts`).
+
+**Décision 525 — une puce, tant qu'un relais de développement est en service.** « Relais local :
+connexion… / connecté / injoignable », l'adresse en infobulle (`relayChip`, pure, `sync/status.ts` ; le
+dessin est `bar.setRelayChip`). Elle ne paraît que s'il y a une surcharge active : un relais de Picasso
+qui va bien ne dit rien, et un relais de développement mémorisé ne peut plus s'oublier. La trace console
+et `data-relay` ne se font que dans ce cas. `npm run test:relay` lance le script d'intégration (qui dit
+quoi lancer s'il expire).
+
+**Procédure mise à jour (Chrome + Firefox).** Node ≥ 22.19 : `cd server/sync-worker && npx wrangler dev
+--port 8787` ; `cd picasso && npm run dev`. Ouvrir **`http://127.0.0.1:5173/?relay=ws://127.0.0.1:8787`**
+dans Chrome puis dans Firefox, avec le même picasso (même `docId`). La puce « Relais local : connecté »
+paraît dans la première rangée ; devtools → Réseau → WS montre `/d/d…`. Pour revenir au relais de
+Picasso : `http://127.0.0.1:5173/?relay=`.

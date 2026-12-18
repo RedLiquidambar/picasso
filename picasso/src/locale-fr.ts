@@ -391,6 +391,9 @@ export const FR: Record<string, string> = {
     'À l’ouverture, un picasso contacte un relais chiffré pour savoir si d’autres ont le même fichier ouvert. ' +
     'Le relais voit un nom dérivé de l’identité du fichier et des données chiffrées, jamais le planning. ' +
     'Rien de ce qu’un collègue envoie n’est appliqué sans votre accord.',
+  'Local relay: connecting…': 'Relais local : connexion…',
+  'Local relay: connected': 'Relais local : connecté',
+  'Local relay: unreachable': 'Relais local : injoignable',
   'Live collaboration unreachable': 'Collaboration en direct injoignable',
   'Guest': 'Invité',
   'Who is here': 'Qui est là',

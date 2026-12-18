@@ -17,7 +17,7 @@
 import { appConfig } from '../../../kernel/src/app.ts'
 import { OnlineTransport } from '../../../kernel/src/sync/online.ts'
 import { sharedStorageOrigin } from '../../../kernel/src/net.ts'
-import { lsGet } from '../../../kernel/src/storage.ts'
+import { lsGet, lsSet } from '../../../kernel/src/storage.ts'
 import type { OnlineStatus } from '../../../kernel/src/sync/online.ts'
 import type { Frame, SyncDoc, SyncSession, Transport } from '../../../kernel/src/sync/session.ts'
 import type { SyncStateJSON } from '../../../kernel/src/sync/crdt.ts'
@@ -43,19 +43,67 @@ export type MakeLink = (url: string, key: string, name: string, onFrame: (frame:
 const realLink: MakeLink = (url, key, name, onFrame, hooks) =>
   new OnlineTransport(url, key, name, onFrame, hooks as ConstructorParameters<typeof OnlineTransport>[4])
 
-/** The relay host this build uses. The app's own (`configureApp({ syncHost })`)
- *  is the only source; the one exception is the developer's override
- *  (`picasso-sync-url`), read only from a real origin — on `file://` storage is
- *  shared and a hostile local file could plant it — and never allowed to name
- *  Bento's relay. Throws if the app configured none: a build must never fall
- *  back to the kernel's default, which is Bento's. */
+/** The key under which a developer's relay is remembered on this computer. It
+ *  is the one the kernel has always read, unprefixed (`kernel/src/storage.ts`). */
+export const RELAY_OVERRIDE_KEY = 'picasso-sync-url'
+
+/** A relay address a developer may point the app at: a websocket on THIS
+ *  computer — `127.0.0.1`, `localhost` or `[::1]`, with or without a port — and
+ *  nothing else. The host is read by parsing the address, never by searching
+ *  the string, so a path or a query that happens to say « bento » is just a
+ *  path; and Bento's relay is not on the loopback. Returns the address reduced
+ *  to scheme, host and port, or null.
+ *
+ *  Why so narrow: a LINK to the app can carry `?relay=…`. If any host were
+ *  taken, a link would re-point everyone's collaboration at a stranger's
+ *  server — silently, for good — and hand it the room hashes, the sizes, the
+ *  IP and who is present. A developer's relay is on the developer's machine. */
+export function acceptableRelay(value: string | null): string | null {
+  if (value === null) return null
+  let url: URL
+  try { url = new URL(value.trim()) } catch { return null }
+  if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return null
+  if (url.username !== '' || url.password !== '') return null
+  if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost' && url.hostname !== '[::1]') return null
+  return `${url.protocol}//${url.host}`
+}
+
+/** The relay a developer pointed this computer at, or null: only from a real
+ *  origin (on `file://` storage is shared and a hostile local file could plant
+ *  one), and only a loopback address — whatever was stored. */
+export function relayOverride(): string | null {
+  if (sharedStorageOrigin()) return null
+  return acceptableRelay(lsGet(RELAY_OVERRIDE_KEY))
+}
+
+/**
+ * Read `?relay=` from the page's address, ONCE, at startup, and remember it:
+ * `?relay=ws://127.0.0.1:8787` stays for the next loads, `?relay=` forgets it,
+ * anything else (a remote host, Bento, junk) is ignored and nothing is stored.
+ * Never on `file://`. Kept out of `relayHost()` so that asking for the host has
+ * no side effect.
+ */
+export function adoptRelayFromAddress(): void {
+  if (sharedStorageOrigin()) return
+  const where = (globalThis as { location?: { search: string } }).location
+  const asked = where === undefined ? null : new URLSearchParams(where.search).get('relay')
+  if (asked === null) return
+  if (asked.trim() === '') { lsSet(RELAY_OVERRIDE_KEY, ''); return }
+  const ok = acceptableRelay(asked)
+  if (ok !== null) lsSet(RELAY_OVERRIDE_KEY, ok)
+}
+
+/**
+ * The relay host this build uses: Picasso's own (`configureApp({ syncHost })`),
+ * or a developer's loopback relay (`relayOverride`). Never Bento's, and no side
+ * effect. Throws if the app configured no host: a build must never fall back to
+ * the kernel's default, which is Bento's.
+ */
 export function relayHost(): string {
   let configured: string | undefined
   try { configured = appConfig().syncHost } catch { /* the app was never configured */ }
   if (configured === undefined) throw new Error('no relay host configured: refusing the kernel’s default')
-  const override = sharedStorageOrigin() ? null : lsGet('picasso-sync-url')
-  if (override !== null && override !== '' && !/(^|[/.])bento\./i.test(override)) return override
-  return configured
+  return relayOverride() ?? configured
 }
 
 export interface JoinOptions {
