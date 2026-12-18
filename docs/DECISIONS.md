@@ -4554,3 +4554,75 @@ quoi lancer s'il expire).
 dans Chrome puis dans Firefox, avec le même picasso (même `docId`). La puce « Relais local : connecté »
 paraît dans la première rangée ; devtools → Réseau → WS montre `/d/d…`. Pour revenir au relais de
 Picasso : `http://127.0.0.1:5173/?relay=`.
+
+## 2026-12-18 — Synchronisation, ticket 09 : rattraper les dernières 24 heures
+
+Qui ouvre un picasso **seul**, moins de 24 h après que d'autres l'ont modifié dans la salle,
+se voit offrir leurs changements dans le même dialogue que le ticket 07 (le second texte, déjà
+là : `offer.kind === 'journal'`). La décision reste pure (`decideOffer`) ; ce ticket construit
+ce qui manquait derrière la couture `journalDiffers` : **rejouer le journal sur une copie**.
+
+**Décision 530 — rejouer sur une copie, rien d'appliqué.** `sync/catchup.ts` *collecte* ce que
+le relais rejoue à la première connexion (le dernier instantané, puis les lots d'opérations, puis
+`ready`) par les crochets de `relay.ts` ; ce que la porte (`gate.ts`) n'applique pas avant le oui
+n'est donc jamais appliqué, seulement lu. À `ready`, un moteur jetable est restauré de l'état de
+l'instantané, nourri des opérations, et son document fil est transformé en planning par `fromWire`.
+La comparaison est celle de l'offre vivante : `contentHash` (contenu partagé ; `modified` et l'écran
+de chacun hors de la somme). Contenu égal : rien.
+
+**Décision 531 — abstentions et échec sûr : jamais d'offre sur un doute.** Aucune offre si : la salle n'a vu
+aucune opération (`q = 0` : l'instantané n'est alors que celui de qui a ouvert la salle en
+premier — personne n'a rien modifié) ; aucun instantané n'est venu ; une trame du journal porte un
+autre format (`fv`) ; l'état du moteur n'est pas celui de cette version. L'instantané est **estampillé** : `relay.ts` ajoute `fv` (le format du
+planning) à l'état qu'il envoie ; un instantané sans `fv` ou d'un autre format n'est pas lu. Les données viennent de
+quiconque détient le fichier : tout `throw` (rejeu, `fromWire`, hachage) donne « rien à offrir » avec une trace
+discrète, jamais une exception dans l'offre ; un journal de plus de 5000 lots ou 50 000 opérations n'est pas
+rejoué (`MAX_BATCHES`, `MAX_OPS`) ; un document d'instantané qui n'a pas de `nodes` en tableau non plus.
+
+**Décision 532 — oui, seul : la copie devient l'état de la salle.** `PlanningSync.adoptReplay`
+prend le document rejoué *et l'état du moteur* qui va avec (le chemin de l'adoption du ticket 07,
+`takeRoomState`), puis la session repart de cet état : mes modifications suivantes se fondent sur
+l'histoire de la salle et ne forment pas une seconde histoire (test : une troisième personne qui
+arrive plus tard voit mon travail par-dessus le leur). L'ancienne version va à l'historique, avec
+le message du ticket 07. Si quelqu'un a répondu entre-temps (`adopting`), c'est lui qui donne
+l'état, pas le journal. Non, seul : copie, historique copié, comme au ticket 07 ; le journal de
+l'ancienne identité n'est plus demandé.
+
+**Décision 533 (révisée à la revue) — « ouvrir deux fois de suite ne demande que la première fois », à la lettre.**
+La réponse (oui *ou* non) est retenue sur cet ordinateur, une entrée `localStorage` par `docId`
+(`picasso-journal-answered-<docId>`, jamais dans le fichier) : l'empreinte (`contentHash`) de l'état de la salle
+rejoué *au moment de la réponse*, calculée sur l'identité de la salle (pour qu'une copie, qui a un autre `docId`,
+retrouve la même). Tant que l'état rejoué a cette empreinte, l'offre est sautée ; une salle qui a changé (quelqu'un
+a travaillé depuis) la redemande ; un autre `docId` est indépendant. **Le compromis :** qui dit oui sans
+enregistrer, puis rouvre l'ancien fichier, n'est plus redemandé tant que la salle n'a pas changé — l'historique
+garde l'ancienne version et la récupération de l'autosave garde l'état adopté. (Ma première version ne retenait
+rien et redemandait ; elle contredisait la ligne du ticket.)
+
+**Décision 534 — un défaut du noyau trouvé en route, corrigé séparément.** `OnlineTransport` traitait
+chaque enveloppe dans son propre `async` ; `ready` n'ayant rien à déchiffrer, il passait *devant* les
+trames du rejeu encore en déchiffrement : `onReady(seen)` voyait un rejeu incomplet (et, ici, le journal
+arrivait après la fin). Les enveloppes sont désormais traitées **dans l'ordre d'arrivée** (une file de
+promesses). Rétrocompatible : seul l'ordre change. Commit à part, zone partagée.
+
+**Décision 535 — 24 h.** Le journal disparaît côté relais 24 h après la dernière connexion (ticket 06) :
+testé sur le vrai `Room` (horloge fausse) à 23 h (offert) puis 24 h (rien).
+
+**Décision 536 — le banc.** `tests/sync-journal-rig.ts` : le vrai `Room` du relais, en mémoire, et le
+vrai `OnlineTransport` (chiffrement, rejeu, instantanés) derrière un faux `WebSocket` ; un `Room` est
+chargé par `require` (le relais est du JavaScript sans paquet, que Node lit en CommonJS).
+
+**Décision 537 — ajouté sans que le ticket le demande.** `journalDiffers` devient un objet `journal`
+(`differs`, `adopt`, `answered`) dans `OfferingDeps` ; `PlanningEngine` est exporté de `replica.ts` ;
+trois fichiers ajoutés à l'exclusion de `tsconfig.json` (DOM-dépendants, vérifiés par `tsconfig.sync.json`).
+
+**Décision 538 — non vérifié sans navigateur.** Le dialogue réel sur une vraie connexion, avec son texte français
+« Un picasso de même identité a été modifié par d’autres ces dernières 24 heures, et votre version ne
+correspond pas. Télécharger leurs modifications ? » (à lire tel qu'affiché) ; l'adoption seul envoie au plus deux
+instantanés (le redémarrage de la session et son bonjour portent chacun l'état de la bifurcation) : inoffensif,
+les autres ne lisent un instantané que s'ils attendent, le relais ne conserve que les lots d'opérations ;
+la fenêtre où une présence arrive juste après `ready` (l'offre « journal » pourrait s'afficher un instant puis
+laisser la place à « quelqu'un est là » : le dialogue est redessiné, jamais empilé) ; le relais local de
+`wrangler dev`.
+
+**Décision 539 — limite honnête.** Aucune offre ne vient d'un journal vide : quelqu'un qui édite seul,
+sans jamais avoir dit oui à personne, n'envoie rien à la salle (la porte) et ne laisse donc rien à rattraper.

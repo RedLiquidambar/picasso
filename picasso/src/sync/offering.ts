@@ -63,9 +63,11 @@ export interface OfferingDeps {
   /** Called once the copy has left the room: where the shell joins the room
    *  of the new identity (alone there, until someone opens that file). */
   afterLeave?: () => void
-  /** Ticket 09's seam: does the room's journal of the last 24 hours differ
-   *  from this file? Unset until the relay keeps one. */
-  journalDiffers?: () => boolean
+  /** Ticket 09 (`catchup.ts`): the room's journal of the last 24 hours, read at
+   *  the first connection and replayed on a copy. `differs`: its content is not
+   *  this file's. `adopt`: alone, the leader said yes — the copy becomes my
+   *  state. `answered`: whichever the answer, this room state is not offered again. */
+  journal?: { differs(): boolean; adopt(): void; answered(): void }
   /** What the store does not know keeps the hands busy: a modal dialog open, a
    *  field being typed in. Asked only before the dialog first appears. */
   busy?: () => boolean
@@ -97,7 +99,10 @@ export function createOffering(deps: OfferingDeps): Offering {
       const pseudonym = cleanPseudonym(name)
       if (pseudonym === '') return false
       deps.pseudonym.set(pseudonym)
+      const catchingUp = shown?.offer.kind === 'journal'
       sync.join()
+      if (catchingUp && !sync.adopting) deps.journal?.adopt() // nobody holds the room's state: its journal does
+      deps.journal?.answered()
       refresh()
       return true
     },
@@ -107,6 +112,7 @@ export function createOffering(deps: OfferingDeps): Offering {
     },
     decline() {
       leaving = true
+      deps.journal?.answered() // remembered under the identity that is about to be left
       try {
         sync.farewell() // while the room is still the one the others are in
         sync.leave() // and nothing more goes to it
@@ -124,7 +130,7 @@ export function createOffering(deps: OfferingDeps): Offering {
   function refresh(): void {
     if (leaving) return
     const peers = sync.peerViews()
-    const journal = deps.journalDiffers?.() === true
+    const journal = deps.journal?.differs() === true
     // the common case, kept cheap: nobody here, nothing to say about the room
     if (sync.gate.accepted || (peers.length === 0 && !journal)) {
       memory = peers.length === 0 ? noMemory : decideOffer(memory, { accepted: true, hash: '', peers, mode: store.mode }).memory

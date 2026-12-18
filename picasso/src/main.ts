@@ -37,6 +37,8 @@ import { attachSync } from './sync/replica.ts'
 import { PSEUDONYM_KEY } from './sync/offer.ts'
 import { cleanPseudonym, tidyStoredPseudonym } from './sync/pseudonym.ts'
 import { adoptRelayFromAddress, joinRoom, relayOverride } from './sync/relay.ts'
+import { createCatchUp } from './sync/catchup.ts'
+import type { CatchUp } from './sync/catchup.ts'
 import { createSyncStatus, relayChip, syncMark } from './sync/status.ts'
 import { createRuban } from './chrome/ruban.ts'
 import type { CommandAction, CommandId } from './commands.ts'
@@ -428,8 +430,14 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   }
   syncStatus.subscribe(showSyncMark)
   sync.gate.onChange(showSyncMark)
-  const joinRelay = (): void => { joinRoom(sync, store.doc.docId, syncStatus).catch(() => { syncStatus.set('closed') }) }
-  joinRelay()
+  // the room's last 24 hours, read at each joining (ticket 09): the offer asks it
+  let catchUp!: CatchUp
+  const joinRelay = (): void => {
+    const answeredKey = `picasso-journal-answered-${store.doc.docId}` // this computer's, never in the file
+    catchUp = createCatchUp(sync.gate.formatVersion, { get: () => lsGet(answeredKey), set: (hash) => { lsSet(answeredKey, hash) } })
+    catchUp.onChange(() => { offering.recheck() })
+    joinRoom(sync, store.doc.docId, syncStatus, { catchUp }).catch(() => { syncStatus.set('closed') })
+  }
   const offering = createOffering({
     sync, store, ui: createOfferDialog(dialogs),
     // what the store cannot know: a modal dialog (the Tracks', a list's, the
@@ -442,8 +450,14 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     keepVersion: (previous) => { history.keep(previous).then(() => { historyUi.refresh() }).catch(() => { /* no history: the file still works */ }) },
     becomeCopy: becomeRoomCopy,
     afterLeave: joinRelay,
+    journal: {
+      differs: () => catchUp.differs(store.doc),
+      adopt: () => { const room = catchUp.replay(); if (room !== null) sync.adoptReplay(room.doc, room.state) },
+      answered: () => { catchUp.answered() },
+    },
     say: (message) => { messages.say(message) },
   })
+  joinRelay() // the offering exists: the journal may ask it to look again
   // the store says nothing when a dialog closes or a field is left: ask again
   view.addEventListener('close', () => { offering.recheck() }, true)
   view.addEventListener('focusout', () => { setTimeout(() => { offering.recheck() }, 0) })

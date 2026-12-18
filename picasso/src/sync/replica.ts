@@ -45,7 +45,7 @@ import type { WireDoc } from './wire.ts'
  *  register — a name is a whole value, last writer wins. */
 const WIRE_SHAPE = shape('nodes', null, '\u0000no-text')
 
-class PlanningEngine extends SyncEngine {
+export class PlanningEngine extends SyncEngine {
   constructor(actor: string) { super(actor, WIRE_SHAPE) }
 }
 
@@ -83,6 +83,9 @@ export interface PlanningSync {
   /** The room's state has replaced this planning; `previous` is what was on
    *  screen. Not called when the two held the same content. */
   onAdopted(fn: (previous: PlanningDoc) => void): () => void
+  /** Ticket 09: alone in the room, take the state its journal describes
+   *  (`catchup.ts`) as mine, as `join()` would from a person who held it. */
+  adoptReplay(doc: SyncDoc, state: SyncStateJSON): void
   /** Say goodbye to the room as it is NOW. It must be said before the
    *  planning takes another identity: the kernel moves its same-machine
    *  channel the moment the `docId` changes, and a goodbye sent after would
@@ -314,6 +317,10 @@ export function attachSync(store: EditorStore, options: AttachOptions = {}): Pla
     onAdopted(fn) {
       adoptedListeners.add(fn)
       return () => adoptedListeners.delete(fn)
+    },
+    adoptReplay(doc, state) {
+      takeRoomState(doc, state)
+      rooted = true // alone with it, as after saying yes with nobody to adopt from
     },
     farewell() { session.send({ t: 'bye', a: session.actor }) },
     leave() {

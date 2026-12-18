@@ -24,6 +24,7 @@ import type { SyncStateJSON } from '../../../kernel/src/sync/crdt.ts'
 import type { SyncStatus } from './status.ts'
 import type { PlanningSync } from './replica.ts'
 import { deriveRoom, roomUrl } from './room.ts'
+import type { CatchUp } from './catchup.ts'
 
 /** The kernel's transport, as far as this module needs it (a test hands a fake). */
 export interface RelayLink extends Transport {
@@ -109,6 +110,9 @@ export function relayHost(): string {
 export interface JoinOptions {
   host?: string
   make?: MakeLink
+  /** Ticket 09: collects what the room replays at the first connection, for a
+   *  person who has not said yes (nothing of it is applied). */
+  catchUp?: CatchUp
 }
 
 /**
@@ -122,14 +126,16 @@ export async function joinRoom(sync: PlanningSync, docId: string, status: SyncSt
   const make = options.make ?? realLink
   status.begin()
   const { session, gate } = sync
+  const { catchUp } = options
   return sync.connect((_docId, onFrame) => {
-    const link = make(url, room.key, room.name, onFrame, {
+    const link = make(url, room.key, room.name, (frame) => { catchUp?.frame(frame); onFrame(frame) }, {
       // a document the room hands over is applied only to someone who agreed
-      onSnap: (doc, state) => { if (gate.accepted) session.applySnapshot(doc, state) },
-      getSnapshot: () => session.snapshot(),
-      onOpen: () => session.hello(),
+      onSnap: (doc, state) => { catchUp?.snap(doc, state); if (gate.accepted) session.applySnapshot(doc, state) },
+      // stamped with the format it was written in: the catch-up reads no other
+      getSnapshot: () => { const taken = session.snapshot(); return { doc: taken.doc, state: { ...taken.state, fv: gate.formatVersion } as SyncStateJSON } },
+      onOpen: () => { catchUp?.connecting(); session.hello() },
       // and nothing of ours is offered to the room before that either
-      onReady: (seen) => gate.accepted && session.onRelayReady(seen),
+      onReady: (seen, q) => { catchUp?.ready(q); return gate.accepted && session.onRelayReady(seen) },
       onRefused: (code, ops) => session.refused(code, ops),
     })
     link.onStatus = (state) => status.set(state)
