@@ -27,6 +27,7 @@ import type { PlanningDoc } from '../model.ts'
 import type { Message } from '../messages.ts'
 import type { EditorStore } from '../store.ts'
 import { contentHash, decideOffer, noMemory } from './offer.ts'
+import { cleanPseudonym } from './pseudonym.ts'
 import type { Offer, OfferMemory } from './offer.ts'
 import type { PlanningSync } from './replica.ts'
 
@@ -35,6 +36,9 @@ export interface OfferAnswers {
   /** Yes, under this pseudonym. False — and nothing done — for an empty one. */
   accept(pseudonym: string): boolean
   decline(): void
+  /** The dialog went away without an answer (the browser closed it): while
+   *  the question stands it is put back. */
+  dismissed(): void
 }
 
 /** The dialog, in whatever the shell makes it of. `show` is called again, with
@@ -90,12 +94,16 @@ export function createOffering(deps: OfferingDeps): Offering {
 
   const answers: OfferAnswers = {
     accept(name) {
-      const pseudonym = name.trim()
+      const pseudonym = cleanPseudonym(name)
       if (pseudonym === '') return false
       deps.pseudonym.set(pseudonym)
       sync.join()
       refresh()
       return true
+    },
+    dismissed() {
+      shown = null
+      refresh()
     },
     decline() {
       leaving = true
@@ -119,11 +127,11 @@ export function createOffering(deps: OfferingDeps): Offering {
     const journal = deps.journalDiffers?.() === true
     // the common case, kept cheap: nobody here, nothing to say about the room
     if (sync.gate.accepted || (peers.length === 0 && !journal)) {
-      memory = peers.length === 0 ? noMemory : decideOffer(memory, { accepted: true, hash: '', peers }).memory
+      memory = peers.length === 0 ? noMemory : decideOffer(memory, { accepted: true, hash: '', peers, mode: store.mode }).memory
       close()
       return
     }
-    const decided = decideOffer(memory, { accepted: false, hash: hash(), peers, journalDiffers: journal })
+    const decided = decideOffer(memory, { accepted: false, hash: hash(), peers, journalDiffers: journal, mode: store.mode })
     memory = decided.memory
     if (decided.offer === null) { close(); return }
     // the hands first: a held offer is looked at again when they are free

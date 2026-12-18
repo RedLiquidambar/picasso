@@ -15,6 +15,7 @@
 
 import { t } from '../i18n.ts'
 import type { Offer } from '../sync/offer.ts'
+import { capPseudonym, cleanPseudonym } from '../sync/pseudonym.ts'
 import type { OfferAnswers, OfferUi } from '../sync/offering.ts'
 import { el, shake } from './dom.ts'
 import type { Dialogs } from './dialogs.ts'
@@ -58,6 +59,16 @@ export function createOfferDialog(dialogs: Pick<Dialogs, 'newDialog' | 'showDial
     field.autocomplete = 'off'
     field.className = 'picasso-field-input'
     field.value = prefill
+    // no `maxlength` (it counts UTF-16 units, the cap counts graphemes): what is
+    // typed is capped and cleaned of the invisible at each input — never during
+    // an IME composition — and fully cleaned on leaving the field
+    field.addEventListener('input', (event) => {
+      if ((event as InputEvent).isComposing || field === null) return
+      const capped = capPseudonym(field.value)
+      if (capped !== field.value) field.value = capped
+    })
+    field.addEventListener('compositionend', () => { if (field) field.value = capPseudonym(field.value) })
+    field.addEventListener('blur', () => { if (field) field.value = cleanPseudonym(field.value) })
     const label = el('label', 'picasso-sync-name', t('Your pseudonym — shown to the others'))
     label.append(field)
     const note = el('p', 'picasso-dialog-text picasso-sync-note',
@@ -81,7 +92,14 @@ export function createOfferDialog(dialogs: Pick<Dialogs, 'newDialog' | 'showDial
     })
     // the only ways out are the two buttons
     node.addEventListener('cancel', (event) => { event.preventDefault() })
-    node.addEventListener('close', () => { if (dialog === node) { dialog = null; words = null; field = null } })
+    node.addEventListener('close', () => {
+      // closed by someone else than `close()` below (the browser may, on a
+      // second Escape): not an answer — the question is put back
+      if (dialog !== node) return
+      const gone = answers
+      dialog = null; words = null; field = null; answers = null
+      gone?.dismissed()
+    })
     return node
   }
 

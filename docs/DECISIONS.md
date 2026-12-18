@@ -4377,3 +4377,67 @@ du document (test : seules des trames `p` partent, le document de l'autre ne bou
 d'un glissement local, `paintPeers` repeint (il était sauté pendant la prise). Le fichier enregistré
 est vérifié par `JSON.stringify` du planning estampillé : `serializeWith` du noyau a besoin d'un
 document HTML analysé, absent des tests, et c'est sa seule transformation.
+
+## 2026-12-18 — Synchronisation, ticket 07 : deux reprises (le pseudonyme borné, l'offre au passage en Édition)
+
+**Décision 500 — un pseudonyme est borné et nettoyé là où il est LU, pas seulement là où on le tape.**
+Question de Julien : « risque d'injection ? ». Non pour les balises : un nom ne s'affiche que par
+`textContent`, jamais comme HTML. Les vrais risques étaient la **longueur** et les caractères
+**invisibles ou directionnels**, qui permettent de se faire passer pour un autre (un `U+202E`
+retourne ce qui suit ; un `U+200B` fait deux noms identiques à l'œil). Module pur
+`src/sync/pseudonym.ts` : `cleanPseudonym` retire U+0000–001F, 007F–009F, 200B–200F, 202A–202E,
+2066–2069 et FEFF, réduit les espaces, **coupe à 30 points de code** (pas en unités UTF-16 : un
+émoji ou un accent n'est jamais cassé) et rend `''` s'il ne reste rien ; `peerName` y ajoute « Guest »
+(affiché « Invité ») pour tout ce qui n'est pas un texte ou ne laisse rien. Appliqué : au champ du
+dialogue (`maxlength`, qui compte en unités UTF-16 et peut donc couper un peu plus tôt ; le
+nettoyage de la validation, lui, est exact), au stockage de l'ordinateur (lecture **et** écriture
+du pré-remplissage), et surtout à **l'unique endroit où le nom d'un pair entre dans
+l'application** (`peerViews` et `people()` dans `replica.ts`) : un pair hostile envoie ce qu'il veut
+sur le réseau, la limite du champ ne le protège pas. Les consommateurs (anneaux, bulles, liste des
+présents, dialogue) reçoivent des noms déjà nettoyés. Testé : 31 caractères coupés, émojis et accents
+intacts, contrôles et bidi retirés, nom vide → « Guest », 10 000 caractères d'un pair → 30, y compris
+à travers la salle de répliques.
+
+**Décision 501 — la limite se lit sur la sortie, pas sur la saisie.** `people()` nettoie aussi *mon*
+nom (lu du stockage) : un nom trafiqué dans le stockage de l'ordinateur ne passe pas non plus.
+
+**Décision 502 — règle d'ÉTAT : en Édition, tout pair présent qui n'est pas synchronisé avec moi
+est interrogé ; en Lecture, seulement s'il tient un contenu différent (REMPLACE la « limite connue »
+des décisions 480–489, et la première formulation de cette décision, liée au seul passage).**
+Règle de Julien : éditer à côté de quelqu'un sans travailler ensemble est la chose à éviter. Une
+première version ne posait la question qu'au *passage* Lecture → Édition ; elle laissait deux cas
+silencieux — « je suis déjà en Édition, contenu identique, l'autre arrive plus tard » et « les deux
+ouvrent déjà en Édition » — où l'on édite sans synchronisation : le pire. `decideOffer` reçoit donc
+le **mode** (obligatoire) et lit un état : un pair demande si son verdict est « différent » (pris
+une fois par arrivée, comme avant) **ou** si je suis en Édition. Le passage Lecture → Édition n'a
+plus rien de spécial : il change l'entrée, donc il interroge pour les pairs déjà là ; le retour en
+Lecture retire la question des pairs au contenu identique. Une fois par arrivée et par pair : le
+départ d'un pair efface son verdict, son retour est une nouvelle arrivée. Celui qui est déjà
+synchronisé n'est jamais interrogé. **Un refus** fait de ce document une copie au `docId` neuf, qui
+quitte la salle (décision 485) : celui qui revient ensuite s'annonce dans l'ancienne salle, où la
+copie n'est plus — la salle est dérivée du `docId` (`room.ts`), et le canal de même machine est
+renommé par le noyau au changement de `docId`. Le banc d'essai garde pourtant son réseau
+branché ; le test coupe donc la copie pour figurer l'autre salle et vérifie qu'elle ne connaît
+personne après le refus. Si le navigateur ferme le dialogue de lui-même (Chrome le fait à un
+second Échap), `dismissed()` le remet tant que la question tient. Testé par la salle de
+répliques sur présence × contenu × mode × acceptation de l'autre × ma réponse.
+*Ce que cela ne règle pas :* deux fichiers identiques ouverts en Lecture et qui divergent
+sans que personne n'entre en Édition — impossible, l'édition est ce qui fait diverger.
+
+**Décision 503 — le nettoyage du pseudonyme est durci (complète 500).** Retirés aussi : les
+étiquettes `E0000–E007F`, les sélecteurs de variation (`FE00–FE0E`, `E0100–E01EF`), les opérateurs
+invisibles `2060–2064` et `206A–206F`, `061C`, `00AD`, `034F`, `180E`, les bourrages `115F`, `1160`,
+`3164`, `FFA0`, `2800`, l'annotation `FFF9–FFFB`. **Choix pour les émojis :** `FE0F` est gardé après
+un pictogramme et `200D` entre deux pictogrammes (une famille, un cœur gardent leur forme), retirés
+partout ailleurs — au prix des drapeaux à sous-division (Angleterre…), qui reposent sur les
+étiquettes. La coupe est par **grappe** (`Intl.Segmenter`, points de code à défaut) : jamais un
+drapeau ni une famille en deux. Au plus **trois signes combinants** par lettre de base (sinon trente
+points de code pouvaient être une lettre et vingt-neuf accents qui débordent sur l'interface). Le
+nettoyage est idempotent (testé). Le champ du dialogue n'a plus de `maxlength` (il compte des
+unités UTF-16, le plafond des grappes) : à chaque saisie (hors composition IME) la valeur est
+plafonnée et débarrassée de l'invisible **sans toucher aux espaces**, à la fin d'une composition
+de même, et nettoyée en entier à la perte du focus et à la validation. *Le noyau lit la clé
+stockée BRUTE* pour sa présence sortante : une valeur trop longue ou piégée, stockée avant ces
+limites, est réécrite nettoyée une fois au démarrage (`tidyStoredPseudonym`, testé) ; le noyau n'est
+pas touché. *Duplication à signaler :* `chrome/bar.ts` refait un test sur `''` / « Guest » sur un
+nom déjà nettoyé par `peerName` ; elle est inoffensive et hors de ce périmètre.

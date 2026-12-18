@@ -35,6 +35,7 @@ import { createOfferDialog } from './chrome/sync-offer.ts'
 import { createOffering } from './sync/offering.ts'
 import { attachSync } from './sync/replica.ts'
 import { PSEUDONYM_KEY } from './sync/offer.ts'
+import { cleanPseudonym, tidyStoredPseudonym } from './sync/pseudonym.ts'
 import { joinRoom } from './sync/relay.ts'
 import { createSyncStatus, syncMark } from './sync/status.ts'
 import { createRuban } from './chrome/ruban.ts'
@@ -395,6 +396,8 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   // its leader answers the offer. An unreachable relay is a mark in the first
   // row, never an error; two tabs of one computer still meet over the kernel's
   // same-machine channel.
+  // the kernel reads the stored name raw for its presence: clean what an older build left
+  tidyStoredPseudonym({ get: () => lsGet(PSEUDONYM_KEY), set: (value) => { lsSet(PSEUDONYM_KEY, value) } })
   const sync = attachSync(store)
   const colorBook = createColorBook()
   paintPeers = (): void => {
@@ -418,7 +421,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     busy: () => view.querySelector('dialog[open]') !== null || isTyping(),
     // the kernel's presence reads this very key: what a colleague sees is what
     // this computer remembers, and the file never holds it
-    pseudonym: { get: () => lsGet(PSEUDONYM_KEY) ?? '', set: (name) => { lsSet(PSEUDONYM_KEY, name) } },
+    pseudonym: { get: () => cleanPseudonym(lsGet(PSEUDONYM_KEY) ?? ''), set: (name) => { lsSet(PSEUDONYM_KEY, cleanPseudonym(name)) } },
     // what saying yes gave up goes to the history, as an entry of its own
     keepVersion: (previous) => { history.keep(previous).then(() => { historyUi.refresh() }).catch(() => { /* no history: the file still works */ }) },
     becomeCopy: becomeRoomCopy,

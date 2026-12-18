@@ -10,7 +10,7 @@ import type { PeerView, Stamp } from '../src/sync/offer.ts'
 const peer = (actor: string, stamp: Partial<Stamp> = {}, name = 'Guest'): PeerView => ({
   actor, name, stamp: { h: 'other', o: 1000, ...stamp },
 })
-const me = (hash = 'mine', accepted = false) => ({ accepted, hash })
+const me = (hash = 'mine', accepted = false) => ({ accepted, hash, mode: 'show' as 'show' | 'edit' })
 
 test('nobody else here: nothing is offered', () => {
   assert.equal(decideOffer(noMemory, { ...me(), peers: [] }).offer, null)
@@ -71,6 +71,44 @@ test('the second text, the room\'s last 24 hours, is a seam: asked only when the
   assert.deepEqual(decideOffer(noMemory, { ...me(), peers: [], journalDiffers: true }).offer, { kind: 'journal' })
   // someone present: the live text wins
   assert.equal(decideOffer(noMemory, { ...me(), peers: [peer('x')], journalDiffers: true }).offer?.kind, 'present')
+})
+
+// ── the state rule: in Édition anyone present asks, in Lecture only a different file (decision 502) ──
+
+const same = (actor: string) => peer(actor, { h: 'same' })
+
+test('identical content in Lecture asks nothing; in Édition it asks', () => {
+  assert.equal(decideOffer(noMemory, { ...me('same'), peers: [same('x')] }).offer, null)
+  assert.deepEqual(decideOffer(noMemory, { ...me('same'), peers: [same('x')], mode: 'edit' }).offer, { kind: 'present', named: [], unnamed: 1 })
+})
+
+test('the switch from Lecture to Édition asks about those already here, and going back withdraws it', () => {
+  const a = decideOffer(noMemory, { ...me('same'), peers: [same('x')] })
+  const b = decideOffer(a.memory, { ...me('same'), peers: [same('x')], mode: 'edit' })
+  assert.ok(b.offer)
+  const c = decideOffer(b.memory, { ...me('same'), peers: [same('x')] })
+  assert.equal(c.offer, null)
+  assert.ok(decideOffer(c.memory, { ...me('same'), peers: [same('x')], mode: 'edit' }).offer)
+})
+
+test('someone who arrives while I am already in Édition, identical or not, is asked about', () => {
+  const alone = decideOffer(noMemory, { ...me('same'), peers: [], mode: 'edit' })
+  assert.ok(decideOffer(alone.memory, { ...me('same'), peers: [same('x')], mode: 'edit' }).offer)
+  // and both opening in Édition ask each other
+  assert.ok(decideOffer(noMemory, { ...me('same'), peers: [same('x')], mode: 'edit' }).offer)
+})
+
+test('the one asked about leaves: closed; they come back, it is a new arrival and asks again', () => {
+  const peers = [same('x')]
+  const a = decideOffer(noMemory, { ...me('same'), peers, mode: 'edit' })
+  const gone = decideOffer(a.memory, { ...me('same'), peers: [], mode: 'edit' })
+  assert.equal(gone.offer, null)
+  assert.ok(decideOffer(gone.memory, { ...me('same'), peers, mode: 'edit' }).offer)
+})
+
+test('someone already synchronised is never asked, in either mode', () => {
+  assert.equal(decideOffer(noMemory, { ...me('same', true), peers: [same('x')] }).offer, null)
+  assert.equal(decideOffer(noMemory, { ...me('same', true), peers: [same('x')], mode: 'edit' }).offer, null)
 })
 
 test('a stamp round-trips, and rubbish decodes to nothing', () => {

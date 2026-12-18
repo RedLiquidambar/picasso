@@ -33,7 +33,8 @@ import { contentHash, decodeStamp, encodeStamp } from './offer.ts'
 import type { PeerView } from './offer.ts'
 import { PRESENCE_KINDS, createGate } from './gate.ts'
 import { lsGet } from '../../../kernel/src/storage.ts'
-import { GUEST_NAME, PSEUDONYM_KEY } from './offer.ts'
+import { PSEUDONYM_KEY } from './offer.ts'
+import { peerName } from './pseudonym.ts'
 import type { PresentPerson } from './peers-on-board.ts'
 import type { Gate } from './gate.ts'
 import { repairPlanning } from './repair.ts'
@@ -196,7 +197,7 @@ export function attachSync(store: EditorStore, options: AttachOptions = {}): Pla
   // document and state now in the mirror: adopting the room) are public in the
   // kernel for this; the adoption and decline tests exercise both.
 
-  const views = (): PeerView[] => session.peers().map((p) => ({ actor: p.actor, name: p.name, stamp: decodeStamp(p.slide) }))
+  const views = (): PeerView[] => session.peers().map((p) => ({ actor: p.actor, name: peerName(p.name), stamp: decodeStamp(p.slide) }))
   const holders = (): PeerView[] => views().filter((v) => v.stamp?.a !== undefined && v.stamp.w !== true)
 
   /** Take the room's state as mine: the planning it describes, and the engine
@@ -286,14 +287,14 @@ export function attachSync(store: EditorStore, options: AttachOptions = {}): Pla
     people() {
       if (!gate.accepted) return []
       const mine: PresentPerson = {
-        actor: session.actor, name: lsGet(PSEUDONYM_KEY) || GUEST_NAME, since: openedAt,
+        actor: session.actor, name: peerName(lsGet(PSEUDONYM_KEY)), since: openedAt,
         sel: [...store.selection.ids], me: true,
       }
       const theirs = session.peers().flatMap((p): PresentPerson[] => {
         const stamp = decodeStamp(p.slide)
         // a person who has not said yes is not in the room's work yet
         if (stamp?.a === undefined) return []
-        return [{ actor: p.actor, name: p.name, since: stamp.o, sel: p.sel, ...(p.away === true ? { away: true } : {}) }]
+        return [{ actor: p.actor, name: peerName(p.name), since: stamp.o, sel: p.sel, ...(p.away === true ? { away: true } : {}) }]
       })
       return [mine, ...theirs]
     },
