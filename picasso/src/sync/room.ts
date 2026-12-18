@@ -24,7 +24,10 @@
  *  relay is a mark in the first row, never an error. It is handed to the kernel
  *  through `configureApp({ syncHost })` in `main.ts`; changing it is changing
  *  this one line. Never Bento's. */
-export const PICASSO_RELAY_HOST = 'wss://sync.picasso-relay.invalid'
+// TEMPORARY (2026-12-18, Julien's request): the local relay, so that the sync can be
+// tried without any setup. RESTORE `'wss://sync.picasso-relay.invalid'` — then the real
+// address — when ticket 10 is done (DECISIONS 2026-12-18, « adresse locale provisoire »).
+export const PICASSO_RELAY_HOST = 'ws://127.0.0.1:8787'
 
 const NAME_LABEL = 'picasso/sync/room-name/v1\n'
 const KEY_LABEL = 'picasso/sync/room-key/v1\n'

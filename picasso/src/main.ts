@@ -415,7 +415,8 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   // developer's loopback relay, and while it is in use the first row says so,
   // with its state — a healthy connection to Picasso's own says nothing.
   adoptRelayFromAddress()
-  const relayInUse = relayOverride()
+  // the chip says « Relais local » whenever the relay in use is on this machine, override or default
+  const relayInUse = relayOverride() ?? (/^wss?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]?/.test(PICASSO_RELAY_HOST) ? PICASSO_RELAY_HOST : null)
   let lastRelay = ''
   const traceRelay = (): void => {
     if (relayInUse === null || syncStatus.relay === lastRelay) return

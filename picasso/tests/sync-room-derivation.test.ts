@@ -27,7 +27,8 @@ test('the name is a hash the relay reads as an unsigned room, apart from the key
 
 test('the room address, on a host that is Picasso’s and cannot resolve yet', () => {
   assert.equal(roomUrl('wss://relay.example/', 'dAbc'), 'wss://relay.example/d/dAbc')
-  assert.match(PICASSO_RELAY_HOST, /^wss:\/\/.+\.invalid$/)
+  // the placeholder that cannot resolve — or, TEMPORARILY until ticket 10, the local relay
+  assert.match(PICASSO_RELAY_HOST, /^(wss:\/\/.+\.invalid|ws:\/\/127\.0\.0\.1:8787)$/)
   assert.doesNotMatch(PICASSO_RELAY_HOST, /bento/i)
 })
 

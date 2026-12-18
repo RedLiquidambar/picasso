@@ -4626,3 +4626,17 @@ laisser la place à « quelqu'un est là » : le dialogue est redessiné, jamais
 
 **Décision 539 — limite honnête.** Aucune offre ne vient d'un journal vide : quelqu'un qui édite seul,
 sans jamais avoir dit oui à personne, n'envoie rien à la salle (la porte) et ne laisse donc rien à rattraper.
+
+## 2026-12-18 — Adresse du relais : l'adresse locale, provisoirement, pour essayer sans réglage
+
+Julien n'arrivant pas à pointer l'application sur son relais local par la console ni par `?relay=`,
+il a demandé de **mettre l'adresse du relais locale directement dans le code**.
+`PICASSO_RELAY_HOST` (`picasso/src/sync/room.ts`) vaut donc `ws://127.0.0.1:8787` — l'adresse
+de `cd server/sync-worker && npx wrangler dev --port 8787`. La puce « Relais local » du ticket 05
+s'affiche aussi dans ce cas (adresse de boucle locale par défaut, pas seulement par surcharge). Le
+test de `room.ts` accepte, jusqu'au ticket 10, l'adresse locale **ou** le nom en `.invalid`.
+
+**À rétablir au ticket 10** : remettre le nom qui ne se résout pas (`wss://sync.picasso-relay.invalid`) puis,
+au déploiement, la vraie adresse ; retirer la tolérance du test. Tant que c'est fait, un fichier
+construit **ne doit pas être distribué** : il tente de joindre un relais sur l'ordinateur de chacun.
+Ce n'est pas une fuite (rien ne sort de la machine), mais ce n'est pas le comportement voulu.
