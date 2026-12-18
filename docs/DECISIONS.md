@@ -4280,3 +4280,100 @@ diffère l'adoption » : mon oui garde mon fichier et c'est le suivant qui repre
 (b) « Deux oui simultanés : le plus tardif reprend le plus ancien » (décision 484) : un mécanisme
 que le ticket ne demandait pas. (c) La marque ⚠ de la première rangée et le câblage de `main.ts`
 (`attachSync`, `joinRoom`, l'offre) : le ticket 05 les avait laissés ; sans eux rien n'apparaît.
+
+## 2026-12-18 — Synchronisation, ticket 08 : se voir, et rester connecté
+
+*Les anneaux, les bulles, la liste des présents et la marque « Déconnecté » : toute la logique est
+en données pures, testée sans navigateur ; le DOM ne fait que les copier sur des nœuds.*
+
+**Décision 490 — la couleur est un hachage de l'acteur, décalé à la collision, calculé par
+l'application.** Le noyau (`actorColor`, huit couleurs, aucune gestion de collision) n'est pas
+utilisé pour l'affichage ; `src/sync/peer-colors.ts` : une palette de **douze** teintes sombres (le
+blanc doit se lire dans une bulle), un FNV-1a de l'acteur donne la case voulue, et si elle est prise
+la suivante libre l'est. On sert les gens dans l'ordre d'arrivée (`o` du cachet, puis l'acteur) :
+**un arrivant ne déplace jamais la couleur de quelqu'un qui était là**, et l'ordre de la liste ne
+change rien (tests). *Le plafond que le ticket demandait de lire :* le relais n'en a **aucun**
+sur les personnes (`room-full` est un plafond d'octets ; les compteurs s'arrêtent à « 5+ »). On
+épingle donc « jusqu'à douze personnes, douze couleurs distinctes » ; une treizième répète une couleur
+au lieu d'être refusée.
+
+**Décision 491 — la sélection voyage par la présence, à chaque changement.** Le noyau ne poussait la
+présence que sur ses `presenceEvents`, que l'application laissait vides : une sélection n'arrivait aux
+autres qu'au prochain battement ou `hello`. `replica.ts` annonce maintenant `selection` quand les
+identifiants sélectionnés changent (y compris quand un lot distant en retire un), et `presenceEvents`
+le déclare. Le test avance **sans aucun hello** entre deux sélections : sans le câblage, il échoue.
+
+**Décision 492 — qui est montré.** `PlanningSync.people()` : moi (`me`) et ceux qui ont dit oui
+(`stamp.a`), **et rien du tout tant que moi je n'ai pas dit oui**. Un collègue qui n'a pas répondu
+n'est pas dans le travail de la salle ; sa sélection ne s'affiche pas. Le pseudonyme est celui de la
+présence (`picasso-author`), « Guest » s'affiche « Invité ».
+
+**Décision 493 — anneaux et bulles : des données, `peers-on-board.ts`.** Un anneau par personne sur
+chaque boîte sélectionnée ; **la bulle seulement sur la première boîte de la sélection dans l'ordre de
+lecture** — le même que celui du chaînage Ctrl+Entrée, désormais `readingOrder(layout)` dans
+`board/navigate.ts` (`chainTarget` de la boutique l'utilise : une seule lecture du tableau). Les
+anneaux et bulles de plusieurs personnes sur une boîte s'empilent dans l'ordre d'arrivée (puis par
+acteur : l'ordre est total, donc identique sur chaque écran). Ma propre sélection n'est jamais cerclée
+d'une couleur de collègue. Une boîte qui n'est plus sur le tableau (supprimée, piste masquée) ne porte
+rien, et une sélection qui n'en contient aucune ne porte pas de bulle.
+
+**Décision 494 — rien du geste d'un autre avant le lâcher.** Vrai par construction (le noyau n'envoie
+que le document, et le geste vit dans la boutique sans toucher le document) ; épinglé : pendant qu'un
+glissement est en cours, rien d'autre que de la présence n'est envoyé, le tableau de l'autre ne
+bouge pas, et le lâcher arrive. Seule la **sélection** du glisseur est visible (le clic qui l'a pris).
+
+**Décision 495 — la marque « Déconnecté ».** `SyncStatus.wasOpen` (le relais a été ouvert depuis le
+dernier `begin()`) distingue une chute d'un relais jamais atteint (⚠ inchangé). La marque dit alors,
+en toutes lettres dans la première rangée, « Déconnecté — vos modifications partiront au retour » et
+**reste dite pendant que le transport réessaie** (`connecting`) jusqu'à `open` : sans cela elle
+clignoterait à chaque tentative. Un désaccord de format l'emporte toujours. `joinRoom` appelle
+`status.begin()` : un autre salon (après un refus, une nouvelle identité) recommence à zéro, ce n'est
+pas une chute. L'édition ne s'arrête pas ; au retour le noyau renvoie ce qui manque et la fusion suit
+les mêmes règles (test : trois répliques, l'une coupée, deux renomment la même Piste, une déplace, une
+autre déplace ; tout converge à l'identique et rien n'est perdu — le test de salle aléatoire des
+tickets précédents coupe et reconnecte déjà au hasard).
+
+**Décision 496 — fermer avant le retour ne perd rien, par construction, et c'est épinglé.** Le
+fichier enregistré est le planning de la boutique, jamais le fil ; l'historique écrit la boutique.
+Test : réplique coupée, éditée, puis le fichier qu'on écrirait contient le travail non parti, et
+l'historique (écrit comme le shell l'écrit) le propose de nouveau à l'ouverture suivante.
+
+**Décision 497 — la liste, les anneaux, le gris.** La liste est dans la première rangée, après la
+marque ; elle n'apparaît qu'à partir de deux personnes. Un onglet en arrière-plan (`away` du noyau,
+`document.hidden`) est **atténué (opacité 0,45), pas retiré**, avec une info-bulle. Les anneaux sont un
+enfant `.board-peers` des boîtes (`pointer-events: none`, un `box-shadow` par personne) et les bulles
+montent depuis le coin haut droit ; un battement qui ne dit rien de neuf ne touche à aucun nœud
+(clé comparée). Aucune animation ni transition : « ne rien faire clignoter » est tenu en n'animant rien,
+et il n'y a donc rien à réduire pour `prefers-reduced-motion`. Rien n'est peint sous un glissement local
+(le nœud qui tient la capture du pointeur ne doit pas être touché).
+
+**Décision 498 — ce que ce ticket ajoute sans qu'il l'ait demandé.** (a) Les colonnes de la boutique :
+`readingOrder` est extrait de `chainTarget` (comportement inchangé, tests existants). (b) La palette à
+douze, plus sombre que celle du noyau. (c) La liste affiche « (vous) » à côté de mon nom. (d) Trois
+clés françaises : « Invité », « Qui est là », « onglet en arrière-plan ».
+
+**Décision 499 — non vérifié sans navigateur.** Les anneaux et leur empilement visuel, la place des
+bulles par rapport aux poignées et aux boîtes voisines (z-index), le gris de la liste, la ligne de la
+première rangée qui s'allonge avec le texte de la déconnexion, la chute réelle d'un WebSocket
+(`onclose` du relais) et le retour, et l'effet des anneaux sur un glissement local en cours.
+
+*Amendements après la revue (même ticket, 2026-12-18).* **490 corrigée :** la couleur n'est plus
+une fonction pure des présents mais une **mémoire** (`createColorBook`, `peer-colors.ts`) : une
+couleur donnée est gardée tant que la personne est là, ni une arrivée ni un **départ** ne change celle
+de quelqu'un d'autre ; la case libérée va à la prochaine arrivée. **Limite honnête :** deux écrans
+s'accordent s'ils ont vu les mêmes arrivées et départs dans le même ordre ; un écran ouvert plus tard
+voit tout le monde d'un coup et sert dans l'ordre d'arrivée, ce qui peut différer d'un écran qui a vu
+quelqu'un partir. Il faut une collision de hachage *et* un départ : rare, et le coût est un collègue
+en deux couleurs sur deux écrans (son nom dit qui c'est). Pas de négociation sur le fil. **Au-delà de
+douze :** la treizième personne répète une couleur (celle de sa case de hachage), les douze d'avant
+gardent la leur (test). **Palette :** douze teintes tenues dans une bande de luminance étroite — texte
+blanc des bulles ≥ 4,5, anneau ≥ 3 sur le plateau clair (#fff, #fbfaf7) et sombre (#1a1917) — calculé
+par un test (WCAG 2) ; la première palette échouait sur le sombre (violet, rose, indigo, bleu, gris).
+**495 précisée :** la marque « Déconnecté » reste affichée pendant les tentatives de reconnexion
+(`connecting`) jusqu'à `open`, et le texte français est vérifié par le catalogue. **494 précisée :**
+les trames de **sélection** voyagent pendant un glissement : c'est de la présence, pas un changement
+du document (test : seules des trames `p` partent, le document de l'autre ne bouge pas). L'indicateur
+« away » est testé par le vrai chemin `visibilitychange` du noyau (faux `document`). Au relâchement
+d'un glissement local, `paintPeers` repeint (il était sauté pendant la prise). Le fichier enregistré
+est vérifié par `JSON.stringify` du planning estampillé : `serializeWith` du noyau a besoin d'un
+document HTML analysé, absent des tests, et c'est sa seule transformation.

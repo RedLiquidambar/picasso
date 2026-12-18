@@ -392,6 +392,11 @@ export const FR: Record<string, string> = {
     'Le relais voit un nom dérivé de l’identité du fichier et des données chiffrées, jamais le planning. ' +
     'Rien de ce qu’un collègue envoie n’est appliqué sans votre accord.',
   'Live collaboration unreachable': 'Collaboration en direct injoignable',
+  'Guest': 'Invité',
+  'Who is here': 'Qui est là',
+  'you': 'vous',
+  'tab in the background': 'onglet en arrière-plan',
+  'Disconnected — your changes will go out on return': 'Déconnecté — vos modifications partiront au retour',
   'Someone here has a newer Picasso: update yours to work together':
     'Quelqu’un a un Picasso plus récent : mettez le vôtre à jour pour travailler ensemble',
   'Someone here has an older Picasso: they must update to work together':

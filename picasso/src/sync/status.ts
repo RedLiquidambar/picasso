@@ -16,7 +16,13 @@ export type RelayState = 'off' | 'connecting' | 'open' | 'closed'
 
 export interface SyncStatus {
   readonly relay: RelayState
+  /** The relay has been open at some point since `begin()`: what tells a drop
+   *  (it was there and went) from a relay that was never reached. */
+  readonly wasOpen: boolean
   set(state: RelayState): void
+  /** A room is being joined afresh (the first, or another after leaving one):
+   *  forget that the relay was ever open, and start connecting. */
+  begin(): void
   subscribe(fn: () => void): () => void
 }
 
@@ -31,28 +37,43 @@ export function createEmitter(): { emit(): void; subscribe(fn: () => void): () =
 
 export function createSyncStatus(): SyncStatus {
   let relay: RelayState = 'off'
+  let wasOpen = false
   const { emit, subscribe } = createEmitter()
   return {
     get relay() { return relay },
+    get wasOpen() { return wasOpen },
     set(state) {
-      if (state === relay) return
+      const opened = state === 'open' && !wasOpen
+      if (opened) wasOpen = true
+      if (state === relay) { if (opened) emit(); return }
       relay = state
       emit()
+    },
+    begin() {
+      const changed = wasOpen || relay !== 'connecting'
+      wasOpen = false
+      relay = 'connecting'
+      if (changed) emit()
     },
     subscribe,
   }
 }
 
 /** A mark for the first row: `text` is an English key for `t()`. */
-export interface SyncMark { kind: 'unreachable' | 'update-me' | 'update-them'; text: string }
+export interface SyncMark { kind: 'unreachable' | 'disconnected' | 'update-me' | 'update-them'; text: string }
 
 /** The mark to show, or null. A relay still being reached shows nothing: a mark
  *  that flashes at every opening would teach people to ignore it. An unreachable
  *  relay is a mark and never a dialog — the app is fully usable without it. */
-export function syncMark(relay: RelayState, mismatch: FormatMismatch): SyncMark | null {
+export function syncMark(relay: RelayState, mismatch: FormatMismatch, wasOpen = false): SyncMark | null {
   // a format that does not match matters more than a wire that is down
   if (mismatch === 'update-me') return { kind: 'update-me', text: 'Someone here has a newer Picasso: update yours to work together' }
   if (mismatch === 'update-them') return { kind: 'update-them', text: 'Someone here has an older Picasso: they must update to work together' }
+  // it was there and went: editing goes on, and what is done leaves on return.
+  // It stays said while the transport retries (`connecting`), until it is open
+  if (wasOpen && (relay === 'closed' || relay === 'connecting')) {
+    return { kind: 'disconnected', text: 'Disconnected — your changes will go out on return' }
+  }
   if (relay === 'closed') return { kind: 'unreachable', text: 'Live collaboration unreachable' }
   return null
 }

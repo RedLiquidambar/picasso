@@ -53,7 +53,10 @@ import { copyPlanningFrom, placedItem, withoutCollab } from './model.ts'
 import { PAPER_PANEL_RANGE, VIEW_BLOCKS, annexeBounds, landOnAnnexe, panelRange, resolveView, unusedBlocs, setActivityCategory } from './model.ts'
 import { landBloc } from './board/bloc-landing.ts'
 import type { BlocLanding, PanelRect } from './board/bloc-landing.ts'
-import { markSelection, paintBoard } from './board/paint.ts'
+import { markPeers, markSelection, paintBoard } from './board/paint.ts'
+import { readingOrder } from './board/navigate.ts'
+import { createColorBook } from './sync/peer-colors.ts'
+import { peersOnBoard } from './sync/peers-on-board.ts'
 import { paintSheets } from './board/paint-sheets.ts'
 import { paperMillimetres } from './model.ts'
 import { PX_PER_U, edgeDrop, furnitureOf, miniRects, planSheets, panelSizeU } from './board/print.ts'
@@ -255,6 +258,9 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   const history = browserHistory()
   // the geometry on screen, which `paint()` fills in before it is ever read
   let layout: BoardLayout
+  /** Colleagues' rings and bubbles and the list of who is here (sync, ticket 08):
+   *  assigned once the session exists, called after every paint of the board. */
+  let paintPeers: () => void = () => { /* nobody is here yet */ }
   /** What the board's notices said last, and the way to take them back: the
    *  board cannot show these, so they are said in the message area — again
    *  only when they change, and withdrawn when their cause is gone. */
@@ -390,8 +396,17 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   // row, never an error; two tabs of one computer still meet over the kernel's
   // same-machine channel.
   const sync = attachSync(store)
+  const colorBook = createColorBook()
+  paintPeers = (): void => {
+    // never under a hand that is dragging: nothing may touch the node holding the pointer
+    if (grab !== null) return
+    const view = peersOnBoard(sync.people(), readingOrder(layout).map((x) => x.id), colorBook)
+    markPeers(board, view.boxes)
+    bar.setPeers(view.people)
+  }
+  sync.onPeopleChange(paintPeers)
   const syncStatus = createSyncStatus()
-  const showSyncMark = (): void => { bar.setSyncMark(syncMark(syncStatus.relay, sync.gate.mismatch())) }
+  const showSyncMark = (): void => { bar.setSyncMark(syncMark(syncStatus.relay, sync.gate.mismatch(), syncStatus.wasOpen)) }
   syncStatus.subscribe(showSyncMark)
   sync.gate.onChange(showSyncMark)
   const joinRelay = (): void => { joinRoom(sync, store.doc.docId, syncStatus).catch(() => { syncStatus.set('closed') }) }
@@ -1581,6 +1596,8 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     // a lasso rings what it WOULD take as it sweeps; an abandoned one must
     // leave the rings as the store has them (a drop re-marks on its own)
     markSelection(board, store.selection.ids)
+    // what colleagues did while the hand held the board was not painted: now it is
+    paintPeers()
   }
 
   /** Ctrl pressed or let go in the middle of a drag, with the hand still: the
@@ -1767,6 +1784,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     // that could ask for one; this is the belt beside that brace.
     if (grab !== null || (store.doc === painted.doc && store.mode === painted.mode)) {
       markSelection(board, store.selection.ids)
+      paintPeers()
       reveal()
       syncCard()
       syncNote()

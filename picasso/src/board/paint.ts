@@ -24,6 +24,7 @@ import { usageKey } from '../messages.ts'
 import { icon } from '../chrome/icons.ts'
 import { BLOCK_NAMES } from '../menu.ts'
 import type { BlockPlace } from '../model.ts'
+import type { BoxMark } from '../sync/peers-on-board.ts'
 import { parseMarkdown } from './markdown.ts'
 import type { Block, Inline } from './markdown.ts'
 import { boxRect, boxRows } from './layout.ts'
@@ -366,6 +367,38 @@ export function markSelection(root: HTMLElement, ids: readonly string[]): void {
   for (const node of root.querySelectorAll<HTMLElement>('.board-box, .board-note')) {
     const id = node.dataset.activityId
     node.classList.toggle(SELECTED, id !== undefined && selected.has(id))
+  }
+}
+
+/**
+ * Colleagues' rings and bubbles, in place (sync, ticket 08). `boxes` is what
+ * `peersOnBoard` decided — this only copies it onto nodes: an overlay child
+ * (`pointer-events: none`, so a press still reaches the box) carrying one ring
+ * per person, and one bubble per person who has their bubble on this box,
+ * stacked upward in the order given. A box is touched only when what it wears
+ * has changed, so a presence beat that says nothing new does no DOM work. It
+ * never moves anything: no animation, no blinking.
+ */
+export function markPeers(root: HTMLElement, boxes: ReadonlyMap<string, BoxMark>): void {
+  for (const node of root.querySelectorAll<HTMLElement>('.board-box, .board-note')) {
+    const id = node.dataset.activityId
+    const mark = id === undefined ? undefined : boxes.get(id)
+    const key = mark === undefined ? '' : JSON.stringify(mark)
+    if ((node.dataset.peers ?? '') === key) continue
+    node.querySelector(':scope > .board-peers')?.remove()
+    node.classList.toggle('board-box-peer', mark !== undefined)
+    if (mark === undefined) { delete node.dataset.peers; continue }
+    node.dataset.peers = key
+    const overlay = el('div', 'board-peers')
+    overlay.ariaHidden = 'true'
+    overlay.style.boxShadow = mark.rings.map((r, i) => `0 0 0 ${2 * (i + 1)}px ${r.color}`).join(', ')
+    mark.bubbles.forEach((bubble, i) => {
+      const chip = el('div', 'board-peer-bubble', bubble.name || t('Guest'))
+      chip.style.background = bubble.color
+      chip.style.setProperty('--stack', String(i))
+      overlay.append(chip)
+    })
+    node.append(overlay)
   }
 }
 

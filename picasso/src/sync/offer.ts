@@ -36,6 +36,8 @@ import type { PlanningDoc } from '../model.ts'
 /** The key of this computer's storage that holds the pseudonym. The kernel's
  *  presence reads this very key for a person's `name`; the file never holds it. */
 export const PSEUDONYM_KEY = 'picasso-author'
+/** What a presence calls someone with no pseudonym (the kernel's default). */
+export const GUEST_NAME = 'Guest'
 
 /** What one person's presence says about their file. */
 export interface Stamp {

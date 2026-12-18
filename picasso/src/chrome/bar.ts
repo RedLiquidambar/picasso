@@ -11,6 +11,8 @@
 import { t } from '../i18n.ts'
 import type { StepLabel } from '../steps.ts'
 import type { SyncMark } from '../sync/status.ts'
+import { GUEST_NAME } from '../sync/offer.ts'
+import type { PersonView } from '../sync/peers-on-board.ts'
 import { el } from './dom.ts'
 import { icon } from './icons.ts'
 import type { GlyphName } from './glyphs.ts'
@@ -54,6 +56,10 @@ export interface Bar {
   /** What live collaboration has to say, if anything (sync, ticket 05): a
    *  mark beside the saved state — never a dialog, the app works without it. */
   setSyncMark(mark: SyncMark | null): void
+  /** Who is in the room, each in their colour — nothing when this person is
+   *  alone. A colleague whose tab is in the background is dimmed, not gone
+   *  (sync, ticket 08). */
+  setPeers(people: readonly PersonView[]): void
   /** A press landed somewhere that is not the title: the name is written, as
    *  leaving the field writes it. The shell calls this because a press on the
    *  BOARD never blurs the field — the board's gesture suppresses the press's
@@ -167,7 +173,12 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
   const syncMark = el('span', 'picasso-sync-mark')
   syncMark.hidden = true
 
-  node.append(heading, mode, saved, syncMark, undo, redo, save, print)
+  const peers = el('ul', 'picasso-peers')
+  peers.hidden = true
+  peers.ariaLabel = t('Who is here')
+  let peersKey = ''
+
+  node.append(heading, mode, saved, syncMark, peers, undo, redo, save, print)
 
   let saving = false
   let locked = false
@@ -203,10 +214,28 @@ export function createBar(host: BarHost, options: { inPlace: boolean }): Bar {
     commitTitle() { finish(true) },
     relabel() { labelTools() },
     lockMode(next) { locked = next; mode.disabled = next },
+    setPeers(people) {
+      // nobody to show when alone; and a beat that says nothing new touches nothing
+      const shown = people.length > 1 ? people : []
+      const key = JSON.stringify(shown)
+      if (key === peersKey) return
+      peersKey = key
+      peers.hidden = shown.length === 0
+      peers.replaceChildren(...shown.map((p) => {
+        const item = el('li', p.away ? 'picasso-peer picasso-peer-away' : 'picasso-peer')
+        const dot = el('span', 'picasso-peer-dot')
+        dot.style.background = p.color
+        const name = p.name === '' || p.name === GUEST_NAME ? t('Guest') : p.name
+        item.append(dot, el('span', 'picasso-peer-name', p.me ? `${name} (${t('you')})` : name))
+        item.title = p.away ? `${name} — ${t('tab in the background')}` : name
+        return item
+      }))
+    },
     setSyncMark(mark) {
       syncMark.hidden = mark === null
       syncMark.dataset.kind = mark?.kind ?? ''
-      syncMark.textContent = mark === null ? '' : '⚠'
+      // a drop says its words on the row; the other marks are an icon and a tooltip
+      syncMark.textContent = mark === null ? '' : mark.kind === 'disconnected' ? `⚠ ${t(mark.text)}` : '⚠'
       syncMark.title = mark === null ? '' : t(mark.text)
       syncMark.setAttribute('role', 'img')
       syncMark.ariaLabel = mark === null ? null : t(mark.text)

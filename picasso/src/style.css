@@ -539,6 +539,36 @@ body {
 .picasso-sync-mark { color: #d9962b; font-size: var(--fs-md); cursor: help; }
 .picasso-sync-mark[hidden] { display: none; }
 
+/* Who is here, and where (sync, ticket 08). Nothing moves, fades or blinks:
+   a colleague's change is visible as itself, so there is no animation to
+   reduce — the rule is kept by having none. */
+.picasso-peers { display: flex; flex-wrap: wrap; gap: 0.1rem 0.7rem; margin: 0; padding: 0; list-style: none; font-size: var(--fs-md); }
+.picasso-peers[hidden] { display: none; }
+.picasso-peer { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--fg); }
+.picasso-peer-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; flex: none; }
+.picasso-peer-name { white-space: nowrap; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; }
+/* a tab in the background: dimmed, not gone */
+.picasso-peer-away { opacity: 0.45; }
+/* a box a colleague has selected: a ring per person outside the box, and the
+   bubbles of those whose first box it is, stacked upward from its top-right
+   corner. The overlay takes no pointer: a press goes through to the box. */
+.board-box.board-box-peer, .board-note.board-box-peer { z-index: 5; } /* beats .board-note's own 3 */
+.board-peers { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 6; }
+.board-peer-bubble {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.15em + var(--stack, 0) * 1.55em);
+  max-width: 11em;
+  padding: 0.05em 0.5em;
+  border-radius: 0.8em;
+  font-size: var(--fs-sm, 0.8em);
+  line-height: 1.4;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* the offer to work together (sync, ticket 07) */
 .picasso-sync-dialog form { display: flex; flex-direction: column; gap: 0.75rem; min-width: 22rem; max-width: 30rem; }
 .picasso-sync-dialog label { display: flex; flex-direction: column; gap: 0.25rem; font-size: var(--fs-md); color: var(--muted); }

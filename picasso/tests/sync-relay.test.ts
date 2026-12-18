@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { configureApp } from '../../kernel/src/app.ts'
 import type { Frame } from '../../kernel/src/sync/session.ts'
 import { joinRoom, relayHost } from '../src/sync/relay.ts'
+import { FR } from '../src/locale-fr.ts'
 import { createSyncStatus, syncMark } from '../src/sync/status.ts'
 import type { MakeLink, RelayHooks, RelayLink } from '../src/sync/relay.ts'
 import { PICASSO_RELAY_HOST } from '../src/sync/room.ts'
@@ -34,7 +35,7 @@ function recorder() {
     link = { kind: 'fake', onStatus: null, send: (f) => { sent.push(f) }, close() { /* nothing open */ } }
     return link
   }
-  return { make, given, sent, hooks: () => hooks!, state: (s: 'open' | 'closed') => link?.onStatus?.(s) }
+  return { make, given, sent, hooks: () => hooks!, state: (s: 'connecting' | 'open' | 'closed') => link?.onStatus?.(s) }
 }
 
 test('the docId leaves only as a hash: not in the address, the key, the name or any frame', async () => {
@@ -79,6 +80,34 @@ test('an unreachable relay is a mark in the first row, and goes when it answers'
   assert.deepEqual(seen, ['closed', 'open'])
   // the store goes on being edited: nothing threw, nothing is blocked
   assert.equal(room.replicas[0].store.mode, 'edit')
+})
+
+test('a drop after the relay was open says so, and keeps saying so while it retries, until it is back', async () => {
+  const { doc } = sample()
+  const room = createRoom(1, doc, 23)
+  const wire = recorder()
+  const status = createSyncStatus()
+  await joinRoom(room.replicas[0].sync, doc.docId, status, { host: 'wss://relay.example', make: wire.make })
+  const mark = () => syncMark(status.relay, 'none', status.wasOpen)
+  wire.state('open')
+  assert.equal(mark(), null)
+  wire.state('closed')
+  assert.equal(mark()?.kind, 'disconnected')
+  assert.equal(mark()?.text, 'Disconnected — your changes will go out on return')
+  assert.equal(FR[mark()!.text], 'Déconnecté — vos modifications partiront au retour', 'the words a leader reads, through the catalogue')
+  wire.state('connecting')
+  assert.equal(mark()?.kind, 'disconnected', 'a retry in progress is not a return')
+  wire.state('closed')
+  assert.equal(mark()?.kind, 'disconnected')
+  wire.state('open')
+  assert.equal(mark(), null, 'back')
+  // leaving the room for another begins afresh: not a drop
+  status.begin()
+  assert.equal(mark(), null)
+  wire.state('closed')
+  assert.equal(mark()?.kind, 'unreachable', 'never opened in this room: the other case')
+  // and a format that does not match still outranks both
+  assert.equal(syncMark('closed', 'update-me', true)?.kind, 'update-me')
 })
 
 test('a version that does not match outranks an unreachable relay in the first row', () => {

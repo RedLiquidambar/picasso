@@ -72,7 +72,7 @@ export async function joinRoom(sync: PlanningSync, docId: string, status: SyncSt
   const room = await deriveRoom(docId)
   const url = roomUrl(options.host ?? relayHost(), room.name)
   const make = options.make ?? realLink
-  status.set('connecting')
+  status.begin()
   const { session, gate } = sync
   return sync.connect((_docId, onFrame) => {
     const link = make(url, room.key, room.name, onFrame, {

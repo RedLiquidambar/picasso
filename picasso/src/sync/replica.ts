@@ -32,6 +32,9 @@ import type { PlanningDoc } from '../model/types.ts'
 import { contentHash, decodeStamp, encodeStamp } from './offer.ts'
 import type { PeerView } from './offer.ts'
 import { PRESENCE_KINDS, createGate } from './gate.ts'
+import { lsGet } from '../../../kernel/src/storage.ts'
+import { GUEST_NAME, PSEUDONYM_KEY } from './offer.ts'
+import type { PresentPerson } from './peers-on-board.ts'
 import type { Gate } from './gate.ts'
 import { repairPlanning } from './repair.ts'
 import { fromWire, toWire } from './wire.ts'
@@ -65,6 +68,12 @@ export interface PlanningSync {
   settled(): Promise<void>
   /** Who is here, as the offer reads them (ticket 07). */
   peerViews(): PeerView[]
+  /** Everyone the board should show (ticket 08): this screen's person
+   *  (`me`) and the colleagues who have said yes, as presence tells them —
+   *  nobody before this person has said yes themselves. */
+  people(): PresentPerson[]
+  /** Called whenever who is here, or what they have selected, may have changed. */
+  onPeopleChange(fn: () => void): () => void
   /** The person said yes (ticket 07). Opens the gate and, when someone in the
    *  room is already synchronised, asks them for the room's state: `adopting`
    *  is true until it has been taken. */
@@ -101,6 +110,8 @@ export function attachSync(store: EditorStore, options: AttachOptions = {}): Pla
    *  announcement that changed nothing about the planning (a selection). */
   let lastDoc = store.doc
   let applyingRemote = false
+  /** The selection as presence last said it, to announce only a real change. */
+  let lastSelected = JSON.stringify(store.selection.ids)
   const listeners = new Map<string, Set<() => void>>()
   let pendingRepair: Promise<void> = Promise.resolve()
   // what presence says about me (offer.ts): when the file was opened, and the
@@ -147,13 +158,16 @@ export function attachSync(store: EditorStore, options: AttachOptions = {}): Pla
     },
     changeEvents: ['remote'],
     structureEvents: [],
-    presenceEvents: [],
+    // a person's selection is part of where they are: say it when it changes
+    presenceEvents: ['selection'],
     carriesMedia() { return false },
     engine: PlanningEngine as unknown as SyncHost['engine'],
   }
 
   // a local change: copy the planning into the mirror, tell the session
   store.subscribe(() => {
+    const selected = JSON.stringify(store.selection.ids)
+    if (selected !== lastSelected) { lastSelected = selected; hostStore.emit('selection') }
     if (applyingRemote || store.doc === lastDoc) return
     lastDoc = store.doc
     mirror = withCredentials(toWire(store.doc, orderOf))
@@ -269,6 +283,25 @@ export function attachSync(store: EditorStore, options: AttachOptions = {}): Pla
     flush: () => session.flush(),
     settled: () => pendingRepair,
     peerViews: views,
+    people() {
+      if (!gate.accepted) return []
+      const mine: PresentPerson = {
+        actor: session.actor, name: lsGet(PSEUDONYM_KEY) || GUEST_NAME, since: openedAt,
+        sel: [...store.selection.ids], me: true,
+      }
+      const theirs = session.peers().flatMap((p): PresentPerson[] => {
+        const stamp = decodeStamp(p.slide)
+        // a person who has not said yes is not in the room's work yet
+        if (stamp?.a === undefined) return []
+        return [{ actor: p.actor, name: p.name, since: stamp.o, sel: p.sel, ...(p.away === true ? { away: true } : {}) }]
+      })
+      return [mine, ...theirs]
+    },
+    onPeopleChange(fn) {
+      const offPeers = session.onPeers(fn)
+      const offGate = gate.onChange(fn)
+      return () => { offPeers(); offGate() }
+    },
     join() {
       if (gate.accepted) return
       acceptedAt = Date.now()

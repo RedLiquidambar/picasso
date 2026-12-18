@@ -90,6 +90,25 @@ export function columnPath(layout: BoardLayout, cursor: BoardCursor): readonly s
   return at < 0 ? [] : inColumn(layout, at).map((stop) => stop.id)
 }
 
+/**
+ * Every activity and annotation of the board in READING order — Day by Day,
+ * Track by Track, then time, the whole board — each once, with the column it
+ * is first read in (a common activity is read in the first column it covers).
+ * What Ctrl+Enter chains along, and what decides which of a colleague's
+ * selected boxes carries their bubble (sync, ticket 08).
+ */
+export function readingOrder(layout: BoardLayout): { id: string; cursor: BoardCursor }[] {
+  const order: { id: string; cursor: BoardCursor }[] = []
+  const seen = new Set<string>()
+  for (const column of layout.columns) {
+    const cursor = { dayId: column.dayId, trackId: column.trackId }
+    for (const id of columnPath(layout, cursor)) {
+      if (!seen.has(id)) { seen.add(id); order.push({ id, cursor }) }
+    }
+  }
+  return order
+}
+
 /** How far `box` is, in minutes, from the moment `minutes`: 0 when it
  *  covers it — an overlap wins over anything merely close (notes 43).
  *

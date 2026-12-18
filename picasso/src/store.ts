@@ -42,7 +42,7 @@ import { hitBoard, nearestBox } from './board/hit.ts'
 import type { BoardSpot } from './board/hit.ts'
 import { layoutBoard } from './board/layout.ts'
 import type { BoardLayout, BoardMetrics, BoardMode, BoardPoint } from './board/layout.ts'
-import { columnPath, walkBoard } from './board/navigate.ts'
+import { columnPath, readingOrder, walkBoard } from './board/navigate.ts'
 import type { BoardCursor, WalkDirection, WalkStep } from './board/navigate.ts'
 import { openCellSession, pressCell, writeCell } from './cell.ts'
 import type { CellPress, CellSession } from './cell.ts'
@@ -784,14 +784,7 @@ export function createStore(doc: PlanningDoc, mode: BoardMode): EditorStore {
    *  once, in the first column it covers. Nothing further: the card stays
    *  closed (notes 196). The arrows' own walk is untouched. */
   function chainTarget(from: readonly string[], step: 1 | -1): { id: string; cursor: BoardCursor } | null {
-    const layout = board()
-    const order: { id: string; cursor: BoardCursor }[] = []
-    for (const column of layout.columns) {
-      const cursor = { dayId: column.dayId, trackId: column.trackId }
-      for (const id of columnPath(layout, cursor)) {
-        if (!order.some((x) => x.id === id)) order.push({ id, cursor })
-      }
-    }
+    const order = readingOrder(board())
     const held = order.map((x) => x.id).flatMap((id, i) => (from.includes(id) ? [i] : []))
     if (held.length === 0) return null
     return order[step > 0 ? Math.max(...held) + 1 : Math.min(...held) - 1] ?? null
