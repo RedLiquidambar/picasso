@@ -24,7 +24,7 @@
  *  distributed meanwhile carries this address). It is handed to the kernel through
  *  `configureApp({ syncHost })` in `main.ts`. Never Bento's. To try a local relay instead,
  *  open the app with `?relay=ws://127.0.0.1:8787` (`sync/relay.ts`, loopback only). */
-export const PICASSO_RELAY_HOST = 'wss://picasso-sync.julien-gasser-04a.workers.dev'
+export const PICASSO_RELAY_HOST = 'wss://picasso-sync.redliquidambar.workers.dev'
 
 const NAME_LABEL = 'picasso/sync/room-name/v1\n'
 const KEY_LABEL = 'picasso/sync/room-key/v1\n'
