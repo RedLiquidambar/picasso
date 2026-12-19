@@ -276,7 +276,7 @@ joins, by itself, a room only its own `docId` can name (`src/sync/room.ts`: name
 hashes of it, name prefixed `d`), on **Picasso's own relay** (`server/sync-worker/`, Cloudflare Worker
 + Durable Objects, deployed 2026-12-19 on the account's `workers.dev` address; a custom domain comes
 later; encrypted journal kept 24 h after the last connection, five anonymous daily counters, logging
-off; `docs/relay-hosting.md`, `docs/RELEASING.md`). Presence first: nothing is applied before the
+off; `docs/RELEASING.md`). Presence first: nothing is applied before the
 leader agrees (a single dialog, `src/sync/offer.ts` / `offering.ts`); accepting adopts the room and
 puts the old version in the history, declining makes a copy. The adapter (`src/sync/replica.ts`) shows
 the kernel's engine a **mirror** of the planning on the wire (`wire.ts`) and puts every remote batch in

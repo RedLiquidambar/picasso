@@ -20,8 +20,8 @@
 
 /** Where Picasso's own relay answers (ticket 10, deployed 2026-12-19 on Cloudflare, on the
  *  account's `workers.dev` address; a custom domain on a sub-domain of Julien's own comes
- *  later and will replace this one line — see docs/relay-hosting.md §3 on why every file
- *  distributed meanwhile carries this address). It is handed to the kernel through
+ *  later and will replace this one line — until then, every file distributed carries this
+ *  address, see DECISIONS 2026-12-19). It is handed to the kernel through
  *  `configureApp({ syncHost })` in `main.ts`. Never Bento's. To try a local relay instead,
  *  open the app with `?relay=ws://127.0.0.1:8787` (`sync/relay.ts`, loopback only). */
 export const PICASSO_RELAY_HOST = 'wss://picasso-sync.redliquidambar.workers.dev'

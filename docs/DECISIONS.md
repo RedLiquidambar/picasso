@@ -4643,8 +4643,9 @@ Ce n'est pas une fuite (rien ne sort de la machine), mais ce n'est pas le compor
 
 ## 2026-12-19 — Ticket 10 : l'hébergement du relais, décidé avec Julien
 
-Le dossier de discussion est `docs/relay-hosting.md` (ses sources et ce qui n'y est pas vérifié y
-sont dits). Julien a répondu aux six questions de son § 6 :
+Le dossier de discussion (options, chiffres vérifiés avec leurs sources, ce qui n'a pas pu l'être) a été
+supprimé du dépôt à la demande de Julien une fois la décision prise ; il reste dans l'historique git
+(`git show a90624a1:docs/relay-hosting.md`). Julien a répondu aux six questions de son § 6 :
 
 1. **Hébergeur : Cloudflare** (Workers et Durable Objects), tel que le relais est construit.
 2. **Adresse : on commence sur l'adresse `workers.dev`** du compte, et on ajoutera le **domaine

@@ -162,7 +162,7 @@ rien du canal. Donc, après le `push` :
 Le relais est `server/sync-worker/` : un Worker, une Durable Object par salle et une pour les
 compteurs. Il garde un journal **chiffré** 24 h après la dernière connexion, cinq compteurs
 quotidiens sans identifiant, **aucune journalisation** (`[observability] enabled = false` : ne jamais
-l'activer). Choix d'hébergement et raisons : `docs/relay-hosting.md` et `DECISIONS.md` (2026-12-19).
+l'activer). Choix d'hébergement et raisons : `DECISIONS.md` (2026-12-19).
 **Publier le relais est un geste de Julien** (son compte, ses jetons ; `docs/PARALLEL-WORK.md` §6) —
 un agent ne déploie pas.
 
