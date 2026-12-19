@@ -165,6 +165,12 @@ internet).
 
 ## Avant de brancher : ce que la revue de Bento a montré (2026-12-02)
 
+> **Résolu (2026-12-14 à 2026-12-19, tranche `picasso-sync`).** Les quinze points ci-dessous ont été
+> traités ou sont sans objet ; chacun porte, sous son texte, un bloc « Résolu » qui renvoie à l'entrée de
+> `DECISIONS.md` qui l'a réglé (points 1, 4, 5 : ticket 01 ; 3, 7, 8, 9 : ticket 02 ; 6, 10, 12 :
+> ticket 03 ; 2 : ticket 04 ; 14, 15 : ticket 05 ; 11, 13 : ticket 07). La conception reste valable ;
+> le texte ci-dessous est gardé tel qu'il a été écrit avant de brancher.
+
 *Revue des changements de Bento depuis le fork (`kernel/src/sync/`, le relais, et
 les adaptateurs de ses quatre applications), faite avant d'écrire la moindre ligne de
 synchronisation de Picasso. Ce qui suit n'est pas du code : c'est la liste de ce qui

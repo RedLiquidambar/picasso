@@ -157,6 +157,38 @@ rien du canal. Donc, après le `push` :
    nouvelle version avec le planning, l'historique et l'identité intacts — et
    la copie de secours `…v<ancienne>-backup.picasso.html` à côté du fichier.
 
+## Le relais de synchronisation (Cloudflare)
+
+Le relais est `server/sync-worker/` : un Worker, une Durable Object par salle et une pour les
+compteurs. Il garde un journal **chiffré** 24 h après la dernière connexion, cinq compteurs
+quotidiens sans identifiant, **aucune journalisation** (`[observability] enabled = false` : ne jamais
+l'activer). Choix d'hébergement et raisons : `docs/relay-hosting.md` et `DECISIONS.md` (2026-12-19).
+**Publier le relais est un geste de Julien** (son compte, ses jetons ; `docs/PARALLEL-WORK.md` §6) —
+un agent ne déploie pas.
+
+Prérequis : Node **≥ 22.19** (le dernier wrangler).
+
+```
+cd server/sync-worker
+npx wrangler login                 # une fois ; le jeton reste dans le profil, jamais dans le dépôt
+npx wrangler secret put STATS_TOKEN   # une fois : une longue valeur aléatoire (openssl rand -base64 32)
+npx wrangler deploy
+```
+
+Le premier déploiement applique la migration `v1` des Durable Objects (elle ne se rejoue pas ;
+ajouter plus tard une classe demande une migration `v2`). Après chaque déploiement :
+- `curl https://<adresse>/` répond `picasso relay` ; `curl https://<adresse>/stats` répond 403 sans
+  jeton, et les compteurs avec `-H "Authorization: Bearer <STATS_TOKEN>"` ;
+- le tableau de bord du Worker ne montre aucun journal ni trace ;
+- un essai à deux navigateurs (deux machines si possible) : l'offre, l'acceptation, les anneaux, une
+  coupure et un retour, le rattrapage des 24 h.
+
+**L'adresse** est `PICASSO_RELAY_HOST` (`picasso/src/sync/room.ts`) : un seul endroit. Tant qu'elle est
+sur `workers.dev`, tout fichier distribué la porte ; un domaine personnalisé (route sur un sous-domaine
+dédié) la remplacera, et l'ancienne adresse devra rester servie tant que des fichiers s'en servent.
+Essayer un relais local à la place : ouvrir l'app avec `?relay=ws://127.0.0.1:8787`
+(`npx wrangler dev --port 8787`).
+
 ## Le crible de convergence CRDT (à réintroduire avant tout changement de `sync/`)
 
 Bento fait tourner `node scripts/test-sync.ts` (des centaines de milliers

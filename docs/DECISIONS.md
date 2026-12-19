@@ -4664,3 +4664,16 @@ sont dits). Julien a répondu aux six questions de son § 6 :
 `wrangler deploy` : § 4 du dossier) ; il donne alors l'adresse ; un agent la met dans
 `PICASSO_RELAY_HOST` à la place de l'adresse locale provisoire (et retire la tolérance du test),
 essaie à deux navigateurs, et écrit `docs/RELEASING.md`, `CLAUDE.md` et `collab-design.md`.
+
+**Mise en service, 2026-12-19.** Julien a déployé le relais (`wrangler deploy`, wrangler 4.176) sur
+`https://picasso-sync.julien-gasser-04a.workers.dev` ; ses vérifications `curl` répondent comme prévu.
+`PICASSO_RELAY_HOST` vaut maintenant `wss://picasso-sync.julien-gasser-04a.workers.dev` : l'adresse
+locale provisoire, sa tolérance dans le test de `room.ts` et la clause « puce Relais local pour une
+adresse locale par défaut » de `main.ts` sont retirées (essayer un relais local : `?relay=ws://127.0.0.1:8787`).
+Wrangler a signalé que `workers_dev` et `preview_urls` valent « activé » par défaut : `wrangler.toml` les
+dit maintenant explicitement (`workers_dev = true`, `preview_urls = false` — pas de seconde porte
+publique sur les URL de prévisualisation) ; **à prendre en compte au prochain `wrangler deploy`**.
+Le nom de compte (`julien-gasser-04a`) fait partie de l'adresse, donc du dépôt public et de chaque fichier
+distribué : c'est la conséquence connue du choix `workers.dev` (le domaine personnalisé la remplacera).
+La documentation (`RELEASING.md`, `CLAUDE.md`, `collab-design.md`) est à jour. Reste à Julien l'essai à
+deux machines, la coupure et le rattrapage des 24 h sur le relais déployé.

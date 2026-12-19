@@ -270,6 +270,25 @@ of 2026-12-02, and **Bento's inherited key is gone from the kernel** — a build
 Julien's hand-trials, and the accepted risk in its own paragraph); the log is
 `.scratch/picasso-new-and-update/notes.md` (decisions 384–422). No format version moved.
 
+**The thirteenth slice is in** (on `main`, 2026-12-14 to 2026-12-19): live synchronisation —
+several leaders on the SAME file, tickets 01–10 of `.scratch/picasso-sync/`. Opening a picasso
+joins, by itself, a room only its own `docId` can name (`src/sync/room.ts`: name and key are two
+hashes of it, name prefixed `d`), on **Picasso's own relay** (`server/sync-worker/`, Cloudflare Worker
++ Durable Objects, deployed 2026-12-19 on the account's `workers.dev` address; a custom domain comes
+later; encrypted journal kept 24 h after the last connection, five anonymous daily counters, logging
+off; `docs/relay-hosting.md`, `docs/RELEASING.md`). Presence first: nothing is applied before the
+leader agrees (a single dialog, `src/sync/offer.ts` / `offering.ts`); accepting adopts the room and
+puts the old version in the history, declining makes a copy. The adapter (`src/sync/replica.ts`) shows
+the kernel's engine a **mirror** of the planning on the wire (`wire.ts`) and puts every remote batch in
+the store as a NEW state, never an undo entry; `repair.ts` makes the merge valid; undo is **rebased**
+(`rebase.ts`) so Ctrl+Z undoes only your own work; `dirty` is now computed by content; the board
+shows who is where (rings, bubbles, badges at the right of the first row). The decisions are the
+2026-12-14 to 2026-12-19 entries of `docs/DECISIONS.md` (decisions 423–540; read their « Écarts »),
+and the design points of `docs/collab-design.md` are marked resolved with pointers. **Browser passes
+by Julien so far:** two tabs, then two browsers on a local relay; the deployed relay's trial on two
+machines, the drop and return, and the 24-hour catch-up are still to be run by hand.
+**While no custom domain exists, every file distributed carries the `workers.dev` address.**
+
 **Verified by hand.** The store and the gesture are covered by tests; the
 DOM adapter in `main.ts` is not and never will be (no jsdom), so it was tried
 in a browser, ticket by ticket, by Julien (2026-10-18) — everything worked,
@@ -278,10 +297,8 @@ day). The history controller (`history.ts`) *is* tested, black-box, with a fake
 storage and clock. A change to the adapter needs the same browser pass:
 `npm run dev`.
 
-**The next steps.** In order, and the first one is settled: **live collaboration**
-(several leaders on the SAME file, while there is a network — read the « Avant de
-brancher » section of `docs/collab-design.md` first: fifteen points, three of them
-decisions to take before writing a line), then **the activity library** (and its own
+**The next steps.** In order: the custom domain for the relay (replace the one line in
+`src/sync/room.ts`), then **the activity library** (and its own
 Categories — its entries are only *deleted* with a Category today), **past-midnight
 limits** (its own model and geometry slice, a format bump), **cross-document paste**,
 and phone mode. The « start a new planning from this one » flow and « Mettre à jour »
@@ -363,8 +380,9 @@ presentation) was removed.
 
 ### Kernel leftovers, still true
 
-- The relay host in `server/sync-worker/` stays `sync.bento.page` until
-  Picasso deploys its own.
+- ~~The relay host stays `sync.bento.page`.~~ **Settled on 2026-12-19**: Picasso's own relay is
+  deployed (see the thirteenth slice above); the app hands its address to the kernel through
+  `configureApp({ syncHost })`, so the kernel's default is never reached.
 - ~~The update-signing key is still Bento's.~~ **Settled on 2026-12-13**: the
   kernel embeds **no** key any more (Bento's went with the move to P-384), and
   Picasso's own public JWK is handed to `configureApp()` in
