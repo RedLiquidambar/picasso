@@ -18,16 +18,13 @@
 // That is the design (PLATFORM §5, 2026-12-15) and it is why the app applies
 // nothing it hears until its user has agreed (`gate.ts`).
 
-/** Where Picasso's own relay will answer, once it is deployed (ticket 10).
- *  Until then this is a name that CANNOT resolve (`.invalid`, RFC 6761): a build
- *  can never reach another project's relay by accident, and an unreachable
- *  relay is a mark in the first row, never an error. It is handed to the kernel
- *  through `configureApp({ syncHost })` in `main.ts`; changing it is changing
- *  this one line. Never Bento's. */
-// TEMPORARY (2026-12-18, Julien's request): the local relay, so that the sync can be
-// tried without any setup. RESTORE `'wss://sync.picasso-relay.invalid'` — then the real
-// address — when ticket 10 is done (DECISIONS 2026-12-18, « adresse locale provisoire »).
-export const PICASSO_RELAY_HOST = 'ws://127.0.0.1:8787'
+/** Where Picasso's own relay answers (ticket 10, deployed 2026-12-19 on Cloudflare, on the
+ *  account's `workers.dev` address; a custom domain on a sub-domain of Julien's own comes
+ *  later and will replace this one line — see docs/relay-hosting.md §3 on why every file
+ *  distributed meanwhile carries this address). It is handed to the kernel through
+ *  `configureApp({ syncHost })` in `main.ts`. Never Bento's. To try a local relay instead,
+ *  open the app with `?relay=ws://127.0.0.1:8787` (`sync/relay.ts`, loopback only). */
+export const PICASSO_RELAY_HOST = 'wss://picasso-sync.julien-gasser-04a.workers.dev'
 
 const NAME_LABEL = 'picasso/sync/room-name/v1\n'
 const KEY_LABEL = 'picasso/sync/room-key/v1\n'
