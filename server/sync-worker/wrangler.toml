@@ -1,11 +1,18 @@
 # Picasso's relay — Cloudflare Worker + one Durable Object per room, and one
 # Durable Object for the daily counters.
 # Dev:     npx wrangler dev --port 8787 (fully local, no account needed)
-# Deploy:  not yet — the host and the account are ticket 10 of the sync slice
-#          (.scratch/picasso-sync). Add the `routes` custom domain then.
+# Deploy:  `cd server/sync-worker && npx wrangler deploy` (steps: docs/RELEASING.md §
+#          « Le relais de synchronisation »). Deployed 2026-12-19 on the account's
+#          workers.dev address; add a `routes` custom domain when there is one.
 name = "picasso-sync"
 main = "src/worker.js"
 compatibility_date = "2026-07-01"
+
+# Said explicitly (wrangler warned that both default to ON): the relay is reached on its
+# workers.dev address — and NOT on per-version « preview » URLs, which would be a second
+# public door to the same code. Redeploy for this to take effect.
+workers_dev = true
+preview_urls = false
 
 # Logging is OFF: the relay keeps nothing beyond the five daily counters
 # (docs/security.md). Do not enable observability or logpush here.
