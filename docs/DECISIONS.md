@@ -4640,3 +4640,27 @@ test de `room.ts` accepte, jusqu'au ticket 10, l'adresse locale **ou** le nom en
 au déploiement, la vraie adresse ; retirer la tolérance du test. Tant que c'est fait, un fichier
 construit **ne doit pas être distribué** : il tente de joindre un relais sur l'ordinateur de chacun.
 Ce n'est pas une fuite (rien ne sort de la machine), mais ce n'est pas le comportement voulu.
+
+## 2026-12-19 — Ticket 10 : l'hébergement du relais, décidé avec Julien
+
+Le dossier de discussion est `docs/relay-hosting.md` (ses sources et ce qui n'y est pas vérifié y
+sont dits). Julien a répondu aux six questions de son § 6 :
+
+1. **Hébergeur : Cloudflare** (Workers et Durable Objects), tel que le relais est construit.
+2. **Adresse : on commence sur l'adresse `workers.dev`** du compte, et on ajoutera le **domaine
+   personnalisé** quand Julien aura pris son domaine (chez Cloudflare aussi) : une route
+   personnalisée sur un sous-domaine dédié, pour pouvoir changer d'hébergeur un jour sans casser les
+   fichiers distribués. *Conséquence à garder en tête :* tout fichier distribué tant que l'adresse est
+   en `workers.dev` porte cette adresse ; on ne la change qu'en connaissance de cause.
+3. **Le code du relais reste public, dans ce dépôt** (c'était « la seule décision de la session restée
+   ouverte » de la spec) : il est aveugle par construction, et pouvoir le lire fait partie de la confiance.
+   Le déploiement (compte, jetons, secrets) reste privé et hors du dépôt.
+4. **Coût : le forfait gratuit au départ.** Julien ajoutera un moyen de faire des dons sur le site.
+5. **Panne ou dépassement de quota : rien d'automatique, aucune promesse de disponibilité.** Le fichier
+   reste entier. Julien analysera la charge la première année (les compteurs quotidiens servent à cela).
+6. **`/stats` : lu par Julien seul** (le secret `STATS_TOKEN` ne sort jamais de chez lui).
+
+**Ce qui reste, dans l'ordre :** Julien déploie lui-même (compte, `wrangler login`, `STATS_TOKEN`,
+`wrangler deploy` : § 4 du dossier) ; il donne alors l'adresse ; un agent la met dans
+`PICASSO_RELAY_HOST` à la place de l'adresse locale provisoire (et retire la tolérance du test),
+essaie à deux navigateurs, et écrit `docs/RELEASING.md`, `CLAUDE.md` et `collab-design.md`.
