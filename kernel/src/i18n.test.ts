@@ -23,6 +23,65 @@ function picasso(): void {
   })
 }
 
+/** The same, in the key-once shape the app actually registers since
+ *  2026-12-19: one row per English sentence, one column per language. The
+ *  rows are deliberately uneven — a `0`, a row that stops short and a key
+ *  with no row at all are the three ways of saying « not translated ». */
+function packedPicasso(): void {
+  registerI18n({
+    packed: {
+      locales: ['fr', 'de'],
+      table: {
+        'Close': ['Fermer', 'Schliessen'],
+        'Language': ['Langue', 0],
+        'Save': ['Enregistrer'],
+      },
+      alias: { 'de-AT': 'de' },
+    },
+    choices: [
+      { code: 'en', label: 'English' },
+      { code: 'fr', label: 'Français' },
+      { code: 'de', label: 'Deutsch' },
+    ],
+  })
+}
+
+/**
+ * Replace a global the engine reads, and GIVE BACK what was there.
+ *
+ * A plain `globalThis.navigator = { language }` is what this file did until
+ * 2027-01-01, and it stopped working without saying so: a Node that has a
+ * `navigator` of its own defines it as a getter with **no setter**, so the
+ * assignment is a silent no-op and the engine reads the language of whatever
+ * machine runs the tests. On Julien's (`fr-CH`) that made « a French browser
+ * reads French » pass for the wrong reason and every other language fail.
+ * Hence `defineProperty`, as `app.test.ts` already does for `localStorage` —
+ * and hence the check: if a runtime ever refuses this too, the tests must
+ * break loudly instead of testing the machine they run on.
+ */
+function stub(name: string, value: unknown): PropertyDescriptor | undefined {
+  const before = Object.getOwnPropertyDescriptor(globalThis, name)
+  Object.defineProperty(globalThis, name, { value, writable: true, configurable: true })
+  if ((globalThis as Record<string, unknown>)[name] !== value) {
+    throw new Error(`this runtime will not let a test replace ${name}`)
+  }
+  return before
+}
+
+function unstub(name: string, before: PropertyDescriptor | undefined): void {
+  if (before) Object.defineProperty(globalThis, name, before)
+  else delete (globalThis as Record<string, unknown>)[name]
+}
+
+/** A localStorage backed by `store`, in the three calls storage.ts makes. */
+function storageOf(store: Map<string, string>): Record<string, unknown> {
+  return {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, String(v)) },
+    removeItem: (k: string) => { store.delete(k) },
+  }
+}
+
 /**
  * Run `fn` in a browser set to `language`, with a localStorage of its own.
  *
@@ -33,16 +92,9 @@ function picasso(): void {
 function reader<T>(language: string, fn: (store: Map<string, string>) => T, saved?: string): T {
   const store = new Map<string, string>()
   if (saved !== undefined) store.set('picasso-lang', saved)
-  const g = globalThis as Record<string, unknown>
-  const before = { nav: g.navigator, ls: g.localStorage }
-  g.navigator = { language }
-  g.localStorage = {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => { store.set(k, String(v)) },
-    removeItem: (k: string) => { store.delete(k) },
-  }
+  const before = { nav: stub('navigator', { language }), ls: stub('localStorage', storageOf(store)) }
   picasso()
-  try { return fn(store) } finally { g.navigator = before.nav; g.localStorage = before.ls }
+  try { return fn(store) } finally { unstub('navigator', before.nav); unstub('localStorage', before.ls) }
 }
 
 test('a French browser reads French, and nobody configured anything', () => {
@@ -52,9 +104,11 @@ test('a French browser reads French, and nobody configured anything', () => {
   })
 })
 
-test('a German or Italian browser falls back to English, with no error', () => {
-  // There is no catalogue for either yet, and that must cost nothing: the key
-  // IS the English sentence, so the fallback is the source text (notes 400).
+test('a browser whose language the registration misses reads English, with no error', () => {
+  // This registration carries French alone — Picasso's own carries German and
+  // Italian too since 2026-12-19 and 2027-01-01, which is not what is under
+  // test here. A language nobody translated must cost nothing: the key IS the
+  // English sentence, so the fallback is the source text (notes 400).
   for (const language of ['de-DE', 'de', 'it-IT', 'it', 'pt-BR']) {
     reader(language, () => {
       assert.equal(locale(), 'en', language)
@@ -110,3 +164,75 @@ test('the picker is driven by the engine’s own list', () => {
     assert.deepEqual(localeChoices(), [{ code: 'en', label: 'English' }, { code: 'fr', label: 'Français' }])
   })
 })
+
+// ── The key-once table (`PackedCatalogs`). The engine has been able to read
+// this shape since the fork and Picasso is the first to hand it one, which is
+// why these tests exist: every string in the app now goes through this path.
+
+test('a packed table answers each language out of its own column', () => {
+  packed('fr-CH', () => {
+    assert.equal(locale(), 'fr')
+    assert.equal(t('Close'), 'Fermer')
+  })
+  packed('de-DE', () => {
+    assert.equal(locale(), 'de')
+    assert.equal(t('Close'), 'Schliessen')
+  })
+})
+
+test('the three ways of saying « not translated » all read as English', () => {
+  packed('de-DE', () => {
+    // a 0 in the slot…
+    assert.equal(t('Language'), 'Language')
+    // …a row that stops short of the column…
+    assert.equal(t('Save'), 'Save')
+    // …and a key with no row at all
+    assert.equal(t('Print'), 'Print')
+  })
+  // and the column that IS filled is unaffected by its neighbour's holes
+  packed('fr-FR', () => {
+    assert.equal(t('Language'), 'Langue')
+    assert.equal(t('Save'), 'Enregistrer')
+  })
+})
+
+test('a packed table interpolates, and a language with no column is English', () => {
+  const dates = (): void => {
+    registerI18n({
+      packed: { locales: ['fr'], table: { 'Day {n}': ['Jour {n}'] } },
+      choices: [{ code: 'en', label: 'English' }, { code: 'fr', label: 'Français' }],
+    })
+  }
+  packed('fr-FR', () => { assert.equal(t('Day {n}', { n: 3 }), 'Jour 3') }, dates)
+  packed('it-IT', () => {
+    assert.equal(locale(), 'en')
+    assert.equal(t('Day {n}', { n: 3 }), 'Day 3')
+  }, dates)
+})
+
+test('an alias maps a locale code onto another language’s column', () => {
+  // `de-AT` carries no column of its own; the alias says to read German's.
+  packed('de-AT', () => {
+    assert.equal(locale(), 'de-AT')
+    assert.equal(t('Close'), 'Schliessen')
+  })
+})
+
+test('a packed registration leaves no plain catalogue answering underneath', () => {
+  // The two shapes are alternatives, not layers. `registerI18n` is called once
+  // at boot, but a second call must not let the first one's strings answer for
+  // a key the new table has no row for — which is exactly what would happen if
+  // the engine kept both.
+  reader('fr-FR', () => { assert.equal(t('Close'), 'Fermer') })
+  packed('fr-FR', () => { assert.equal(t('Close'), 'Close') }, () => {
+    registerI18n({ packed: { locales: ['fr'], table: {} }, choices: [{ code: 'fr', label: 'Français' }] })
+  })
+})
+
+/** `reader`, but with a packed registration — the app's own by default. */
+function packed<T>(language: string, fn: () => T, register: () => void = packedPicasso): T {
+  const store = new Map<string, string>()
+  const before = { nav: stub('navigator', { language }), ls: stub('localStorage', storageOf(store)) }
+  register()
+  try { return fn() } finally { unstub('navigator', before.nav); unstub('localStorage', before.ls) }
+}
