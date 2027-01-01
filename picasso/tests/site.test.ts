@@ -10,7 +10,11 @@ import path from 'node:path'
 
 import { changelogHtml, escape, fill, inline, shortcutsHtml } from '../../scripts/pages.ts'
 import { commandGroups, shortcutSheet } from '../src/commands.ts'
-import { FR } from '../src/locale-fr.ts'
+import { catalogue } from '../src/locale.ts'
+
+/** The French column, as a plain map: this file only ever wanted the words
+ *  a leader reads, not the table they are stored in. */
+const FR = catalogue('fr')
 
 test('nothing that arrives as text can become markup', () => {
   assert.equal(escape('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;')

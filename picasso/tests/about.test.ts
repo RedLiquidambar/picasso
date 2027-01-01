@@ -10,9 +10,13 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { LINKS, MANIFEST_URL, NETWORK_NOTICE, SITE_URL, languageRows } from '../src/about.ts'
-import { FR } from '../src/locale-fr.ts'
+import { LOCALES, LOCALE_CHOICES, TABLE, catalogue } from '../src/locale.ts'
 import { syncMark } from '../src/sync/status.ts'
 import { createPlanning } from '../src/model.ts'
+
+/** The French column, as a plain map: this file only ever wanted the words
+ *  a leader reads, not the table they are stored in. */
+const FR = catalogue('fr')
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as { version: string }
@@ -79,30 +83,55 @@ test('À propos offers the site, and every link leaves by https', () => {
   }
 })
 
-const choices = [{ code: 'en', label: 'English' }, { code: 'fr', label: 'Français' }]
+// The engine's own list, imported rather than copied: `LOCALE_CHOICES` is
+// plain data in `src/locale.ts`, which touches no DOM. `src/i18n.ts` is the
+// one thing that cannot be imported here — it reaches the kernel, which reads
+// `navigator.language`, and this project is compiled without the DOM on
+// purpose — so what IT does with the list is read as text below.
+const choices = LOCALE_CHOICES
+
+test('the registry is handed the whole table, and every column is a choice', () => {
+  const i18n = readFileSync(path.join(root, 'src', 'i18n.ts'), 'utf8')
+  // one registration, of the packed table, and no per-language map beside it
+  assert.match(i18n, /registerI18n\(\{ packed: PACKED, choices: LOCALE_CHOICES \}\)/)
+  assert.doesNotMatch(i18n, /catalogs:/)
+  // every column of the table is offered in the picker, and English is
+  // offered although it has no column — it is the key
+  for (const code of LOCALES) assert.ok(choices.some((c) => c.code === code), code)
+  assert.ok(choices.some((c) => c.code === 'en'))
+  assert.equal(choices.length, LOCALES.length + 1)
+})
 
 test('the picker marks the language being read, in the engine’s own order', () => {
   assert.deepEqual(languageRows(choices, 'fr'), [
     { code: 'en', label: 'English', active: false },
     { code: 'fr', label: 'Français', active: true },
+    { code: 'de', label: 'Deutsch', active: false },
+    { code: 'it', label: 'Italiano', active: false },
   ])
-  assert.deepEqual(languageRows(choices, 'en').map((row) => row.active), [true, false])
+  assert.deepEqual(languageRows(choices, 'en').map((row) => row.active), [true, false, false, false])
+  assert.deepEqual(languageRows(choices, 'de').map((row) => row.active), [false, false, true, false])
+  assert.deepEqual(languageRows(choices, 'it').map((row) => row.active), [false, false, false, true])
 })
 
 test('a language this file carries no catalogue for IS English', () => {
-  // A browser set to German or Italian resolves to English today, and a
-  // hand-set `picasso-lang` can name anything at all. Either way the row the
-  // reader sees lit must be the language they are actually reading.
-  for (const unknown of ['de', 'de-DE', 'it', 'zh-Hans', '']) {
-    assert.deepEqual(languageRows(choices, unknown).map((row) => row.active), [true, false], unknown)
+  // A browser set to Spanish resolves to English today, and a hand-set
+  // `picasso-lang` can name anything at all — including a language a later
+  // version carried and this one does not. Either way the row the reader sees
+  // lit must be the language they are actually reading. `de-CH` and `it-CH`
+  // are in the list because a REGION of a language we carry is not that
+  // language: the engine widens a browser's `de-CH` to `de`, but nothing
+  // widens a stored override, so the row that lights is English.
+  for (const unknown of ['es', 'es-ES', 'de-CH', 'it-CH', 'zh-Hans', '']) {
+    assert.deepEqual(languageRows(choices, unknown).map((row) => row.active), [true, false, false, false], unknown)
   }
 })
 
 test('the picker shows the language’s own name, never a translated one', () => {
   // « Français » is what someone looking for French looks for, whatever the
-  // interface currently speaks — so no label goes through t().
-  const catalogue = readFileSync(path.join(root, 'src', 'locale-fr.ts'), 'utf8')
-  for (const row of languageRows(choices, 'fr')) assert.ok(!catalogue.includes(`'${row.label}':`), row.label)
+  // interface currently speaks — so no label is a row of the table, which is
+  // the only way a label could reach t().
+  for (const row of choices) assert.ok(!(row.label in TABLE), row.label)
 })
 
 test('nothing about a language enters the document', () => {

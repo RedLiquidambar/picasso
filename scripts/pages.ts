@@ -15,7 +15,11 @@
 // French catalogue, so a key that moves moves on both at once.
 
 import { commandGroups, shortcutSheet } from '../picasso/src/commands.ts'
-import { FR } from '../picasso/src/locale-fr.ts'
+import { catalogue } from '../picasso/src/locale.ts'
+
+/** The French column, as a plain map: this file only ever wanted the words
+ *  a leader reads, not the table they are stored in. */
+const FR = catalogue('fr')
 
 /**
  * Markup can only come from THIS file: everything that arrives from a

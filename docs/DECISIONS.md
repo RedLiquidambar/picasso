@@ -4679,3 +4679,215 @@ c'est la conséquence connue du choix `workers.dev` (le domaine personnalisé la
 changé ce sous-domaine le 2026-12-19, juste après le premier déploiement** : l'adresse ci-dessus est la bonne, et il a redéployé.
 La documentation (`RELEASING.md`, `CLAUDE.md`, `collab-design.md`) est à jour. Reste à Julien l'essai à
 deux machines, la coupure et le rattrapage des 24 h sur le relais déployé.
+
+## 2026-12-19 — L'allemand : un troisième catalogue, en orthographe suisse
+
+**Décision :** Picasso parle allemand. `picasso/src/locale-de.ts` traduit les **484 clés** du
+catalogue français — c'est-à-dire toute l'interface —, `picasso/src/i18n.ts` l'enregistre sous
+`de` et le sélecteur d'À propos offre un troisième bouton, « Deutsch ». Aucun code n'a changé :
+c'est exactement ce que les notes 400 et 401 avaient prévu (« une entrée et un catalogue de plus,
+et pas de code »), et le commentaire de `i18n.ts` qui annonçait cela au futur le dit maintenant au
+passé.
+
+Deux choix tranchés avec Julien avant la première ligne :
+
+1. **Orthographe suisse : « ss », jamais « ß »** (Fusszeile, Grösse, ausserhalb, schliessen). Le
+   public visé est scout et alémanique ; en Allemagne et en Autriche cette graphie se lit comme
+   suisse, alors que l'inverse se lirait comme une faute en Suisse. Un test le tient
+   (`tests/locale.test.ts`).
+2. **Le vocabulaire du domaine**, en regard de [CONTEXT.md](../CONTEXT.md) : Track → **Spur**
+   (jamais « Spalte », le reliquat de tableur que CONTEXT.md déconseille), Annotation →
+   **Anmerkung** (« Notizen » est le bloc Notes et autre chose), planning → **Planung**, ruban →
+   **Menüband** (le terme allemand d'Office), panneau → Bereich, bloc → Block, feuille → Blatt,
+   annexe → Anhang, camp → Lager, historique → Verlauf. Le fichier le rappelle dans son en-tête,
+   pour que la prochaine langue n'ait pas à le redécider.
+
+**Pourquoi un test par-dessus :** `tests/locale.test.ts` est nouveau et garde quatre choses qu'un
+catalogue peut perdre sans que rien ne casse — jusqu'à ce qu'un chef le lise : une clé traduite
+dans une langue et oubliée dans l'autre, un `{placeholder}` tombé à la traduction (la phrase
+affiche alors un trou), un `**gras**` dépareillé, et le « ß ». Il vérifie en plus que **chaque
+`t('…')` littéral des sources est dans les deux catalogues** : ajouter une phrase à l'application
+est désormais un travail à deux langues. Ce dernier point a trouvé la seule vraie lacune du
+français — `'the document itself'`, le chemin affiché quand le validateur ne nomme aucun champ —
+qui est maintenant traduite elle aussi.
+
+**Portée :** `picasso/src/locale-de.ts` (nouveau), `locale-fr.ts` (une clé), `src/i18n.ts`,
+`src/about.ts` (un commentaire qui citait l'allemand comme langue inconnue), `tests/about.test.ts`
+(le sélecteur a trois rangées ; la liste des langues « non portées » passe à l'italien, et un test
+de plus lit `i18n.ts` pour que la copie des choix ne puisse plus dériver du registre en silence),
+`tests/locale.test.ts` (nouveau). **Aucune version de format n'a bougé** et rien de tout cela
+n'entre dans un planning : la langue reste dans `localStorage` sous `picasso-lang`
+(docs/PLATFORM.md §3).
+
+**Deux conséquences à connaître :**
+
+- **Le fichier construit passe de 456,5 ko à 486,1 ko** (+29,6 ko, +6,5 %). Le moteur du kernel
+  sait déjà faire mieux — `registerI18n({ packed })`, où chaque clé anglaise est stockée **une
+  fois** avec ses traductions par position, au lieu d'une fois par langue. À trois langues cela
+  vaut la peine d'être mesuré ; à deux cela n'en valait pas. Ce n'est pas fait : Julien n'en a pas
+  demandé.
+- **Le site de téléchargement reste en français** (`scripts/pages.ts` lit `FR` et rien d'autre).
+  C'est l'application qui a été traduite, pas la page de publication.
+
+**Ce qui reste à faire à la main :** l'essai au navigateur. `npm run dev`, le sélecteur d'À propos
+sur « Deutsch », puis un tour du menu, du Menüband, des trois éditeurs de listes, de la fiche et de
+l'aperçu d'impression — l'allemand est plus long que le français presque partout, et c'est là, pas
+dans un test, que se voit une étiquette qui déborde de son bouton.
+
+## 2026-12-19 — Une table : la phrase anglaise stockée une seule fois
+
+**Décision :** les catalogues par langue (`locale-fr.ts`, `locale-de.ts`) sont **supprimés** et
+remplacés par **un seul tableau**, `picasso/src/locale.ts` : la phrase anglaise est la **clé de la
+ligne**, chaque langue est une **colonne** (`LOCALES = ['fr', 'de']`, dans cet ordre), et
+`'Close': ['Fermer', 'Schliessen']` est une ligne entière. C'est le format que Julien avait en
+tête, et c'est celui que le kernel sait lire **depuis la reprise de Bento** sans que personne
+l'ait jamais appelé : `PackedCatalogs` et `registerI18n({ packed })`. `src/i18n.ts` ne fait plus
+qu'une ligne de branchement.
+
+**Pourquoi :** clé = la phrase anglaise veut dire que la phrase anglaise est la clé **dans chaque
+langue**. À deux catalogues, les 485 phrases anglaises étaient donc stockées deux fois — 14 ko —
+et `deflate` ne peut pas les dédupliquer (fenêtre de 32 ko contre des catalogues qui en font
+plusieurs centaines). Deux langues de plus auraient fait quatre copies. Mesuré :
+
+| langues | avant (par langue) | après (table) | épargné |
+|---|---|---|---|
+| 2 | 62 ko | 48 ko | 14 ko |
+| 3 | 93 ko | 65 ko | 28 ko |
+| 4 | 123 ko | 81 ko | 42 ko |
+
+Sur le fichier construit, **486,2 ko → 473,9 ko** aujourd'hui ; l'écart grandit à chaque langue.
+
+**L'anglais n'est pas une colonne**, c'est la clé — et c'est de là que vient la seconde propriété
+du format : **trois choses disent « pas traduit »** et valent toutes « affiche l'anglais » — un
+`0` dans la case, une ligne plus courte que le nombre de colonnes, une clé sans ligne du tout.
+Une traduction manquante ne casse donc jamais rien, elle rend une phrase en anglais. Conséquence
+pratique, écrite dans l'en-tête du fichier : **une colonne peut être remplie avant d'être
+déclarée** (une ligne plus longue que `LOCALES` n'est simplement pas lue), donc une traduction
+peut atterrir en plusieurs fois et n'être allumée que complète.
+
+**Le chemin `packed` du kernel n'avait aucun test** — et toutes les chaînes de l'application
+passent désormais par lui. `kernel/src/i18n.test.ts` en a maintenant cinq : une colonne par
+langue, les trois façons de dire « pas traduit », l'interpolation, l'`alias` (`de-AT` → la
+colonne allemande), et qu'une inscription `packed` **ne laisse pas un catalogue simple répondre
+en dessous** — celui-là valait d'être vérifié, le moteur gardant les deux formes dans deux champs
+distincts. Aucune ligne du kernel n'a changé : c'est une zone partagée, et il n'y avait rien à y
+corriger.
+
+**Écart assumé :** `src/locale.ts` **n'importe rien**, pas même le type `PackedCatalogs`. Un
+`import type` du kernel tirait `kernel/src/i18n.ts` — et donc `navigator` — dans le projet
+compilé **sans DOM**, ce qui faisait échouer le typecheck du modèle. `PACKED` est donc exporté
+sans annotation et c'est l'appel à `registerI18n` qui le tient à sa forme, structurellement. Un
+catalogue est une donnée : il ne sait rien du moteur qui le lit, et c'est mieux ainsi.
+
+**Portée :** `picasso/src/locale.ts` (nouveau, 485 lignes de table), `locale-fr.ts` et
+`locale-de.ts` (supprimés), `src/i18n.ts`, `tsconfig.json` (un commentaire), les six tests et
+`scripts/pages.ts` qui voulaient le français — ils appellent `catalogue('fr')`, la seule fonction
+qui refait une carte à partir d'une colonne, et que l'application n'appelle jamais.
+`tests/about.test.ts` **importe** désormais `LOCALE_CHOICES` au lieu d'en garder une copie (le
+fichier ne touche aucun DOM, contrairement à `i18n.ts`), et vérifie que chaque colonne est un
+choix et que l'anglais en est un sans colonne. `tests/locale.test.ts` est réécrit autour de la
+table : « les mêmes clés dans chaque langue » n'est plus un test, c'est la forme qui le garantit.
+`kernel/src/i18n.test.ts` (ajouts seulement). **Aucune version de format n'a bougé**, aucune
+chaîne traduite n'a changé, et la langue reste dans `localStorage`.
+
+**Pour ajouter une langue**, désormais : son code dans `LOCALES`, son nom dans `LOCALE_CHOICES`
+(écrit dans sa propre langue — jamais traduit), une case par ligne. Rien d'autre, nulle part.
+
+## 2027-01-01 — L'italien : une quatrième colonne, et ce que la table avait promis
+
+**Décision :** Picasso parle italien. Les **485 lignes** de `picasso/src/locale.ts` ont chacune
+une case de plus, `LOCALES` devient `['fr', 'de', 'it']`, `LOCALE_CHOICES` offre « Italiano », et
+c'est tout : aucun code n'a changé, aucune version de format n'a bougé, et la langue reste dans
+`localStorage` sous `picasso-lang` (docs/PLATFORM.md §3). C'est exactement ce que l'entrée
+« Une table » du 2026-12-19 annonçait — « son code dans `LOCALES`, son nom dans `LOCALE_CHOICES`,
+une case par ligne, rien d'autre, nulle part » — et la première fois que quelqu'un l'a fait.
+
+**Le vocabulaire du domaine**, tranché avec Julien avant la première ligne, comme pour l'allemand
+(CONTEXT.md donne l'anglais) :
+
+1. **planning → programma**, son choix, contre « pianificazione » (administratif) et contre un
+   « planning » gardé tel quel comme en français. Le risque assumé : « programma » peut se lire
+   comme le contenu du camp plutôt que comme l'horaire ; c'est le mot qu'un chef scout dirait.
+2. **Track → pista** — le cognat de « piste ». « Corsia » (la voie d'une route, d'une piscine)
+   était l'autre candidat ; Julien ne parle pas italien et a laissé trancher. « Colonna » est
+   écarté pour la même raison qu'en allemand et en français : c'est le reliquat de tableur.
+3. **Team (de participants) → squadra**, son choix ; la liste s'appelle « Squadre/gruppi » comme
+   le français dit « Équipes/groupes ». Et, **par conséquent**, l'équipe de responsables devient
+   « **team di responsabili** » — l'emprunt, délibérément, pour que « squadra » reste aux
+   participants. Les deux notions ne se confondent nulle part, ce que CONTEXT.md exige.
+4. Le reste, fixé dans l'en-tête du fichier pour la prochaine langue : ruban → barra
+   multifunzione, panneau → pannello, bloc → blocco, feuille → foglio, annexe → allegato, camp →
+   campo, historique → cronologia, annotation → annotazione, fiche → scheda, bibliothèque →
+   libreria, relais → **relay** (« relè » est l'appareil électrique). Annuler → « Annulla »,
+   Rétablir → « Ripeti », ce qui laisse « Ripristina » à Restaurer seul.
+5. **Le registre** : l'infinitif impersonnel partout où l'italien d'interface le fait
+   (« Salvare prima la copia »), la troisième personne de politesse là où un possessif est
+   inévitable (« il suo pseudonimo »). Ni « vous » ni « Sie » n'ont de traduction directe ici.
+
+**Une règle typographique, et un test pour elle :** l'italien n'espace pas ce que le français
+espace. `«{name}»` et non `« {name} »`, `Rimuovere la pista?` et non `… pista ?`, `{percent}%` et
+non `{percent} %`. La faute vient toujours du même geste — traduire la case de gauche en gardant
+ses espaces —, donc `tests/locale.test.ts` la refuse sur la colonne entière, comme il refuse le
+« ß » dans l'allemande.
+
+**Ce que ça confirme :** le fichier construit passe de **474,4 ko à 490,1 ko**, soit **+15,7 ko**
+pour une langue entière. L'allemand, à l'époque des catalogues par langue, en coûtait **29,6**
+— parce qu'il stockait une deuxième fois les 484 phrases anglaises. La table tient sa promesse :
+une langue ne coûte plus que ses propres mots.
+
+**Portée :** `picasso/src/locale.ts` (les 485 cases, `LOCALES`, `LOCALE_CHOICES` et un en-tête qui
+dit maintenant le vocabulaire des trois langues et la typographie de chacune),
+`picasso/tests/about.test.ts` (le sélecteur a quatre rangées ; la liste des langues « non
+portées » passe de l'italien à l'espagnol, et `it-CH` rejoint `de-CH` — une **région** d'une langue
+portée n'est pas cette langue quand elle vient d'un choix stocké, que rien n'élargit),
+`picasso/tests/locale.test.ts` (la typographie italienne, et `catalogue('it')` relu). Le site de
+téléchargement **reste en français** (`scripts/pages.ts` lit `FR` et rien d'autre) : c'est
+l'application qui est traduite, pas la page de publication.
+
+**Ce qui reste à faire à la main :** l'essai au navigateur, comme pour l'allemand. `npm run dev`,
+le sélecteur d'À propos sur « Italiano », puis un tour du ruban, des trois éditeurs de listes, de
+la fiche, du menu contextuel et de l'aperçu d'impression — « Barra multifunzione »,
+« Squadre/gruppi » et « Impostazioni di stampa » sont plus longs que leurs équivalents français,
+et c'est là, pas dans un test, que se voit une étiquette qui déborde de son bouton.
+
+## 2027-01-01 — Les tests du moteur de langues testaient la machine qui les exécute
+
+**Le constat :** six des douze tests de `kernel/src/i18n.test.ts` échouaient, et un septième
+passait **pour la mauvaise raison**. Trouvé en vérifiant la colonne italienne ; sans rapport avec
+elle.
+
+**La cause, mesurée :** les deux helpers du fichier (`reader`, `packed`) posaient un faux
+navigateur par une affectation, `globalThis.navigator = { language }`.
+
+- Sous **node 20** — le node de la machine le 2026-12-04, quand ces tests ont été écrits
+  (`b6202b84`, `f69014e6`) — `navigator` n'existe pas du tout : l'affectation **créait** la
+  propriété, et tout était vert.
+- Depuis, node définit `navigator` comme un **accesseur en lecture seule** (`get` sans `set`).
+  L'affectation ne lève rien : elle ne fait rien. Le moteur lit alors le `navigator.language`
+  **réel** de la machine — `fr-CH` ici —, donc « a French browser reads French » passait sans
+  rien prouver, et chacun des autres (`de-DE`, `de-AT`, `it-IT`, `pt-BR`, la chaîne vide)
+  échouait.
+- Le bascule date du passage **node 20 → 22 du 2026-12-18**, fait pour la tranche
+  synchronisation (le vrai `wrangler dev`, décision 520) ; la machine est à 26 aujourd'hui, et
+  garde un node 20 système à côté. Ce n'est donc pas la table des langues qui a cassé ces tests,
+  c'est l'outil — et c'est resté silencieux un peu moins de deux semaines.
+
+**Décision :** les tests sont **gardés** — ils couvrent le seul chemin par lequel passe désormais
+chaque phrase de l'application (la table `packed`, l'alias, les trois façons de dire « pas
+traduit », l'override stocké) — et c'est le **helper** qui est corrigé. Un `stub(name, value)` /
+`unstub(name, before)` pose la valeur par `Object.defineProperty` (la technique que
+`kernel/src/app.test.ts` employait déjà pour `localStorage`), **rend le descripteur d'origine**
+plutôt qu'une valeur, et **vérifie que la pose a pris** : si un runtime refuse cela aussi, les
+tests casseront bruyamment au lieu de tester la machine qui les exécute. Un test a été renommé au
+passage : « a German or Italian browser » parlait d'un allemand et d'un italien que Picasso ne
+portait pas — il les porte maintenant, et ce qui est testé est le silence du moteur devant une
+langue que **l'inscription** n'a pas.
+
+**Portée, et l'audit qui va avec :** `kernel/src/i18n.test.ts` seul (les douze passent ; 1391 au
+total, typecheck compris). Les autres faux globaux du dépôt ont été vérifiés un par un contre ce
+node : `location`, `self`, `document`, `indexedDB` et `window` n'existent pas côté node, une
+affectation les invente ; `fetch`, `WebSocket` et `CustomEvent` sont des propriétés de données
+inscriptibles ; `localStorage` a un `set`. **`navigator` et `crypto` sont les deux seuls
+accesseurs sans `set`** — et `crypto`, personne ne l'affecte. Il n'y avait donc qu'un fichier à
+corriger, mais la règle vaut pour le suivant : **un faux global se pose par `defineProperty`, et
+on vérifie qu'il a pris.**

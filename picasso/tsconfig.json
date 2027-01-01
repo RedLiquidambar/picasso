@@ -32,9 +32,9 @@
   // typechecked here BY NAME, not merely because a test happens to import it
   // — drop that import and it would have gone unchecked in silence.
   "include": ["src", "tests", "dev", "../scripts"],
-  // The shell files, in the order they arrived. `locale-fr.ts` is NOT here:
-  // a catalog is plain data with no DOM in sight, so it stays under the
-  // stricter project.
+  // The shell files, in the order they arrived. `locale.ts` is NOT here:
+  // the catalogue table is plain data with no DOM in sight, so it stays under
+  // the stricter project.
   "exclude": ["src/main.ts", "src/menu-ui.ts", "src/i18n.ts", "src/save.ts", "src/board/paint.ts", "src/board/paint-sheets.ts",
     "src/chrome/dom.ts", "src/chrome/icons.ts", "src/chrome/dialogs.ts", "src/chrome/ruban.ts", "src/chrome/bar.ts", "src/chrome/history-panel.ts", "src/chrome/messages.ts", "src/chrome/new-planning.ts", "src/chrome/general.ts", "src/chrome/help.ts", "src/chrome/update.ts", "src/chrome/list-dialog.ts", "src/chrome/list-kinds.ts", "src/chrome/print-panel.ts", "src/chrome/slot-editor.ts",
     "src/chrome/sync-offer.ts", "src/sync/offering.ts",

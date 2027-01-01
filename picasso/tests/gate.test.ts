@@ -14,9 +14,13 @@ import { createHistory } from '../src/history.ts'
 import type { HistoryClock, HistoryEntry, HistoryStorage } from '../src/history.ts'
 import { copyPlanningFrom, setNotes } from '../src/model.ts'
 import type { PlanningDoc } from '../src/model.ts'
-import { FR } from '../src/locale-fr.ts'
+import { catalogue } from '../src/locale.ts'
 import type { ModeMemory } from '../src/mode.ts'
 import { camp } from './board-fixtures.ts'
+
+/** The French column, as a plain map: this file only ever wanted the words
+ *  a leader reads, not the table they are stored in. */
+const FR = catalogue('fr')
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 10, 13, 12)

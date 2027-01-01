@@ -7,12 +7,16 @@ import assert from 'node:assert/strict'
 import { configureApp } from '../../kernel/src/app.ts'
 import type { Frame } from '../../kernel/src/sync/session.ts'
 import { acceptableRelay, adoptRelayFromAddress, joinRoom, relayHost, relayOverride } from '../src/sync/relay.ts'
-import { FR } from '../src/locale-fr.ts'
+import { catalogue } from '../src/locale.ts'
 import { createSyncStatus, relayChip, syncMark } from '../src/sync/status.ts'
 import type { MakeLink, RelayHooks, RelayLink } from '../src/sync/relay.ts'
 import { PICASSO_RELAY_HOST } from '../src/sync/room.ts'
 import { camp, place } from './board-fixtures.ts'
 import { createRoom, select } from './sync-rig.ts'
+
+/** The French column, as a plain map: this file only ever wanted the words
+ *  a leader reads, not the table they are stored in. */
+const FR = catalogue('fr')
 
 function sample() {
   let doc = camp(2, ['Hiboux', 'Loutres'])

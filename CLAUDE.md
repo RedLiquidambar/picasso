@@ -262,7 +262,24 @@ rewrites the file and reloads; a build that opens a file written by a newer Pica
 so in a notice that does not fade. One version in the file at last (`package.json` →
 `__PICASSO_VERSION__` → `configureApp`) — the kernel had been comparing against `'0.0.0'`
 and **would have accepted any manifest at all**. A Français · English picker joined À
-propos. The factory is `scripts/keygen.mjs`, `scripts/release.mjs` (assembles and
+propos — **and Deutsch joined it on 2026-12-19** (Julien tried it by hand the
+same day and found nothing wrong). The catalogues then became **one table**,
+`picasso/src/locale.ts`: the English sentence is the row's key and each
+language is a column, so a new language costs only its own words — **Italiano
+joined on 2027-01-01** and cost 15.7 kB where the German, under the old
+per-language catalogues, had cost 29.6. Read that
+file's header before adding one, and `docs/DECISIONS.md`'s three entries on
+the subject (« L'allemand » and « Une table », 2026-12-19, « L'italien »,
+2027-01-01). The German is in Swiss spelling
+(« ss », never « ß »), the Italian spaces nothing the French spaces
+(«{name}», « pista? », « {percent}% »), a test holds each of those, and the
+domain's words in all three languages are fixed in that header — in Italian,
+planning → programma, Track → pista, Team → squadra (a team of leaders is a
+« team di responsabili », so the two never blur). **Its browser pass is
+Julien's and has not been done.**
+`picasso/tests/locale.test.ts` holds every declared column to full coverage,
+and the kernel's key-once path — never called until now — got its first tests
+in `kernel/src/i18n.test.ts`. The factory is `scripts/keygen.mjs`, `scripts/release.mjs` (assembles and
 **stops**) and `site/`. **Signing moved to ECDSA P-384 / SHA-384** after the NSA advisory
 of 2026-12-02, and **Bento's inherited key is gone from the kernel** — a build handed no
 `publicKeyJwk` now verifies nothing at all. The decisions are the 2026-12-13 entry of

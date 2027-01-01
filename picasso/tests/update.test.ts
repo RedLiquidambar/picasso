@@ -27,7 +27,11 @@ import {
   updateAvailable, updateCheckFailed, updateDiskChanged, updateFailure, updatePicked, upToDate,
   writtenByNewerPicasso,
 } from '../src/messages.ts'
-import { FR } from '../src/locale-fr.ts'
+import { catalogue } from '../src/locale.ts'
+
+/** The French column, as a plain map: this file only ever wanted the words
+ *  a leader reads, not the table they are stored in. */
+const FR = catalogue('fr')
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 

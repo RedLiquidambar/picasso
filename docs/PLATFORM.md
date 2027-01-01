@@ -172,13 +172,22 @@ exécutable transitant par le format.
 ## 8. i18n
 
 Un `t()` minimal, clé = la chaîne **anglaise** source, dégradation silencieuse
-sur clé manquante ; un catalogue français (`picasso/src/locale-fr.ts`) et un
-sélecteur Français · English dans À propos, retenu dans `picasso-lang` sur
-cette machine et jamais dans le document. Un navigateur réglé sur une langue
-sans catalogue lit l'anglais, ce qui ne demande aucun code. Pas
-besoin, à ce stade, de l'infrastructure de packs de langues signés que
-Bento a construite pour huit langues — un planning scout est probablement
-mono ou bilingue. Voir `kernel/src/i18n.ts`.
+sur clé manquante ; **un seul tableau**, `picasso/src/locale.ts` : la phrase
+anglaise est la clé de la ligne et chaque langue est une colonne
+(`LOCALES = ['fr', 'de', 'it']`, l'allemand en orthographe suisse — « ss »,
+jamais « ß » — et l'italien sans les espaces que le français met avant « ? »
+et dans « ses guillemets »). L'anglais n'est pas une colonne : c'est la clé. Trois choses y disent
+« pas traduit » et valent toutes « affiche l'anglais » — un `0` dans la case,
+une ligne plus courte que les colonnes, une clé sans ligne — donc une
+traduction manquante ne casse jamais rien. Un sélecteur Français · English ·
+Deutsch · Italiano dans À propos, retenu dans `picasso-lang` sur cette machine
+et jamais dans le document ; un navigateur réglé sur une langue sans colonne lit
+l'anglais, ce qui ne demande aucun code. `picasso/tests/locale.test.ts` tient
+chaque colonne **déclarée** à la couverture complète et liste ce qui manque :
+ajouter une phrase à l'application est un travail dans toutes les langues.
+Pas besoin, à ce stade, de l'infrastructure de packs de langues signés que
+Bento a construite pour huit langues. Voir `kernel/src/i18n.ts`
+(`PackedCatalogs`, `registerI18n({ packed })`).
 
 ## 9. Ce qui est kernel vs ce qui est app
 

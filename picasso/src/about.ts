@@ -79,9 +79,9 @@ export interface LanguageRow { code: string; label: string; active: boolean }
  * The picker's rows, from the engine's list of what this file carries.
  *
  * `active` is the locale the engine resolved, which is not always one of the
- * choices: a browser set to German or Italian resolves to English, because
- * there is no catalogue for those yet, and a hand-set `picasso-lang` can name
- * anything at all. Either way English is the row that is marked, because
+ * choices: a browser set to Italian resolves to English, because there is no
+ * catalogue for it yet, and a hand-set `picasso-lang` can name anything at
+ * all. Either way English is the row that is marked, because
  * English is what the reader is reading — the keys ARE the English sentences,
  * so a language we carry no catalogue for IS English (notes 400).
  */

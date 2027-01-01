@@ -9,18 +9,17 @@
 // registry and silently fall back to English.
 
 import { locale, localeChoices, registerI18n, setLocale, t } from '../../kernel/src/i18n.ts'
-import { FR } from './locale-fr.ts'
+import { LOCALE_CHOICES, PACKED } from './locale.ts'
 import { ENGLISH_NAMES } from './board/layout.ts'
 import type { DateNames } from './board/layout.ts'
 
-// The languages this file speaks. English costs nothing — the keys ARE the
-// English sentences — so it is a choice without a catalogue. German and
-// Italian will be two more entries and two more catalogues, and no code
-// (notes 400, 401).
-registerI18n({
-  catalogs: { fr: FR },
-  choices: [{ code: 'en', label: 'English' }, { code: 'fr', label: 'Français' }],
-})
+// The languages this file speaks, from the one table that holds them all
+// (src/locale.ts): English costs nothing — the keys ARE the English
+// sentences — so it is a choice without a column. Which languages those are,
+// and how to add one, is that file's business and not this one's; here they
+// are only handed to the engine, in the ONE place that guarantees it happens
+// before the first t().
+registerI18n({ packed: PACKED, choices: LOCALE_CHOICES })
 
 export { t }
 // What the picker in À propos is built from: the engine's own list, the

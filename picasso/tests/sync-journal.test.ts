@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { SYNC_V } from '../../kernel/src/sync/crdt.ts'
-import { FR } from '../src/locale-fr.ts'
+import { catalogue } from '../src/locale.ts'
 import { MAX_BATCHES, MAX_OPS, createCatchUp } from '../src/sync/catchup.ts'
 import type { CatchUp } from '../src/sync/catchup.ts'
 import { joinRoom } from '../src/sync/relay.ts'
@@ -22,6 +22,10 @@ import type { Transport } from '../../kernel/src/sync/session.ts'
 import { HOUR, relayWorld } from './sync-journal-rig.ts'
 import { createRoom, select, content } from './sync-rig.ts'
 import { sample } from './sync-sample.ts'
+
+/** The French column, as a plain map: this file only ever wanted the words
+ *  a leader reads, not the table they are stored in. */
+const FR = catalogue('fr')
 
 const HOST = 'ws://relay.test'
 let seeds = 100
