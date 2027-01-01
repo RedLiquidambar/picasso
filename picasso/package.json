@@ -8,6 +8,7 @@
     "build": "node build.mjs",
     "build:sample": "node build.mjs && tsx dev/build-sample.ts",
     "release": "tsx ../scripts/release.mjs",
+    "release:check": "tsx ../scripts/release-preflight.mjs",
     "dev": "tsx dev/serve.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shell.json && tsc -p tsconfig.sync.json && tsc -p ../kernel && tsc -p ../kernel/tsconfig.test.json && tsc -p ../server/sync-worker",
     "test:relay": "tsx tests/relay-live.integration.ts",

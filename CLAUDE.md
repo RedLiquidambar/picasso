@@ -465,7 +465,11 @@ presentation) was removed.
   [docs/PARALLEL-WORK.md](docs/PARALLEL-WORK.md).
 - **Verify before saying it's done**: `npm run typecheck` passes (four
   projects), `npm test` passes, `npm run build` succeeds, and the
-  feature was tried in a real browser — `npm run dev` serves the sample
+  feature was tried in a real browser. `.github/workflows/ci.yml` redoes those
+  three on a clean checkout, under node 20, 22 and 26 — it holds no secret and
+  publishes nothing, and it is what catches a test that depended on one
+  machine or a file forgotten at `git add`; it does not replace the browser
+  pass, which no runner can do — `npm run dev` serves the sample
   camp and reloads on change. Reading the code is not trying it. For any
   change in `kernel/src/sync/`, the CRDT convergence sieve must also run
   green (to be reintroduced, see `docs/RELEASING.md`).

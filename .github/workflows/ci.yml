@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# The guard: typecheck, tests and build, on a machine that is not Julien's.
+#
+# Why this exists, concretely (docs/DECISIONS.md, 2027-01-01): the faux
+# `navigator` of `kernel/src/i18n.test.ts` stopped taking effect the day node
+# was updated for the relay work, and nobody saw it for ten days — six tests
+# failed and a seventh passed only because the machine running them is in
+# `fr-CH`. A runner has another locale, another node and an empty checkout, so
+# it sees what one machine cannot: a test that depends on its host, a file
+# forgotten at `git add` (`picasso/src/locale.ts` was untracked for two weeks
+# while the whole app imported it), a dependency that is installed but not
+# declared.
+#
+# It holds NO secret, on purpose. The release-signing key never passes through
+# a CI (docs/RELEASING.md): a key that leaks cannot be rotated, because
+# rotating it orphans every file already distributed. So the worst a poisoned
+# action can do here is spoil a build nobody publishes — and publishing stays a
+# command Julien runs by hand.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  # Mondays, 06:00 UTC: catches « the world moved » with no push at all — a new
+  # node that breaks a stubbed global again would say so on its own. GitHub runs
+  # a schedule only on the default branch.
+  schedule:
+    - cron: '0 6 * * 1'
+
+# One run per branch: a push that supersedes another cancels it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      # every version reports: the interesting answer is WHICH node differs
+      fail-fast: false
+      matrix:
+        node: ['20', '22', '26']
+    defaults:
+      run:
+        # the npm project is picasso/; the repository root has no package.json
+        working-directory: picasso
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: picasso/package-lock.json
+
+      # `ci` and not `install`: it installs the lockfile, exactly, into an
+      # empty tree — which is what makes this a clean-clone check.
+      - run: npm ci
+
+      # The four steps CLAUDE.md asks of anyone before saying a thing is done.
+      # Four projects of types, then the suite (the app's, the kernel's and the
+      # worker's), then the single file itself.
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      # The built picasso, kept for a fortnight: handy to open a build from a
+      # branch without rebuilding it, and to compare two sizes. One node only —
+      # the file is the same from all three.
+      - if: matrix.node == '26'
+        uses: actions/upload-artifact@v4
+        with:
+          name: picasso.html
+          path: picasso/dist-single/picasso.html
+          retention-days: 14

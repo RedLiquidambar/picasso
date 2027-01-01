@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# Before signing a release, on a clean machine — and WITHOUT the key.
+#
+# Run it from the Actions tab (« Run workflow ») when a release is in sight.
+# It holds no secret and publishes nothing: it runs the suite, builds the
+# single file and then `scripts/release-preflight.mjs`, which checks what
+# `release.mjs` would refuse a release for, minus the signature — the version
+# strictly newer than the published one, the shell carrying the release key,
+# the CHANGELOG closed and dated.
+#
+# The signature itself cannot be tried here, and deliberately so: the shell
+# embeds ONE public key, pinned to the first published release by
+# `picasso/tests/release-key.test.ts`, so signing with a throwaway key would
+# mean rewriting `main.ts`. That trial belongs on the maintainer's machine
+# (docs/RELEASING.md), where the real key lives and never leaves.
+
+name: Release check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: ready to sign?
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: picasso
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: picasso/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run release:check

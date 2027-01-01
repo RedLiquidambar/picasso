@@ -84,6 +84,24 @@ tourner.
 Elle ne passe **jamais** par une CI, et un agent ne la génère ni ne la détient :
 une clé qui a traversé une transcription est une clé compromise.
 
+## Avant de signer
+
+```sh
+cd picasso
+npm run build && npm run release:check
+```
+
+`scripts/release-preflight.mjs` refait **ce que `release.mjs` refuse, moins la
+signature** : la version strictement plus récente que celle du canal publié (il
+lit le manifeste en ligne, une seule requête GET), le shell construit qui
+embarque bien la clé de publication, le CHANGELOG refermé et daté. Il ne signe
+rien, n'écrit rien et ne demande aucune clé — c'est pourquoi il tourne aussi en
+CI, à la main depuis l'onglet Actions (`.github/workflows/release-check.yml`).
+L'essai complet avec une **clé jetable** reste local : le shell n'embarque
+qu'une clé publique, épinglée à la première release par
+`picasso/tests/release-key.test.ts`, donc signer avec une autre voudrait dire
+réécrire `main.ts`.
+
 ## Publier
 
 ```sh
