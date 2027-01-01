@@ -275,8 +275,8 @@ the subject (« L'allemand » and « Une table », 2026-12-19, « L'italien »,
 («{name}», « pista? », « {percent}% »), a test holds each of those, and the
 domain's words in all three languages are fixed in that header — in Italian,
 planning → programma, Track → pista, Team → squadra (a team of leaders is a
-« team di responsabili », so the two never blur). **Its browser pass is
-Julien's and has not been done.**
+« team di responsabili », so the two never blur). Julien ran its browser pass
+by hand on 2027-01-01 and found nothing wrong.
 `picasso/tests/locale.test.ts` holds every declared column to full coverage,
 and the kernel's key-once path — never called until now — got its first tests
 in `kernel/src/i18n.test.ts`. The factory is `scripts/keygen.mjs`, `scripts/release.mjs` (assembles and

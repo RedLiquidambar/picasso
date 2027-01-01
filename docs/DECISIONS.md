@@ -4844,11 +4844,12 @@ portée n'est pas cette langue quand elle vient d'un choix stocké, que rien n'�
 téléchargement **reste en français** (`scripts/pages.ts` lit `FR` et rien d'autre) : c'est
 l'application qui est traduite, pas la page de publication.
 
-**Ce qui reste à faire à la main :** l'essai au navigateur, comme pour l'allemand. `npm run dev`,
-le sélecteur d'À propos sur « Italiano », puis un tour du ruban, des trois éditeurs de listes, de
-la fiche, du menu contextuel et de l'aperçu d'impression — « Barra multifunzione »,
-« Squadre/gruppi » et « Impostazioni di stampa » sont plus longs que leurs équivalents français,
-et c'est là, pas dans un test, que se voit une étiquette qui déborde de son bouton.
+**L'essai au navigateur a été fait par Julien le 2027-01-01**, comme pour l'allemand, et il n'a
+rien signalé — le sélecteur d'À propos sur « Italiano », puis le ruban, les trois éditeurs de
+listes, la fiche, le menu contextuel et l'aperçu d'impression. C'est là, et pas dans un test, que
+se serait vue une étiquette débordant de son bouton : « Barra multifunzione », « Squadre/gruppi »
+et « Impostazioni di stampa » sont plus longs que leurs équivalents français, mais l'italien reste
+à six caractères du français au pire, là où l'allemand allait bien plus loin.
 
 ## 2027-01-01 — Les tests du moteur de langues testaient la machine qui les exécute
 
