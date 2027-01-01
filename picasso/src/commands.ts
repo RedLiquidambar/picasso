@@ -26,7 +26,7 @@ export type IconName =
   | 'new' | 'save' | 'copy' | 'history' | 'planning' | 'calendar' | 'clock' | 'days' | 'add'
   | 'responsible' | 'category' | 'team' | 'tracks' | 'fields' | 'blocks' | 'scale'
   | 'row-height' | 'axis-width' | 'date-format' | 'theme' | 'print' | 'header' | 'footer' | 'fit-hours' | 'fit-days' | 'orientation'
-  | 'help' | 'update' | 'language' | 'keyboard' | 'info' | 'palette'
+  | 'help' | 'update' | 'language' | 'keyboard' | 'info' | 'palette' | 'close'
 
 /** What running a command asks of the shell. One kind per command, so the
  *  shell's dispatch is a switch the compiler checks for completeness. */
@@ -36,7 +36,7 @@ export type CommandAction =
   | { kind: 'create' } | { kind: 'responsibles' } | { kind: 'categories' } | { kind: 'teams' }
   | { kind: 'tracks-dialog' } | { kind: 'header-fields' }
   | { kind: 'blocks' } | { kind: 'background' } | { kind: 'time-scale' } | { kind: 'row-height' }
-  | { kind: 'axis-width' } | { kind: 'date-format' } | { kind: 'theme' }
+  | { kind: 'width' } | { kind: 'date-format' } | { kind: 'theme' }
   | { kind: 'print' } | { kind: 'print-now' } | { kind: 'header' } | { kind: 'footer' }
   | { kind: 'fit-hours' } | { kind: 'fit-days' } | { kind: 'orientation' }
   | { kind: 'help' } | { kind: 'update' } | { kind: 'language' } | { kind: 'shortcuts' } | { kind: 'about' }
@@ -147,11 +147,11 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     },
     {
       id: 'display', label: 'Display', commands: [
-        live('blocks', 'Blocks', 'blocks', 'big', edit),
+        live('blocks', 'Edit interface', 'blocks', 'big', edit),
         live('background', 'Background', 'palette', 'small', edit),
         live('time-scale', 'Time scale', 'scale', 'small', edit),
         live('row-height', 'Row height', 'row-height', 'small', edit),
-        live('axis-width', 'Axis width', 'axis-width', 'small', edit),
+        live('width', 'Width', 'axis-width', 'small', edit),
         live('date-format', 'Date format', 'date-format', 'small', edit),
         live('theme', 'Theme', 'theme', 'small'),
       ],
@@ -159,7 +159,7 @@ export function commandGroups(state: CommandState): CommandGroup[] {
     {
       id: 'print', label: 'Printing', commands: [
         // one door in and out: while the sheets are shown it says so, and stays enabled
-        live('print', state.previewing === true ? 'Close the preview' : 'Preview and print…', 'print', 'big'),
+        toggle(live('print', state.previewing === true ? 'Close the preview' : 'Preview and print…', state.previewing === true ? 'close' : 'print', 'big'), state.previewing === true),
         live('print-now', 'Print…', 'print', 'small'),
         // says the orientation the paper has, and a click turns the sheet
         live('orientation', state.landscape === false ? 'Portrait' : 'Landscape', 'orientation', 'small', edit),

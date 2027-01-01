@@ -71,7 +71,7 @@ import type { CellSession } from './cell.ts'
 import { columnPosition, edgeOf } from './board/hit.ts'
 import type { BoardRect, BoardSpot } from './board/hit.ts'
 import { blocksMenu, menuFor } from './menu.ts'
-import type { MenuAction } from './menu.ts'
+import type { MenuAction, MenuItem } from './menu.ts'
 import { showMenu } from './menu-ui.ts'
 import type { MenuHandle } from './menu-ui.ts'
 import type { Landing } from './board/landing.ts'
@@ -1035,7 +1035,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
   /** The menu of the board's shape: the rows' span and height from the hours;
    *  from anywhere on the header, the width of the Track under the pointer. A
    *  number typed is written when the menu closes, as one undo entry. */
-  function shapeMenu(event: MouseEvent, header: HTMLElement | null, fieldId?: string, overPhantom = false): void {
+  function shapeMenu(event: MouseEvent, header: HTMLElement | null, fieldId?: string, overPhantom = false, forceCorner = false, only?: (items: MenuItem[]) => MenuItem[]): void {
     menu?.close()
     abandon()
     commitCards()
@@ -1049,7 +1049,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
     const cornerBox = header?.querySelector('.board-corner')?.getBoundingClientRect()
     if (overPhantom) {
       // a stub of Day is no Day and no Track: only the camp's own items
-    } else if (header !== null && cornerBox !== undefined && event.clientX < cornerBox.right) {
+    } else if (header !== null && cornerBox !== undefined && (forceCorner || event.clientX < cornerBox.right)) {
       overCorner = true
       const probe = document.createElement('div')
       probe.style.cssText = 'position:absolute;visibility:hidden;width:1ch'
@@ -1074,13 +1074,13 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       const at = column.index
       if (ch > 0 && edges.length > at + 1) measuredWidth = (edges[at + 1] - edges[at]) / ch
     }
-    const itemsNow = () => menuFor(store.doc, overPhantom
+    const itemsNow = () => (only ?? ((items: MenuItem[]) => items))(menuFor(store.doc, overPhantom
       ? { selected: [], pointing: 'camp', canPaste: false }
       : overCorner
       ? { selected: [], pointing: 'corner', canPaste: false, ...(measuredWidth === undefined ? {} : { measuredWidth }), ...(fieldId === undefined ? {} : { fieldId }) }
       : trackId === null
       ? { selected: [], pointing: 'axis', canPaste: false }
-      : { selected: [], pointing: 'track', canPaste: false, trackId, ...(dayId === undefined ? {} : { dayId }), ...(measuredWidth === undefined ? {} : { measuredWidth }) })
+      : { selected: [], pointing: 'track', canPaste: false, trackId, ...(dayId === undefined ? {} : { dayId }), ...(measuredWidth === undefined ? {} : { measuredWidth }) }))
     if (itemsNow().length === 0) return
     // a run of ticks is one undo entry, whichever way the menu ended
     store.beginMenu()
@@ -1096,6 +1096,37 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
         } else doFieldAction(action)
       },
     })
+  }
+
+  /** A ruban button that drops one part of the board's shape menu under itself:
+   *  the same menu as the right-click, cut down to what the button names. */
+  function openShapeFrom(anchor: HTMLElement, pointing: 'axis' | 'camp', only: (items: MenuItem[]) => MenuItem[]): void {
+    const at = anchor.getBoundingClientRect()
+    shapeMenu(new MouseEvent('contextmenu', { clientX: at.left, clientY: at.bottom }), null, undefined, pointing === 'camp', false, only)
+  }
+
+  /** « Largeur »: there is nothing to type, a column's width is pulled by its
+   *  border on the header — so the button says where. */
+  function openWidthHint(): void {
+    const dialog = newDialog('picasso-width-dialog')
+    dialog.append(el('h2', 'picasso-dialog-title', t('Width')))
+    dialog.append(el('p', '', t('Columns can be resized by dragging their border in the header.')))
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.textContent = t('Close')
+    close.addEventListener('click', () => { dialog.close() })
+    const row = el('div', 'picasso-dialog-actions')
+    row.append(close)
+    dialog.append(row)
+    showDialog(dialog)
+  }
+
+  /** The ruban's « Champs d'en-tête »: the corner's menu, opened under the button. */
+  function openCornerMenu(anchor: HTMLElement): void {
+    const head = board.querySelector<HTMLElement>('.board-head')
+    if (head === null) return
+    const at = anchor.getBoundingClientRect()
+    shapeMenu(new MouseEvent('contextmenu', { clientX: at.left, clientY: at.bottom }), head, undefined, false, true)
   }
 
   /** The corner's verbs on the band's rows. The menu has closed by the time
@@ -3426,6 +3457,11 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
       case 'history': historyUi.toggle(); break
       case 'theme': setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark'); break
       case 'tracks-dialog': openTracksDialog(); break
+      case 'header-fields': openCornerMenu(anchor); break
+      case 'time-scale': openShapeFrom(anchor, 'axis', (items) => items.flatMap((i) => i.type === 'submenu' ? i.items : [])); break
+      case 'row-height': openShapeFrom(anchor, 'axis', (items) => items.filter((i) => i.type === 'field')); break
+      case 'date-format': openShapeFrom(anchor, 'camp', (items) => items.flatMap((i) => i.type === 'submenu' && i.label === 'Date format' ? i.items : [])); break
+      case 'width': openWidthHint(); break
       case 'teams': openList(openTeamsDialog); break
       case 'categories': openList(openCategoriesDialog); break
       case 'responsibles': openList(openResponsiblesDialog); break
@@ -3614,7 +3650,7 @@ function planningView(doc: PlanningDoc, arrival: Opening): HTMLElement {
 }
 
 /** The commands the shell can run so far. */
-const WIRED = new Set<CommandId>(['new-planning', 'edit-copy', 'help', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'language', 'about', 'update', 'teams', 'categories', 'responsibles'])
+const WIRED = new Set<CommandId>(['new-planning', 'edit-copy', 'help', 'print', 'fit-hours', 'fit-days', 'orientation', 'print-now', 'header', 'footer', 'save', 'history', 'theme', 'tracks-dialog', 'create', 'blocks', 'start-date', 'hours', 'day-count', 'planning-fields', 'background', 'shortcuts', 'language', 'about', 'update', 'teams', 'categories', 'responsibles', 'header-fields', 'time-scale', 'row-height', 'date-format', 'width'])
 
 const HANDLE_SUBJECTS: Record<string, 'resize-start' | 'resize-end' | 'left' | 'right' | undefined> = {
   top: 'resize-start',

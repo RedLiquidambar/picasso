@@ -61,6 +61,10 @@ export function createRuban(host: RubanHost): Ruban {
   /** What each group takes open and folded, measured once per build. */
   let widths: { natural: Record<GroupId, number>; folded: Record<GroupId, number> } | null = null
 
+  /** A button's words: the catalogue's sentence without the ellipsis that marks
+   *  a dialog — the ruban's buttons carry none. */
+  function shown(label: string): string { return t(label).replace(/…$/, '') }
+
   function build(next: CommandGroup[]): void {
     built = new Map()
     node.replaceChildren(...next.map((group) => {
@@ -72,7 +76,8 @@ export function createRuban(host: RubanHost): Ruban {
       for (const command of group.commands) {
         const button = el('button', `picasso-cmd picasso-cmd-${command.size}`) as HTMLButtonElement
         button.type = 'button'
-        button.append(icon(command.icon), el('span', 'picasso-cmd-label', t(command.label)))
+        button.append(icon(command.icon), el('span', 'picasso-cmd-label', shown(command.label)))
+        button.dataset.icon = command.icon
         button.addEventListener('click', () => {
           use = recordUse(use, group.id, clock += 1)
           host.run(command.action, button)
@@ -108,7 +113,12 @@ export function createRuban(host: RubanHost): Ruban {
         if (button === undefined) continue
         const wired = host.wired(command.action)
         button.disabled = !command.enabled || !wired
-        const label = t(command.label)
+        const label = shown(command.label)
+        // a button whose glyph follows its state (the aperçu's door becomes a cross)
+        if (button.dataset.icon !== command.icon) {
+          button.querySelector('svg')?.replaceWith(icon(command.icon))
+          button.dataset.icon = command.icon
+        }
         const why = !command.enabled ? command.reason : !wired ? 'Not available yet' : undefined
         const tip = why !== undefined ? `${label} — ${t(why)}` : command.binding !== null ? `${label} (${command.binding})` : label
         button.title = tip

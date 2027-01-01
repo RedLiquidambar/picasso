@@ -33,6 +33,7 @@ export const GLYPHS: Record<GlyphName, readonly string[]> = {
   'axis-width': ['M3 2.5v11', 'M13 2.5v11', 'M5 8h6', 'M7 6L5 8l2 2', 'M9 6l2 2-2 2'],
   'date-format': ['M2.5 3.5h11v10h-11z', 'M2.5 6.5h11', 'M5 9h2', 'M9 9h2', 'M5 11.5h2'],
   theme: ['M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z', 'M8 2v12'],
+  close: ['M3.5 3.5l9 9', 'M12.5 3.5l-9 9'],
   print: ['M4.5 6V2.5h7V6', 'M4.5 11.5h-2v-5h11v5h-2', 'M4.5 9.5h7v4h-7z'],
   header: ['M3 2.5h10v11H3z', 'M3 5.5h10', 'M5 4h3'],
   footer: ['M3 2.5h10v11H3z', 'M3 10.5h10', 'M5 12h3'],

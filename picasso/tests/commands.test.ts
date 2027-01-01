@@ -22,14 +22,14 @@ test('the six groups come in the ruban’s order, each with one big button', () 
   const groups = editing()
   assert.deepEqual(groups.map((g) => g.id), [...GROUP_IDS])
   assert.deepEqual(groups.map((g) => g.commands.find((c) => c.size === 'big')?.label), [
-    'Save', 'Planning fields…', 'New activity', 'Blocks', 'Preview and print…', 'Help',
+    'Save', 'Planning fields…', 'New activity', 'Edit interface', 'Preview and print…', 'Help',
   ])
   for (const g of groups) assert.equal(g.commands.filter((c) => c.size === 'big').length, 1, g.id)
   assert.deepEqual(group(groups, 'file').commands.map((c) => c.label), ['New picasso…', 'Save', 'Edit a copy…', 'History…'])
   assert.deepEqual(group(groups, 'general').commands.map((c) => c.label),
     ['Planning fields…', 'Start date', 'Hours', 'Number of days'])
   assert.deepEqual(group(groups, 'display').commands.map((c) => c.label),
-    ['Blocks', 'Background', 'Time scale', 'Row height', 'Axis width', 'Date format', 'Theme'])
+    ['Edit interface', 'Background', 'Time scale', 'Row height', 'Width', 'Date format', 'Theme'])
   // Aide holds what acts on the PROGRAM and not on the planning — which is
   // why « Mettre à jour… » is here and not in Fichier (notes 393, ticket 07),
   // and why the language has a button of its own beside it (notes 423)
@@ -87,7 +87,7 @@ test('in Lecture, Général and Activité are absent — not greyed', () => {
 
 test('in Lecture, what changes the planning is disabled with a reason; saving and the theme are not', () => {
   const groups = reading()
-  for (const id of ['blocks', 'time-scale', 'row-height', 'axis-width', 'date-format']) {
+  for (const id of ['blocks', 'time-scale', 'row-height', 'width', 'date-format']) {
     const c = command(groups, id)
     assert.equal(c.enabled, false, id)
     assert.ok(c.reason, id)
